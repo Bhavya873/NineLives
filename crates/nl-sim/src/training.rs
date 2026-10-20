@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 
-use crate::car_state::Touchdown;
+use crate::car_state::{CarState, Touchdown};
 use crate::conventions::{NOZZLE_COUNT, PHYSICS_DT_S};
 use crate::driving_stages::{pick_weighted, stream_rng};
 use crate::episode::{Episode, EpisodeResult, EpisodeStatus};
@@ -102,6 +102,9 @@ pub struct TrainingEnv {
     /// How long nothing (wheels, body or roof) has touched anything, in s.
     flying_s: f32,
     control_steps: u32,
+    /// The car as the controller saw it with the latest observation (with the same
+    /// sensor noise draw), so a PD teacher can label that observation (SPEC §9.1).
+    controller_state: CarState,
 }
 
 impl TrainingEnv {
@@ -120,6 +123,7 @@ impl TrainingEnv {
             previous_throttles: [0.0; NOZZLE_COUNT],
             flying_s: 0.0,
             control_steps: 0,
+            controller_state: CarState::default(),
         }
     }
 
@@ -166,7 +170,8 @@ impl TrainingEnv {
         self.episode = None;
         let (stage, level) = self.pick_stage(seed);
         let mut episode = self.start_episode(stage, level, seed)?;
-        let observation = episode.observe();
+        let (state, observation) = episode.controller_view();
+        self.controller_state = state;
         self.episode = Some(episode);
         self.stage = stage;
         self.level = level;
@@ -209,8 +214,10 @@ impl TrainingEnv {
         let air_used_kg = episode.world().air_used_kg() - air_before_kg;
         let summary = self.summarise(&episode, throttles, air_used_kg, step_events);
         self.previous_throttles = throttles;
+        let (state, observation) = episode.controller_view();
+        self.controller_state = state;
         let outcome = StepOutcome {
-            observation: episode.observe(),
+            observation,
             terms: reward_terms(&summary, &self.config.reward),
             terminated: crashed
                 || matches!(
@@ -224,6 +231,12 @@ impl TrainingEnv {
         };
         self.episode = Some(episode);
         Some(outcome)
+    }
+
+    /// The car as the controller saw it with the latest observation (from `reset` or
+    /// `step`, same sensor noise): what PD would act on in eval.
+    pub fn controller_state(&self) -> CarState {
+        self.controller_state
     }
 
     /// A new episode of `stage` at `level` from `seed`, with a randomized car and world

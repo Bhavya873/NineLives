@@ -2,6 +2,8 @@
 //! call from Python. The worlds step in parallel with rayon while the GIL is released;
 //! everything crosses the boundary as numpy arrays (float32 observations, N × 41).
 
+use nl_control::Pd;
+use nl_control::config::ControllersConfig;
 use nl_sim::conventions::NOZZLE_COUNT;
 use nl_sim::obs::{OBS_DIM, Observation};
 use nl_sim::reward::RewardTerms;
@@ -14,7 +16,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use rayon::prelude::*;
 
-use crate::config::{parse_sim_config, parse_stage};
+use crate::config::{SimConfig, parse_sim_config, parse_stage};
 use crate::env_slot::{EnvSlot, SlotStep};
 
 /// What `step` returns: observations, rewards, terminated, truncated, info.
@@ -46,10 +48,12 @@ impl BatchedSim {
             ));
         }
         let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
+        let pd = pd_for_config(&config).map_err(PyValueError::new_err)?;
         let mut slots = Vec::with_capacity(n_envs);
         for index in 0..n_envs {
             let training = config.training.clone();
-            slots.push(EnvSlot::new(training, config.stage, seed, index as u64));
+            let slot = EnvSlot::new(training, config.stage, seed, index as u64, pd.clone());
+            slots.push(slot);
         }
         Ok(BatchedSim {
             slots,
@@ -100,6 +104,22 @@ impl BatchedSim {
                 .collect()
         });
         step_return(py, &steps.map_err(PyValueError::new_err)?)
+    }
+
+    /// The action PD would take in each environment for its latest observation (the one
+    /// `reset` or `step` just returned): N × 10 float32 in −1..1 (2·throttle − 1), for
+    /// behaviour cloning. PD sees the same noisy car as in eval and keeps its warm start
+    /// per environment, reset with each episode; call this once after every `step` so
+    /// that warm start follows the episode.
+    fn pd_actions<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+        let slots = &mut self.slots;
+        let actions: Vec<[f32; NOZZLE_COUNT]> =
+            py.detach(|| slots.par_iter_mut().map(|slot| slot.pd_action()).collect());
+        let mut flat = Vec::with_capacity(actions.len() * NOZZLE_COUNT);
+        for action in &actions {
+            flat.extend_from_slice(action);
+        }
+        table(py, actions.len(), NOZZLE_COUNT, flat)
     }
 
     /// Restarts every environment's stream of episode seeds from `seed` (the same
@@ -193,6 +213,19 @@ impl BatchedSim {
         }
         Ok(rows)
     }
+}
+
+/// PD for the config's car and mode with the gains in its controllers.toml, built the
+/// way `run_eval` builds it, so the labels are the eval baseline's actions.
+fn pd_for_config(config: &SimConfig) -> Result<Pd, String> {
+    let controllers = ControllersConfig::from_toml_str(&config.controllers_toml)
+        .map_err(|error| format!("BatchedSim: {error}"))?;
+    let training = &config.training;
+    Ok(Pd::for_vehicle(
+        &training.vehicle,
+        training.mode,
+        &controllers,
+    ))
 }
 
 /// Packs the per-environment results into SB3's (obs, reward, terminated, truncated,

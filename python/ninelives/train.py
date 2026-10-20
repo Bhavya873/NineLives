@@ -23,6 +23,7 @@ from ninelives.callbacks import CurriculumCallback, RunCheckpointCallback, TimeL
 from ninelives.curriculum import Curriculum
 from ninelives.env import NineLivesVecEnv
 from ninelives.eval import evaluate
+from ninelives.pretrain import pretrain
 from ninelives.run_files import RUNS_DIR, RunState, load_checkpoint, save_checkpoint
 from ninelives.sim_config import CONFIGS_DIR
 from ninelives.train_config import TrainConfig, load_train_config
@@ -57,8 +58,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def fresh_curriculum(config: TrainConfig, env: NineLivesVecEnv) -> Curriculum:
-    """The run's first stage unlocked at level 0, with the level counts the sim reports."""
-    return Curriculum(
+    """The run's first stage unlocked at level 0 (or, with `curriculum.start:
+    all_hardest`, every stage at its hardest level), with the level counts the sim
+    reports."""
+    curriculum = Curriculum(
         stages=config.stages,
         weights=config.stage_weights,
         level_counts={stage: env.sim.level_count(stage) for stage in config.stages},
@@ -66,6 +69,9 @@ def fresh_curriculum(config: TrainConfig, env: NineLivesVecEnv) -> Curriculum:
         advance_at=config.curriculum_advance_at,
         unlock_every_steps=config.curriculum_unlock_every_steps,
     )
+    if config.curriculum_start == "all_hardest":
+        curriculum.unlock_all_at_hardest()
+    return curriculum
 
 
 def pd_baseline(config: TrainConfig) -> dict[str, float]:
@@ -107,8 +113,9 @@ def new_run(
     init_from: Path | None = None,
     keep_curriculum: bool = False,
 ) -> tuple[PPO, RunState]:
-    """A new PPO model (SPEC §9.10), fresh or warm-started from `init_from`, and run state
-    at curriculum level 0."""
+    """A new PPO model (SPEC §9.10): warm-started from `init_from`, cloned from PD
+    (`pretrain`, saved to runs/<id>/pretrained) or fresh, and run state at the start of
+    the curriculum."""
     normalizer = VecNormalize(env, norm_obs=True, norm_reward=True, clip_obs=config.clip_obs)
     ppo = config.ppo
     model = PPO(
@@ -133,11 +140,16 @@ def new_run(
         seed=config.seed,
         device="cpu",
     )
-    if init_from is None:
-        start_with_action_bias(model, ppo.initial_action_bias)
-    else:
-        warm_start(model, normalizer, init_from)
     curriculum = fresh_curriculum(config, env)
+    if init_from is not None:
+        warm_start(model, normalizer, init_from)
+    elif config.pretrain is not None:
+        # The cloned weights replace the action bias a fresh policy would start with.
+        env.set_stage_mix(curriculum.mix())
+        pretrain(model, normalizer, env, config.pretrain)
+        save_checkpoint(run_dir / "pretrained", model, normalizer)
+    else:
+        start_with_action_bias(model, ppo.initial_action_bias)
     if init_from is not None and keep_curriculum:
         saved = json.loads((init_from / "state.json").read_text())["curriculum"]
         curriculum.restore(saved)

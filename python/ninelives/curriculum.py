@@ -37,6 +37,13 @@ class Curriculum:
             self.levels.setdefault(stage, 0)
             self.recent.setdefault(stage, [])
 
+    def unlock_all_at_hardest(self) -> None:
+        """Every stage unlocked at its hardest level (`curriculum.start: all_hardest`),
+        for a policy that already starts at PD's level: nothing is left to promote."""
+        self.unlocked = len(self.stages)
+        for stage in self.stages:
+            self.levels[stage] = self.level_counts[stage] - 1
+
     def record(self, episode: dict[str, Any]) -> bool:
         """Counts one finished episode (BatchedSim's episode row) and promotes its stage
         when the window passes. Returns True when this changed the mix: a stage moved up

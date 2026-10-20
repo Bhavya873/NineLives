@@ -37,6 +37,35 @@ class PpoSettings:
     initial_action_bias: float
 
 
+# What `curriculum.start` may say: the first stage at level 0, or every stage unlocked at
+# its hardest level (for a policy that already starts at PD's level, e.g. cloned from PD).
+CURRICULUM_STARTS = ("first", "all_hardest")
+# Teachers `pretrain.from` may name (only the PD baseline so far).
+PRETRAIN_TEACHERS = ("pd",)
+
+
+@dataclass
+class PretrainSettings:
+    """Behaviour cloning before PPO (`pretrain:` in the YAML; see pretrain.py)."""
+
+    # Whose actions the policy copies.
+    teacher: str
+    # Env steps of the teacher driving, collected first.
+    steps: int
+    # DAgger-lite rounds after that: the cloned policy drives, the teacher labels.
+    dagger_rounds: int
+    # Env steps collected per DAgger round.
+    dagger_steps: int
+    # Passes over all the data collected so far, after each collection.
+    epochs: int
+    batch_size: int
+    learning_rate: float
+    # Also fit the value head to the discounted (normalized) returns.
+    fit_value: bool
+    # The policy's log std after cloning: small, so PPO's noise keeps the cloned skill.
+    log_std: float
+
+
 @dataclass
 class TrainConfig:
     """One training run's settings."""
@@ -66,6 +95,10 @@ class TrainConfig:
     checkpoint_every_steps: int
     eval_episodes: int
     eval_seed: int
+    # "first" (the first stage at level 0) or "all_hardest" (every stage, hardest level).
+    curriculum_start: str = "first"
+    # Behaviour cloning before PPO; None trains PPO from scratch.
+    pretrain: PretrainSettings | None = None
 
 
 def load_train_config(path: Path) -> TrainConfig:
@@ -101,6 +134,8 @@ def load_train_config(path: Path) -> TrainConfig:
             checkpoint_every_steps=int(raw["checkpoint"]["every_steps"]),
             eval_episodes=int(raw["checkpoint"]["eval_episodes"]),
             eval_seed=int(raw["checkpoint"]["eval_seed"]),
+            curriculum_start=str(raw["curriculum"].get("start", "first")),
+            pretrain=read_pretrain(raw.get("pretrain")),
         )
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError(f"{path}: missing or invalid setting: {error}") from error
@@ -150,6 +185,44 @@ def read_ppo(raw: dict[str, Any]) -> PpoSettings:
     )
 
 
+def read_pretrain(raw: dict[str, Any] | None) -> PretrainSettings | None:
+    """The optional `pretrain` section; left out (or null) means no pretraining."""
+    if raw is None:
+        return None
+    # The YAML says `from` for the field `teacher`.
+    known = {"from"} | set(PretrainSettings.__dataclass_fields__) - {"teacher"}
+    unknown = set(raw) - known
+    if unknown:
+        raise ValueError(f"unknown pretrain settings {sorted(unknown)}")
+    return PretrainSettings(
+        teacher=str(raw["from"]),
+        steps=int(raw["steps"]),
+        dagger_rounds=int(raw.get("dagger_rounds", 0)),
+        dagger_steps=int(raw.get("dagger_steps", 0)),
+        epochs=int(raw["epochs"]),
+        batch_size=int(raw["batch_size"]),
+        learning_rate=float(raw["learning_rate"]),
+        fit_value=strict_bool("pretrain.fit_value", raw.get("fit_value", True)),
+        log_std=float(raw["log_std"]),
+    )
+
+
+def check_pretrain(path: Path, pretrain: PretrainSettings) -> None:
+    """A known teacher and counts that collect and train on something."""
+    if pretrain.teacher not in PRETRAIN_TEACHERS:
+        raise ValueError(f"{path}: pretrain.from must be one of {PRETRAIN_TEACHERS}")
+    counts = {
+        "pretrain.steps": pretrain.steps,
+        "pretrain.epochs": pretrain.epochs,
+        "pretrain.batch_size": pretrain.batch_size,
+    }
+    if pretrain.dagger_rounds > 0:
+        counts["pretrain.dagger_steps"] = pretrain.dagger_steps
+    for name, value in counts.items():
+        if value < 1:
+            raise ValueError(f"{path}: {name} must be at least 1, not {value}")
+
+
 def check_ranges(path: Path, config: TrainConfig) -> None:
     """Settings that would only fail later, deep inside a run, fail here instead."""
     if config.ppo.activation not in ACTIVATION_NAMES:
@@ -161,6 +234,10 @@ def check_ranges(path: Path, config: TrainConfig) -> None:
             f"0–{TEST_SEED_COUNT - 1} are the test seeds of the final eval, never used to "
             "choose checkpoints or promote stages"
         )
+    if config.curriculum_start not in CURRICULUM_STARTS:
+        raise ValueError(f"{path}: curriculum.start must be one of {CURRICULUM_STARTS}")
+    if config.pretrain is not None:
+        check_pretrain(path, config.pretrain)
     if config.curriculum_promote_on not in ("eval", "training"):
         raise ValueError(f'{path}: curriculum.promote_on must be "eval" or "training"')
     counts = {
