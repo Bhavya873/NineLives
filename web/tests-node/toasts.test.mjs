@@ -135,3 +135,16 @@ test('running out of air shows as a danger toast', () => {
   showNoAirIfNew(toasts, true, 0.01, 0);
   assert.equal(toasts.element.dataset.tone, 'danger');
 });
+
+test('a toast replaced mid-fade is visible again and no longer leaving', () => {
+  const toasts = createToasts(fakeElement());
+  showToast(toasts, SAVED, 0);
+  updateToasts(toasts, 1250);
+  assert.equal(toasts.element.dataset.leaving, 'true');
+
+  showToast(toasts, { text: 'Crashed', tone: 'danger' }, 1260);
+
+  assert.equal(toasts.element.dataset.leaving, undefined);
+  assert.equal(toasts.element.hidden, false);
+  assert.equal(toasts.element.dataset.tone, 'danger');
+});

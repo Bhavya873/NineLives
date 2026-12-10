@@ -231,8 +231,7 @@
     top: var(--pad-top);
     gap: 0;
   }
-  :root[data-touch='on'] #hud-messages > .glass,
-  :root[data-touch='on'] #hud-messages > #hud-toast {
+  :root[data-touch='on'] #hud-messages > .glass {
     padding: calc(6 * var(--u)) calc(14 * var(--u));
     font-size: var(--text-s);
   }

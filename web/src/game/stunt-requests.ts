@@ -131,7 +131,7 @@ export function chainCodes(chain: number, fallback: number): number[] {
 
 /**
  * The plain lowercase name of a jump's stunts: 'back flip', 'double back flip',
- * 'triple barrel roll', 'flip + roll'.
+ * 'triple barrel roll', 'flip + roll'. The caller capitalises it for the toast.
  */
 export function stuntMoveName(codes: number[]): string {
   const first = codes[0] ?? -1;

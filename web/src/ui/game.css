@@ -301,12 +301,8 @@ a {
   bottom: var(--instrument-bottom);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   font-size: var(--text-m);
-}
-/* The "Wind" caption sits a little closer to its value than to the arrow. */
-#hud-wind .tile-label {
-  margin-right: -2px;
 }
 #hud-wind-arrow,
 #hud-wind-arrow svg {
@@ -333,8 +329,9 @@ a {
   font-weight: 400;
   white-space: nowrap;
 }
-/* The event toast: big Barlow Condensed on a darker pane, a coloured edge and text by tone.
-   The text colours are all 4.5:1 or better on the pane even over a bright scene. */
+/* The event toast: big Barlow Condensed on a near-opaque ink pane (0.88), a coloured edge and
+   text by tone. Even over a pure white sky the pane stays dark enough that red is about 4.7:1
+   and green about 8:1, so the 4.5:1 rule holds at the 20 px phone size too. */
 #hud-messages > #hud-toast {
   --toast-accent: rgb(var(--bone-rgb) / 0.7);
   padding: 6px 22px 6px 26px;
@@ -345,7 +342,7 @@ a {
   letter-spacing: var(--track-1);
   background:
     linear-gradient(180deg, rgb(var(--bone-rgb) / 0.1), rgb(var(--bone-rgb) / 0) 45%),
-    rgb(var(--ink-rgb) / 0.62);
+    rgb(var(--ink-rgb) / 0.88);
   box-shadow:
     inset 6px 0 0 var(--toast-accent),
     inset 0 1px 0 rgb(var(--bone-rgb) / 0.38),

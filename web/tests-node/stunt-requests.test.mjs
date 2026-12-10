@@ -219,3 +219,11 @@ test('the adapter returns false while the sim has no stunt method, and forwards 
   assert.equal(requestStuntInSim(game, StuntCode.BackFlip), true);
   assert.deepEqual(seen, [StuntCode.BackFlip]);
 });
+
+test('a landed stunt is a success toast; refusals and aborts are neutral', () => {
+  const tone = (events) => stuntToastForEvents(events)?.tone;
+  assert.equal(tone(ev(StuntEvent.Landed, StuntCode.BackFlip, 3.8)), 'success');
+  assert.equal(tone(ev(StuntEvent.Refused, 3, RefusedReason.NotEnoughAir)), 'neutral');
+  assert.equal(tone(ev(StuntEvent.Refused, 3, RefusedReason.LandingBlocked)), 'neutral');
+  assert.equal(tone(ev(StuntEvent.Aborted, 3, RefusedReason.ControlLost)), 'neutral');
+});
