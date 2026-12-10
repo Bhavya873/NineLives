@@ -39,6 +39,7 @@
      enough for small text, but small text stays bone. */
   --rust: #e0542f;
   --red: #ff5b5b; /* danger only; 4.9:1 on slate */
+  --green: #6fdc8c; /* success only (saves, stunts); 10.5:1 on slate */
   --heart-lost: #2c3138; /* an empty heart */
   /* Edge of the scene seen through a gap; matches BACKDROP_HORIZON in src/render/backdrop.ts. */
   --scene: #2a3d52;

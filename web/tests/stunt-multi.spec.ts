@@ -59,6 +59,6 @@ test('tapping the flip key twice flies a double back flip and says so', async ({
     .poll(() => page.evaluate(() => (window as unknown as { toastLog: string[] }).toastLog), {
       timeout: 2 * SLOW_MACHINE_TIMEOUT_MS,
     })
-    .toContain('double back flip');
+    .toContain('Double back flip');
   expect(consoleErrors).toEqual([]);
 });

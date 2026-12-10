@@ -28,7 +28,7 @@ export function approachHintText(neededSpeedMS: number): string {
   if (!(neededSpeedMS > 0)) {
     return '';
   }
-  return `need ${Math.ceil(neededSpeedMS * 3.6)} km/h`;
+  return `Need ${Math.ceil(neededSpeedMS * 3.6)} km/h`;
 }
 
 /** The warning text for TooSlowFallback events in a batch (the last one), or null. The event
@@ -37,7 +37,7 @@ export function tooSlowWarning(events: Float32Array): string | null {
   let text: string | null = null;
   for (let start = 0; start < events.length; start += FLOATS_PER_EVENT) {
     if (events[start] === APPROACH_EVENT.TooSlowFallback) {
-      text = 'too slow';
+      text = 'Too slow';
     }
   }
   return text;

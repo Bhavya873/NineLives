@@ -147,15 +147,21 @@ test('each answer settles one submitted request; a landing drops the rest', () =
 });
 
 test('toasts are short plain words with no exclamation mark or g number', () => {
-  assert.equal(stuntToastForEvents(ev(StuntEvent.Landed, StuntCode.BackFlip, 3.84)), 'back flip');
-  assert.equal(stuntToastForEvents(ev(StuntEvent.Landed, StuntCode.FrontFlip, 5.0)), 'front flip');
   assert.equal(
-    stuntToastForEvents(ev(StuntEvent.Refused, 3, RefusedReason.NotEnoughAir)),
-    'not enough air',
+    stuntToastForEvents(ev(StuntEvent.Landed, StuntCode.BackFlip, 3.84))?.text,
+    'Back flip',
   );
   assert.equal(
-    stuntToastForEvents(ev(StuntEvent.Refused, 3, RefusedReason.LandingBlocked)),
-    'landing blocked',
+    stuntToastForEvents(ev(StuntEvent.Landed, StuntCode.FrontFlip, 5.0))?.text,
+    'Front flip',
+  );
+  assert.equal(
+    stuntToastForEvents(ev(StuntEvent.Refused, 3, RefusedReason.NotEnoughAir))?.text,
+    'Not enough air',
+  );
+  assert.equal(
+    stuntToastForEvents(ev(StuntEvent.Refused, 3, RefusedReason.LandingBlocked))?.text,
+    'Landing blocked',
   );
   assert.equal(
     stuntToastForEvents(ev(StuntEvent.Refused, 3, RefusedReason.Expired)),
@@ -163,41 +169,42 @@ test('toasts are short plain words with no exclamation mark or g number', () => 
     'a lapsed request is silent',
   );
   assert.equal(
-    stuntToastForEvents(ev(StuntEvent.Aborted, 3, RefusedReason.ControlLost)),
-    'stunt aborted',
+    stuntToastForEvents(ev(StuntEvent.Aborted, 3, RefusedReason.ControlLost))?.text,
+    'Stunt aborted',
   );
   assert.equal(
-    stuntToastForEvents(ev(StuntEvent.Aborted, 3, RefusedReason.LandingBlocked)),
-    'landing blocked',
+    stuntToastForEvents(ev(StuntEvent.Aborted, 3, RefusedReason.LandingBlocked))?.text,
+    'Landing blocked',
   );
   assert.equal(
-    stuntToastForEvents(ev(StuntEvent.Landed, StuntCode.BarrelLeft, 2.0)),
-    'barrel roll',
+    stuntToastForEvents(ev(StuntEvent.Landed, StuntCode.BarrelLeft, 2.0))?.text,
+    'Barrel roll',
   );
   assert.equal(
-    stuntToastForEvents(ev(StuntEvent.Landed, StuntCode.BarrelRight, 2.0)),
-    'barrel roll',
+    stuntToastForEvents(ev(StuntEvent.Landed, StuntCode.BarrelRight, 2.0))?.text,
+    'Barrel roll',
   );
   assert.equal(
-    stuntToastForEvents(ev(StuntEvent.Refused, 3, RefusedReason.NotEnoughTime)),
-    'not enough time',
+    stuntToastForEvents(ev(StuntEvent.Refused, 3, RefusedReason.NotEnoughTime))?.text,
+    'Not enough time',
   );
   assert.equal(stuntToastForEvents(ev(StuntEvent.Start, 3)), null);
   assert.equal(stuntToastForEvents(new Float32Array(0)), null);
 });
 
-test('the toast names the whole move, in plain lowercase words', () => {
-  const landed = (code, chain) => stuntToastForEvents(ev(StuntEvent.Landed, code, 3.8, 6.3, chain));
-  assert.equal(landed(4, 44), 'double back flip');
-  assert.equal(landed(3, 333), 'triple front flip');
-  assert.equal(landed(2, 222), 'triple barrel roll');
-  assert.equal(landed(1, 11), 'double barrel roll');
-  assert.equal(landed(1, 21), 'double barrel roll', 'left then right is still a double roll');
-  assert.equal(landed(4, 34), 'double flip');
-  assert.equal(landed(4, 24), 'flip + roll', 'a back flip then a barrel roll right');
-  assert.equal(landed(2, 342), 'roll + flip + flip');
-  assert.equal(landed(4, 0), 'back flip', 'an old build sends no chain');
-  assert.equal(landed(2, 2), 'barrel roll');
+test('the toast names the whole move, in plain words, first letter capital', () => {
+  const landed = (code, chain) =>
+    stuntToastForEvents(ev(StuntEvent.Landed, code, 3.8, 6.3, chain))?.text;
+  assert.equal(landed(4, 44), 'Double back flip');
+  assert.equal(landed(3, 333), 'Triple front flip');
+  assert.equal(landed(2, 222), 'Triple barrel roll');
+  assert.equal(landed(1, 11), 'Double barrel roll');
+  assert.equal(landed(1, 21), 'Double barrel roll', 'left then right is still a double roll');
+  assert.equal(landed(4, 34), 'Double flip');
+  assert.equal(landed(4, 24), 'Flip + roll', 'a back flip then a barrel roll right');
+  assert.equal(landed(2, 342), 'Roll + flip + flip');
+  assert.equal(landed(4, 0), 'Back flip', 'an old build sends no chain');
+  assert.equal(landed(2, 2), 'Barrel roll');
   for (const chain of [44, 333, 222, 24, 342, 21]) {
     const text = landed(4, chain);
     assert.ok(text.split(/\s+/).filter((w) => /\w/.test(w)).length <= 6, text);

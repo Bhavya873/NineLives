@@ -39,13 +39,13 @@ function pageStrings(file) {
 
 /** The strings the UI modules can show. */
 function moduleStrings() {
-  const crash = (code) => toastForEvents(new Float32Array([EventKind.Crash, code, 0, 0, 0]));
+  const crash = (code) => toastForEvents(new Float32Array([EventKind.Crash, code, 0, 0, 0]))?.text;
   const stunt = (kind, code, reason) =>
-    stuntToastForEvents(new Float32Array([kind, code, reason, 0, 0]));
+    stuntToastForEvents(new Float32Array([kind, code, reason, 0, 0]))?.text;
   return [
-    toastForEvents(new Float32Array([EventKind.Save, 1, 14, 3, 3])),
-    toastForEvents(new Float32Array([EventKind.CheckpointReached, 0, 0, 0, 0])),
-    toastForEvents(new Float32Array([EventKind.Finished, 0, 0, 0, 0])),
+    toastForEvents(new Float32Array([EventKind.Save, 1, 14, 3, 3]))?.text,
+    toastForEvents(new Float32Array([EventKind.CheckpointReached, 0, 0, 0, 0]))?.text,
+    toastForEvents(new Float32Array([EventKind.Finished, 0, 0, 0, 0]))?.text,
     ...Object.values(CrashCode)
       .filter((code) => typeof code === 'number')
       .map(crash),
@@ -55,20 +55,21 @@ function moduleStrings() {
     stunt(StuntEvent.Refused, 3, RefusedReason.NotEnoughAir),
     stunt(StuntEvent.Refused, 3, RefusedReason.LandingBlocked),
     stunt(StuntEvent.Refused, 3, RefusedReason.NotEnoughTime),
-    ...[44, 333, 222, 24, 342].map((chain) =>
-      stuntToastForEvents(new Float32Array([StuntEvent.Landed, 4, 3.8, 6.3, chain])),
+    ...[44, 333, 222, 24, 342].map(
+      (chain) =>
+        stuntToastForEvents(new Float32Array([StuntEvent.Landed, 4, 3.8, 6.3, chain]))?.text,
     ),
     stunt(StuntEvent.Aborted, 3, RefusedReason.ControlLost),
     ...Object.values(HOP_BLOCKED_TEXT),
     ...Object.values(MODE_TEXT),
-    'hop ready in 1 s',
+    'Hop ready in 1 s',
     MOTION_HINT_TEXT,
     SWIPE_HINT_TEXT,
     'Motion stunts: on',
     'Motion stunts: off',
     approachHintText(60),
     tooSlowWarning(new Float32Array([16, 1, 10, 0, 0])),
-    'respawning',
+    'Respawning…',
     nozzleWhoText(ControllerCode.Ai),
     nozzleWhoText(ControllerCode.Pd),
     savesText(3),

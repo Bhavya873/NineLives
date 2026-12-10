@@ -304,6 +304,10 @@ a {
   gap: 8px;
   font-size: var(--text-m);
 }
+/* The "Wind" caption sits a little closer to its value than to the arrow. */
+#hud-wind .tile-label {
+  margin-right: -2px;
+}
 #hud-wind-arrow,
 #hud-wind-arrow svg {
   display: block;
@@ -329,13 +333,50 @@ a {
   font-weight: 400;
   white-space: nowrap;
 }
+/* The event toast: big Barlow Condensed on a darker pane, a coloured edge and text by tone.
+   The text colours are all 4.5:1 or better on the pane even over a bright scene. */
 #hud-messages > #hud-toast {
-  padding: 8px 20px;
-  font-size: var(--text-m);
-  font-weight: 600;
+  --toast-accent: rgb(var(--bone-rgb) / 0.7);
+  padding: 6px 22px 6px 26px;
+  font-family: var(--font-display);
+  font-size: var(--text-l);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: var(--track-1);
+  background:
+    linear-gradient(180deg, rgb(var(--bone-rgb) / 0.1), rgb(var(--bone-rgb) / 0) 45%),
+    rgb(var(--ink-rgb) / 0.62);
+  box-shadow:
+    inset 6px 0 0 var(--toast-accent),
+    inset 0 1px 0 rgb(var(--bone-rgb) / 0.38),
+    0 8px 24px rgb(0 0 0 / 0.35);
+  animation: toast-in 150ms ease-out;
 }
-#hud-toast[data-tone='danger'] {
+#hud-messages > #hud-toast[data-tone='success'] {
+  --toast-accent: var(--green);
+  color: var(--green);
+}
+#hud-messages > #hud-toast[data-tone='danger'] {
+  --toast-accent: var(--red);
   color: var(--red);
+}
+#hud-messages > #hud-toast[data-leaving='true'] {
+  animation: toast-out 200ms ease-in forwards;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+  }
 }
 /* Rust beside the text, not in it: small rust text on a dark pane misses 4.5:1. */
 #hud-too-slow,
@@ -366,12 +407,31 @@ a {
   margin: 0;
   font-size: var(--text-l);
 }
-#paused a {
+/* "Watch the AI train": a secondary glass button, the same look as the card buttons. */
+#paused a.button {
   display: inline-block;
   margin-top: 12px;
+  padding: 8px 22px;
+  border: var(--tile-border) solid rgb(var(--bone-rgb) / 0.6);
+  border-radius: var(--radius-control);
+  background: rgb(var(--ink-rgb) / var(--glass-tint));
   color: var(--sand);
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: var(--text-s);
+  font-weight: 700;
+  letter-spacing: var(--track-2);
+  text-decoration: none;
+  text-transform: uppercase;
   pointer-events: auto;
+}
+#paused a.button:hover {
+  background: var(--sand);
+  color: var(--slate);
+}
+/* A slim ring that follows the rounded corners, only for keyboard focus. */
+#paused a.button:focus-visible {
+  outline: 2px solid var(--sand);
+  outline-offset: 3px;
 }
 
 /* Title and game-over: a dark scrim over the scene, with one glass card to look through. */
@@ -525,6 +585,11 @@ a {
   #hud-messages {
     top: 116px;
   }
+  /* The 32 px toast is too wide for a phone: the 20 px step. */
+  #hud-messages > #hud-toast {
+    padding: 4px 16px 4px 20px;
+    font-size: var(--text-m);
+  }
   .wordmark {
     font-size: var(--text-l);
   }
@@ -543,6 +608,11 @@ a {
     scroll-behavior: auto !important;
   }
   #hud-air.low #hud-air-fill {
+    animation: none;
+  }
+  /* No pop-in, and no fade that would cut the toast short: it just appears and disappears. */
+  #hud-messages > #hud-toast,
+  #hud-messages > #hud-toast[data-leaving='true'] {
     animation: none;
   }
 }

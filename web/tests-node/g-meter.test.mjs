@@ -40,17 +40,17 @@ test('the AI badge shows only for flag 1', () => {
 test('too-slow warning comes from event 16 and times out', () => {
   assert.equal(tooSlowWarning(new Float32Array([15, 2, 0, 0, 0])), null);
   const events = new Float32Array([16, 3, 10, 0, 0]);
-  assert.equal(tooSlowWarning(events), 'too slow');
+  assert.equal(tooSlowWarning(events), 'Too slow');
   const state = newTooSlowState();
-  assert.match(updateTooSlow(state, events, 5), /too slow/);
-  assert.match(updateTooSlow(state, new Float32Array(0), 7), /too slow/);
+  assert.match(updateTooSlow(state, events, 5), /too slow/i);
+  assert.match(updateTooSlow(state, new Float32Array(0), 7), /too slow/i);
   assert.equal(updateTooSlow(state, new Float32Array(0), 9), '');
 });
 
 test('the approach hint names the needed speed before the piece and is empty at 0', () => {
   assert.equal(approachHintText(0), '');
   assert.equal(approachHintText(Number.NaN), '');
-  assert.equal(approachHintText(14), 'need 51 km/h');
+  assert.equal(approachHintText(14), 'Need 51 km/h');
 });
 
 test('scrape events give their normal speeds; sparks burst, fall and die', () => {

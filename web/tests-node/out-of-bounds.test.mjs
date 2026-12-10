@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import { countOutOfBoundsCrashes, hasRealCrash } from '../src/game/out-of-bounds.ts';
 import { grantFreeRespawns, LIVES, livesLeft } from '../src/ui/lives.ts';
-import { toastForEvents, toastTone } from '../src/ui/toasts.ts';
+import { toastForEvents } from '../src/ui/toasts.ts';
 import { CrashCode, EventKind } from './load-wasm.mjs';
 
 /** One crash event: [kind, cause, 0, 0, 0]. */
@@ -48,9 +48,9 @@ test('flying out nine times in a row never ends the run', () => {
   }
 });
 
-test('the toast says back in bounds, in the plain tone', () => {
-  const text = toastForEvents(new Float32Array(crash(CrashCode.OutOfBounds)));
+test('the toast says back in bounds, in the neutral tone', () => {
+  const toast = toastForEvents(new Float32Array(crash(CrashCode.OutOfBounds)));
 
-  assert.equal(text, 'back in bounds');
-  assert.equal(toastTone(text), 'plain');
+  assert.equal(toast?.text, 'Back in bounds');
+  assert.equal(toast?.tone, 'neutral');
 });

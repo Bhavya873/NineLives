@@ -11,9 +11,9 @@ const KM_PER_H_PER_M_PER_S = 3.6;
 /** What the alert says when a Hop is unavailable, by wasm `HopBlocked` value. */
 export const HOP_BLOCKED_TEXT: Record<number, string> = {
   [HopBlocked.No]: '',
-  [HopBlocked.NotOnGround]: 'wheels down first',
-  [HopBlocked.Cooldown]: 'hop ready soon',
-  [HopBlocked.NoAir]: 'no air to hop',
+  [HopBlocked.NotOnGround]: 'Wheels down first',
+  [HopBlocked.Cooldown]: 'Hop ready soon',
+  [HopBlocked.NoAir]: 'No air to hop',
 };
 
 /** Mode names, by wasm `ModeCode` value. */
@@ -114,10 +114,10 @@ function statusText(values: HudValues): string {
 /** A short note while something is unavailable: respawning, or why Hop won't fire. */
 function alertText(values: HudValues): string {
   if (values.crashed) {
-    return 'respawning';
+    return 'Respawning…';
   }
   if (values.hopBlocked === HopBlocked.Cooldown && values.hopCooldownS > 0) {
-    return `hop ready in ${Math.ceil(values.hopCooldownS)} s`;
+    return `Hop ready in ${Math.ceil(values.hopCooldownS)} s`;
   }
   return HOP_BLOCKED_TEXT[values.hopBlocked] ?? '';
 }

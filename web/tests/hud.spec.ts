@@ -114,7 +114,7 @@ test('the HUD warns before a piece that needs more speed, and the warning clears
 
   // The ramp is 60 m ahead of a car at rest: inside the 80 m look-ahead, far too slow.
   await loadCourse(page, rampCourseJson(60));
-  await expect(page.locator('#hud-too-slow')).toContainText('need 216 km/h', { timeout: 15_000 });
+  await expect(page.locator('#hud-too-slow')).toContainText('Need 216 km/h', { timeout: 15_000 });
 
   // A course whose ramp is 300 m away is outside the look-ahead: the warning goes.
   await loadCourse(page, rampCourseJson(300));
@@ -153,7 +153,7 @@ test('flying out of bounds respawns for free with a back in bounds toast', async
         page.evaluate(() => (window as unknown as { toastsSeen: string[] }).toastsSeen.join('|')),
       { timeout: 90_000 },
     )
-    .toContain('back in bounds');
+    .toContain('Back in bounds');
   await page.keyboard.up('ArrowUp');
 
   await expect(page.locator('#hud-hearts .heart.lost')).toHaveCount(0);

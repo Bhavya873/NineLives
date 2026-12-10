@@ -4,6 +4,8 @@
 // it runs in plain Node and builds before the planner lands. Event kinds are the numbers
 // frozen in docs/contracts/events-hud.md.
 import { FLOATS_PER_EVENT } from '../wasm-bridge/sim-events.ts';
+// Type only, so the import is erased and this file still runs in plain Node.
+import type { ToastMessage } from '../ui/toasts.ts';
 
 /** A queued request that is not resolved within this many seconds is dropped. */
 export const STUNT_REQUEST_TIMEOUT_S = 3;
@@ -147,32 +149,40 @@ export function stuntMoveName(codes: number[]): string {
   return classes.join(' + ');
 }
 
+/** `text` with its first letter capitalised ("back flip" becomes "Back flip"). */
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** The toast for a batch of drained events (last stunt event wins), or null. */
-export function stuntToastForEvents(events: Float32Array): string | null {
-  let text: string | null = null;
+export function stuntToastForEvents(events: Float32Array): ToastMessage | null {
+  let message: ToastMessage | null = null;
   for (let start = 0; start < events.length; start += FLOATS_PER_EVENT) {
     const kind = events[start];
     const code = events[start + 1] ?? -1;
     if (kind === StuntEvent.Landed) {
       // [Landed, stunt_code, peak_g, rotation_rad, chain]; the g number stays out of the toast
-      text = stuntMoveName(chainCodes(events[start + 4] ?? 0, code));
+      message = {
+        text: capitalise(stuntMoveName(chainCodes(events[start + 4] ?? 0, code))),
+        tone: 'success',
+      };
     } else if (kind === StuntEvent.Refused) {
       // [Refused, stunt_code, reason]
       const reason = events[start + 2];
       if (reason === RefusedReason.LandingBlocked) {
-        text = 'landing blocked';
+        message = { text: 'Landing blocked', tone: 'neutral' };
       } else if (reason === RefusedReason.NotEnoughTime) {
-        text = 'not enough time';
+        message = { text: 'Not enough time', tone: 'neutral' };
       } else if (reason !== RefusedReason.Expired) {
-        text = 'not enough air';
+        message = { text: 'Not enough air', tone: 'neutral' };
       }
     } else if (kind === StuntEvent.Aborted) {
       // [Aborted, stunt_code, reason, rotation_rad, chain]
-      text =
-        events[start + 2] === RefusedReason.LandingBlocked ? 'landing blocked' : 'stunt aborted';
+      const blocked = events[start + 2] === RefusedReason.LandingBlocked;
+      message = { text: blocked ? 'Landing blocked' : 'Stunt aborted', tone: 'neutral' };
     }
   }
-  return text;
+  return message;
 }
 
 /**

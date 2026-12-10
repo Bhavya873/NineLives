@@ -236,6 +236,11 @@
     padding: calc(6 * var(--u)) calc(14 * var(--u));
     font-size: var(--text-s);
   }
+  /* The event toast drops from the 32 px step to the 20 px step on a phone. */
+  :root[data-touch='on'] #hud-messages > #hud-toast {
+    padding: calc(4 * var(--u)) calc(14 * var(--u)) calc(4 * var(--u)) calc(18 * var(--u));
+    font-size: var(--text-m);
+  }
   /* One line only: a message hides every message after it (the toast comes first). */
   :root[data-touch='on'] #hud-messages > .glass:not([hidden]) ~ .glass {
     display: none;

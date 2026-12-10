@@ -50,7 +50,7 @@
         <span id="hud-saves-label" class="tile-label">saves</span>
       </div>
     </div>
-    <!-- Top-centre: toasts and hints, one stack, off the road. -->
+    <!-- Top-centre: one stack, off the road. The big event toast sits on top; small hints sit under it. -->
     <div id="hud-messages" role="status">
       <div id="hud-toast" class="glass" hidden></div>
       <div id="hud-too-slow" class="glass" hidden></div>
@@ -139,6 +139,7 @@
           <path d="M0 -10 L7 2 L2 1 L2 10 L-2 10 L-2 1 L-7 2 Z" fill="currentColor" />
         </svg>
       </span>
+      <span class="tile-label">Wind</span>
       <span id="hud-wind-label" class="num">Off</span>
     </button>
     <div id="hud-perf" class="glass" hidden></div>
@@ -200,7 +201,7 @@
       <h2 id="paused-title" class="tile-display">
         Paused<span class="keys-only"> - Esc to resume</span>
       </h2>
-      <a href="./viewer.html">Watch the AI train</a>
+      <a class="button" href="./viewer.html">Watch the AI train</a>
       <div id="paused-touch" class="touch-only">
         <button type="button" id="paused-resume" class="primary">Resume</button>
         <button type="button" id="paused-drop">Drop test</button>
