@@ -77,8 +77,8 @@ export function parseCurve(value: unknown): CurveFile {
 }
 
 const WIDTH = 320;
-const HEIGHT = 140;
-const PAD = { left: 34, right: 10, top: 10, bottom: 24 };
+const HEIGHT = 162;
+const PAD = { left: 34, right: 10, top: 10, bottom: 44 };
 
 /** An SVG (as text) of `stage`'s success rate against training steps; the best point is
  * filled rust. Rates run 0..100 % up the page. */
@@ -105,9 +105,33 @@ export function curveSvg(curve: CurveFile, stage: string): string {
       );
     })
     .join('');
-  const axis = `<text x="${WIDTH / 2}" y="${HEIGHT - 4}" text-anchor="middle" class="chart-text">steps (max ${(maxSteps / 1e6).toFixed(0)}M)</text>`;
+  const axis = stepsAxis(x, maxSteps);
   return (
     `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}" role="img" aria-label="Stage ${stage} success rate per checkpoint">` +
     `${grid}<polyline class="chart-line" points="${line.join(' ')}"/>${dots}${axis}</svg>`
   );
+}
+
+/** The x axis under the plot: ticks at 0, the middle and the end, in millions of steps, and
+ * the axis title below them. */
+function stepsAxis(x: (steps: number) => number, maxSteps: number): string {
+  const baseY = HEIGHT - PAD.bottom;
+  const ticks = [
+    { steps: 0, anchor: 'middle' },
+    { steps: maxSteps / 2, anchor: 'middle' },
+    { steps: maxSteps, anchor: 'end' },
+  ]
+    .map(
+      ({ steps, anchor }) =>
+        `<line x1="${x(steps)}" x2="${x(steps)}" y1="${baseY}" y2="${baseY + 4}" class="chart-grid chart-tick"/>` +
+        `<text x="${x(steps)}" y="${baseY + 16}" text-anchor="${anchor}" class="chart-text">${stepsTick(steps)}</text>`,
+    )
+    .join('');
+  const title = `<text x="${(PAD.left + WIDTH - PAD.right) / 2}" y="${HEIGHT - 4}" text-anchor="middle" class="chart-text">Training steps</text>`;
+  return ticks + title;
+}
+
+/** A tick's label: "0", "30M". */
+function stepsTick(steps: number): string {
+  return steps === 0 ? '0' : `${Number((steps / 1e6).toFixed(1))}M`;
 }

@@ -63,7 +63,7 @@ test('the training viewer flies every stage at once and cars land', async ({ pag
     timeout: SLOW_MACHINE_TIMEOUT_MS,
   });
   await expect(page.locator('#viewer-status')).toContainText('5 stages');
-  await expect(page.locator('#viewer-board')).toContainText('Checkpoint');
+  await expect(page.locator('#viewer-board')).toContainText('Landed / crashed');
   // Five stage panels, one title each.
   await expect(page.locator('.panel-title')).toHaveCount(5);
   await expect(page.locator('.panel-title:visible')).toHaveCount(5);
@@ -125,7 +125,7 @@ test('a stage tab focuses that stage and All shows every stage again', async ({ 
   await page.locator('#stage-tabs button', { hasText: /^D$/ }).click();
 
   await expect(page.locator('.panel-title:visible')).toHaveCount(1);
-  await expect(page.locator('.panel-title:visible')).toContainText('Stage D course');
+  await expect(page.locator('.panel-title:visible')).toContainText('D · Course');
   await expect(page).toHaveURL(/arena=driving/);
   expect(
     await page.evaluate(() =>
@@ -165,7 +165,7 @@ test('clicking a panel title, a number key and Esc move the focus', async ({ pag
 
   await page.keyboard.press('Digit5');
   await expect(page).toHaveURL(/arena=flight/);
-  await expect(page.locator('.panel-title:visible')).toContainText('Stage F flip plate');
+  await expect(page.locator('.panel-title:visible')).toContainText('F · Flip plate');
   // Stage F flights end within seconds; the cars land.
   await expect
     .poll(async () => (await readStage(page, 'flight'))?.landed ?? 0, {
@@ -183,7 +183,7 @@ test('?arena=driving opens focused on Stage D and has no Gauntlet anywhere', asy
   await expect(page.locator('.panel-title:visible')).toHaveCount(1, {
     timeout: SLOW_MACHINE_TIMEOUT_MS,
   });
-  await expect(page.locator('.panel-title:visible')).toContainText('Stage D course');
+  await expect(page.locator('.panel-title:visible')).toContainText('D · Course');
   await expect(page.locator('body')).not.toContainText(/gauntlet/i);
 
   // The old Gauntlet link now opens the all-stages view.

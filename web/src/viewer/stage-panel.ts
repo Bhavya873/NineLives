@@ -59,6 +59,8 @@ export interface StagePanel {
   /** Landed and crashed cars of each checkpoint row. */
   landed: number[];
   crashed: number[];
+  /** Cars of the whole crowd that have neither landed nor crashed yet (flying or driving). */
+  flying: number;
   /** Where the cars are, for the camera: the mean of the running cars, and the leader. */
   centre: { x: number; z: number; cars: number };
   leader: { x: number; z: number } | null;
@@ -129,6 +131,7 @@ function newPanel(
     stepMs: 0,
     landed: config.policies.map(() => 0),
     crashed: config.policies.map(() => 0),
+    flying: 0,
     centre: { x: 0, z: 0, cars: 0 },
     leader: null,
     error: failure,
@@ -264,15 +267,18 @@ export function updateStagePanel(panel: StagePanel, realDtS: number, labels: Lab
   const blend = advanceClock(panel.clock, realDtS);
   view.labels = labels;
   const centre = { x: 0, z: 0, cars: 0 };
+  let flying = 0;
   beginCrowdFrame(view);
   panel.rows.forEach((row, index) => {
     updateCrowdRow(view, index, row, blend);
     panel.landed[index] = count(row.outcomes, CrowdOutcome.Landed);
     panel.crashed[index] = count(row.outcomes, CrowdOutcome.Crashed);
     addRunningCars(centre, row.latestChassis, row.outcomes);
+    flying += count(row.outcomes, CrowdOutcome.Running);
   });
   endCrowdFrame(view);
   panel.centre = centre;
+  panel.flying = flying;
   const leader = pickCrowdLeader(
     panel.rows.map((row) => ({ poses: row.latestChassis, outcomes: row.outcomes })),
     FLOATS_PER_POSE,
