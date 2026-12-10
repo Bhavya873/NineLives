@@ -105,7 +105,7 @@ export function curveSvg(curve: CurveFile, stage: string): string {
       );
     })
     .join('');
-  const axis = stepsAxis(x, maxSteps);
+  const axis = points.length > 0 ? stepsAxis(x, maxSteps) : '';
   return (
     `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}" role="img" aria-label="Stage ${stage} success rate per checkpoint">` +
     `${grid}<polyline class="chart-line" points="${line.join(' ')}"/>${dots}${axis}</svg>`
@@ -131,7 +131,13 @@ function stepsAxis(x: (steps: number) => number, maxSteps: number): string {
   return ticks + title;
 }
 
-/** A tick's label: "0", "30M". */
-function stepsTick(steps: number): string {
-  return steps === 0 ? '0' : `${Number((steps / 1e6).toFixed(1))}M`;
+/** A tick's label for a step count: "0", "40k", "5M", "150M". */
+export function stepsTick(steps: number): string {
+  if (steps === 0) {
+    return '0';
+  }
+  if (steps < 1e6) {
+    return `${Math.round(steps / 1e3)}k`;
+  }
+  return `${Number((steps / 1e6).toFixed(1))}M`;
 }

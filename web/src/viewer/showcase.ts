@@ -1,30 +1,13 @@
-// Stage tabs and showcase seeds (plan G5). The tabs are the curve's stages A-F; the crowd can
-// fly stages A, B, D and F (C and E build a course or Chaos knocks per seed, so one shared
-// course cannot be drawn for them), so the other tabs show
-// the curve alone. Showcase seeds are the first seed of the drops each tab starts on, chosen
+// Curve stages and showcase seeds (plan G5). The curve file has stages A-F; the crowd can fly
+// stages A, B, D and F (C and E build a course or Chaos knocks per seed, so one shared course
+// cannot be drawn for them), so each panel maps to one curve stage (`arenaTab`) and C and E
+// are not shown. Showcase seeds are the first seed of the drops each tab starts on, chosen
 // by `scripts/choose-showcase-seeds.mjs` and committed in `showcase.json`, so every visit
 // opens on the same reproducible round. Pure.
 import type { ArenaKind } from './arena-choice.ts';
 
-/** The stage tabs, left to right. */
-export const STAGE_TABS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
-export type StageTab = (typeof STAGE_TABS)[number];
-
-/** The arena a tab's crowd flies, or null when the crowd cannot fly that stage. */
-export function tabArena(tab: StageTab): ArenaKind | null {
-  switch (tab) {
-    case 'A':
-      return 'flat';
-    case 'B':
-      return 'side';
-    case 'D':
-      return 'driving';
-    case 'F':
-      return 'flight';
-    default:
-      return null;
-  }
-}
+/** The curve's stage letters. */
+export type StageTab = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 
 /** The tab an arena belongs to (the obstacle arena is Stage A). */
 export function arenaTab(kind: ArenaKind): StageTab {

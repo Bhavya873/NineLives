@@ -69,6 +69,23 @@ export function arenaLabel(kind: ArenaKind): string {
   return `${arenaCode(kind)} \u00b7 ${arenaName(kind)}`;
 }
 
+/** Line 2 of a panel's title while its stage waits for its first snapshot, or has failed. */
+export const PANEL_STARTING_TEXT = 'Starting…';
+export const PANEL_FAILED_TEXT = 'Failed';
+
+/** Line 2 of a panel's title: "38 of 64 landed" and, while cars are still on their way,
+ * "12 running" (empty once every car has finished). */
+export function panelCountsText(
+  landed: number,
+  cars: number,
+  running: number,
+): { landed: string; running: string } {
+  return {
+    landed: `${landed} of ${cars} landed`,
+    running: running > 0 ? `${running} running` : '',
+  };
+}
+
 /** True if every checkpoint row flies the same drops or the same generated course, so rows
  * compare fairly. On the obstacle arena each row gets its own seeds, so the cars do not sit
  * on top of each other. */

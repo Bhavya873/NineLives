@@ -11,7 +11,13 @@ import {
   StuntEvent,
   RefusedReason,
 } from '../src/game/stunt-requests.ts';
-import { ARENAS, arenaLabel } from '../src/viewer/arena-choice.ts';
+import {
+  ARENAS,
+  PANEL_FAILED_TEXT,
+  PANEL_STARTING_TEXT,
+  arenaLabel,
+  panelCountsText,
+} from '../src/viewer/arena-choice.ts';
 import { approachHintText, tooSlowWarning } from '../src/ui/approach-hud.ts';
 import { MOTION_HINT_TEXT, SWIPE_HINT_TEXT } from '../src/ui/air-hint.ts';
 import { HOP_BLOCKED_TEXT, MODE_TEXT, nozzleWhoText } from '../src/ui/hud.ts';
@@ -79,8 +85,9 @@ function moduleStrings() {
     'Landed / crashed, of 8 drops.',
     'Marked row: best in chart.',
     'Stage A \u00b7 200 drops per point',
-    '38 of 64 landed',
-    '12 running',
+    ...Object.values(panelCountsText(38, 64, 12)),
+    PANEL_STARTING_TEXT,
+    PANEL_FAILED_TEXT,
     'Training steps',
     'camera: crowd',
     'camera: leader',

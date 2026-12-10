@@ -22,6 +22,9 @@ import {
   type ArenaKind,
   arenaFromUrl,
   arenaCode,
+  PANEL_FAILED_TEXT,
+  PANEL_STARTING_TEXT,
+  panelCountsText,
   arenaLabel,
   followsCars,
   searchWithArena,
@@ -476,14 +479,15 @@ function placeLabel(label: PanelLabel, rect: Rect | undefined, panel: StagePanel
  * way, and a thin bar that fills as cars land. */
 function showPanelProgress(label: PanelLabel, panel: StagePanel): void {
   const cars = panel.rowLabels.length * CARS_PER_CHECKPOINT;
-  if (panel.rows.length === 0) {
-    setText(label.landed, 'Starting…');
+  if (panel.error !== null || panel.rows.length === 0) {
+    setText(label.landed, panel.error !== null ? PANEL_FAILED_TEXT : PANEL_STARTING_TEXT);
     setText(label.running, '');
     return;
   }
   const { landed } = stageTotals(panel);
-  setText(label.landed, `${landed} of ${cars} landed`);
-  setText(label.running, panel.flying > 0 ? `${panel.flying} running` : '');
+  const text = panelCountsText(landed, cars, panel.flying);
+  setText(label.landed, text.landed);
+  setText(label.running, text.running);
   const percent = cars > 0 ? Math.round((100 * landed) / cars) : 0;
   const width = `${percent}%`;
   if (label.barFill.style.width !== width) {
@@ -553,6 +557,9 @@ function createStageTab(kind: ArenaKind): HTMLButtonElement {
 /** Left and Right move between the buttons of a tab strip (Tab still reaches each one). */
 function installArrowKeys(strip: HTMLElement): void {
   strip.addEventListener('keydown', (event) => {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) {
+      return;
+    }
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (step === 0) {
       return;
