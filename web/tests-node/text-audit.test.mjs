@@ -80,7 +80,7 @@ function moduleStrings() {
     'Marked row: best in chart.',
     'Stage A \u00b7 200 drops per point',
     '38 of 64 landed',
-    '12 still running',
+    '12 running',
     'Training steps',
     'camera: crowd',
     'camera: leader',

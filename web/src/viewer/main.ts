@@ -23,7 +23,6 @@ import {
   arenaFromUrl,
   arenaCode,
   arenaLabel,
-  arenaName,
   followsCars,
   searchWithArena,
 } from './arena-choice.ts';
@@ -78,7 +77,7 @@ interface PanelLabel {
   heading: HTMLElement;
   /** "38 of 64 landed". */
   landed: HTMLElement;
-  /** "12 still running", empty once every car has finished. */
+  /** "12 running", empty once every car has finished. */
   running: HTMLElement;
   /** The filled part of the thin progress bar under the counts. */
   barFill: HTMLElement;
@@ -473,7 +472,7 @@ function placeLabel(label: PanelLabel, rect: Rect | undefined, panel: StagePanel
   showPanelProgress(label, panel);
 }
 
-/** Line 2 of a panel's title: "38 of 64 landed", "12 still running" while cars are on their
+/** Line 2 of a panel's title: "38 of 64 landed", "12 running" while cars are on their
  * way, and a thin bar that fills as cars land. */
 function showPanelProgress(label: PanelLabel, panel: StagePanel): void {
   const cars = panel.rowLabels.length * CARS_PER_CHECKPOINT;
@@ -484,7 +483,7 @@ function showPanelProgress(label: PanelLabel, panel: StagePanel): void {
   }
   const { landed } = stageTotals(panel);
   setText(label.landed, `${landed} of ${cars} landed`);
-  setText(label.running, panel.flying > 0 ? `${panel.flying} still running` : '');
+  setText(label.running, panel.flying > 0 ? `${panel.flying} running` : '');
   const percent = cars > 0 ? Math.round((100 * landed) / cars) : 0;
   const width = `${percent}%`;
   if (label.barFill.style.width !== width) {
@@ -632,14 +631,10 @@ function headerCell(text: string): HTMLElement {
   return cell;
 }
 
-/** A stage's column heading: its code over its name, the same words as its panel and tab. */
+/** A stage's column heading: its code only (as short as the tab); the full name is the tooltip. */
 function stageHeaderCell(kind: ArenaKind): HTMLElement {
   const cell = headerCell(arenaCode(kind));
   cell.title = arenaLabel(kind);
-  const name = document.createElement('span');
-  name.className = 'board-name';
-  name.textContent = arenaName(kind);
-  cell.appendChild(name);
   return cell;
 }
 
