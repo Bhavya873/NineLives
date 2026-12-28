@@ -329,6 +329,22 @@ def test_a_quoted_randomize_flag_is_refused_instead_of_meaning_true(tmp_path):
         run(tmp_path, path)
 
 
+@pytest.mark.parametrize(("cars", "accepted"), [(4096, True), (4097, False)])
+def test_at_most_4096_cars_are_accepted(tmp_path, cars, accepted):
+    from ninelives.train_config import load_train_config
+
+    config = yaml.safe_load(small_config(tmp_path, 1024).read_text())
+    config["ppo"]["n_envs"] = cars
+    path = tmp_path / "cars.yaml"
+    path.write_text(yaml.safe_dump(config))
+
+    if accepted:
+        assert load_train_config(path).ppo.n_envs == cars
+    else:
+        with pytest.raises(ValueError, match="n_envs must be at most 4096"):
+            load_train_config(path)
+
+
 def test_a_fresh_policy_starts_with_its_thrusters_off():
     import gymnasium as gym
     from stable_baselines3 import PPO

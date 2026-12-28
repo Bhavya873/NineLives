@@ -347,8 +347,10 @@ the crowd and the eval agree. Raise the limit only after logging a Hybrid eval a
 
 ### 7.1 Batched environment
 
-`BatchedSim(n_envs, config_json, seed)` (`crates/nl-py`) owns N independent episodes and steps
-them in parallel with rayon. Actions arrive as an N × 10 array in [−1, 1]. An environment that
+`BatchedSim(n_envs, config_json, seed, threads=None)` (`crates/nl-py`) owns N independent episodes and steps
+them in parallel with rayon. With `threads`, `step` splits them into that many equal blocks
+(sizes differ by at most one) on a pool of its own; training passes the number of performance
+cores. Results do not depend on `threads`. Actions arrive as an N × 10 array in [−1, 1]. An environment that
 ends returns its terminal observation in `info` and its reset observation in `obs`. Each finished
 episode is reported as a JSON row with the same fields as the eval results. Python reads no
 physics files: the TOML texts are passed in as one JSON config.

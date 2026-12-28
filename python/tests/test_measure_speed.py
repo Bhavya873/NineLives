@@ -73,3 +73,41 @@ def test_a_tiny_real_run_writes_the_results_file(tmp_path):
         assert len(row["repeats"]) == 2
         assert row["steps_per_second"] > 0
         assert row["peak_memory_bytes"] > 10_000_000
+
+
+def tiny_config(tmp_path):
+    raw = yaml.safe_load((REPO_ROOT / "configs/train/base.yaml").read_text())
+    raw["ppo"].update(n_steps=16, batch_size=16, n_epochs=1)
+    config = tmp_path / "tiny.yaml"
+    config.write_text(yaml.safe_dump(raw))
+    return config
+
+
+def test_before_writes_both_reports_and_other_settings_are_refused(tmp_path, capsys):
+    args = ["--cars", "2", "--config", str(tiny_config(tmp_path)), "--repeats", "2"]
+    before, both = tmp_path / "before.json", tmp_path / "both.json"
+    measure_speed.main([*args, "--min-steps", "100", "--out", str(before)])
+
+    measure_speed.main([*args, "--min-steps", "100", "--before", str(before), "--out", str(both)])
+
+    report = json.loads(both.read_text())
+    assert report["before"] == json.loads(before.read_text())
+    assert [row["cars"] for row in report["after"]["results"]] == [2]
+    assert report["after"]["machine"]["performance_cores"] > 0
+
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        measure_speed.main([*args, "--min-steps", "200", "--before", str(before)])
+    assert "min_steps" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("key", ["cars", "config", "seed", "ppo", "min_steps"])
+def test_each_differing_setting_is_named(key):
+    report = {"config": "a.yaml", "seed": 0, "ppo": {"gamma": 0.99}, "min_steps": 100}
+    before = {**report, "results": [{"cars": 2}]}
+    assert measure_speed.differences(before, report, [2]) == []
+
+    if key == "cars":
+        assert measure_speed.differences(before, report, [4]) == ["cars"]
+    else:
+        assert measure_speed.differences({**before, key: "other"}, report, [2]) == [key]

@@ -80,6 +80,44 @@ def test_an_ended_env_restarts_and_hands_back_its_last_observation():
     assert info["TimeLimit.truncated"] == timed_out
 
 
+def test_splitting_the_envs_over_threads_changes_no_result():
+    config = load_sim_config()
+    # 13 cars do not divide evenly over 6 threads.
+    sims = [BatchedSim(13, config, 4, threads=threads) for threads in (None, 1, 6)]
+    first = [sim.reset() for sim in sims]
+    assert all(np.array_equal(obs, first[0]) for obs in first)
+
+    rng = np.random.default_rng(4)
+    ended = np.zeros(13, dtype=bool)
+    for _ in range(STEPS):
+        actions = random_actions(rng, 13)
+        expected, *others = [sim.step(actions) for sim in sims]
+        ended |= expected[4]["done"]
+        for result in others:
+            for array, expected_array in zip(result[:4], expected[:4], strict=True):
+                assert np.array_equal(array, expected_array)
+            for key in ("done", "terminal_obs", "reward_terms"):
+                assert np.array_equal(result[4][key], expected[4][key])
+            assert result[4]["episode"] == expected[4]["episode"]
+    assert ended.all(), "some env never restarted"
+
+
+def test_zero_threads_are_refused():
+    with pytest.raises(ValueError, match="threads"):
+        BatchedSim(2, load_sim_config(), 0, threads=0)
+
+
+def test_4096_cars_reset_and_step():
+    env = NineLivesVecEnv(n_envs=4096)
+
+    assert env.reset().shape == (4096, 43)
+    obs, rewards, dones, infos = env.step(np.zeros((4096, 10), dtype=np.float32))
+
+    assert obs.shape == (4096, 43)
+    assert rewards.shape == dones.shape == (4096,)
+    assert len(infos) == 4096
+
+
 def test_observations_stay_inside_the_observation_space():
     env = NineLivesVecEnv(n_envs=8, seed=2)
     obs = env.reset()

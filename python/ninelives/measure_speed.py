@@ -4,7 +4,8 @@
 
 Each measurement runs real PPO training (rollouts and updates) in a fresh process, so
 one car count's peak memory does not carry into the next. The result, with machine
-details, goes to results/training_speed.json. Exits 1 if the repeats of any car count
+details, goes to results/training_speed.json. `--before` writes an earlier report and
+this one side by side. Exits 1 if the repeats of any car count
 differ by more than `ALLOWED_SPREAD`.
 """
 
@@ -31,6 +32,7 @@ import torch
 from stable_baselines3.common.callbacks import BaseCallback
 
 from ninelives.callbacks import CurriculumCallback, FiniteCheckCallback
+from ninelives.env import performance_cores
 from ninelives.provenance import git_sha
 from ninelives.sim_config import REPO_ROOT
 from ninelives.train import make_vec_env, new_run
@@ -164,6 +166,7 @@ def machine_details() -> dict[str, Any]:
     return {
         "cpu": cpu_name(),
         "logical_cores": os.cpu_count(),
+        "performance_cores": performance_cores(),
         "total_memory_bytes": os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE"),
         "os": f"{'macOS' if system == 'Darwin' else system} {release}",
         "arch": platform.machine(),
@@ -189,6 +192,15 @@ def settings(config: TrainConfig) -> dict[str, Any]:
     ppo = asdict(config.ppo)
     del ppo["n_envs"]  # set per car count
     return ppo
+
+
+def differences(before: dict[str, Any], report: dict[str, Any], cars: list[int]) -> list[str]:
+    """The settings in which an earlier report differs from this run, which would make
+    their speeds not comparable."""
+    names = [key for key in ("config", "seed", "ppo", "min_steps") if before[key] != report[key]]
+    if [row["cars"] for row in before["results"]] != cars:
+        names.insert(0, "cars")
+    return names
 
 
 def table(results: list[dict[str, Any]]) -> str:
@@ -230,6 +242,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--min-steps", type=at_least(1), default=1_000_000, help="steps timed per run, at least"
     )
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "results/training_speed.json")
+    parser.add_argument(
+        "--before",
+        type=Path,
+        help='an earlier report: --out then holds {"before": that, "after": this run}',
+    )
     args = parser.parse_args(argv)
     if len(set(args.cars)) != len(args.cars):
         parser.error("--cars lists a number twice")
@@ -252,6 +269,17 @@ def main(argv: list[str] | None = None) -> int:
         "allowed_spread": ALLOWED_SPREAD,
         "machine": machine_details(),
     }
+    before = None
+    if args.before is not None:
+        before = json.loads(args.before.read_text())
+        # Through JSON, as the earlier report went. Checked first: measuring takes minutes.
+        different = differences(before, json.loads(json.dumps(report)), args.cars)
+        if different:
+            print(
+                f"{args.before} is not comparable: different {', '.join(different)}",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
     repeats: dict[int, list[dict[str, Any]]] = {cars: [] for cars in args.cars}
     # Repeats outside, car counts inside: slow drift of the machine hits every count.
     for repeat in range(args.repeats):
@@ -268,7 +296,8 @@ def main(argv: list[str] | None = None) -> int:
     report["machine"]["torch_threads"] = threads[0]
     report["results"] = [summarize(cars, repeats[cars]) for cars in args.cars]
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(report, indent=2) + "\n")
+    written = report if before is None else {"before": before, "after": report}
+    args.out.write_text(json.dumps(written, indent=2) + "\n")
     print(table(report["results"]))
     return 0 if all(row["agrees"] for row in report["results"]) else 1
 
