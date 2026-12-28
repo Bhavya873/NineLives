@@ -110,7 +110,7 @@ test('pickShowcase: most landed, then biggest gain, then lowest seed', () => {
 
 test('each arena belongs to one curve stage', () => {
   assert.equal(arenaTab('side'), 'B');
-  assert.equal(arenaTab('obstacles'), 'A');
+  assert.equal(arenaTab('obstacles'), 'arena');
   assert.equal(arenaTab('driving'), 'D');
 });
 

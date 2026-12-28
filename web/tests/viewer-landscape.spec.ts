@@ -90,11 +90,15 @@ for (const size of [
       await openViewerLayout(page);
 
       await test.step('the side column and the panel titles do not overlap', async () => {
-        const side = await readOne(page, '#viewer-side');
+        const sides = await Promise.all(
+          ['#viewer-head', '#stage-tabs', '#viewer-side'].map((part) => readOne(page, part)),
+        );
         const titles = await readVisible(page, '.panel-title');
         expect(titles).toHaveLength(5);
         titles.forEach(({ box }, i) => {
-          expect(intersects(side.box, box), `panel title ${i} under the side column`).toBe(false);
+          for (const side of sides) {
+            expect(intersects(side.box, box), `panel title ${i} under the side column`).toBe(false);
+          }
           expect(isInside(box, size), `panel title ${i} outside the viewport`).toBe(true);
         });
       });
@@ -103,7 +107,7 @@ for (const size of [
         await expect(page.locator('#viewer-status')).toBeVisible();
         await expect(page.getByRole('link', { name: /back to game/i })).toBeVisible();
         await expect(page.locator('#camera-toggle')).toBeVisible();
-        await expect(page.locator('#curve-panel')).toBeHidden();
+        await expect(page.locator('#results')).toBeHidden();
         await expect(page.locator('#viewer-board')).toBeHidden();
       });
 
@@ -134,7 +138,7 @@ test.describe('1280x720 desktop', () => {
   test('the chart and the board stay visible', async ({ page }) => {
     test.setTimeout(2 * PAGE_READY_TIMEOUT_MS);
     await openViewerLayout(page);
-    await expect(page.locator('#curve-panel')).toBeVisible();
+    await expect(page.locator('#results')).toBeVisible();
     await expect(page.locator('#viewer-board')).toBeVisible();
   });
 });

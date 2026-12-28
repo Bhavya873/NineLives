@@ -15,7 +15,7 @@ import {
   ARENAS,
   PANEL_FAILED_TEXT,
   PANEL_STARTING_TEXT,
-  arenaLabel,
+  arenaName,
   panelCountsText,
 } from '../src/viewer/arena-choice.ts';
 import { approachHintText, tooSlowWarning } from '../src/ui/approach-hud.ts';
@@ -23,7 +23,7 @@ import { MOTION_HINT_TEXT, SWIPE_HINT_TEXT } from '../src/ui/air-hint.ts';
 import { HOP_BLOCKED_TEXT, MODE_TEXT, nozzleWhoText } from '../src/ui/hud.ts';
 import { savesText } from '../src/ui/lives.ts';
 import { BACK_IN_BOUNDS_TEXT, NO_AIR_TEXT, toastForEvents } from '../src/ui/toasts.ts';
-import { CURVE_LABEL } from '../src/viewer/curve.ts';
+import { changeText } from '../src/viewer/results.ts';
 import { ControllerCode, CrashCode, EventKind } from './load-wasm.mjs';
 
 const MAX_WORDS = 6;
@@ -78,19 +78,28 @@ function moduleStrings() {
     nozzleWhoText(ControllerCode.Ai),
     nozzleWhoText(ControllerCode.Pd),
     savesText(3),
-    ...ARENAS.map(arenaLabel),
-    CURVE_LABEL,
+    ...ARENAS.map(arenaName),
+    ...ARENAS.map((kind) => `${arenaName(kind)}: test landings`),
     '8 checkpoints \u00b7 5 stages',
-    'Training replay',
-    'Landed / crashed, of 8 drops.',
-    'Marked row: best in chart.',
-    'Stage A \u00b7 200 drops per point',
+    'From 2M to 60M steps.',
+    'All stages',
+    'Each car stays in place.',
+    'Same drives, so cars overlap.',
+    'after 60M steps',
+    changeText(0.59, 0.64),
+    changeText(0.995, 0.995),
+    'Full scale. 200 drops each. Rust: best.',
+    'What the AI adds',
+    'Autopilot alone',
+    'Autopilot with the AI',
+    'Final model. 1,000 other drops.',
+    'No test results found.',
+    'Landed this round, of 8',
     ...Object.values(panelCountsText(38, 64, 12)),
     PANEL_STARTING_TEXT,
     PANEL_FAILED_TEXT,
-    'Training steps',
-    'camera: crowd',
-    'camera: leader',
+    'Camera: all cars',
+    'Camera: leading car',
     'Out of lives - 12 saves',
   ].filter((text) => typeof text === 'string' && text !== '');
 }

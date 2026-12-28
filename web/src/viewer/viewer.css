@@ -1,14 +1,11 @@
-/* Styles of the training viewer page (viewer.html): slate tickets over the dark scene.
-   Tokens and the .tile ticket come from src/ui/theme.css (linked first by viewer.html).
-   A tile is a flat slate panel with a thin edge and square corners; its focus rings and inset marks
-   sit inside the edge. */
+/* Styles of the training viewer page (viewer.html). Tokens come from src/ui/theme.css, linked
+   first. The page is a grid: the views on one side, one flat ink column of words beside them
+   (under them when the window is held upright). Sections are told apart by space and a single
+   hairline, not by boxes. main.ts draws into whatever box #viewer and #viewer-panels get. */
 
-/* The one source for the side column's size (main.ts reads --viewer-side-reserved to size the
-   panels). --viewer-side-width is the column's width; --viewer-side-reserved is how much of the
-   window the panels give up to it (0 where the column floats over them). */
 :root {
-  --viewer-side-width: 336px;
-  --viewer-side-reserved: var(--viewer-side-width);
+  --viewer-side-width: 376px;
+  --viewer-pad: 20px;
 }
 
 html,
@@ -16,402 +13,516 @@ body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  /* the scene's clear colour (main.ts) */
-  background: var(--viewer-scene);
+  background: var(--slate-deep);
+  color: var(--sand);
   font-family: var(--font-text);
+  font-size: var(--text-s);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
 }
-#viewer {
-  position: fixed;
-  inset: 0;
+body {
+  display: grid;
+  height: 100dvh;
+  grid-template:
+    'stage head' auto
+    'stage tabs' auto
+    'stage side' minmax(0, 1fr)
+    / minmax(0, 1fr) var(--viewer-side-width);
 }
 /* display rules below would otherwise beat the hidden attribute */
 [hidden] {
   display: none !important;
 }
-button.tile {
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+button {
   font: inherit;
-  text-align: left;
   cursor: pointer;
 }
 button:focus-visible,
-a:focus-visible {
+a:focus-visible,
+#viewer-side:focus-visible {
   outline: 3px solid var(--sand);
-  outline-offset: -5px;
+  outline-offset: 2px;
 }
 
-/* The titles of the stage panels, laid over the canvas by the page. */
+/* The canvas and, over the same cell, each view's title strip (above its picture). */
+#viewer {
+  grid-area: stage;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+#viewer canvas {
+  display: block;
+}
 #viewer-panels {
-  position: fixed;
-  inset: 0;
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
   pointer-events: none;
 }
 .panel-title {
-  position: absolute;
-  pointer-events: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 150px;
-  padding: 5px 20px 7px 10px;
-  font-size: var(--text-s);
-  line-height: 1.25;
-  white-space: nowrap;
+  position: fixed;
   box-sizing: border-box;
+  height: 48px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr 3px;
+  align-items: center;
+  column-gap: 12px;
+  padding: 0 12px;
+  border: 0;
+  background: var(--slate);
+  color: var(--sand);
+  text-align: left;
+  white-space: nowrap;
   overflow: hidden;
+  pointer-events: auto;
 }
-.panel-title > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.panel-title:focus-visible {
+  outline-offset: -3px;
 }
-.panel-title:hover {
-  background: var(--slate-deep);
+.panel-title:hover .panel-heading {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .panel-heading {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--text-m);
-  letter-spacing: var(--track-1);
-  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-/* Line 2: the landed count on the left, the cars still on their way on the right. */
 .panel-detail {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
+  min-width: 0;
   color: var(--sand-soft);
 }
-.panel-running {
-  color: var(--sand);
+.panel-detail > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-/* A thin bar that fills as cars land. */
+.panel-running,
+.panel-note {
+  display: none;
+}
+/* A view with the stage to itself also says how many cars are still moving. */
+.panel-title.is-alone .panel-running {
+  display: inline;
+}
+.panel-title.is-alone .panel-note:not(:empty) {
+  display: none;
+  color: var(--sand-soft);
+  font-size: var(--text-xs);
+}
 .panel-bar {
-  display: block;
+  grid-column: 1 / -1;
+  grid-row: 2;
   height: 3px;
+  margin: 0 -12px;
   background: var(--slate-line);
 }
 .panel-bar-fill {
   display: block;
-  height: 100%;
   width: 0;
+  height: 100%;
   background: var(--sand);
 }
-
-/* The column on the right: a rail of its own on wide windows (so no empty slab of scene
-   shows), with title, controls, chart, board and a key hint. */
-#viewer-side {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: var(--viewer-side-width);
-  box-sizing: border-box;
-  padding: var(--edge);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow-y: auto;
-  background: var(--slate-deep);
-  border-left: 1px solid var(--slate-line);
-}
-#viewer-side > * {
-  flex: none;
+@media (min-width: 1100px) {
+  .panel-title.is-alone {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .panel-title.is-alone .panel-note:not(:empty) {
+    display: inline;
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .panel-title.is-alone .panel-detail {
+    grid-column: 3;
+    grid-row: 1;
+  }
 }
 
-/* The title block: name and subtitle on the left, the way back on the right. */
+/* What this is and what is playing. */
 #viewer-head {
-  padding: 10px 12px 10px;
+  grid-area: head;
+  padding: 16px var(--viewer-pad) 12px;
 }
 #viewer-head-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: 4px 12px;
 }
 #viewer-title {
-  margin: 0;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: var(--text-m);
-  line-height: 1.1;
-  letter-spacing: var(--track-1);
-  white-space: nowrap;
+  font-size: var(--text-l);
+  line-height: 1;
   text-transform: uppercase;
 }
-#viewer-status {
-  margin: 4px 0 0;
-  color: var(--sand-soft);
-  font-size: var(--text-s);
-  line-height: 1.25;
-}
-/* Back to game: a small secondary button (an outline, not a filled block). */
 #viewer-back {
   display: inline-flex;
   align-items: center;
   min-height: 32px;
-  padding: 0 10px;
-  box-sizing: border-box;
-  border: 1px solid var(--slate-line);
-  border-radius: var(--radius-control);
-  color: var(--sand);
-  font-family: var(--font-display);
-  font-size: var(--text-s);
-  font-weight: 700;
-  letter-spacing: var(--track-1);
-  text-decoration: none;
-  text-transform: uppercase;
+  color: var(--sand-soft);
   white-space: nowrap;
+  text-underline-offset: 4px;
 }
 #viewer-back:hover {
-  background: var(--slate);
-  border-color: var(--sand-soft);
+  color: var(--sand);
+}
+#viewer-about {
+  margin-top: 8px;
+}
+#viewer-about span {
+  display: block;
+}
+#viewer-status {
+  margin-top: 10px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-m);
+}
+#viewer-status.has-problem {
+  color: var(--red);
+  font-family: var(--font-text);
+  font-weight: 400;
+  font-size: var(--text-s);
+}
+#viewer-steps {
+  color: var(--sand-soft);
 }
 
-/* Stage tabs: one segmented control, a segment per panel. */
-#viewer-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-}
+/* The stage switch: named buttons, the shown one filled. */
 #stage-tabs {
+  grid-area: tabs;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--slate-line);
-  border-radius: var(--radius-control);
-  background: var(--slate-deep);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0 var(--viewer-pad) 12px;
 }
 #stage-tabs button {
   min-height: 36px;
   padding: 0 4px;
   border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--sand-soft);
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--text-m);
-  cursor: pointer;
-}
-#stage-tabs button:hover {
+  border-radius: var(--radius-control);
   background: var(--slate);
   color: var(--sand);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-s);
+  white-space: nowrap;
 }
-/* the selected segment is sand with slate text (10.8:1), not a colour */
+#stage-tabs button:hover {
+  background: var(--heart-lost);
+}
+/* sand with slate text (15:1) */
 #stage-tabs button[aria-pressed='true'] {
   background: var(--sand);
   color: var(--slate);
 }
 
-#camera-toggle {
-  min-height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--slate-line);
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--sand);
+#viewer-side {
+  grid-area: side;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--viewer-pad) 16px;
+}
+#viewer-side section {
+  padding: 12px 0;
+  border-top: 1px solid var(--slate-line);
+}
+#results h2,
+#viewer-board caption {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-m);
+  text-align: left;
+}
+#results h3 {
+  margin-top: 14px;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--text-s);
-  letter-spacing: var(--track-1);
-  text-align: left;
-  text-transform: uppercase;
-  cursor: pointer;
 }
-#camera-toggle:hover {
-  background: var(--slate);
-  border-color: var(--sand-soft);
+.headline {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 6px 0 0;
 }
-
-#curve-title {
-  margin: 0 0 4px;
-}
-#curve-chart svg {
+.figure strong {
   display: block;
-  max-width: 100%;
-  height: auto;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-l);
+  line-height: 1.05;
 }
-#curve-chart p {
-  margin: 4px 0 0;
+.figure span,
+.note,
+.source {
   color: var(--sand-soft);
   font-size: var(--text-xs);
 }
-/* The chart's marks: sand on slate, rust for the best checkpoint. */
+.change {
+  margin-top: 4px !important;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  margin-top: 6px;
+}
+.source {
+  overflow-wrap: anywhere;
+}
+.versus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  margin: 2px 0 4px;
+}
+.versus dd {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-align: right;
+}
+/* The chart's marks: sand, rust for the best checkpoint. */
 .chart-grid {
   stroke: var(--slate-line);
   stroke-width: 1;
-  stroke-dasharray: 2 3;
 }
 .chart-tick {
   stroke: var(--sand-soft);
-  stroke-dasharray: none;
 }
 .chart-text {
   fill: var(--sand-soft);
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--text-xs);
-  letter-spacing: var(--track-1);
 }
 .chart-line {
   fill: none;
   stroke: var(--sand);
-  stroke-width: 2.5;
+  stroke-width: 2;
 }
 .chart-dot {
-  fill: var(--slate);
-  stroke: var(--sand);
-  stroke-width: 2;
+  fill: var(--sand);
 }
 .chart-best {
   fill: var(--rust);
   stroke: var(--sand);
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 
-/* The checkpoint board: a ruled table, tabular numerals, right-aligned. */
+/* This round: stages down, checkpoints across. */
 #viewer-board {
   width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  padding: 6px 8px 8px;
+  table-layout: fixed;
+  border-collapse: collapse;
   white-space: nowrap;
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--text-s);
-  font-variant-numeric: tabular-nums;
+}
+#viewer-board caption {
+  margin-bottom: 6px;
+}
+#viewer-board th,
+#viewer-board td {
+  padding: 3px 0;
+  text-align: right;
 }
 #viewer-board th {
-  padding: 2px 4px 3px;
-  border-bottom: 2px solid var(--sand);
   color: var(--sand-soft);
-  font-size: var(--text-s);
-  letter-spacing: var(--track-1);
-  text-transform: uppercase;
-  text-align: right;
-  vertical-align: bottom;
-}
-#viewer-board th:first-child {
-  text-align: left;
-}
-#viewer-board td {
-  padding: 3px 4px;
-  border-bottom: 1px dotted var(--slate-line);
-  text-align: right;
-}
-#viewer-board td:first-child {
-  text-align: left;
-}
-#viewer-board tr:nth-last-child(2) td {
-  border-bottom: 0;
-}
-/* The legend row: small sentences across the whole table. */
-#viewer-board .board-legend td {
-  padding: 8px 4px 0;
-  border-bottom: 0;
-  color: var(--sand-soft);
-  font-family: var(--font-text);
-  font-weight: 400;
+  font-weight: 600;
   font-size: var(--text-xs);
-  line-height: 1.4;
-  text-align: left;
-  white-space: normal;
 }
-/* The best checkpoint on the chart's stage: a sand-edged, lighter row. */
-#viewer-board tr.is-best td {
-  background: rgb(var(--bone-rgb) / 0.12);
+#viewer-board tr > th:first-child {
+  width: 80px;
+  text-align: left;
+}
+#viewer-board th[scope='row'] {
+  color: var(--sand);
+  font-size: var(--text-s);
+}
+#camera-toggle {
+  min-height: 36px;
+  margin-top: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--slate-line);
+  border-radius: var(--radius-control);
+  background: transparent;
   color: var(--sand);
 }
-#viewer-board tr.is-best td:first-child {
-  box-shadow: inset 3px 0 0 var(--rust);
+#camera-toggle:hover {
+  background: var(--slate);
 }
-
-/* A hint at the foot of the rail. */
 #viewer-keys {
-  margin: auto 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--slate-line);
   color: var(--sand-soft);
   font-size: var(--text-xs);
-  line-height: 1.4;
 }
 
-/* F3: the frame rate and the workers' stepping cost, in the same ticket. */
+/* F3: the frame rate and the workers' stepping cost. */
 #hud-perf,
 #hud-perf-steps {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
   font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--text-s);
   white-space: nowrap;
 }
 #hud-perf {
-  top: 8px;
+  bottom: 44px;
 }
 #hud-perf-steps {
-  top: 46px;
+  bottom: 8px;
 }
 
-/* Narrow portrait windows: a slimmer column that floats over the panels, as separate tiles. */
-@media (max-width: 899px) {
+/* Narrower windows held sideways: a slimmer column. */
+@media (max-width: 1099px) {
   :root {
-    --viewer-side-width: 280px;
-    --viewer-side-reserved: 0px;
+    --viewer-side-width: 320px;
+    --viewer-pad: 14px;
   }
-  #viewer-side {
-    padding: var(--edge) var(--edge) var(--edge) 0;
-    background: transparent;
-    border-left: 0;
-    pointer-events: none;
+  #viewer-board tr > th:first-child {
+    width: 72px;
   }
-  #viewer-side > * {
-    pointer-events: auto;
+}
+
+/* Held upright: title, then the views, the stage switch right under them, then the numbers,
+   which scroll on their own so the views stay put. Nothing lies over a picture. */
+@media (max-width: 899px) and (orientation: portrait) {
+  body {
+    grid-template:
+      'head' auto
+      'stage' 54dvh
+      'tabs' auto
+      'side' minmax(0, 1fr)
+      / minmax(0, 1fr);
+  }
+  #stage-tabs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    padding-block: 8px;
+  }
+  #stage-tabs button {
+    min-height: 44px;
+  }
+  #viewer-head {
+    padding-block: 8px;
+  }
+  #viewer-back,
+  #camera-toggle {
+    min-height: 44px;
+  }
+  #viewer-status,
+  #viewer-steps {
+    display: inline;
+    margin: 0 6px 0 0;
+    font-size: var(--text-s);
+  }
+  #viewer-about {
+    margin: 4px 0;
   }
   #viewer-keys {
     display: none;
+  }
+}
+
+/* A tablet held upright: the test results and this round sit side by side. */
+@media (min-width: 600px) and (max-width: 899px) and (orientation: portrait) {
+  #viewer-side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: start;
+    column-gap: 24px;
+  }
+}
+
+/* A phone held upright: one view at a time, shown large (main.ts has the same query). */
+@media (max-width: 599px) and (orientation: portrait) {
+  body {
+    grid-template-rows: auto minmax(280px, 48dvh) auto minmax(0, 1fr);
+  }
+  #stage-tabs {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  #stage-tabs button {
+    flex: 1 1 28%;
+  }
+  #stage-tabs .tab-all {
+    display: none;
+  }
+  /* the picture starts under its title strip */
+  #viewer {
+    margin-top: 48px;
+  }
+  .panel-title {
+    cursor: default;
+  }
+  .panel-title:hover .panel-heading {
+    text-decoration: none;
+  }
+}
+
+/* Short windows held sideways (a phone on its side): only the title, the switch and the
+   camera button fit beside the views. Must come after the rules above. */
+@media (max-height: 499px) and (orientation: landscape) {
+  :root {
+    --viewer-side-width: 260px;
+    --viewer-pad: 8px;
+  }
+  #viewer-head {
+    padding-block: 6px;
   }
   #viewer-title {
     font-size: var(--text-m);
   }
-  #viewer-board {
-    padding: 6px 4px 8px;
-    font-size: var(--text-xs);
-  }
-  #viewer-board th {
-    padding: 2px 2px 3px;
-    font-size: var(--text-xs);
-    letter-spacing: var(--track-0);
-  }
-  #viewer-board td {
-    padding: 2px;
-  }
-}
-/* Short landscape screens (a phone held sideways): the column takes its own strip on the right
-   and the panels tile the rest, so nothing covers a panel. Only title, back link, tabs and the
-   camera button fit; the results chart, the board and the key hint are hidden. Must come after
-   the narrow rule. */
-@media (max-height: 499px) and (min-aspect-ratio: 1/1) {
-  :root {
-    --viewer-side-width: 260px;
-    --viewer-side-reserved: var(--viewer-side-width);
-  }
-  #viewer-side {
-    gap: 6px;
-    padding: 6px;
-    background: var(--slate-deep);
-    border-left: 1px solid var(--slate-line);
-    pointer-events: auto;
-  }
-  #curve-panel,
+  #viewer-steps,
+  #results,
   #viewer-board,
   #viewer-keys {
     display: none;
   }
+  #viewer-status {
+    margin: 0;
+    font-size: var(--text-s);
+  }
+  #viewer-about {
+    margin: 2px 0;
+    font-size: var(--text-xs);
+  }
+  #viewer-side section {
+    padding: 0;
+    border: 0;
+  }
+  #viewer-back,
+  #camera-toggle,
+  #stage-tabs button {
+    min-height: 44px;
+  }
+  #camera-toggle {
+    width: 100%;
+    margin: 0;
+  }
   .panel-title {
-    min-width: 0;
-    padding: 3px 10px 5px 8px;
+    padding: 0 8px;
+    column-gap: 6px;
   }
   .panel-heading {
     font-size: var(--text-s);
@@ -419,38 +530,10 @@ a:focus-visible {
   .panel-detail {
     font-size: var(--text-xs);
   }
-  #viewer-head {
-    padding: 6px 8px;
-  }
-  /* the back button goes under the title so the 260 px strip never clips it */
-  #viewer-head-row {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  #viewer-title {
-    font-size: var(--text-m);
-  }
-  #viewer-status {
-    margin-top: 2px;
-    font-size: var(--text-xs);
-  }
-  #viewer-controls {
-    padding: 6px 8px;
-    gap: 6px;
-  }
-  #viewer-back,
-  #camera-toggle {
-    min-height: 44px;
-  }
-  /* six buttons on two rows of three */
-  #stage-tabs {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  #stage-tabs button {
-    min-height: 44px;
-  }
 }
-/* Reduced motion (SPEC §11.4): no animations or transitions. */
+
+/* Reduced motion (SPEC §11.4): no animations or transitions (main.ts also stops easing the
+   cameras). */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

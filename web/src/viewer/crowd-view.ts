@@ -1,8 +1,8 @@
 // Draws the training viewer's crowd (SPEC §11.6): one translucent car per drop, one row of
-// cars per checkpoint, each car with a floating label naming its checkpoint. On the flat
-// arena the rows are laid out on a grid so they do not overlap (the sim runs every car at
-// the arena centre; the offset is for drawing only). On the obstacle arena the cars share
-// one course, so they are drawn where they really are. Crashed cars fade out.
+// cars per checkpoint. On the flat arenas each car has its own spot on a grid (the sim runs
+// every car at the arena centre): it falls, turns and lands on that spot, so sideways travel
+// is not drawn, and a label at the start of each row gives the checkpoint's training steps.
+// On the courses the cars are drawn where they really are. Crashed cars fade out.
 // Every mesh of the car (and of its wheels) is one InstancedMesh shared by the whole crowd, in a
 // flying and a crashed version, so the 64 cars cost a few dozen draw calls instead of over a
 // thousand. Poses are blended between the last two physics ticks so motion is smooth.
@@ -16,6 +16,7 @@ import {
   Mesh,
   type Quaternion,
   type Scene,
+  SRGBColorSpace,
   Sprite,
   SpriteMaterial,
   Vector3,
@@ -24,25 +25,20 @@ import {
 import { buildCarBody, buildWheel } from '../render/car-mesh.ts';
 import { blendPose, newBlendedPose } from '../render/pose-blend.ts';
 
-/** Metres between neighbouring cars in a row. */
-const COLUMN_SPACING_M = 12;
-/** Metres between checkpoint rows. */
-const ROW_SPACING_M = 12;
+/** Metres between neighbouring cars, along a row and between rows. */
+export const GRID_SPACING_M = 5.8;
+/** How far left of its row's first car a label sits, in m. */
+const ROW_LABEL_GAP_M = 6.5;
 /** How see-through a car is while it flies or after it lands. */
 const FLYING_OPACITY = 0.7;
 /** How faint a crashed car becomes. */
 const CRASHED_OPACITY = 0.12;
-/** How faint a crashed car's label becomes. */
-const CRASHED_LABEL_OPACITY = 0.35;
 /** The `CrowdOutcome` value for a crash (crates/nl-wasm/src/crowd.rs). */
 const OUTCOME_CRASHED = 2;
-/** Label height above the car's centre, in m. */
-const LABEL_HEIGHT_M = 3.5;
-/** Label size in the world, in m (the canvas below has the same 4:1 shape). */
-const LABEL_WIDTH_M = 8;
-const LABEL_TALL_M = 2;
+/** Row label height on screen, in CSS pixels (its text is then 15 px). */
+const LABEL_SCREEN_PX = 20;
 /** Label canvas size, in pixels. */
-const LABEL_CANVAS_PX: [number, number] = [256, 64];
+const LABEL_CANVAS_PX: [number, number] = [128, 56];
 
 /** One mesh of a car or wheel, drawn for the whole crowd by two instanced meshes. */
 interface Slot {
@@ -55,17 +51,10 @@ interface Slot {
   crashedCount: number;
 }
 
-/** One checkpoint label and where its car sits on the grid. */
-/** A row's two label looks, shared by its cars: a crashed car's label swaps to the faded one. */
-interface LabelLooks {
-  full: SpriteMaterial;
-  faded: SpriteMaterial;
-}
-
+/** One car: its spot on the grid and where it was last drawn. */
 interface GhostCar {
-  label: Sprite;
-  looks: LabelLooks;
   gridOffset: Vector3;
+  at: Vector3;
   crashed: boolean;
 }
 
@@ -78,21 +67,14 @@ export interface CrowdView {
   wheelSlots: Slot[];
   /** Every slot, wheels first: the order they are drawn in. */
   allSlots: Slot[];
-  /** True to spread the cars on the grid; false to draw them at their true positions. */
+  /** True to draw each car on its grid spot; false to draw it where it is. */
   spreadOnGrid: boolean;
-  /** Which labels show: one over every car, one over the first car of each row, or none. */
-  labels: LabelMode;
-  /** Each row's checkpoint label, and the looks made for every row-and-tag pair so far. */
-  rowLabels: string[];
-  taggedLooks: Map<string, LabelLooks>;
+  /** One label per checkpoint row, at the start of the row (grid only). */
+  rowLabels: Sprite[];
 }
 
-/** Which labels a crowd shows. A crowd that shares a screen with others shows few, so the
- * sprites do not cover the cars. */
-export type LabelMode = 'cars' | 'row' | 'off';
-
-/** No offset, for cars drawn at their true positions. */
-const NO_OFFSET = new Vector3();
+/** Reused for each car's drawing offset. */
+const offset = new Vector3();
 const UNIT_SCALE = new Vector3(1, 1, 1);
 
 /** Reused each frame so placing cars allocates nothing. */
@@ -100,31 +82,57 @@ const pose = newBlendedPose();
 const placed = new Matrix4();
 const instance = new Matrix4();
 
-/** One floating label sprite per car, laid out on the row/column grid. */
-function createCarLabels(
+/** The grid spot of car `column` in row `row`, of `rows` rows of `columns` cars. */
+function gridSpot(row: number, column: number, rows: number, columns: number): Vector3 {
+  return new Vector3(
+    (column - (columns - 1) / 2) * GRID_SPACING_M,
+    0,
+    (row - (rows - 1) / 2) * GRID_SPACING_M,
+  );
+}
+
+/** One label sprite per row, hidden until `showRowLabels` sizes it. */
+function createRowLabels(
   scene: Scene,
-  rowLabels: string[],
+  texts: string[],
   carsPerRow: number,
   layer: number,
-): GhostCar[] {
-  const cars: GhostCar[] = [];
-  rowLabels.forEach((text, row) => {
-    // One full and one faded material per row, not per car: fewer materials to bind.
-    const labelLooks = labelLooksOf(drawLabel(text));
-    for (let column = 0; column < carsPerRow; column += 1) {
-      const label = new Sprite(labelLooks.full);
-      label.scale.set(LABEL_WIDTH_M, LABEL_TALL_M, 1);
-      label.layers.set(layer);
-      const gridOffset = new Vector3(
-        (column - (carsPerRow - 1) / 2) * COLUMN_SPACING_M,
-        0,
-        (row - (rowLabels.length - 1) / 2) * ROW_SPACING_M,
-      );
-      scene.add(label);
-      cars.push({ label, looks: labelLooks, gridOffset, crashed: false });
-    }
+): Sprite[] {
+  return texts.map((text, row) => {
+    const map = new CanvasTexture(drawLabel(text));
+    map.colorSpace = SRGBColorSpace;
+    const material = new SpriteMaterial({
+      map,
+      depthTest: false,
+      sizeAttenuation: false,
+      fog: false,
+      toneMapped: false,
+    });
+    const label = new Sprite(material);
+    label.position.copy(gridSpot(row, 0, texts.length, carsPerRow));
+    label.position.x -= ROW_LABEL_GAP_M;
+    label.position.y = 1;
+    label.layers.set(layer);
+    label.visible = false;
+    scene.add(label);
+    return label;
   });
-  return cars;
+}
+
+/** Shows or hides the row labels, keeping them the same size on screen in a view
+ * `viewHeightPx` tall seen with a vertical field of view of `fovDeg`. */
+export function showRowLabels(
+  view: CrowdView,
+  on: boolean,
+  viewHeightPx: number,
+  fovDeg: number,
+): void {
+  const tall =
+    (LABEL_SCREEN_PX * 2 * Math.tan((fovDeg * Math.PI) / 360)) / Math.max(1, viewHeightPx);
+  for (const label of view.rowLabels) {
+    label.visible = on && view.spreadOnGrid;
+    label.scale.set((tall * LABEL_CANVAS_PX[0]) / LABEL_CANVAS_PX[1], tall, 1);
+  }
 }
 
 /** Builds one row of `carsPerRow` cars per label in `rowLabels` and adds them to `scene`, on
@@ -140,7 +148,13 @@ export function createCrowdView(
   const carCount = rowLabels.length * carsPerRow;
   const bodySlots = slotsOf(buildCarBody(), carCount, looks, scene, layer);
   const wheelSlots = slotsOf(buildWheel(), carCount * wheelCount, looks, scene, layer);
-  const cars = createCarLabels(scene, rowLabels, carsPerRow, layer);
+  const cars = rowLabels.flatMap((_, row) =>
+    Array.from({ length: carsPerRow }, (__, column) => ({
+      gridOffset: gridSpot(row, column, rowLabels.length, carsPerRow),
+      at: new Vector3(),
+      crashed: false,
+    })),
+  );
   const allSlots = [...wheelSlots, ...bodySlots];
   setDrawOrder(wheelSlots, bodySlots);
   return {
@@ -151,51 +165,7 @@ export function createCrowdView(
     wheelSlots,
     allSlots,
     spreadOnGrid: true,
-    labels: 'cars',
-    rowLabels: [...rowLabels],
-    taggedLooks: new Map(),
-  };
-}
-
-/** Adds each car's own short tag ("barrel L") under its row's checkpoint label. `tags` has
- * one string per car of `row`; an empty string leaves the plain row label. Call again when
- * the cars change (a new round). */
-export function setCarTags(view: CrowdView, row: number, tags: string[]): void {
-  const rowLabel = view.rowLabels[row];
-  if (rowLabel === undefined) {
-    return;
-  }
-  for (let index = 0; index < view.carsPerRow; index += 1) {
-    const car = view.cars[row * view.carsPerRow + index];
-    if (!car) {
-      return;
-    }
-    const tag = tags[index] ?? '';
-    if (tag === '') {
-      continue;
-    }
-    const key = `${row}|${tag}`;
-    let looks = view.taggedLooks.get(key);
-    if (!looks) {
-      looks = labelLooksOf(drawLabel(rowLabel, tag));
-      view.taggedLooks.set(key, looks);
-    }
-    car.looks = looks;
-    car.label.material = car.crashed ? looks.faded : looks.full;
-  }
-}
-
-/** The full and the faded (crashed car) materials for a label canvas. */
-function labelLooksOf(canvas: HTMLCanvasElement): LabelLooks {
-  const texture = new CanvasTexture(canvas);
-  return {
-    full: new SpriteMaterial({ map: texture, depthTest: false }),
-    faded: new SpriteMaterial({
-      map: texture,
-      depthTest: false,
-      transparent: true,
-      opacity: CRASHED_LABEL_OPACITY,
-    }),
+    rowLabels: createRowLabels(scene, rowLabels, carsPerRow, layer),
   };
 }
 
@@ -243,21 +213,22 @@ export function updateCrowdRow(view: CrowdView, row: number, poses: RowPoses, bl
     if (!car) {
       return;
     }
-    const offset = view.spreadOnGrid ? car.gridOffset : NO_OFFSET;
     const crashed = poses.outcomes[index] === OUTCOME_CRASHED;
     blendPose(poses.previousChassis, poses.latestChassis, index, blend, pose);
-    car.label.visible = view.labels === 'cars' || (view.labels === 'row' && index === 0);
-    car.label.position.copy(pose.position).add(offset);
-    car.label.position.y += LABEL_HEIGHT_M;
+    // On the grid, take the car's own sideways travel out again, wheels and all.
+    if (view.spreadOnGrid) {
+      offset.copy(car.gridOffset).sub(pose.position);
+      offset.y = 0;
+    } else {
+      offset.set(0, 0, 0);
+    }
+    car.at.copy(pose.position).add(offset);
+    car.crashed = crashed;
     placeSlots(view.bodySlots, pose, offset, crashed);
     for (let wheel = 0; wheel < view.wheelCount; wheel += 1) {
       const wheelIndex = index * view.wheelCount + wheel;
       blendPose(poses.previousWheels, poses.latestWheels, wheelIndex, blend, pose);
       placeSlots(view.wheelSlots, pose, offset, crashed);
-    }
-    if (crashed !== car.crashed) {
-      car.crashed = crashed;
-      car.label.material = crashed ? car.looks.faded : car.looks.full;
     }
   }
 }
@@ -300,39 +271,24 @@ function setDrawOrder(wheels: Slot[], body: Slot[]): void {
   });
 }
 
-/** The tag colours: theme.css's --slate and --sand (a canvas cannot read CSS variables cheaply). */
+/** The label colours: theme.css's --slate and --sand (a canvas cannot read CSS variables cheaply). */
 const LABEL_SLATE = '#15191f';
 const LABEL_SAND = '#f1ede2';
-const LABEL_FONT_PX = 40;
-const LABEL_TAG_FONT_PX = 34;
-const LABEL_SMALL_FONT_PX = 22;
+const LABEL_FONT_PX = 42;
 
-/** A canvas with `text` on a slate ticket, for a car's label; with a `tag` the text is
- * smaller on top and the tag under it. */
-function drawLabel(text: string, tag = ''): HTMLCanvasElement {
+/** A canvas with `text` on a slate ticket, for a row's label. */
+function drawLabel(text: string): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = LABEL_CANVAS_PX;
   const context = canvas.getContext('2d');
   if (context) {
-    // a slate ticket with a sand border, like the page's tiles (theme.css)
     context.fillStyle = LABEL_SLATE;
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.strokeStyle = LABEL_SAND;
-    context.lineWidth = 6;
-    context.strokeRect(3, 3, canvas.width - 6, canvas.height - 6);
     context.fillStyle = LABEL_SAND;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    const family = '"Barlow Condensed", "Arial Narrow", sans-serif';
-    if (tag === '') {
-      context.font = `700 ${LABEL_FONT_PX}px ${family}`;
-      context.fillText(text, canvas.width / 2, canvas.height / 2);
-    } else {
-      context.font = `700 ${LABEL_SMALL_FONT_PX}px ${family}`;
-      context.fillText(text, canvas.width / 2, canvas.height * 0.29);
-      context.font = `700 ${LABEL_TAG_FONT_PX}px ${family}`;
-      context.fillText(tag, canvas.width / 2, canvas.height * 0.68);
-    }
+    context.font = `700 ${LABEL_FONT_PX}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    context.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
   }
   return canvas;
 }
