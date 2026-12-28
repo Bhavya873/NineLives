@@ -172,6 +172,11 @@ a:focus-visible,
   line-height: 1;
   text-transform: uppercase;
 }
+#viewer-links {
+  display: flex;
+  gap: 16px;
+}
+#viewer-crowd,
 #viewer-back {
   display: inline-flex;
   align-items: center;
@@ -180,6 +185,7 @@ a:focus-visible,
   white-space: nowrap;
   text-underline-offset: 4px;
 }
+#viewer-crowd:hover,
 #viewer-back:hover {
   color: var(--sand);
 }
@@ -425,6 +431,7 @@ a:focus-visible,
   #viewer-head {
     padding-block: 8px;
   }
+  #viewer-crowd,
   #viewer-back,
   #camera-toggle {
     min-height: 44px;
@@ -511,6 +518,7 @@ a:focus-visible,
     padding: 0;
     border: 0;
   }
+  #viewer-crowd,
   #viewer-back,
   #camera-toggle,
   #stage-tabs button {

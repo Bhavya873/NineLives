@@ -1,0 +1,65 @@
+/* The crowd view (crowd.html): the canvas fills the window, with the training viewer's flat
+   ink header on top. Same type, same links, no boxes inside it. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--scene);
+  color: var(--sand);
+  font-family: var(--font-text);
+  font-size: var(--text-s);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+#crowd {
+  position: fixed;
+  inset: 0;
+}
+#crowd-head {
+  position: fixed;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: min(100%, 420px);
+  padding: 8px 16px 12px;
+  background: var(--slate-deep);
+}
+#crowd-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+#crowd-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-m);
+  text-transform: uppercase;
+}
+#crowd-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--sand-soft);
+  white-space: nowrap;
+  text-underline-offset: 4px;
+}
+#crowd-back:hover {
+  color: var(--sand);
+}
+#crowd-back:focus-visible {
+  outline: 3px solid var(--sand);
+  outline-offset: 2px;
+}
+#crowd-status {
+  margin: 0;
+}
+#crowd-tally {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-m);
+}
