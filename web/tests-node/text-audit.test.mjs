@@ -94,7 +94,7 @@ function moduleStrings() {
     'Highest: 48M',
     'Crashed, all stages: 12',
     'Source',
-    'What the AI adds',
+    'With and without the AI',
     'Autopilot alone',
     'Autopilot with the AI',
     'The released model, not these eight.',

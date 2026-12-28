@@ -103,7 +103,7 @@ function comparison(tab: StageTab): HTMLElement[] {
     list.append(element('dt', name), element('dd', percentText(rate)));
   }
   return [
-    element('h3', 'What the AI adds'),
+    element('h3', 'With and without the AI'),
     list,
     footnote(
       `The released model, not these eight. Tested on ${AUTOPILOT_DROPS} other drops.`,
