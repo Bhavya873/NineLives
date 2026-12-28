@@ -18,6 +18,7 @@ Rules frozen before the stunts/speed/viewer work. Code comments point at them.
 - `001-one-deterministic-physics-core.md`, `002-pyo3-batched-sim.md`, `003-resumable-chunked-training.md`.
 
 ## Research (`research/`)
+- `training-profile.md`: the three largest costs in a training round.
 - `speed-survival.md`: drive values and what makes a car crash at speed.
 - `stunt-planning.md`: planned flips and measured air budgets.
 - `control-upgrade-audit.md`: what the thruster controller sees and drives, before the control upgrade.

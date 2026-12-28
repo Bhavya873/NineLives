@@ -9,6 +9,7 @@ rollout.py         runs a policy on fixed seeds
 eval.py            fixed-seed evaluation report (python -m ninelives.eval)
 compare.py         paired comparison against the M7 bar
 measure_speed.py   training steps per second and memory (python -m ninelives.measure_speed)
+profile_round.py   where a training round's time goes (python -m ninelives.profile_round)
 export.py          policy and viewer checkpoint export
 charts.py          README charts from results/
 tune_pd.py         CMA-ES tuning of the PD gains
