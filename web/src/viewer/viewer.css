@@ -91,7 +91,7 @@ a:focus-visible,
 .panel-title:focus-visible {
   outline-offset: -3px;
 }
-.panel-title:hover .panel-heading {
+button.panel-title:hover .panel-heading {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -378,6 +378,21 @@ a:focus-visible,
   color: var(--sand);
   font-size: var(--text-s);
 }
+#viewer-crashed {
+  margin-top: 4px;
+}
+/* Words for screen readers only. */
+#viewer-board td {
+  position: relative;
+}
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 #camera-toggle {
   min-height: 36px;
   margin-top: 10px;
@@ -498,12 +513,6 @@ a:focus-visible,
   #viewer {
     margin-top: var(--panel-title-height);
   }
-  .panel-title {
-    cursor: default;
-  }
-  .panel-title:hover .panel-heading {
-    text-decoration: none;
-  }
 }
 
 /* Short windows held sideways (a phone on its side): only the title, the switch and the
@@ -522,6 +531,7 @@ a:focus-visible,
   #viewer-steps,
   #results,
   #viewer-board,
+  #viewer-crashed,
   #viewer-keys {
     display: none;
   }

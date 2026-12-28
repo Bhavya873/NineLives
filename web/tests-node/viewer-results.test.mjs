@@ -10,6 +10,7 @@ import {
   OBSTACLE_DROPS,
   OBSTACLE_LANDED,
   OBSTACLE_SOURCE,
+  beyondChance,
   changeText,
   percentText,
   withObstacles,
@@ -39,10 +40,25 @@ test('the autopilot comparison is the recorded one', () => {
   }
 });
 
-test('rates and changes read as plain words', () => {
+test('the released model is none of the eight checkpoints shown', () => {
+  const released = read(AUTOPILOT_SOURCE).widened_meta.policy_hash[0];
+  assert.ok(curve.checkpoints.every((c) => c.policy_hash !== released));
+});
+
+test('a gap counts only beyond 1.96 standard errors of the difference', () => {
+  // At 50% over 200 drops one standard error of the difference is 5 points.
+  assert.equal(beyondChance(0.45, 0.55, 200), true);
+  assert.equal(beyondChance(0.455, 0.545, 200), false);
+  assert.equal(beyondChance(0.488, 0.66, 1000), true);
+  assert.equal(beyondChance(1, 1, 200), false);
+});
+
+test('changes are stated as differences, with chance said plainly', () => {
   assert.equal(percentText(0.995), '99.5%');
-  assert.equal(percentText(0.59), '59%');
-  assert.equal(changeText(0.59, 0.64), 'Training added 5 points.');
-  assert.equal(changeText(0.995, 0.995), 'No change with training.');
-  assert.equal(changeText(0.64, 0.63), 'Training lost 1 point.');
+  const chance = ' Small enough to be chance.';
+  assert.equal(changeText(0.785, 0.815, 200, '2M'), `3 points higher than at 2M.${chance}`);
+  assert.equal(changeText(0.5, 0.7, 200, '2M'), '20 points higher than at 2M.');
+  assert.equal(changeText(0.64, 0.63, 200, '2M'), `1 point lower than at 2M.${chance}`);
+  assert.equal(changeText(37 / 64, 40 / 64, 64, '2M', true), `3 more cars of 64.${chance}`);
+  assert.equal(changeText(0.995, 0.995, 200, '2M'), 'Same as at 2M.');
 });

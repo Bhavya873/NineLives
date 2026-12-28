@@ -2,7 +2,7 @@
 // stage (headline, chart, the autopilot comparison) and the live table of this round.
 // DOM only.
 import { requireElement, setText } from '../shared/dom.ts';
-import { ARENAS, arenaName } from './arena-choice.ts';
+import { ARENAS, type ArenaKind, arenaName } from './arena-choice.ts';
 import type { RunEntry } from './checkpoints.ts';
 import { type CurveFile, curveSeries, curveSvg } from './curve.ts';
 import {
@@ -78,7 +78,11 @@ export function showResults(curve: CurveFile | null, kind: (typeof ARENAS)[numbe
   section.replaceChildren(
     title,
     headline,
-    element('p', changeText(first.rate, last.rate), 'change'),
+    element(
+      'p',
+      changeText(first.rate, last.rate, drops, stepsText(first.steps), obstacles),
+      'change',
+    ),
     chart,
     footnote(`Full scale. ${drops} drops each.`, source),
     ...comparison(tab),
@@ -101,14 +105,17 @@ function comparison(tab: StageTab): HTMLElement[] {
   return [
     element('h3', 'What the AI adds'),
     list,
-    footnote(`Final model. ${AUTOPILOT_DROPS} other drops.`, AUTOPILOT_SOURCE),
+    footnote(
+      `The released model, not these eight. Tested on ${AUTOPILOT_DROPS} other drops.`,
+      AUTOPILOT_SOURCE,
+    ),
   ];
 }
 
 /** The live table: one row per stage, one column per checkpoint, cars landed this round. */
 export interface Board {
-  /** `cells[stage][checkpoint]` */
-  cells: HTMLTableCellElement[][];
+  /** `cells[stage][checkpoint]`: the number shown, and the words only read aloud. */
+  cells: { shown: HTMLElement; spoken: HTMLElement }[][];
 }
 
 export function createBoard(run: RunEntry, carsPerCheckpoint: number): Board {
@@ -127,26 +134,40 @@ export function createBoard(run: RunEntry, carsPerCheckpoint: number): Board {
     const name = element('th', arenaName(kind));
     name.scope = 'row';
     row.appendChild(name);
-    const made = run.checkpoints.map(() => row.appendChild(element('td', '–')));
+    const made = run.checkpoints.map(() => {
+      const shown = element('span', '–');
+      const spoken = element('span', '', 'spoken');
+      row.appendChild(element('td')).append(shown, spoken);
+      return { shown, spoken };
+    });
     table.appendChild(row);
     return made;
   });
   return { cells };
 }
 
-export function updateBoard(board: Board, panels: StagePanel[]): void {
+/** Fills the table, and the line under it with the crashes of `focus`, or of every stage. */
+export function updateBoard(board: Board, panels: StagePanel[], focus: ArenaKind | null): void {
+  let crashes = 0;
   board.cells.forEach((row, stage) => {
     const panel = panels[stage];
-    row.forEach((cell, checkpoint) => {
+    row.forEach(({ shown, spoken }, checkpoint) => {
       if (panel && panel.rows.length > checkpoint) {
         const landed = panel.landed[checkpoint] ?? 0;
+        const crashed = panel.crashed[checkpoint] ?? 0;
         // A dash until one of the row's cars has finished: 0 would read as all failed.
-        setText(cell, landed + (panel.crashed[checkpoint] ?? 0) > 0 ? String(landed) : '–');
-        const crashed = `${panel.crashed[checkpoint] ?? 0} crashed`;
-        if (cell.title !== crashed) {
-          cell.title = crashed;
+        const finished = landed + crashed > 0;
+        setText(shown, finished ? String(landed) : '–');
+        setText(spoken, finished ? `landed, ${crashed} crashed` : 'none finished');
+        if (focus === null || focus === panel.arena) {
+          crashes += crashed;
         }
       }
     });
   });
+  setText(requireElement('viewer-crashed'), crashedText(focus, crashes));
+}
+
+function crashedText(focus: ArenaKind | null, crashes: number): string {
+  return `Crashed, ${focus === null ? 'all stages' : arenaName(focus)}: ${crashes}`;
 }

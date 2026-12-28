@@ -50,12 +50,34 @@ export function percentText(rate: number): string {
   return `${Number((rate * 100).toFixed(1))}%`;
 }
 
-/** What training changed between the first and the last checkpoint, in plain words. */
-export function changeText(first: number, last: number): string {
-  const points = Number(((last - first) * 100).toFixed(1));
-  if (points === 0) {
-    return 'No change with training.';
+/** Whether two success rates, each over `drops` drops, differ by more than chance would
+ * explain. Rule: a two-proportion z test at 95%, |a - b| > 1.96 * sqrt(2p(1 - p) / drops)
+ * with p the mean of the two. The checkpoints fly the same drops, but the files keep only
+ * totals, so the drops are treated as independent; that errs towards calling it chance. */
+export function beyondChance(a: number, b: number, drops: number): boolean {
+  const mean = (a + b) / 2;
+  return Math.abs(a - b) > 1.96 * Math.sqrt((2 * mean * (1 - mean)) / drops);
+}
+
+/** The difference between the first checkpoint (at `since` training steps) and the last, and
+ * nothing about why. With `inCars` the difference is counted in cars of `drops`. */
+export function changeText(
+  first: number,
+  last: number,
+  drops: number,
+  since: string,
+  inCars = false,
+): string {
+  const difference = inCars
+    ? Math.round((last - first) * drops)
+    : Number(((last - first) * 100).toFixed(1));
+  if (difference === 0) {
+    return `Same as at ${since}.`;
   }
-  const size = `${Math.abs(points)} ${Math.abs(points) === 1 ? 'point' : 'points'}`;
-  return `Training ${points > 0 ? 'added' : 'lost'} ${size}.`;
+  const size = Math.abs(difference);
+  const up = difference > 0;
+  const what = inCars
+    ? `${size} ${up ? 'more' : 'fewer'} ${size === 1 ? 'car' : 'cars'} of ${drops}.`
+    : `${size} ${size === 1 ? 'point' : 'points'} ${up ? 'higher' : 'lower'} than at ${since}.`;
+  return beyondChance(first, last, drops) ? what : `${what} Small enough to be chance.`;
 }

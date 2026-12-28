@@ -88,7 +88,7 @@ interface ViewerState {
 
 /** A stage panel's title on the page, and the rectangle it sits in. */
 interface PanelLabel {
-  element: HTMLButtonElement;
+  element: HTMLElement;
   heading: HTMLElement;
   /** "38 of 64 landed". */
   landed: HTMLElement;
@@ -260,10 +260,6 @@ function createPanelLabels(
   const labelsLayer = requireElement('viewer-panels');
   const panelLabels = new Map<ArenaKind, PanelLabel>();
   for (const panel of state.panels) {
-    const element = document.createElement('button');
-    element.type = 'button';
-    element.className = 'panel-title';
-    element.dataset.arena = panel.arena;
     const heading = document.createElement('span');
     heading.className = 'panel-heading';
     const counts = document.createElement('span');
@@ -280,17 +276,33 @@ function createPanelLabels(
     const note = document.createElement('span');
     note.className = 'panel-note';
     note.textContent = VIEW_NOTES[panel.arena] ?? '';
-    element.append(heading, counts, note, bar);
-    element.addEventListener('click', () => {
-      // A phone always shows one stage; the tabs switch it.
-      if (!state.phone.matches) {
-        setFocus(state.focus === panel.arena ? null : panel.arena);
-      }
+    const toggle = () => setFocus(state.focus === panel.arena ? null : panel.arena);
+    const makeStrip = () => titleStrip(panel.arena, !state.phone.matches, toggle);
+    const label = { element: makeStrip(), heading, landed, running, barFill };
+    label.element.append(heading, counts, note, bar);
+    labelsLayer.appendChild(label.element);
+    state.phone.addEventListener('change', () => {
+      const next = makeStrip();
+      next.append(...label.element.childNodes);
+      label.element.replaceWith(next);
+      label.element = next;
     });
-    labelsLayer.appendChild(element);
-    panelLabels.set(panel.arena, { element, heading, landed, running, barFill });
+    panelLabels.set(panel.arena, label);
   }
   return panelLabels;
+}
+
+/** An empty title strip: a button that focuses its stage, or plain text on a phone, where
+ * one stage always shows and the tabs switch it. */
+function titleStrip(arena: ArenaKind, pressable: boolean, onPress: () => void): HTMLElement {
+  const strip = document.createElement(pressable ? 'button' : 'div');
+  if (strip instanceof HTMLButtonElement) {
+    strip.type = 'button';
+    strip.addEventListener('click', onPress);
+  }
+  strip.className = 'panel-title';
+  strip.dataset.arena = arena;
+  return strip;
 }
 
 /** The keyboard: L camera, F3 perf overlay, Esc or 0 all stages, 1-9 one stage. */
@@ -349,7 +361,7 @@ function startFrameLoop(
         'has-problem',
         state.panels.some((panel) => panel.error !== null),
       );
-      updateBoard(board, state.panels);
+      updateBoard(board, state.panels, shownFocus(state));
       const frameEndMs = performance.now();
       timing.mainMsTotal += frameEndMs - frameStartMs;
       timing.mainFrames += 1;

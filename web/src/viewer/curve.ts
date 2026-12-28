@@ -2,6 +2,7 @@
 // physics, per stage. `python -m ninelives.export --viewer-curve` writes `curve.json`; this
 // module types it and draws one stage's line as an SVG string. Pure: no DOM, no wasm. The
 // marks carry classes; viewer.css colours them with the theme tokens.
+import { OBSTACLE_DROPS, beyondChance } from './results.ts';
 
 /** The title the plan requires: it is a re-evaluation, not the training history. */
 export const CURVE_TITLE = 'Checkpoint evaluation under current physics';
@@ -84,6 +85,7 @@ export function curveSvg(curve: CurveFile, stage: string): string {
   const best = bestCheckpoint(curve, stage);
   // With every checkpoint level there is no best one to point at.
   const marked = points.some((point) => point.rate !== best?.rate) ? best : null;
+  const drops = stage === 'arena' ? OBSTACLE_DROPS : curve.episodes;
   const maxSteps = Math.max(1, ...points.map((point) => point.steps));
   const x = (steps: number) => PAD.left + ((WIDTH - PAD.left - PAD.right) * steps) / maxSteps;
   const y = (rate: number) => PAD.top + (HEIGHT - PAD.top - PAD.bottom) * (1 - rate);
@@ -105,7 +107,13 @@ export function curveSvg(curve: CurveFile, stage: string): string {
     })
     .join('');
   const axis = points.length > 0 ? stepsAxis(x, maxSteps) : '';
-  const label = marked ? bestLabel(x(marked.steps), y(marked.rate), marked.steps) : '';
+  const label = marked
+    ? bestLabel(
+        x(marked.steps),
+        y(marked.rate),
+        `${bestWord(points, marked, drops)}: ${stepsTick(marked.steps)}`,
+      )
+    : '';
   const summary = points
     .map((point) => `${stepsTick(point.steps)}: ${Number((point.rate * 100).toFixed(1))}%`)
     .join(', ');
@@ -115,11 +123,17 @@ export function curveSvg(curve: CurveFile, stage: string): string {
   );
 }
 
+/** "Best" only when the point is clearly above every other (beyondChance); else "Highest". */
+function bestWord(points: CurvePoint[], best: CurvePoint, drops: number): string {
+  const others = points.filter((point) => point.file !== best.file).map((point) => point.rate);
+  return beyondChance(best.rate, Math.max(...others), drops) ? 'Best' : 'Highest';
+}
+
 /** "Best: 48M" beside the marked point: above it, or below when it is near the top. */
-function bestLabel(x: number, y: number, steps: number): string {
+function bestLabel(x: number, y: number, text: string): string {
   const anchor = x > WIDTH - 40 ? 'end' : 'middle';
   const baseline = y < PAD.top + 18 ? y + 19 : y - 9;
-  return `<text x="${x.toFixed(1)}" y="${baseline.toFixed(1)}" text-anchor="${anchor}" class="chart-text chart-best-label">Best: ${stepsTick(steps)}</text>`;
+  return `<text x="${x.toFixed(1)}" y="${baseline.toFixed(1)}" text-anchor="${anchor}" class="chart-text chart-best-label">${text}</text>`;
 }
 
 /** The x axis under the plot: ticks at 0, the middle and the end, in training steps. */

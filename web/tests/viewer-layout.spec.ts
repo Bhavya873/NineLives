@@ -199,6 +199,9 @@ test.describe('375x812 phone', () => {
       await expect(page.locator('.panel-title:visible')).toHaveCount(1);
       await expect(page.locator('.panel-title:visible')).toContainText(name);
       await expectNote(page, name);
+      await expect(page.locator('#viewer-crashed')).toContainText(`Crashed, ${name}:`);
+      // the title is text here, not a button that does nothing
+      await expect(page.locator('button.panel-title')).toHaveCount(0);
       expect(await coveringTheCanvas(page), `over the cars on ${name}`).toEqual([]);
     }
     await expect(page.getByRole('button', { name: 'All stages' })).toBeHidden();
@@ -271,6 +274,20 @@ test('no text is under 13 px and there are at most five sizes', async ({ page })
   });
   expect(Math.min(...sizes)).toBeGreaterThanOrEqual(MIN_FONT_PX);
   expect(sizes.length).toBeLessThanOrEqual(5);
+});
+
+test('crashes are written out, and titles turn into buttons on a wider window', async ({
+  page,
+}) => {
+  test.setTimeout(2 * CROWD_BUILD_TIMEOUT_MS);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/viewer.html');
+  await waitForCars(page);
+  await expect(page.locator('button.panel-title')).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.locator('button.panel-title')).toHaveCount(5);
+  await expect(page.locator('#viewer-crashed')).toContainText('Crashed, all stages:');
+  await expect(page.locator('#viewer-board td').first()).toContainText(/crashed|none finished/);
 });
 
 test('keyboard focus is visible on the stage buttons', async ({ page }) => {

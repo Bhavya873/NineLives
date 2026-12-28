@@ -72,7 +72,16 @@ test('curveSvg draws one dot per checkpoint', () => {
   assert.equal(svg.match(/<circle/g)?.length, 8);
   assert.ok(svg.includes('<polyline'));
   assert.equal(svg.match(/class="chart-best"/g)?.length, 1, 'one best point is marked');
-  assert.match(svg, />Best: \d+M</, 'and labelled with its training steps');
+  // 64.5% against 64% on 200 drops is not clearly better, so it is only the highest.
+  assert.match(svg, />Highest: 48M</);
+  const clear = {
+    ...curve,
+    checkpoints: [
+      { file: '1.json', steps: 1e6, stages: { A: { success_rate: 0.5 } } },
+      { file: '2.json', steps: 2e6, stages: { A: { success_rate: 0.9 } } },
+    ],
+  };
+  assert.match(curveSvg(clear, 'A'), />Best: 2M</);
   // Level checkpoints have no best one to point at.
   assert.doesNotMatch(curveSvg(curve, 'C'), /chart-best/);
 });
