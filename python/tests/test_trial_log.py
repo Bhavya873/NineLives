@@ -82,6 +82,16 @@ def test_a_half_written_line_is_reported_and_the_next_record_is_not_glued_to_it(
         (b"[1, 2]", "not a JSON object"),
         (b"{}", "missing 'format'"),
         (valid_line(format=2).encode(), "format 2"),
+        (valid_line(format=True).encode(), "format True"),
+        (valid_line(format=1.0).encode(), "format 1.0"),
+        (
+            valid_line().replace('"decision"', '"decision": "reverted", "decision"').encode(),
+            "repeated key 'decision'",
+        ),
+        (
+            valid_line().replace('"train": 1', '"train": 2, "train": 1').encode(),
+            "repeated key 'train'",
+        ),
         (b'{"format": 1, "change": "x"}', "missing ['config'"),
         (valid_line(extra=1).encode(), "unknown ['extra']"),
         (valid_line(change=" ").encode(), "'change'"),
@@ -125,6 +135,80 @@ def test_an_invalid_record_is_refused_and_nothing_is_written(tmp_path, changes):
         append_record(path, example_record(**changes))
 
     assert not path.exists()
+
+
+def test_a_very_deeply_nested_config_is_refused_and_nothing_is_written(tmp_path):
+    path = tmp_path / "trials.jsonl"
+    nested: list = []
+    for _ in range(100_000):
+        nested = [nested]
+
+    with pytest.raises(ValueError):
+        append_record(path, example_record(config={"nested": nested}))
+
+    assert not path.exists()
+
+
+class ShortWriter:
+    """A file whose write takes only a few bytes, and fails after `writes_before_failing`."""
+
+    def __init__(self, file, writes_before_failing):
+        self.file = file
+        self.writes_left = writes_before_failing
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *error):
+        self.file.close()
+
+    def __getattr__(self, name):
+        return getattr(self.file, name)
+
+    def write(self, data):
+        if self.writes_left == 0:
+            raise OSError("the disk went away")
+        self.writes_left -= 1
+        return self.file.write(data[:7])
+
+
+def shorten_appends(monkeypatch, writes_before_failing=math.inf):
+    """Makes files opened for appending write through a ShortWriter."""
+    real_open = Path.open
+
+    def open_short(path, mode="r", *args, **kwargs):
+        file = real_open(path, mode, *args, **kwargs)
+        return ShortWriter(file, writes_before_failing) if mode == "a+b" else file
+
+    monkeypatch.setattr(Path, "open", open_short)
+
+
+def test_a_record_written_a_few_bytes_at_a_time_arrives_whole(tmp_path, monkeypatch):
+    path = tmp_path / "trials.jsonl"
+    shorten_appends(monkeypatch)
+
+    append_record(path, example_record())
+
+    log = read_records(path)
+    assert log.records == [example_record()]
+    assert log.broken == []
+
+
+def test_a_write_that_fails_partway_costs_only_its_own_record(tmp_path, monkeypatch):
+    path = tmp_path / "trials.jsonl"
+    append_record(path, example_record())
+    before = path.read_bytes()
+    shorten_appends(monkeypatch, writes_before_failing=3)
+    with pytest.raises(OSError):
+        append_record(path, example_record(change="example: lost"))
+    monkeypatch.undo()
+
+    append_record(path, example_record(decision="reverted"))
+
+    log = read_records(path)
+    assert path.read_bytes().startswith(before)
+    assert log.records == [example_record(), example_record(decision="reverted")]
+    assert [(line.line_number, len(line.text)) for line in log.broken] == [(2, 3 * 7)]
 
 
 def test_reading_a_missing_log_raises(tmp_path):

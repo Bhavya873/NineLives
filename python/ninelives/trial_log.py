@@ -8,7 +8,7 @@ docs/TRAINING.md. Standard library only, so reading the log needs no torch, nump
 import json
 import math
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -62,7 +62,11 @@ def append_record(path: Path, record: TrialRecord) -> None:
     rewritten; if a killed process left a half line, the record starts on a new line after it.
     One process may append to a log at a time."""
     check_record(record)
-    line = json.dumps({"format": FORMAT_VERSION, **asdict(record)}, allow_nan=False) + "\n"
+    # vars, not asdict: asdict copies deeply and hits the recursion limit sooner than json.
+    try:
+        line = json.dumps({"format": FORMAT_VERSION, **vars(record)}, allow_nan=False) + "\n"
+    except RecursionError as error:
+        raise ValueError("the record is nested too deeply to write") from error
     data = line.encode("utf-8")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+b", buffering=0) as file:
@@ -97,15 +101,15 @@ def read_records(path: Path) -> TrialLog:
 def parse_line(line: bytes) -> TrialRecord:
     """The record on one line; raises ValueError saying what is wrong with it."""
     try:
-        data = json.loads(line.decode("utf-8"))
-    except ValueError as error:
+        data = json.loads(line.decode("utf-8"), object_pairs_hook=object_without_repeats)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
         raise ValueError(f"not a complete JSON line: {error}") from error
     if not isinstance(data, dict):
         raise ValueError("the line is not a JSON object")
     if "format" not in data:
         raise ValueError("missing 'format'")
     version = data.pop("format")
-    if version != FORMAT_VERSION:
+    if type(version) is not int or version != FORMAT_VERSION:
         raise ValueError(f"format {version!r}; this reader knows format {FORMAT_VERSION}")
     expected = set(TrialRecord.__dataclass_fields__)
     if set(data) != expected:
@@ -115,6 +119,17 @@ def parse_line(line: bytes) -> TrialRecord:
     record = TrialRecord(**data)
     check_record(record)
     return record
+
+
+def object_without_repeats(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """A JSON object's keys and values; raises ValueError if a key comes twice, where plain
+    json would keep the last one without saying."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"repeated key {key!r}")
+        result[key] = value
+    return result
 
 
 def check_record(record: TrialRecord) -> None:
@@ -175,5 +190,5 @@ def survives_json(value: object) -> bool:
     """Whether writing `value` as JSON and reading it back gives the same value."""
     try:
         return json.loads(json.dumps(value, allow_nan=False)) == value
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         return False
