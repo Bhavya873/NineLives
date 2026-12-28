@@ -1,0 +1,128 @@
+{
+  "note": "Timed: PPO training, each update's rollout and optimisation, with the finite-check and curriculum callbacks. Not timed: start-up, the warm-up updates, evals and checkpoint saves. A step is one 60 Hz control step of one car, not a 120 Hz physics step. Peak memory is the training process's largest resident size, start-up included.",
+  "started_utc": "2026-12-28T22:11:45+00:00",
+  "git_sha": "65d79e813e70550dc06e3500e96b31883f27b760",
+  "config": "configs/train/base.yaml",
+  "seed": 0,
+  "ppo": {
+    "n_steps": 512,
+    "batch_size": 4096,
+    "n_epochs": 10,
+    "learning_rate": 0.0003,
+    "gamma": 0.99,
+    "gae_lambda": 0.95,
+    "clip_range": 0.2,
+    "ent_coef": 0.0,
+    "net_arch": [
+      128,
+      128
+    ],
+    "activation": "tanh",
+    "log_std_init": 0.0,
+    "initial_action_bias": -1.0
+  },
+  "warmup_updates": 1,
+  "min_steps": 1000000,
+  "allowed_spread": 0.1,
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "logical_cores": 8,
+    "total_memory_bytes": 17179869184,
+    "os": "macOS 27.0",
+    "arch": "arm64",
+    "python": "3.12.11",
+    "torch": "2.16.0",
+    "numpy": "2.5.5",
+    "stable_baselines3": "2.9.2",
+    "rayon_num_threads": null,
+    "load_average_at_start": [
+      3.93212890625,
+      6.75048828125,
+      15.44287109375
+    ],
+    "torch_threads": 6
+  },
+  "results": [
+    {
+      "cars": 64,
+      "steps_per_second": 31990.78335897534,
+      "peak_memory_bytes": 394330112,
+      "spread": 0.014285093931201703,
+      "agrees": true,
+      "repeats": [
+        {
+          "steps": 1015808,
+          "seconds": 31.753145541995764,
+          "steps_per_second": 31990.78335897534,
+          "peak_memory_bytes": 394330112
+        },
+        {
+          "steps": 1015808,
+          "seconds": 31.436953542055562,
+          "steps_per_second": 32312.545763732407,
+          "peak_memory_bytes": 389480448
+        },
+        {
+          "steps": 1015808,
+          "seconds": 31.88793974998407,
+          "steps_per_second": 31855.55441851672,
+          "peak_memory_bytes": 389742592
+        }
+      ]
+    },
+    {
+      "cars": 1024,
+      "steps_per_second": 39532.10201934151,
+      "peak_memory_bytes": 740114432,
+      "spread": 0.00786130291248715,
+      "agrees": true,
+      "repeats": [
+        {
+          "steps": 1048576,
+          "seconds": 26.524670999962837,
+          "steps_per_second": 39532.10201934151,
+          "peak_memory_bytes": 740114432
+        },
+        {
+          "steps": 1048576,
+          "seconds": 26.730167916975915,
+          "steps_per_second": 39228.186042709654,
+          "peak_memory_bytes": 733331456
+        },
+        {
+          "steps": 1048576,
+          "seconds": 26.520070416852832,
+          "steps_per_second": 39538.95987145104,
+          "peak_memory_bytes": 731709440
+        }
+      ]
+    },
+    {
+      "cars": 4096,
+      "steps_per_second": 40107.00312869455,
+      "peak_memory_bytes": 1610301440,
+      "spread": 0.015117194911387084,
+      "agrees": true,
+      "repeats": [
+        {
+          "steps": 2097152,
+          "seconds": 52.28892304096371,
+          "steps_per_second": 40107.00312869455,
+          "peak_memory_bytes": 1610301440
+        },
+        {
+          "steps": 2097152,
+          "seconds": 53.00997291691601,
+          "steps_per_second": 39561.461449658236,
+          "peak_memory_bytes": 1541046272
+        },
+        {
+          "steps": 2097152,
+          "seconds": 52.209823082899675,
+          "steps_per_second": 40167.76683326632,
+          "peak_memory_bytes": 1567391744
+        }
+      ]
+    }
+  ]
+}
