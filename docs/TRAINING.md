@@ -75,6 +75,12 @@ For each number of cars this trains with `configs/train/base.yaml` (only the num
 
 Timed: whole updates (rollout and PPO optimisation), at least 1,000,000 steps per repeat, after one warm-up update. Not timed: start-up, evals and checkpoint saves. Run it from a clean commit, plugged in, with nothing else busy. `--help` lists the options.
 
+To compare two versions, keep the first report and pass it to the second run: `--before old.json --out both.json` writes `{"before": ..., "after": ...}`. It refuses a report with other car counts, config, seed, PPO settings or `--min-steps`.
+
+## Many cars
+
+Set `ppo.n_envs` in the training config, up to 4,096. `NineLivesVecEnv` splits the cars into one block per performance core (on macOS; elsewhere one per logical core), with block sizes differing by at most one. The results do not depend on the split. macOS offers no hard pinning, so the system still decides which cores run the threads.
+
 ## Profile a training round
 
 ```bash

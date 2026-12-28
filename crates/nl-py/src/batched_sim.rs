@@ -14,6 +14,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use rayon::prelude::*;
+use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::config::{SimConfig, parse_sim_config, parse_stage};
 use crate::env_slot::{EnvSlot, SlotControl, SlotStep};
@@ -36,19 +37,43 @@ pub struct BatchedSim {
     action_size: usize,
     /// The scenarios every slot was built with (for `level_count`).
     scenarios: ScenariosConfig,
+    /// The pool `step` splits the environments over, one block per thread; without it
+    /// `step` uses rayon's default pool.
+    pool: Option<ThreadPool>,
 }
 
 #[pymethods]
 impl BatchedSim {
     /// `n_envs` environments built from `config_json` (see `ninelives.sim_config`);
-    /// `seed` seeds every environment's own stream of episode seeds.
+    /// `seed` seeds every environment's own stream of episode seeds. With `threads`,
+    /// `step` splits the environments evenly over that many threads (at most one per
+    /// environment); the results are the same either way.
     #[new]
-    fn new(n_envs: usize, config_json: &str, seed: u64) -> PyResult<BatchedSim> {
+    #[pyo3(signature = (n_envs, config_json, seed, threads=None))]
+    fn new(
+        n_envs: usize,
+        config_json: &str,
+        seed: u64,
+        threads: Option<usize>,
+    ) -> PyResult<BatchedSim> {
         if n_envs == 0 {
             return Err(PyValueError::new_err(
                 "BatchedSim: n_envs must be at least 1",
             ));
         }
+        if threads == Some(0) {
+            return Err(PyValueError::new_err(
+                "BatchedSim: threads must be at least 1",
+            ));
+        }
+        let pool = threads
+            .map(|count| {
+                ThreadPoolBuilder::new()
+                    .num_threads(count.min(n_envs))
+                    .build()
+            })
+            .transpose()
+            .map_err(|error| PyValueError::new_err(format!("BatchedSim: threads: {error}")))?;
         let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
         let control = slot_control(&config)?;
         let gated = config.residual.is_some_and(|settings| settings.gated);
@@ -72,6 +97,7 @@ impl BatchedSim {
             slots,
             action_size,
             scenarios: config.training.scenarios,
+            pool,
         })
     }
 
@@ -116,12 +142,14 @@ impl BatchedSim {
     ) -> PyResult<StepReturn<'py>> {
         let actions = self.action_rows(&actions)?;
         let slots = &mut self.slots;
-        let steps: Result<Vec<SlotStep>, String> = py.detach(|| {
-            slots
+        let pool = self.pool.as_ref();
+        let steps: Result<Vec<SlotStep>, String> = py.detach(|| match pool {
+            Some(pool) => step_in_blocks(pool, slots, &actions),
+            None => slots
                 .par_iter_mut()
                 .zip(actions.par_iter())
                 .map(|(slot, action)| slot.step(*action))
-                .collect()
+                .collect(),
         });
         step_return(py, &steps.map_err(PyValueError::new_err)?)
     }
@@ -219,6 +247,47 @@ impl BatchedSim {
         }
         Ok(rows)
     }
+}
+
+/// Steps the environments in one contiguous block per thread of `pool`, the results in
+/// environment order.
+fn step_in_blocks(
+    pool: &ThreadPool,
+    slots: &mut [EnvSlot],
+    actions: &[[f32; RESIDUAL_ACTION_COUNT]],
+) -> Result<Vec<SlotStep>, String> {
+    let mut blocks = Vec::new();
+    let (mut slots_left, mut actions_left) = (slots, actions);
+    for size in block_sizes(slots_left.len(), pool.current_num_threads()) {
+        let (block, rest) = slots_left.split_at_mut(size);
+        let (block_actions, rest_actions) = actions_left.split_at(size);
+        blocks.push((block, block_actions));
+        (slots_left, actions_left) = (rest, rest_actions);
+    }
+    let stepped: Vec<Result<Vec<SlotStep>, String>> = pool.install(|| {
+        blocks
+            .into_par_iter()
+            .map(|(block, block_actions)| {
+                block
+                    .iter_mut()
+                    .zip(block_actions)
+                    .map(|(slot, action)| slot.step(*action))
+                    .collect()
+            })
+            .collect()
+    });
+    let mut steps = Vec::with_capacity(actions.len());
+    for block in stepped {
+        steps.extend(block?);
+    }
+    Ok(steps)
+}
+
+/// `count` items in `blocks` blocks whose sizes differ by at most one, larger ones first.
+fn block_sizes(count: usize, blocks: usize) -> impl Iterator<Item = usize> {
+    let blocks = blocks.clamp(1, count.max(1));
+    let (size, extra) = (count / blocks, count % blocks);
+    (0..blocks).map(move |block| size + usize::from(block < extra))
 }
 
 /// PD for the config's car with the config's residual scale, if residual control is on

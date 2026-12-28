@@ -16,6 +16,8 @@ UPSETTING_STAGES = ("A", "E", "F")
 
 # The final eval (results/) uses seeds 0–999; training's validation seeds must stay above.
 TEST_SEED_COUNT = 1000
+# The most cars one run trains at once.
+MAX_CARS = 4096
 
 
 @dataclass
@@ -243,6 +245,8 @@ def check_ranges(path: Path, config: TrainConfig) -> None:
     for name, value in counts.items():
         if value < 1:
             raise ValueError(f"{path}: {name} must be at least 1, not {value}")
+    if config.ppo.n_envs > MAX_CARS:
+        raise ValueError(f"{path}: ppo.n_envs must be at most {MAX_CARS}, not {config.ppo.n_envs}")
 
 
 def check_residual(path: Path, config: TrainConfig) -> None:

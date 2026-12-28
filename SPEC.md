@@ -366,13 +366,13 @@ The PD controller is required before RL. It proves the problem is controllable a
 ## 9. RL environment and training
 
 ### 9.1 Python binding
-`ninelives_sim.BatchedSim(n_envs, config_json, seed)`:
+`ninelives_sim.BatchedSim(n_envs, config_json, seed, threads=None)`:
 - `obs_spec() -> list[dict]` (name, index, low, high) and `obs_schema_hash() -> str`.
 - `reset(seeds: np.ndarray[uint64] | None) -> np.ndarray[f32, (N, OBS_DIM)]`.
 - `step(actions: np.ndarray[f32, (N, 10)]) -> (obs, reward[f32,N], terminated[bool,N], truncated[bool,N], info: dict of arrays)`. Actions are in [−1, 1].
 - **Auto-reset:** an env that ends returns its terminal observation in `info["terminal_obs"]` (N × OBS_DIM, masked) and its reset observation in `obs`.
 - `info` arrays: `saves`, `crashes`, `crash_cause`, `air_used_kg`, `stage`, `success`, `episode_len`.
-- Envs are stepped in parallel with `rayon`; each env owns its own world and RNG.
+- Envs are stepped in parallel with `rayon`; each env owns its own world and RNG. `threads` splits them into that many contiguous blocks (sizes differing by at most one, at most one thread per env) on a pool of their own; `None` uses rayon's default pool. Results are the same either way. `NineLivesVecEnv` passes the number of performance cores.
 - Implementation notes (`crates/nl-py`): `config_json` holds the text of `vehicle.toml`, `modes.toml`, `scenarios.toml`, `reward.toml` and `controllers.toml` plus `mode` and `stage` (built by `ninelives.sim_config.load_sim_config`; the Rust module reads no files). Env `i` draws its episode seeds from ChaCha8 stream `i` of `seed`; `reset(seeds)` overrides them once. `info` holds `done` (rows whose episode ended), `terminal_obs`, `episode` (per row: the finished episode as a JSON object string with the eval `EpisodeResult` fields, so `success`, `saves`, `crash_cause`, `air_used_kg` and the touchdown numbers, plus `stage`, `level` and `control_steps`; None elsewhere) and `reward_terms` (N × 7, columns from `reward_term_names()`). The episode row replaces separate `saves`/`crashes`/… arrays so its field names match the results files. `set_stage_and_level(stage, level)` applies from each env's next episode.
 
 `ninelives.env`:

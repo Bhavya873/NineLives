@@ -6,6 +6,9 @@ in parallel inside Rust. `NineLivesEnv` is a single-env Gymnasium wrapper, used 
 """
 
 import json
+import os
+import platform
+import subprocess
 from typing import Any
 
 import gymnasium as gym
@@ -46,6 +49,23 @@ def finished_episode(info: dict[str, Any], row: int) -> dict[str, Any]:
     return json.loads(info["episode"][row])
 
 
+def performance_cores() -> int:
+    """How many performance cores this machine has; every logical core where the system
+    does not say (anything but macOS on Apple silicon)."""
+    if platform.system() == "Darwin":
+        try:
+            result = subprocess.run(
+                ["sysctl", "-n", "hw.perflevel0.logicalcpu"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            return int(result.stdout)
+        except (OSError, subprocess.CalledProcessError, ValueError):
+            pass
+    return os.cpu_count() or 1
+
+
 class NineLivesVecEnv(VecEnv):
     """SB3 VecEnv over `BatchedSim`. Finished envs restart inside Rust; their last
     observation is passed on as `infos[i]["terminal_observation"]` and their row as
@@ -77,7 +97,7 @@ class NineLivesVecEnv(VecEnv):
             controller,
             randomize_share=randomize_share,
         )
-        self.sim = BatchedSim(n_envs, config, seed)
+        self.sim = BatchedSim(n_envs, config, seed, threads=min(performance_cores(), n_envs))
         # The hover-hack experiment's broken reward (SPEC §9.11): this much per step while
         # the car is upright. 0 for every real run; the reward stays computed in Rust.
         self.survival_bonus = survival_bonus
