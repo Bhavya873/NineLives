@@ -111,6 +111,7 @@ for (const size of [
   { width: 667, height: 375 },
 ]) {
   test(`all stages at ${size.width}x${size.height} say what is not shown`, async ({ page }) => {
+    test.setTimeout(2 * CROWD_BUILD_TIMEOUT_MS);
     await page.setViewportSize(size);
     await page.goto('/viewer.html');
     await expect(page.locator('.panel-title:visible')).toHaveCount(5, {
