@@ -1,11 +1,14 @@
-// The training viewer (SPEC §11.6): every stage at once. Each stage (the flat arena, Stage B,
+// The training viewer (SPEC §11.6): every stage at once, or one at a time on a phone.
+// Each stage (the flat arena, Stage B,
 // the obstacle arena, Stage D, Stage F) has its own panel; in each, every exported checkpoint
 // of the newest training run flies eight drops, one labelled row of translucent cars per
 // checkpoint, all on the same drops, so you can see the policy improve from row to row. Each
 // stage is stepped by its own Web Worker (stage-worker.ts), so this page only draws: one
 // renderer and one scene, with every stage drawn into its own rectangle of the canvas, and one
 // pool of instanced meshes per stage. The stage tabs, the number keys, a click on a panel's
-// title or `?arena=…` focus one panel; Esc or the All tab tiles them again.
+// title or `?arena=…` focus one panel; Esc or the All tab tiles them again. Where everything
+// sits is viewer.css's business: the page draws into whatever box #viewer-panels and #viewer
+// are given.
 import type { Scene } from 'three';
 
 import { requireElement, setText } from '../shared/dom.ts';
@@ -21,12 +24,12 @@ import {
   ARENAS,
   type ArenaKind,
   arenaFromUrl,
-  arenaCode,
   PANEL_FAILED_TEXT,
   PANEL_STARTING_TEXT,
   panelCountsText,
-  arenaLabel,
+  arenaName,
   followsCars,
+  spreadsOnGrid,
   searchWithArena,
 } from './arena-choice.ts';
 import {
@@ -36,18 +39,21 @@ import {
   loadNewestRun,
   loadShowcase,
 } from './checkpoints.ts';
-import { CURVE_LABEL, type CurveFile, bestCheckpoint, curveSvg } from './curve.ts';
-import { type Rect, layoutPanels } from './panel-layout.ts';
-import { type StageTab, arenaTab, showcaseSeed } from './showcase.ts';
+import type { CurveFile } from './curve.ts';
+import { PANEL_TITLE_PX, type Rect, layoutPanels } from './panel-layout.ts';
+import { withObstacles } from './results.ts';
+import { showcaseSeed, arenaTab } from './showcase.ts';
+import { type Board, createBoard, showResults, stepsText, updateBoard } from './side-panel.ts';
 import {
   type CameraMode,
   type StagePanel,
   aimStageCamera,
   createStagePanel,
-  setStageAspect,
   setStageRunning,
+  setStageView,
   stageTotals,
   updateStagePanel,
+  viewShare,
 } from './stage-panel.ts';
 
 /** Cars per checkpoint: 8 checkpoints × 8 cars is SPEC §11.6's crowd of about 64 per stage. */
@@ -59,6 +65,12 @@ const VIEWER_MAX_PIXEL_RATIO = 1.5;
 /** The longest frame the cars are moved for, in s, so a hidden tab does not jump the picture. */
 const MAX_FRAME_S = 0.1;
 
+/** A phone held upright shows one stage at a time (viewer.css has the same query). */
+const PHONE_QUERY = '(max-width: 599px) and (orientation: portrait)';
+/** The stage whose results show while every stage is on screen: the flip plate, where
+ * training changes the most. */
+const OVERVIEW_RESULTS: ArenaKind = 'flight';
+
 /** The font of the car labels (crowd-view.ts), loaded before they are drawn. */
 const CAR_LABEL_FONT = '700 40px "Barlow Condensed"';
 
@@ -66,17 +78,17 @@ const CAR_LABEL_FONT = '700 40px "Barlow Condensed"';
 interface ViewerState {
   run: RunEntry;
   panels: StagePanel[];
-  /** The stage that fills the screen, or null to show them all. */
+  /** The stage asked for, or null for them all. */
   focus: ArenaKind | null;
-  /** The tab (stage) the curve shows. */
-  tab: StageTab;
+  /** True on a phone, where "all" shows the first stage. */
+  phone: MediaQueryList;
   /** What the cameras of the course panels follow. */
   camera: CameraMode;
 }
 
 /** A stage panel's title on the page, and the rectangle it sits in. */
 interface PanelLabel {
-  element: HTMLButtonElement;
+  element: HTMLElement;
   heading: HTMLElement;
   /** "38 of 64 landed". */
   landed: HTMLElement;
@@ -111,24 +123,28 @@ async function start(): Promise<void> {
     run: data.run,
     panels,
     focus,
-    tab: arenaTab(focus ?? 'flat'),
+    phone: window.matchMedia(PHONE_QUERY),
     camera:
       new URLSearchParams(window.location.search).get('camera') === 'leader' ? 'leader' : 'crowd',
   };
-  const board = createBoard(requireElement('viewer-board'), data.run);
+  const board = createBoard(data.run, CARS_PER_CHECKPOINT);
   const cameraButton = requireElement('camera-toggle');
   cameraButton.setAttribute('aria-keyshortcuts', 'L');
-  const { setFocus, applyRunning } = wireFocus(state, data.curve, board);
+  const curve = data.curve ? withObstacles(data.curve) : null;
+  const { setFocus, applyRunning, refresh } = wireFocus(state, curve);
   const panelLabels = createPanelLabels(state, setFocus);
   setFocus(focus);
+  state.phone.addEventListener('change', refresh);
+  showSteps(data.run);
   const toggleCamera = () => {
     state.camera = state.camera === 'crowd' ? 'leader' : 'crowd';
   };
   cameraButton.addEventListener('click', toggleCamera);
   const perf = createPerfOverlay(requireElement('hud-perf'), performance.now());
   const perfSteps = requireElement('hud-perf-steps');
-  readReservedSideWidth();
-  window.addEventListener('resize', readReservedSideWidth);
+  fitCanvas(arena);
+  window.addEventListener('resize', () => fitCanvas(arena));
+  new ResizeObserver(() => fitCanvas(arena)).observe(requireElement('viewer'));
   installKeys(toggleCamera, setFocus, perf);
   const timing = startFrameLoop(state, arena, panelLabels, board, perf, perfSteps, cameraButton);
   document.addEventListener('visibilitychange', () => {
@@ -180,36 +196,61 @@ function createPanels(scene: Scene, data: ViewerData): StagePanel[] {
   );
 }
 
-/** Builds the stage tabs and curve, and returns the focus setter and the run/stop switch. */
+/** The second line under the title: how far apart in training the checkpoints are. */
+function showSteps(run: RunEntry): void {
+  const first = run.checkpoints[0]?.steps ?? 0;
+  const last = run.checkpoints.at(-1)?.steps ?? 0;
+  setText(requireElement('viewer-steps'), `From ${stepsText(first)} to ${stepsText(last)} steps.`);
+}
+
+/** The stage that fills the views, or null when they all show. */
+function shownFocus(state: ViewerState): ArenaKind | null {
+  return state.focus ?? (state.phone.matches ? (ARENAS[0] ?? null) : null);
+}
+
+/** Builds the stage tabs, and returns the focus setter and the run/stop switch. */
 function wireFocus(
   state: ViewerState,
   curve: CurveFile | null,
-  board: Board,
-): { setFocus: (next: ArenaKind | null) => void; applyRunning: () => void } {
+): {
+  setFocus: (next: ArenaKind | null) => void;
+  applyRunning: () => void;
+  refresh: () => void;
+} {
   // A stage runs only while it can be seen: it is in the focus and the tab is showing.
   const applyRunning = () => {
+    const focus = shownFocus(state);
     for (const panel of state.panels) {
-      const shown = state.focus === null || state.focus === panel.arena;
+      const shown = focus === null || focus === panel.arena;
       setStageRunning(panel, shown && !document.hidden);
     }
   };
+  const markFocus = createStageTabs((next) => setFocus(next));
+  const refresh = () => {
+    const focus = shownFocus(state);
+    applyRunning();
+    markFocus(focus);
+    showResults(curve, focus ?? OVERVIEW_RESULTS);
+    requireElement('camera-toggle').hidden = focus !== null && !followsCars(focus);
+  };
   const setFocus = (next: ArenaKind | null) => {
     state.focus = next;
-    if (next !== null) {
-      state.tab = arenaTab(next);
-    }
-    applyRunning();
     window.history.replaceState(
       null,
       '',
       `${window.location.pathname}${searchWithArena(window.location.search, next)}`,
     );
-    curvePanel.select(state.tab);
-    curvePanel.markFocus(next);
+    refresh();
   };
-  const curvePanel = createCurvePanel(curve, state, board, setFocus);
-  return { setFocus, applyRunning };
+  return { setFocus, applyRunning, refresh };
 }
+
+/** Said under the title of every view whose picture needs a word, in every layout. */
+const VIEW_NOTES: Partial<Record<ArenaKind, string>> = {
+  flat: 'Sideways travel is not shown.',
+  side: 'Sideways travel is not shown.',
+  driving: 'Same drives, so cars overlap.',
+};
 
 /** One clickable title per panel, added to the labels layer. */
 function createPanelLabels(
@@ -219,10 +260,6 @@ function createPanelLabels(
   const labelsLayer = requireElement('viewer-panels');
   const panelLabels = new Map<ArenaKind, PanelLabel>();
   for (const panel of state.panels) {
-    const element = document.createElement('button');
-    element.type = 'button';
-    element.className = 'tile panel-title';
-    element.dataset.arena = panel.arena;
     const heading = document.createElement('span');
     heading.className = 'panel-heading';
     const counts = document.createElement('span');
@@ -236,14 +273,36 @@ function createPanelLabels(
     const barFill = document.createElement('span');
     barFill.className = 'panel-bar-fill';
     bar.appendChild(barFill);
-    element.append(heading, counts, bar);
-    element.addEventListener('click', () =>
-      setFocus(state.focus === panel.arena ? null : panel.arena),
-    );
-    labelsLayer.appendChild(element);
-    panelLabels.set(panel.arena, { element, heading, landed, running, barFill });
+    const note = document.createElement('span');
+    note.className = 'panel-note';
+    note.textContent = VIEW_NOTES[panel.arena] ?? '';
+    const toggle = () => setFocus(state.focus === panel.arena ? null : panel.arena);
+    const makeStrip = () => titleStrip(panel.arena, !state.phone.matches, toggle);
+    const label = { element: makeStrip(), heading, landed, running, barFill };
+    label.element.append(heading, counts, note, bar);
+    labelsLayer.appendChild(label.element);
+    state.phone.addEventListener('change', () => {
+      const next = makeStrip();
+      next.append(...label.element.childNodes);
+      label.element.replaceWith(next);
+      label.element = next;
+    });
+    panelLabels.set(panel.arena, label);
   }
   return panelLabels;
+}
+
+/** An empty title strip: a button that focuses its stage, or plain text on a phone, where
+ * one stage always shows and the tabs switch it. */
+function titleStrip(arena: ArenaKind, pressable: boolean, onPress: () => void): HTMLElement {
+  const strip = document.createElement(pressable ? 'button' : 'div');
+  if (strip instanceof HTMLButtonElement) {
+    strip.type = 'button';
+    strip.addEventListener('click', onPress);
+  }
+  strip.className = 'panel-title';
+  strip.dataset.arena = arena;
+  return strip;
 }
 
 /** The keyboard: L camera, F3 perf overlay, Esc or 0 all stages, 1-9 one stage. */
@@ -269,6 +328,9 @@ function installKeys(
   });
 }
 
+const CAMERA_CROWD_TEXT = 'Camera: all cars';
+const CAMERA_LEADER_TEXT = 'Camera: leading car';
+
 /** Starts the frame loop and returns its timing (the visibility handler resets it). */
 function startFrameLoop(
   state: ViewerState,
@@ -293,9 +355,13 @@ function startFrameLoop(
     try {
       const realDtS = Math.min((frameStartMs - timing.lastFrameStartMs) / 1000, MAX_FRAME_S);
       drawFrame(state, arena, panelLabels, realDtS, perf, perfSteps);
-      setText(cameraButton, state.camera === 'leader' ? 'camera: leader' : 'camera: crowd');
+      setText(cameraButton, state.camera === 'leader' ? CAMERA_LEADER_TEXT : CAMERA_CROWD_TEXT);
       setText(status, statusText(state));
-      updateBoard(board, state.panels);
+      status.classList.toggle(
+        'has-problem',
+        state.panels.some((panel) => panel.error !== null),
+      );
+      updateBoard(board, state.panels, shownFocus(state));
       const frameEndMs = performance.now();
       timing.mainMsTotal += frameEndMs - frameStartMs;
       timing.mainFrames += 1;
@@ -303,6 +369,8 @@ function startFrameLoop(
       const lowerRatio = recordQualityFrame(quality, frameStartMs - timing.lastFrameStartMs);
       if (lowerRatio !== null) {
         setArenaPixelRatio(arena, lowerRatio);
+        // that resized the canvas to the window
+        fitCanvas(arena);
       }
       timing.lastFrameStartMs = frameStartMs;
     } catch (error) {
@@ -327,7 +395,7 @@ function exposeTestHooks(
       landed: () => panels.reduce((sum, panel) => sum + stageTotals(panel).landed, 0),
       focus: () => state.focus,
       /** The focused arena, or 'all'. */
-      arena: () => state.focus ?? 'all',
+      arena: () => shownFocus(state) ?? 'all',
       courseShapeCount: (kind?: ArenaKind) =>
         panels
           .filter((panel) => kind === undefined || panel.arena === kind)
@@ -343,9 +411,11 @@ function exposeTestHooks(
           running: panel.running,
           stepping: panel.stepping,
           stepMs: panel.stepMs,
-          visible: state.focus === null || state.focus === panel.arena,
+          visible: shownFocus(state) === null || shownFocus(state) === panel.arena,
+          share: viewShare(panel, state.camera),
+          lagM: panel.lagM,
         })),
-      tab: () => state.tab,
+      tab: () => arenaTab(shownFocus(state) ?? OVERVIEW_RESULTS),
       leaderCamera: () => state.camera === 'leader',
       pixelRatio: () => arena.renderer.getPixelRatio(),
       mainMsPerFrame: () => (timing.mainFrames > 0 ? timing.mainMsTotal / timing.mainFrames : 0),
@@ -358,26 +428,17 @@ function exposeTestHooks(
   });
 }
 
-/** Width the side column takes from the panels, in CSS pixels. viewer.css owns this number
- * (--viewer-side-reserved, 0 where the column floats over the panels); it is re-read on resize. */
-let reservedSideWidthPx = 0;
-
-function readReservedSideWidth(): void {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(
-    '--viewer-side-reserved',
-  );
-  const px = Number.parseFloat(value);
-  reservedSideWidthPx = Number.isFinite(px) ? px : 0;
+/** The canvas fills the #viewer box, not the window (createArena sizes it to the window on
+ * a resize, so this runs after it). */
+function fitCanvas({ renderer }: ReturnType<typeof createArena>): void {
+  const box = requireElement('viewer');
+  renderer.setSize(box.clientWidth, box.clientHeight);
 }
 
-/** The rectangle the panels share: the window, less the column on the right. */
-function panelArea(): Rect {
-  return {
-    x: 0,
-    y: 0,
-    w: window.innerWidth - reservedSideWidthPx,
-    h: window.innerHeight,
-  };
+/** An element's box in page pixels. */
+function boxOf(id: string): Rect {
+  const { left, top, width, height } = requireElement(id).getBoundingClientRect();
+  return { x: left, y: top, w: width, h: height };
 }
 
 /** Draws every visible stage panel into its rectangle of the canvas. */
@@ -390,10 +451,12 @@ function drawFrame(
   perfSteps: HTMLElement,
 ): void {
   const { renderer } = arena;
-  const rects = layoutPanels(panelArea(), state.focus);
-  // The gaps and the column on the right show the clear colour.
+  const focus = shownFocus(state);
+  const canvas = boxOf('viewer');
+  const rects = layoutPanels(boxOf('viewer-panels'), focus);
+  // The gaps show the clear colour.
   renderer.setScissorTest(false);
-  renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+  renderer.setViewport(0, 0, canvas.w, canvas.h);
   renderer.clear();
   renderer.setScissorTest(true);
   let stepMsTotal = 0;
@@ -401,13 +464,20 @@ function drawFrame(
     const rect = rects.get(panel.arena);
     const label = panelLabels.get(panel.arena);
     if (label) {
-      placeLabel(label, rect, panel);
+      placeLabel(label, rect, panel, focus !== null);
     }
     if (!rect) {
       continue;
     }
     stepMsTotal += panel.stepMs;
-    drawPanel(state, arena, panel, rect, realDtS);
+    // The view is the panel under its title strip, in the canvas's own pixels.
+    const view = {
+      x: rect.x - canvas.x,
+      y: rect.y + PANEL_TITLE_PX - canvas.y,
+      w: rect.w,
+      h: Math.max(1, rect.h - PANEL_TITLE_PX),
+    };
+    drawPanel(state, arena, panel, view, canvas.h, realDtS);
   }
   renderer.setScissorTest(false);
   // The workers' stepping cost is what the F3 "tick" figure shows: all stages together.
@@ -415,25 +485,29 @@ function drawFrame(
   showStepTimes(state.panels, perf, perfSteps);
 }
 
-/** Moves one panel's cars and camera, then renders it into its rectangle. */
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Moves one panel's cars and camera, then renders it into `view`. */
 function drawPanel(
   state: ViewerState,
   arena: ReturnType<typeof createArena>,
   panel: StagePanel,
-  rect: Rect,
+  view: Rect,
+  canvasHeight: number,
   realDtS: number,
 ): void {
   const { renderer, scene } = arena;
-  const focused = state.focus === panel.arena;
-  updateStagePanel(panel, realDtS, labelMode(panel.arena, focused));
-  setStageAspect(panel, rect.w, rect.h);
-  aimStageCamera(panel, state.camera);
+  // Row labels need the room a focused drop grid has.
+  const labels = shownFocus(state) === panel.arena && spreadsOnGrid(panel.arena);
+  updateStagePanel(panel, realDtS);
+  setStageView(panel, view.w, view.h, labels);
+  aimStageCamera(panel, state.camera, labels, reducedMotion.matches ? 0 : realDtS);
   // A course brings its own floor; the endless floor is only for the drop arenas.
   arena.ground.visible = panel.shapeCount === 0;
   // three.js counts the viewport's y from the bottom of the canvas.
-  const bottomY = window.innerHeight - (rect.y + rect.h);
-  renderer.setViewport(rect.x, bottomY, rect.w, rect.h);
-  renderer.setScissor(rect.x, bottomY, rect.w, rect.h);
+  const bottomY = canvasHeight - (view.y + view.h);
+  renderer.setViewport(view.x, bottomY, view.w, view.h);
+  renderer.setScissor(view.x, bottomY, view.w, view.h);
   renderer.render(scene, panel.camera);
 }
 
@@ -451,27 +525,23 @@ function showStepTimes(
   }
 }
 
-/** Which labels a panel shows: all of them when it has the screen to itself; otherwise one
- * per checkpoint row on the drop grids and none on the courses (where the cars move). */
-function labelMode(arena: ArenaKind, focused: boolean): 'cars' | 'row' | 'off' {
-  if (focused) {
-    return 'cars';
-  }
-  return followsCars(arena) || arena === 'obstacles' ? 'off' : 'row';
-}
-
-/** Puts a panel's title over its rectangle's top-left corner, or hides it. */
-function placeLabel(label: PanelLabel, rect: Rect | undefined, panel: StagePanel): void {
+/** Puts a panel's title strip along the top of its rectangle, or hides it. */
+function placeLabel(
+  label: PanelLabel,
+  rect: Rect | undefined,
+  panel: StagePanel,
+  alone: boolean,
+): void {
   label.element.hidden = !rect;
   if (!rect) {
     return;
   }
-  label.element.style.left = `${rect.x + 8}px`;
-  label.element.style.top = `${rect.y + 8}px`;
-  // A narrow panel (a phone held sideways) shortens its title with an ellipsis instead of
-  // running over the next panel.
-  label.element.style.maxWidth = `${Math.max(0, rect.w - 16)}px`;
-  setText(label.heading, arenaLabel(panel.arena));
+  label.element.style.left = `${rect.x}px`;
+  label.element.style.top = `${rect.y}px`;
+  // A narrow panel shortens its title with an ellipsis instead of running over the next.
+  label.element.style.width = `${rect.w}px`;
+  label.element.classList.toggle('is-alone', alone);
+  setText(label.heading, arenaName(panel.arena));
   showPanelProgress(label, panel);
 }
 
@@ -495,20 +565,15 @@ function showPanelProgress(label: PanelLabel, panel: StagePanel): void {
   }
 }
 
-/** The stage tabs, the All tab and the curve under them: one tab per panel (the segmented
- * control), the chart of the stage the focused panel belongs to, and the board's best row. */
-function createCurvePanel(
-  curve: CurveFile | null,
-  state: ViewerState,
-  board: Board,
+/** The stage switch: All, then one button per stage. Returns how to mark the shown one. */
+function createStageTabs(
   setFocus: (next: ArenaKind | null) => void,
-): { select: (tab: StageTab) => void; markFocus: (focus: ArenaKind | null) => void } {
+): (focus: ArenaKind | null) => void {
   const tabs = requireElement('stage-tabs');
-  const chart = requireElement('curve-chart');
-  setText(requireElement('curve-title'), CURVE_LABEL);
   const all = document.createElement('button');
   all.type = 'button';
-  all.textContent = 'All';
+  all.className = 'tab-all';
+  all.textContent = 'All stages';
   all.setAttribute('aria-keyshortcuts', 'Escape');
   all.addEventListener('click', () => setFocus(null));
   tabs.appendChild(all);
@@ -520,33 +585,19 @@ function createCurvePanel(
     buttons.set(kind, button);
   }
   installArrowKeys(tabs);
-  const select = (tab: StageTab) => {
-    state.tab = tab;
-    markBestRow(board, state.run, curve, tab);
-    if (!curve) {
-      chart.textContent = 'no curve data';
-      return;
-    }
-    chart.innerHTML = `${curveSvg(curve, tab)}<p>Stage ${tab} · ${curve.episodes} drops per point</p>`;
-  };
-  const markFocus = (focus: ArenaKind | null) => {
+  return (focus) => {
     all.setAttribute('aria-pressed', String(focus === null));
     for (const [kind, button] of buttons) {
       button.setAttribute('aria-pressed', String(kind === focus));
     }
   };
-  select(state.tab);
-  markFocus(state.focus);
-  return { select, markFocus };
 }
 
-/** The tab button of one panel: its stage code, with the full name as tooltip and label. */
+/** The tab button of one stage, named in plain words. */
 function createStageTab(kind: ArenaKind): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = arenaCode(kind);
-  button.title = arenaLabel(kind);
-  button.setAttribute('aria-label', arenaLabel(kind));
+  button.textContent = arenaName(kind);
   // the number key that focuses this stage
   const key = String(ARENAS.indexOf(kind) + 1);
   button.dataset.key = key;
@@ -564,7 +615,7 @@ function installArrowKeys(strip: HTMLElement): void {
     if (step === 0) {
       return;
     }
-    const buttons = [...strip.querySelectorAll('button')];
+    const buttons = [...strip.querySelectorAll('button')].filter((b) => b.offsetParent !== null);
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
     const next = buttons[(current + step + buttons.length) % buttons.length];
     if (current >= 0 && next) {
@@ -574,101 +625,15 @@ function installArrowKeys(strip: HTMLElement): void {
   });
 }
 
-/** A checkpoint's training steps in millions, e.g. "16M". */
-function stepsText(steps: number): string {
-  return `${Number((steps / 1e6).toFixed(1))}M`;
-}
-
-/** Each checkpoint's label over its cars, e.g. "#3 (16M)". */
+/** Each checkpoint's label at the start of its row, e.g. "16M". */
 function rowLabels(run: RunEntry): string[] {
-  return run.checkpoints.map((entry, index) => `#${index + 1} (${stepsText(entry.steps)})`);
-}
-
-/** The scoreboard: one row per checkpoint, one cell per stage with that stage's landed and
- * crashed counts. */
-interface Board {
-  /** `cells[row][stage]` */
-  cells: HTMLElement[][];
-  /** The `<tr>` of each checkpoint, for marking the best one. */
-  rows: HTMLElement[];
-}
-
-/** What the numbers in the board's cells mean (the drops of one checkpoint in this round). */
-const BOARD_LEGEND = `Landed / crashed, of ${CARS_PER_CHECKPOINT} drops.`;
-const BOARD_BEST_NOTE = 'Marked row: best in chart.';
-
-/** Fills `table` with a legend, one row per checkpoint and one column per stage. */
-function createBoard(table: HTMLElement, run: RunEntry): Board {
-  const header = document.createElement('tr');
-  header.append(headerCell('#'), headerCell('Steps'), ...ARENAS.map(stageHeaderCell));
-  table.appendChild(header);
-  const rows: HTMLElement[] = [];
-  const cells = run.checkpoints.map((entry, index) => {
-    const row = document.createElement('tr');
-    const texts = [`#${index + 1}`, stepsText(entry.steps), ...ARENAS.map(() => '–')];
-    const made = texts.map((text) => {
-      const cell = document.createElement('td');
-      cell.textContent = text;
-      row.appendChild(cell);
-      return cell;
-    });
-    table.appendChild(row);
-    rows.push(row);
-    return made.slice(2);
-  });
-  table.appendChild(legendRow(ARENAS.length + 2));
-  return { cells, rows };
-}
-
-/** The legend under the table: what the numbers are, and what the marked row is. */
-function legendRow(columns: number): HTMLElement {
-  const row = document.createElement('tr');
-  row.className = 'board-legend';
-  const cell = document.createElement('td');
-  cell.colSpan = columns;
-  cell.append(BOARD_LEGEND, document.createElement('br'), BOARD_BEST_NOTE);
-  row.appendChild(cell);
-  return row;
-}
-
-function headerCell(text: string): HTMLElement {
-  const cell = document.createElement('th');
-  cell.scope = 'col';
-  cell.textContent = text;
-  return cell;
-}
-
-/** A stage's column heading: its code only (as short as the tab); the full name is the tooltip. */
-function stageHeaderCell(kind: ArenaKind): HTMLElement {
-  const cell = headerCell(arenaCode(kind));
-  cell.title = arenaLabel(kind);
-  return cell;
-}
-
-/** Marks the checkpoint the chart paints rust (the best one on the tab's stage). */
-function markBestRow(board: Board, run: RunEntry, curve: CurveFile | null, tab: StageTab): void {
-  const best = curve ? bestCheckpoint(curve, tab) : null;
-  run.checkpoints.forEach((entry, index) => {
-    const isBest = best !== null && entry.file === best.file;
-    board.rows[index]?.classList.toggle('is-best', isBest);
-  });
-}
-
-/** Writes "landed/crashed" for each checkpoint and stage. */
-function updateBoard(board: Board, panels: StagePanel[]): void {
-  board.cells.forEach((row, checkpoint) => {
-    row.forEach((cell, stage) => {
-      const panel = panels[stage];
-      if (panel && panel.rows.length > checkpoint) {
-        setText(cell, `${panel.landed[checkpoint] ?? 0}/${panel.crashed[checkpoint] ?? 0}`);
-      }
-    });
-  });
+  return run.checkpoints.map((entry) => stepsText(entry.steps));
 }
 
 /** The subtitle, e.g. "8 checkpoints · 5 stages" (or the focused stage's name). */
 function statusText(state: ViewerState): string {
-  const where = state.focus === null ? `${state.panels.length} stages` : arenaLabel(state.focus);
+  const focus = shownFocus(state);
+  const where = focus === null ? `${state.panels.length} stages` : arenaName(focus);
   const reasons = new Set(
     state.panels.flatMap((panel) => (panel.error === null ? [] : [panel.error])),
   );

@@ -7,14 +7,15 @@
 import type { ArenaKind } from './arena-choice.ts';
 
 /** The curve's stage letters. */
-export type StageTab = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
+export type StageTab = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'arena';
 
-/** The tab an arena belongs to (the obstacle arena is Stage A). */
+/** The results an arena belongs to (`arena` is the obstacle arena, see results.ts). */
 export function arenaTab(kind: ArenaKind): StageTab {
   switch (kind) {
     case 'flat':
-    case 'obstacles':
       return 'A';
+    case 'obstacles':
+      return 'arena';
     case 'side':
       return 'B';
     case 'driving':

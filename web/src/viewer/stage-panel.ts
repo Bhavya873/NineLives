@@ -1,7 +1,7 @@
 // One stage of the training viewer on the page (plan: all-stages viewer): the worker that
 // steps its eight checkpoint crowds, the poses it has posted, the course meshes, the pooled
 // cars and the camera. The page draws every panel into its own rectangle of one canvas.
-import { Group, PerspectiveCamera, type Scene } from 'three';
+import { Group, PerspectiveCamera, type Scene, Vector3 } from 'three';
 
 import { FLOATS_PER_POSE } from '../render/pose-blend.ts';
 import { buildCourseView, disposeCourseView } from '../render/course-view.ts';
@@ -9,16 +9,28 @@ import { CrowdOutcome } from '../wasm/nl_wasm.js';
 import { type ArenaKind, followsCars, rowsShareSeeds, spreadsOnGrid } from './arena-choice.ts';
 import {
   type CrowdView,
-  type LabelMode,
+  GRID_SPACING_M,
+  ROW_LABEL_GAP_M,
   type RowPoses,
   beginCrowdFrame,
   createCrowdView,
   endCrowdFrame,
-  setCarTags,
+  setRowSpacing,
+  showRowLabels,
   updateCrowdRow,
 } from './crowd-view.ts';
 import { pickCrowdLeader } from './leader.ts';
-import { aimFixedCamera, followCars, fovForAspect } from './panel-camera.ts';
+import {
+  type Box,
+  CAR_RADIUS_M,
+  FOV_DEG,
+  MIN_HALF_M,
+  VIEW_DIRECTION,
+  carsBox,
+  easeBox,
+  fillingRowSpacing,
+  fitCamera,
+} from './panel-camera.ts';
 import { advanceClock, newSnapshotClock, onSnapshot } from './snapshot-clock.ts';
 import type {
   FromStageWorker,
@@ -61,9 +73,12 @@ export interface StagePanel {
   crashed: number[];
   /** Cars of the whole crowd that have neither landed nor crashed yet (flying or driving). */
   flying: number;
-  /** Where the cars are, for the camera: the mean of the running cars, and the leader. */
-  centre: { x: number; z: number; cars: number };
-  leader: { x: number; z: number } | null;
+  /** The box the camera frames now, or null before the first cars of a round. */
+  framed: Box | null;
+  /** How far, in m, the eased picture trails the cars' true box (0 with reduced motion). */
+  lagM: number;
+  /** The furthest-along car, for the leader camera. */
+  leader: { x: number; y: number; z: number } | null;
   error: string | null;
   /** False while the stage has been told to stop (hidden tab, or another stage in focus). */
   stepping: boolean;
@@ -109,9 +124,8 @@ function newPanel(
   worker: Worker | null,
   failure: string | null,
 ): StagePanel {
-  const camera = new PerspectiveCamera(60, 1, 0.1, 1500);
+  const camera = new PerspectiveCamera(FOV_DEG, 1, 0.5, 1500);
   camera.layers.enable(config.layer);
-  aimFixedCamera(camera, config.arena);
   return {
     arena: config.arena,
     layer: config.layer,
@@ -132,7 +146,8 @@ function newPanel(
     landed: config.policies.map(() => 0),
     crashed: config.policies.map(() => 0),
     flying: 0,
-    centre: { x: 0, z: 0, cars: 0 },
+    framed: null,
+    lagM: 0,
     leader: null,
     error: failure,
     stepping: true,
@@ -212,15 +227,10 @@ function onRound(panel: StagePanel, message: StageRound): void {
     panel.course.traverse((object) => object.layers.set(panel.layer));
     panel.scene.add(panel.course);
   }
-  // Each car carries the short name of its own flip plate for this round.
-  message.carTags.forEach((tags, row) => {
-    if (panel.view) {
-      setCarTags(panel.view, row, tags);
-    }
-  });
   panel.shapeCount = panel.course?.children.length ?? 0;
   panel.round = message.round;
   panel.restart = true;
+  panel.framed = null;
 }
 
 /** New poses: the old latest become the previous, so the picture can blend between them. */
@@ -258,58 +268,172 @@ function onStageSnapshot(panel: StagePanel, message: StageSnapshot): void {
 }
 
 /** Places the panel's cars between the last two snapshots, for a frame of `realDtS` seconds.
- * `labels` says which labels show; call once per frame, before rendering the panel. */
-export function updateStagePanel(panel: StagePanel, realDtS: number, labels: LabelMode): void {
+ * Call once per frame, before rendering the panel. */
+export function updateStagePanel(panel: StagePanel, realDtS: number): void {
   const { view } = panel;
   if (!view || panel.rows.length === 0) {
     return;
   }
   const blend = advanceClock(panel.clock, realDtS);
-  view.labels = labels;
-  const centre = { x: 0, z: 0, cars: 0 };
   let flying = 0;
   beginCrowdFrame(view);
   panel.rows.forEach((row, index) => {
     updateCrowdRow(view, index, row, blend);
     panel.landed[index] = count(row.outcomes, CrowdOutcome.Landed);
     panel.crashed[index] = count(row.outcomes, CrowdOutcome.Crashed);
-    addRunningCars(centre, row.latestChassis, row.outcomes);
     flying += count(row.outcomes, CrowdOutcome.Running);
   });
   endCrowdFrame(view);
-  panel.centre = centre;
   panel.flying = flying;
   const leader = pickCrowdLeader(
     panel.rows.map((row) => ({ poses: row.latestChassis, outcomes: row.outcomes })),
     FLOATS_PER_POSE,
   );
-  panel.leader = leader ? { x: leader.x, z: leader.z } : null;
+  const car = leader ? view.cars[leader.row * panel.carsPerCheckpoint + leader.car] : undefined;
+  panel.leader = car ? { x: car.at.x, y: car.at.y, z: car.at.z } : null;
 }
 
-/** Aims the panel's camera: fixed on the drop arenas, trailing the cars on the courses. */
-export function aimStageCamera(panel: StagePanel, mode: CameraMode): void {
-  if (!followsCars(panel.arena)) {
+/** The room kept above each drop grid, in m: the flat drops start up to 8 m up and most well
+ * under 6 m (scenarios.toml); the cars on their side start on the floor. */
+const GRID_TOP_M: Partial<Record<ArenaKind, number>> = { flat: 6, side: 2 };
+/** The farthest apart the rows of a drop grid move, in m. */
+const MAX_ROW_SPACING_M = 11;
+
+/** The box of a drop grid with its rows `rowSpacingM` apart; `labels` leaves room for the
+ * row labels on the left. */
+function gridBox(panel: StagePanel, labels: boolean, rowSpacingM: number): Box {
+  const half = (cars: number, spacing: number) => ((cars - 1) / 2) * spacing + CAR_RADIUS_M;
+  const x = half(panel.carsPerCheckpoint, GRID_SPACING_M);
+  const z = half(panel.rowLabels.length, rowSpacingM);
+  const labelRoom = labels ? ROW_LABEL_GAP_M : 0;
+  return { min: [-x - labelRoom, 0, -z], max: [x, GRID_TOP_M[panel.arena] ?? 2, z] };
+}
+
+/** The box of a drop grid laid out to fill the view's shape. */
+function fillingGridBox(panel: StagePanel, labels: boolean): Box {
+  const spacing = fillingRowSpacing(
+    (rowSpacing) => gridBox(panel, labels, rowSpacing),
+    VIEW_DIRECTION[panel.arena],
+    panel.camera.aspect,
+    GRID_SPACING_M,
+    MAX_ROW_SPACING_M,
+  );
+  if (panel.view) {
+    setRowSpacing(panel.view, spacing);
+  }
+  return gridBox(panel, labels, spacing);
+}
+
+/** The cars the camera should keep in view: on a course the ones still going, elsewhere
+ * every car that has not crashed. */
+function framedCars(panel: StagePanel, mode: CameraMode): number[] {
+  const points: number[] = [];
+  if (mode === 'leader' && followsCars(panel.arena) && panel.leader) {
+    return [panel.leader.x, panel.leader.y, panel.leader.z];
+  }
+  panel.rows.forEach((row, index) => {
+    row.outcomes.forEach((outcome, car) => {
+      const wanted = followsCars(panel.arena)
+        ? outcome === CrowdOutcome.Running
+        : outcome !== CrowdOutcome.Crashed;
+      const at = panel.view?.cars[index * panel.carsPerCheckpoint + car]?.at;
+      if (wanted && at) {
+        points.push(at.x, at.y, at.z);
+      }
+    });
+  });
+  return points;
+}
+
+/** The largest distance between two boxes' matching faces, in m. */
+function boxGap(a: Box, b: Box): number {
+  return Math.max(
+    ...a.min.map((value, i) => Math.abs(value - (b.min[i] ?? 0))),
+    ...a.max.map((value, i) => Math.abs(value - (b.max[i] ?? 0))),
+  );
+}
+
+/** Points the panel's camera at its cars so they fill the view. `dtS` eases the picture as
+ * the cars move; 0 jumps straight there (reduced motion, a new round). */
+export function aimStageCamera(
+  panel: StagePanel,
+  mode: CameraMode,
+  labels: boolean,
+  dtS: number,
+): void {
+  if (spreadsOnGrid(panel.arena)) {
+    panel.framed = fillingGridBox(panel, labels);
+  } else {
+    const goal = carsBox(framedCars(panel, mode), MIN_HALF_M[panel.arena]);
+    // Once every car has finished, the last framing holds.
+    if (goal) {
+      panel.framed = panel.framed && dtS > 0 ? easeBox(panel.framed, goal, dtS) : goal;
+      panel.lagM = boxGap(panel.framed, goal);
+    }
+  }
+  if (!panel.framed) {
     return;
   }
-  if (mode === 'leader' && panel.leader) {
-    followCars(panel.camera, panel.leader.x, panel.leader.z);
-  } else if (panel.centre.cars > 0) {
-    followCars(
-      panel.camera,
-      panel.centre.x / panel.centre.cars,
-      panel.centre.z / panel.centre.cars,
-    );
-  }
+  const { position, target } = fitCamera(
+    panel.framed,
+    VIEW_DIRECTION[panel.arena],
+    panel.camera.aspect,
+  );
+  panel.camera.position.set(...position);
+  panel.camera.lookAt(...target);
 }
 
-/** Matches the panel's camera to the rectangle it is drawn into. */
-export function setStageAspect(panel: StagePanel, width: number, height: number): void {
+/** Matches the panel's camera to the view it is drawn into, and sizes its row labels. */
+export function setStageView(
+  panel: StagePanel,
+  width: number,
+  height: number,
+  labels: boolean,
+): void {
   const aspect = width / Math.max(1, height);
   if (Math.abs(panel.camera.aspect - aspect) > 1e-6) {
     panel.camera.aspect = aspect;
-    panel.camera.fov = fovForAspect(aspect);
     panel.camera.updateProjectionMatrix();
   }
+  if (panel.view) {
+    showRowLabels(panel.view, labels, height, FOV_DEG);
+  }
+}
+
+/** How much of the view's width and height the framed cars span, 0..1 each, measured from
+ * where they are drawn (for the tests). */
+export function viewShare(panel: StagePanel, mode: CameraMode): { width: number; height: number } {
+  const points = framedCars(panel, mode);
+  if (points.length === 0) {
+    return { width: 0, height: 0 };
+  }
+  panel.camera.updateMatrixWorld();
+  const right = new Vector3().setFromMatrixColumn(panel.camera.matrixWorld, 0);
+  const up = new Vector3().setFromMatrixColumn(panel.camera.matrixWorld, 1);
+  const min = [1, 1];
+  const max = [-1, -1];
+  const point = new Vector3();
+  for (let i = 0; i < points.length; i += 3) {
+    for (const [axis, sign] of [
+      [right, -1],
+      [right, 1],
+      [up, -1],
+      [up, 1],
+    ] as const) {
+      point
+        .set(points[i] ?? 0, points[i + 1] ?? 0, points[i + 2] ?? 0)
+        .addScaledVector(axis, sign * CAR_RADIUS_M)
+        .project(panel.camera);
+      [point.x, point.y].forEach((value, k) => {
+        min[k] = Math.max(-1, Math.min(min[k] ?? 1, value));
+        max[k] = Math.min(1, Math.max(max[k] ?? -1, value));
+      });
+    }
+  }
+  return {
+    width: Math.max(0, (max[0] ?? 0) - (min[0] ?? 0)) / 2,
+    height: Math.max(0, (max[1] ?? 0) - (min[1] ?? 0)) / 2,
+  };
 }
 
 /** Cars landed and crashed over the panel's whole crowd. */
@@ -318,21 +442,6 @@ export function stageTotals(panel: StagePanel): { landed: number; crashed: numbe
     landed: panel.landed.reduce((sum, value) => sum + value, 0),
     crashed: panel.crashed.reduce((sum, value) => sum + value, 0),
   };
-}
-
-/** Adds the position of every car still flying or driving to `centre`, for the camera. */
-function addRunningCars(
-  centre: { x: number; z: number; cars: number },
-  chassis: Float32Array,
-  outcomes: Uint8Array,
-): void {
-  outcomes.forEach((outcome, car) => {
-    if (outcome === CrowdOutcome.Running) {
-      centre.x += chassis[car * FLOATS_PER_POSE] ?? 0;
-      centre.z += chassis[car * FLOATS_PER_POSE + 2] ?? 0;
-      centre.cars += 1;
-    }
-  });
 }
 
 /** How many of `outcomes` equal `outcome`. */

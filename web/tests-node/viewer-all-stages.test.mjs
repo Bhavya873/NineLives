@@ -4,8 +4,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ARENAS, arenaFromUrl, arenaLabel, searchWithArena } from '../src/viewer/arena-choice.ts';
-import { fovForAspect } from '../src/viewer/panel-camera.ts';
+import { ARENAS, arenaFromUrl, arenaName, searchWithArena } from '../src/viewer/arena-choice.ts';
+import {
+  CAR_RADIUS_M,
+  FOV_DEG,
+  VIEW_DIRECTION,
+  carsBox,
+  easeBox,
+  fillingRowSpacing,
+  fitCamera,
+} from '../src/viewer/panel-camera.ts';
 import { layoutPanels } from '../src/viewer/panel-layout.ts';
 import { advanceClock, newSnapshotClock, onSnapshot } from '../src/viewer/snapshot-clock.ts';
 import { rowSeeds } from '../src/viewer/stage-protocol.ts';
@@ -17,7 +25,7 @@ test('every stage has a panel and the Gauntlet is gone', () => {
   assert.equal(arenaFromUrl('?arena=gauntlet'), null);
   assert.equal(arenaFromUrl('?arena=driving'), 'driving');
   assert.equal(arenaFromUrl(''), null);
-  assert.ok(ARENAS.every((kind) => !/gauntlet/i.test(arenaLabel(kind))));
+  assert.ok(ARENAS.every((kind) => !/gauntlet/i.test(arenaName(kind))));
 });
 
 test('the URL keeps the focus and drops it for all stages', () => {
@@ -99,8 +107,65 @@ test('rows share seeds on the drop arenas and stages, and get a block each on th
   assert.deepEqual(rowSeeds(0, false, 2, 3, 8), [48n, 56n, 64n]);
 });
 
-test('a narrow panel widens its field of view; a wide one keeps it', () => {
-  assert.equal(fovForAspect(2), 60);
-  assert.ok(fovForAspect(0.8) > 60);
-  assert.ok(fovForAspect(0.2) <= 100);
+/** Where the box's corners land on screen: the largest |x| and |y| in view units (1 = edge). */
+function screenReach(box, direction, aspect) {
+  const { position, target } = fitCamera(box, direction, aspect);
+  const sub = (a, b) => a.map((v, i) => v - b[i]);
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+  const unit = (a) => a.map((v) => v / Math.hypot(...a));
+  const forward = unit(sub(target, position));
+  const right = unit(cross(forward, [0, 1, 0]));
+  const up = cross(right, forward);
+  const slope = Math.tan((FOV_DEG * Math.PI) / 360);
+  const reach = [0, 0];
+  for (let n = 0; n < 8; n += 1) {
+    const corner = [0, 1, 2].map((i) => (n & (1 << i) ? box.max[i] : box.min[i]));
+    const from = sub(corner, position);
+    const depth = dot(from, forward);
+    assert.ok(depth > 0, 'the whole box is in front of the camera');
+    reach[0] = Math.max(reach[0], Math.abs(dot(from, right) / depth / (slope * aspect)));
+    reach[1] = Math.max(reach[1], Math.abs(dot(from, up) / depth / slope));
+  }
+  return reach;
+}
+
+test('a fitted camera fills the view with the cars at every panel shape', () => {
+  const box = { min: [-22, 0, -22], max: [22, 4, 22] };
+  for (const direction of Object.values(VIEW_DIRECTION)) {
+    for (const aspect of [0.4, 0.8, 1, 1.6, 3]) {
+      const [x, y] = screenReach(box, direction, aspect);
+      assert.ok(x <= 0.941 && y <= 0.941, `outside the view at ${aspect}: ${x}, ${y}`);
+      assert.ok(Math.max(x, y) > 0.93, `too small at ${aspect}: ${x}, ${y}`);
+    }
+  }
+});
+
+test('the framed box holds every car and is never tiny', () => {
+  assert.equal(carsBox([], 5), null);
+  const lone = carsBox([10, 1, 20], 6);
+  assert.deepEqual([lone.min[0], lone.max[0], lone.min[2], lone.max[2]], [4, 16, 14, 26]);
+  const spread = carsBox([0, 1, 0, 100, 8, -40], 6);
+  assert.equal(spread.max[0], 100 + CAR_RADIUS_M);
+  assert.equal(spread.min[2], -40 - CAR_RADIUS_M);
+  assert.equal(spread.max[1], 9);
+});
+
+test('the framed box grows faster than it closes in', () => {
+  const small = { min: [-5, 0, -5], max: [5, 2, 5] };
+  const big = { min: [-20, 0, -20], max: [20, 2, 20] };
+  const grown = easeBox(small, big, 0.1).max[0] - 5;
+  const shrunk = 20 - easeBox(big, small, 0.1).max[0];
+  assert.ok(grown > shrunk && shrunk > 0);
+});
+
+test('rows move apart only while that costs no size on screen', () => {
+  const boxFor = (s) => ({ min: [-20, 0, -3.5 * s], max: [20, 8, 3.5 * s] });
+  const spacing = (aspect) => fillingRowSpacing(boxFor, VIEW_DIRECTION.side, aspect, 5, 11);
+  assert.ok(spacing(0.6) > spacing(1.2), 'a taller view spreads the rows further');
+  assert.equal(spacing(3), 5, 'a wide view is already filled top to bottom');
 });

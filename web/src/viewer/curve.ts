@@ -2,18 +2,16 @@
 // physics, per stage. `python -m ninelives.export --viewer-curve` writes `curve.json`; this
 // module types it and draws one stage's line as an SVG string. Pure: no DOM, no wasm. The
 // marks carry classes; viewer.css colours them with the theme tokens.
+import { OBSTACLE_DROPS, beyondChance } from './results.ts';
 
 /** The title the plan requires: it is a re-evaluation, not the training history. */
 export const CURVE_TITLE = 'Checkpoint evaluation under current physics';
 
-/** What the page shows for it: the full title stays the exporter's key. */
-export const CURVE_LABEL = 'Checkpoint results';
-
 /** One stage's rates for one checkpoint, each 0..1. */
 interface StageRates {
   success_rate: number;
-  save_rate: number;
-  crash_rate: number;
+  save_rate?: number;
+  crash_rate?: number;
 }
 
 /** One checkpoint's row of the curve file. */
@@ -76,15 +74,18 @@ export function parseCurve(value: unknown): CurveFile {
   return curve as CurveFile;
 }
 
-const WIDTH = 320;
-const HEIGHT = 162;
-const PAD = { left: 34, right: 10, top: 10, bottom: 44 };
+const WIDTH = 328;
+const HEIGHT = 112;
+const PAD = { left: 40, right: 8, top: 10, bottom: 26 };
 
 /** An SVG (as text) of `stage`'s success rate against training steps; the best point is
  * filled rust. Rates run 0..100 % up the page. */
 export function curveSvg(curve: CurveFile, stage: string): string {
   const points = curveSeries(curve, stage);
   const best = bestCheckpoint(curve, stage);
+  // With every checkpoint level there is no best one to point at.
+  const marked = points.some((point) => point.rate !== best?.rate) ? best : null;
+  const drops = stage === 'arena' ? OBSTACLE_DROPS : curve.episodes;
   const maxSteps = Math.max(1, ...points.map((point) => point.steps));
   const x = (steps: number) => PAD.left + ((WIDTH - PAD.left - PAD.right) * steps) / maxSteps;
   const y = (rate: number) => PAD.top + (HEIGHT - PAD.top - PAD.bottom) * (1 - rate);
@@ -98,37 +99,57 @@ export function curveSvg(curve: CurveFile, stage: string): string {
   const line = points.map((point) => `${x(point.steps).toFixed(1)},${y(point.rate).toFixed(1)}`);
   const dots = points
     .map((point) => {
-      const kind = point.file === best?.file ? 'chart-best' : 'chart-dot';
+      const kind = point.file === marked?.file ? 'chart-best' : 'chart-dot';
       return (
-        `<circle cx="${x(point.steps).toFixed(1)}" cy="${y(point.rate).toFixed(1)}" r="${kind === 'chart-best' ? 6 : 4.5}" class="${kind}">` +
+        `<circle cx="${x(point.steps).toFixed(1)}" cy="${y(point.rate).toFixed(1)}" r="${kind === 'chart-best' ? 5 : 3.5}" class="${kind}">` +
         `<title>${point.file}: ${(point.rate * 100).toFixed(0)}% at ${(point.steps / 1e6).toFixed(0)}M steps</title></circle>`
       );
     })
     .join('');
   const axis = points.length > 0 ? stepsAxis(x, maxSteps) : '';
+  const label = marked
+    ? bestLabel(
+        x(marked.steps),
+        y(marked.rate),
+        `${bestWord(points, marked, drops)}: ${stepsTick(marked.steps)}`,
+      )
+    : '';
+  const summary = points
+    .map((point) => `${stepsTick(point.steps)}: ${Number((point.rate * 100).toFixed(1))}%`)
+    .join(', ');
   return (
-    `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}" role="img" aria-label="Stage ${stage} success rate per checkpoint">` +
-    `${grid}<polyline class="chart-line" points="${line.join(' ')}"/>${dots}${axis}</svg>`
+    `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}" role="img" aria-label="${summary}">` +
+    `${grid}<polyline class="chart-line" points="${line.join(' ')}"/>${dots}${label}${axis}</svg>`
   );
 }
 
-/** The x axis under the plot: ticks at 0, the middle and the end, in millions of steps, and
- * the axis title below them. */
+/** "Best" only when the point is clearly above every other (beyondChance); else "Highest". */
+function bestWord(points: CurvePoint[], best: CurvePoint, drops: number): string {
+  const others = points.filter((point) => point.file !== best.file).map((point) => point.rate);
+  return beyondChance(best.rate, Math.max(...others), drops) ? 'Best' : 'Highest';
+}
+
+/** "Best: 48M" beside the marked point: above it, or below when it is near the top. */
+function bestLabel(x: number, y: number, text: string): string {
+  const anchor = x > WIDTH - 40 ? 'end' : 'middle';
+  const baseline = y < PAD.top + 18 ? y + 19 : y - 9;
+  return `<text x="${x.toFixed(1)}" y="${baseline.toFixed(1)}" text-anchor="${anchor}" class="chart-text chart-best-label">${text}</text>`;
+}
+
+/** The x axis under the plot: ticks at 0, the middle and the end, in training steps. */
 function stepsAxis(x: (steps: number) => number, maxSteps: number): string {
   const baseY = HEIGHT - PAD.bottom;
-  const ticks = [
-    { steps: 0, anchor: 'middle' },
-    { steps: maxSteps / 2, anchor: 'middle' },
-    { steps: maxSteps, anchor: 'end' },
+  return [
+    { steps: 0, anchor: 'middle', text: '0' },
+    { steps: maxSteps / 2, anchor: 'middle', text: stepsTick(maxSteps / 2) },
+    { steps: maxSteps, anchor: 'end', text: `${stepsTick(maxSteps)} steps` },
   ]
     .map(
-      ({ steps, anchor }) =>
+      ({ steps, anchor, text }) =>
         `<line x1="${x(steps)}" x2="${x(steps)}" y1="${baseY}" y2="${baseY + 4}" class="chart-grid chart-tick"/>` +
-        `<text x="${x(steps)}" y="${baseY + 16}" text-anchor="${anchor}" class="chart-text">${stepsTick(steps)}</text>`,
+        `<text x="${x(steps)}" y="${baseY + 19}" text-anchor="${anchor}" class="chart-text">${text}</text>`,
     )
     .join('');
-  const title = `<text x="${(PAD.left + WIDTH - PAD.right) / 2}" y="${HEIGHT - 4}" text-anchor="middle" class="chart-text">Training steps</text>`;
-  return ticks + title;
 }
 
 /** A tick's label for a step count: "0", "40k", "5M", "150M". */

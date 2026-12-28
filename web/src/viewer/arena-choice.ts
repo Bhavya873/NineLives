@@ -42,13 +42,7 @@ export function searchWithArena(search: string, kind: ArenaKind | null): string 
   return text ? `?${text}` : '';
 }
 
-/** The stage letter an arena goes by in tabs, titles and table columns. The obstacle arena is
- * Stage A's drop on a harder floor, so it is named "Arena" rather than reusing the letter. */
-export function arenaCode(kind: ArenaKind): string {
-  return kind === 'obstacles' ? 'Arena' : STAGE_NAMES[kind];
-}
-
-/** The short name of what an arena drills (the SPEC stage table), without its letter. */
+/** What an arena drills, in plain words: the only name the page gives it. */
 export function arenaName(kind: ArenaKind): string {
   switch (kind) {
     case 'flat':
@@ -64,17 +58,12 @@ export function arenaName(kind: ArenaKind): string {
   }
 }
 
-/** The arena's name as the page shows it everywhere: letter, then name ("A · Flat drop"). */
-export function arenaLabel(kind: ArenaKind): string {
-  return `${arenaCode(kind)} \u00b7 ${arenaName(kind)}`;
-}
-
 /** Line 2 of a panel's title while its stage waits for its first snapshot, or has failed. */
 export const PANEL_STARTING_TEXT = 'Starting…';
 export const PANEL_FAILED_TEXT = 'Failed';
 
 /** Line 2 of a panel's title: "38 of 64 landed" and, while cars are still on their way,
- * "12 running" (empty once every car has finished). */
+ * "12 moving" (empty once every car has finished). */
 export function panelCountsText(
   landed: number,
   cars: number,
@@ -82,7 +71,7 @@ export function panelCountsText(
 ): { landed: string; running: string } {
   return {
     landed: `${landed} of ${cars} landed`,
-    running: running > 0 ? `${running} running` : '',
+    running: running > 0 ? `${running} moving` : '',
   };
 }
 
