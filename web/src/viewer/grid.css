@@ -1,0 +1,65 @@
+/* The crowd view (crowd.html): the canvas fills the window, one slate ticket on top. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--scene);
+  font-family: var(--font-text);
+}
+#crowd {
+  position: fixed;
+  inset: 0;
+}
+#crowd-head {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  max-width: 520px;
+  padding: 8px 12px;
+}
+#crowd-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#crowd-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-m);
+  letter-spacing: var(--track-1);
+  text-transform: uppercase;
+}
+#crowd-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--slate-line);
+  border-radius: var(--radius-control);
+  color: var(--sand);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: var(--text-s);
+  letter-spacing: var(--track-1);
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+#crowd-back:focus-visible {
+  outline: 3px solid var(--sand);
+  outline-offset: -5px;
+}
+#crowd-status,
+#crowd-tally {
+  margin: 4px 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  color: var(--sand-soft);
+}
+#crowd-tally {
+  color: var(--sand);
+}

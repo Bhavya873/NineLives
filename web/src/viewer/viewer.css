@@ -205,7 +205,8 @@ a:focus-visible {
   color: var(--slate);
 }
 
-#camera-toggle {
+#camera-toggle,
+#viewer-crowd {
   min-height: 32px;
   padding: 0 10px;
   border: 1px solid var(--slate-line);
@@ -220,7 +221,13 @@ a:focus-visible {
   text-transform: uppercase;
   cursor: pointer;
 }
-#camera-toggle:hover {
+#viewer-crowd {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+}
+#camera-toggle:hover,
+#viewer-crowd:hover {
   background: var(--slate);
   border-color: var(--sand-soft);
 }
@@ -439,7 +446,8 @@ a:focus-visible {
     gap: 6px;
   }
   #viewer-back,
-  #camera-toggle {
+  #camera-toggle,
+  #viewer-crowd {
     min-height: 44px;
   }
   /* six buttons on two rows of three */
