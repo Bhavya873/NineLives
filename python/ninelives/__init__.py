@@ -8,6 +8,7 @@ callbacks.py       progress, evaluation and checkpoint callbacks
 rollout.py         runs a policy on fixed seeds
 eval.py            fixed-seed evaluation report (python -m ninelives.eval)
 compare.py         paired comparison against the M7 bar
+measure_speed.py   training steps per second and memory (python -m ninelives.measure_speed)
 export.py          policy and viewer checkpoint export
 charts.py          README charts from results/
 tune_pd.py         CMA-ES tuning of the PD gains
