@@ -65,6 +65,16 @@ Useful scalars: `curriculum/level`, `curriculum/success_rate`, `episode/success`
 
 Scores alone can hide reward hacking: a policy can stop crashing by hovering until the time limit. Before trusting a run, watch its episodes (the browser replay arrives in M6).
 
+## Measure training speed
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.measure_speed --cars 64 1024 4096
+```
+
+For each number of cars this trains with `configs/train/base.yaml` (only the number of cars changed) in a fresh process, three times, and writes steps per second, peak memory and machine details to `results/training_speed.json`. It exits with an error if the repeats of one car count differ by more than 10% of their median. A step is one 60 Hz control step of one car.
+
+Timed: whole updates (rollout and PPO optimisation), at least 1,000,000 steps per repeat, after one warm-up update. Not timed: start-up, evals and checkpoint saves. Run it from a clean commit, plugged in, with nothing else busy. `--help` lists the options.
+
 ## After a run
 
 Log every run or chunk in `docs/EXPERIMENTS.md`: date, config, seed, steps, wall time, success per stage, and notes.

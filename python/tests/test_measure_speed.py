@@ -1,0 +1,75 @@
+"""The training speed command: agreement, timing arithmetic and one tiny real run."""
+
+import json
+
+import pytest
+import yaml
+
+from ninelives import measure_speed
+from ninelives.sim_config import REPO_ROOT
+
+
+def runs(*speeds, memory=100):
+    return [{"steps_per_second": s, "peak_memory_bytes": memory + s} for s in speeds]
+
+
+def test_repeats_within_the_range_agree():
+    row = measure_speed.summarize(64, runs(95, 100, 104))
+    assert row["steps_per_second"] == 100
+    assert row["spread"] == pytest.approx(0.09)
+    assert row["agrees"]
+    assert row["peak_memory_bytes"] == 204
+
+
+def test_repeats_outside_the_range_do_not_agree():
+    row = measure_speed.summarize(64, runs(90, 100, 101))
+    assert row["spread"] == pytest.approx(0.11)
+    assert not row["agrees"]
+
+
+def test_enough_whole_updates_to_cover_min_steps():
+    assert measure_speed.timed_updates(1_000_000, 64, 512) == 31
+    assert measure_speed.timed_updates(1_000_000, 4096, 512) == 1
+    assert measure_speed.timed_updates(1024, 2, 512) == 1
+
+
+def test_warm_up_time_is_not_counted():
+    assert measure_speed.timed_seconds([0.0, 50.0, 60.0], 70.0) == 20.0
+
+
+def test_peak_memory_is_in_bytes():
+    assert measure_speed.peak_memory_bytes(2048, "Darwin") == 2048
+    assert measure_speed.peak_memory_bytes(2048, "Linux") == 2048 * 1024
+
+
+@pytest.mark.parametrize("args", [["--repeats", "1"], ["--min-steps", "0"], ["--cars", "0"]])
+def test_values_below_the_minimum_are_refused(args, capsys):
+    with pytest.raises(SystemExit):
+        measure_speed.parse_args(["--cars", "2", *args])
+    assert "must be at least" in capsys.readouterr().err
+
+
+def test_a_tiny_real_run_writes_the_results_file(tmp_path):
+    raw = yaml.safe_load((REPO_ROOT / "configs/train/base.yaml").read_text())
+    raw["ppo"].update(n_steps=16, batch_size=16, n_epochs=1)
+    config = tmp_path / "tiny.yaml"
+    config.write_text(yaml.safe_dump(raw))
+    out = tmp_path / "speed.json"
+
+    args = ["--cars", "2", "4", "--config", str(config), "--repeats", "2"]
+    code = measure_speed.main([*args, "--min-steps", "100", "--out", str(out)])
+
+    report = json.loads(out.read_text())
+    # Tiny runs are noisy, so only the link between the exit code and the file is checked.
+    assert code == (0 if all(row["agrees"] for row in report["results"]) else 1)
+    assert report["config"] == "tiny.yaml"
+    assert report["allowed_spread"] == 0.10
+    assert report["machine"]["logical_cores"] > 0
+    assert report["machine"]["total_memory_bytes"] > 0
+    assert [row["cars"] for row in report["results"]] == [2, 4]
+    # 16 steps a car per update: 4 updates of 2 cars, 2 updates of 4 cars.
+    assert [row["repeats"][0]["steps"] for row in report["results"]] == [128, 128]
+    for row in report["results"]:
+        assert len(row["repeats"]) == 2
+        assert row["steps_per_second"] > 0
+        assert row["peak_memory_bytes"] > 10_000_000
