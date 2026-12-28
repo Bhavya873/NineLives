@@ -35,6 +35,17 @@ function element<K extends keyof HTMLElementTagNameMap>(
   return made;
 }
 
+/** A note and where its numbers come from: "Source" opens the file's path. */
+function footnote(note: string, path: string): HTMLElement {
+  const details = element('details', '', 'source note');
+  const summary = element('summary', 'Source');
+  summary.title = path;
+  details.append(summary, element('code', path));
+  const line = element('div', '', 'footnote');
+  line.append(element('span', note, 'note'), details);
+  return line;
+}
+
 /** Shows the tested results of `kind`'s stage. */
 export function showResults(curve: CurveFile | null, kind: (typeof ARENAS)[number]): void {
   const section = requireElement('results');
@@ -69,8 +80,7 @@ export function showResults(curve: CurveFile | null, kind: (typeof ARENAS)[numbe
     headline,
     element('p', changeText(first.rate, last.rate), 'change'),
     chart,
-    element('p', `Full scale. ${drops} drops each. Rust: best.`, 'note'),
-    element('p', source, 'source'),
+    footnote(`Full scale. ${drops} drops each.`, source),
     ...comparison(tab),
   );
 }
@@ -91,8 +101,7 @@ function comparison(tab: StageTab): HTMLElement[] {
   return [
     element('h3', 'What the AI adds'),
     list,
-    element('p', `Final model. ${AUTOPILOT_DROPS} other drops.`, 'note'),
-    element('p', AUTOPILOT_SOURCE, 'source'),
+    footnote(`Final model. ${AUTOPILOT_DROPS} other drops.`, AUTOPILOT_SOURCE),
   ];
 }
 

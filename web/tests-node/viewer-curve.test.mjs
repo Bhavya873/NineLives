@@ -72,6 +72,9 @@ test('curveSvg draws one dot per checkpoint', () => {
   assert.equal(svg.match(/<circle/g)?.length, 8);
   assert.ok(svg.includes('<polyline'));
   assert.equal(svg.match(/class="chart-best"/g)?.length, 1, 'one best point is marked');
+  assert.match(svg, />Best: \d+M</, 'and labelled with its training steps');
+  // Level checkpoints have no best one to point at.
+  assert.doesNotMatch(curveSvg(curve, 'C'), /chart-best/);
 });
 
 test('the leader is the furthest running car, then landed, then crashed', () => {

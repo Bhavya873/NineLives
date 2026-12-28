@@ -6,6 +6,8 @@
 :root {
   --viewer-side-width: 376px;
   --viewer-pad: 20px;
+  /* the title strip over each view (panel-layout.ts PANEL_TITLE_PX) */
+  --panel-title-height: 60px;
 }
 
 html,
@@ -72,18 +74,17 @@ a:focus-visible,
 .panel-title {
   position: fixed;
   box-sizing: border-box;
-  height: 48px;
+  height: var(--panel-title-height);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: 1fr 3px;
+  grid-template-rows: auto minmax(0, 1fr) 3px;
   align-items: center;
   column-gap: 12px;
-  padding: 0 12px;
+  padding: 2px 12px 0;
   border: 0;
   background: var(--slate);
   color: var(--sand);
   text-align: left;
-  white-space: nowrap;
   overflow: hidden;
   pointer-events: auto;
 }
@@ -98,6 +99,7 @@ a:focus-visible,
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--text-m);
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -106,28 +108,32 @@ a:focus-visible,
   justify-content: flex-end;
   gap: 12px;
   min-width: 0;
+  white-space: nowrap;
   color: var(--sand-soft);
 }
 .panel-detail > * {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.panel-running,
+/* What the picture leaves out; it wraps rather than being cut short. */
 .panel-note {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-self: start;
+  color: var(--sand-soft);
+  font-size: var(--text-xs);
+  line-height: 1.2;
+}
+.panel-running {
   display: none;
 }
 /* A view with the stage to itself also says how many cars are still moving. */
 .panel-title.is-alone .panel-running {
   display: inline;
 }
-.panel-title.is-alone .panel-note:not(:empty) {
-  display: none;
-  color: var(--sand-soft);
-  font-size: var(--text-xs);
-}
 .panel-bar {
   grid-column: 1 / -1;
-  grid-row: 2;
+  grid-row: 3;
   height: 3px;
   margin: 0 -12px;
   background: var(--slate-line);
@@ -138,25 +144,10 @@ a:focus-visible,
   height: 100%;
   background: var(--sand);
 }
-@media (min-width: 1100px) {
-  .panel-title.is-alone {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  .panel-title.is-alone .panel-note:not(:empty) {
-    display: inline;
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .panel-title.is-alone .panel-detail {
-    grid-column: 3;
-    grid-row: 1;
-  }
-}
-
 /* What this is and what is playing. */
 #viewer-head {
   grid-area: head;
-  padding: 16px var(--viewer-pad) 12px;
+  padding: 8px var(--viewer-pad);
 }
 #viewer-head-row {
   display: flex;
@@ -168,7 +159,7 @@ a:focus-visible,
 #viewer-title {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: var(--text-l);
+  font-size: var(--text-m);
   line-height: 1;
   text-transform: uppercase;
 }
@@ -190,13 +181,13 @@ a:focus-visible,
   color: var(--sand);
 }
 #viewer-about {
-  margin-top: 8px;
+  margin-top: 2px;
 }
 #viewer-about span {
   display: block;
 }
 #viewer-status {
-  margin-top: 10px;
+  margin-top: 6px;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--text-m);
@@ -217,10 +208,10 @@ a:focus-visible,
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
-  padding: 0 var(--viewer-pad) 12px;
+  padding: 0 var(--viewer-pad) 8px;
 }
 #stage-tabs button {
-  min-height: 36px;
+  min-height: 32px;
   padding: 0 4px;
   border: 0;
   border-radius: var(--radius-control);
@@ -247,7 +238,7 @@ a:focus-visible,
   padding: 0 var(--viewer-pad) 16px;
 }
 #viewer-side section {
-  padding: 12px 0;
+  padding: 8px 0;
   border-top: 1px solid var(--slate-line);
 }
 #results h2,
@@ -258,7 +249,7 @@ a:focus-visible,
   text-align: left;
 }
 #results h3 {
-  margin-top: 14px;
+  margin-top: 6px;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: var(--text-s);
@@ -266,7 +257,7 @@ a:focus-visible,
 .headline {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  margin: 6px 0 0;
+  margin: 0;
 }
 .figure strong {
   display: block;
@@ -282,23 +273,43 @@ a:focus-visible,
   font-size: var(--text-xs);
 }
 .change {
-  margin-top: 4px !important;
+  margin-top: 2px !important;
 }
 .chart svg {
   display: block;
   width: 100%;
   max-width: 420px;
   height: auto;
-  margin-top: 6px;
+  margin-top: 4px;
 }
-.source {
+/* A note with its source: the file's path opens under it. */
+.footnote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+.source summary {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.source code {
+  font: inherit;
   overflow-wrap: anywhere;
+}
+.source[open] {
+  flex-basis: 100%;
+}
+.source summary:focus-visible {
+  outline: 3px solid var(--sand);
+  outline-offset: 2px;
 }
 .versus {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px 12px;
-  margin: 2px 0 4px;
+  margin: 0;
 }
 .versus dd {
   font-family: var(--font-display);
@@ -318,6 +329,9 @@ a:focus-visible,
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--text-xs);
+}
+.chart-best-label {
+  fill: var(--sand);
 }
 .chart-line {
   fill: none;
@@ -344,11 +358,11 @@ a:focus-visible,
   font-size: var(--text-s);
 }
 #viewer-board caption {
-  margin-bottom: 6px;
+  margin-bottom: 2px;
 }
 #viewer-board th,
 #viewer-board td {
-  padding: 3px 0;
+  padding: 1px 0;
   text-align: right;
 }
 #viewer-board th {
@@ -433,8 +447,13 @@ a:focus-visible,
   }
   #viewer-crowd,
   #viewer-back,
-  #camera-toggle {
+  #camera-toggle,
+  .source summary {
     min-height: 44px;
+  }
+  .source summary {
+    display: flex;
+    align-items: center;
   }
   #viewer-status,
   #viewer-steps {
@@ -477,7 +496,7 @@ a:focus-visible,
   }
   /* the picture starts under its title strip */
   #viewer {
-    margin-top: 48px;
+    margin-top: var(--panel-title-height);
   }
   .panel-title {
     cursor: default;

@@ -11,6 +11,7 @@ import {
   VIEW_DIRECTION,
   carsBox,
   easeBox,
+  fillingRowSpacing,
   fitCamera,
 } from '../src/viewer/panel-camera.ts';
 import { layoutPanels } from '../src/viewer/panel-layout.ts';
@@ -160,4 +161,11 @@ test('the framed box grows faster than it closes in', () => {
   const grown = easeBox(small, big, 0.1).max[0] - 5;
   const shrunk = 20 - easeBox(big, small, 0.1).max[0];
   assert.ok(grown > shrunk && shrunk > 0);
+});
+
+test('rows move apart only while that costs no size on screen', () => {
+  const boxFor = (s) => ({ min: [-20, 0, -3.5 * s], max: [20, 8, 3.5 * s] });
+  const spacing = (aspect) => fillingRowSpacing(boxFor, VIEW_DIRECTION.side, aspect, 5, 11);
+  assert.ok(spacing(0.6) > spacing(1.2), 'a taller view spreads the rows further');
+  assert.equal(spacing(3), 5, 'a wide view is already filled top to bottom');
 });

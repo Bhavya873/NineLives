@@ -82,6 +82,8 @@ const PAD = { left: 40, right: 8, top: 10, bottom: 26 };
 export function curveSvg(curve: CurveFile, stage: string): string {
   const points = curveSeries(curve, stage);
   const best = bestCheckpoint(curve, stage);
+  // With every checkpoint level there is no best one to point at.
+  const marked = points.some((point) => point.rate !== best?.rate) ? best : null;
   const maxSteps = Math.max(1, ...points.map((point) => point.steps));
   const x = (steps: number) => PAD.left + ((WIDTH - PAD.left - PAD.right) * steps) / maxSteps;
   const y = (rate: number) => PAD.top + (HEIGHT - PAD.top - PAD.bottom) * (1 - rate);
@@ -95,7 +97,7 @@ export function curveSvg(curve: CurveFile, stage: string): string {
   const line = points.map((point) => `${x(point.steps).toFixed(1)},${y(point.rate).toFixed(1)}`);
   const dots = points
     .map((point) => {
-      const kind = point.file === best?.file ? 'chart-best' : 'chart-dot';
+      const kind = point.file === marked?.file ? 'chart-best' : 'chart-dot';
       return (
         `<circle cx="${x(point.steps).toFixed(1)}" cy="${y(point.rate).toFixed(1)}" r="${kind === 'chart-best' ? 5 : 3.5}" class="${kind}">` +
         `<title>${point.file}: ${(point.rate * 100).toFixed(0)}% at ${(point.steps / 1e6).toFixed(0)}M steps</title></circle>`
@@ -103,13 +105,21 @@ export function curveSvg(curve: CurveFile, stage: string): string {
     })
     .join('');
   const axis = points.length > 0 ? stepsAxis(x, maxSteps) : '';
+  const label = marked ? bestLabel(x(marked.steps), y(marked.rate), marked.steps) : '';
   const summary = points
     .map((point) => `${stepsTick(point.steps)}: ${Number((point.rate * 100).toFixed(1))}%`)
     .join(', ');
   return (
     `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}" role="img" aria-label="${summary}">` +
-    `${grid}<polyline class="chart-line" points="${line.join(' ')}"/>${dots}${axis}</svg>`
+    `${grid}<polyline class="chart-line" points="${line.join(' ')}"/>${dots}${label}${axis}</svg>`
   );
+}
+
+/** "Best: 48M" beside the marked point: above it, or below when it is near the top. */
+function bestLabel(x: number, y: number, steps: number): string {
+  const anchor = x > WIDTH - 40 ? 'end' : 'middle';
+  const baseline = y < PAD.top + 18 ? y + 19 : y - 9;
+  return `<text x="${x.toFixed(1)}" y="${baseline.toFixed(1)}" text-anchor="${anchor}" class="chart-text chart-best-label">Best: ${stepsTick(steps)}</text>`;
 }
 
 /** The x axis under the plot: ticks at 0, the middle and the end, in training steps. */

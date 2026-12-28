@@ -29,7 +29,7 @@ const ROWS: { arena: ArenaKind; weight: number }[][] = [
 /** Gap between panels, in CSS pixels. */
 const PANEL_GAP_PX = 4;
 /** Each panel's title strip, above its view so the title never covers a car. */
-export const PANEL_TITLE_PX = 48;
+export const PANEL_TITLE_PX = 60;
 
 /** The rectangle of every panel inside `area`, or only `focus`'s (filling `area`) when a stage
  * is focused. Stages that are not drawn are absent from the result. */

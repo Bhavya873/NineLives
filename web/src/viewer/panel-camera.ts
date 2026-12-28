@@ -12,7 +12,7 @@ export interface Box {
 }
 
 /** The vertical field of view of every panel camera, in degrees. */
-export const FOV_DEG = 45;
+export const FOV_DEG = 36;
 /** How much of the view the framed box may take, side to side and top to bottom. */
 const FILL = 0.94;
 
@@ -128,4 +128,30 @@ export function easeBox(from: Box, to: Box, dtS: number): Box {
       step(from.max[i] ?? 0, to.max[i] ?? 0, (to.max[i] ?? 0) > (from.max[i] ?? 0)),
     ) as Vec3,
   };
+}
+
+/** How much farther (as a share) the camera may move for wider row spacing. */
+const SPACING_SLACK = 1.03;
+const SPACING_STEP_M = 0.25;
+
+/** The widest row spacing, from `minM` to `maxM`, that costs next to no size on screen: in a
+ * view taller than the grid the rows move apart instead of leaving bands above and below.
+ * `boxFor` gives the framed box at a spacing. */
+export function fillingRowSpacing(
+  boxFor: (spacingM: number) => Box,
+  direction: Vec3,
+  aspect: number,
+  minM: number,
+  maxM: number,
+): number {
+  const distance = (spacingM: number): number => {
+    const { position, target } = fitCamera(boxFor(spacingM), direction, aspect);
+    return Math.hypot(...position.map((value, i) => value - (target[i] ?? 0)));
+  };
+  const nearest = distance(minM) * SPACING_SLACK;
+  let spacing = minM;
+  while (spacing + SPACING_STEP_M <= maxM && distance(spacing + SPACING_STEP_M) <= nearest) {
+    spacing += SPACING_STEP_M;
+  }
+  return spacing;
 }

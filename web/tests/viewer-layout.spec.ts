@@ -12,6 +12,7 @@ interface StageReading {
   rows: number;
   visible: boolean;
   share: { width: number; height: number };
+  lagM: number;
 }
 
 function readStages(page: Page): Promise<StageReading[]> {
@@ -76,6 +77,109 @@ function coveringTheCanvas(page: Page): Promise<string[]> {
   });
 }
 
+/** What a picture leaves out, said under its title in every layout. */
+const NOTES: Record<string, string> = {
+  'Flat drop': 'Sideways travel is not shown.',
+  'On its side': 'Sideways travel is not shown.',
+  Course: 'Same drives, so cars overlap.',
+};
+
+/** The view called `name` shows its note whole, or has none. */
+async function expectNote(page: Page, name: string): Promise<void> {
+  const note = page.locator('.panel-title', { hasText: name }).locator('.panel-note');
+  const text = NOTES[name];
+  if (text === undefined) {
+    await expect(note).toHaveText('');
+    return;
+  }
+  await expect(note).toHaveText(text);
+  await expect(note).toBeVisible();
+  const cut = await note.evaluate((element) => {
+    const strip = element.parentElement?.getBoundingClientRect().bottom ?? 0;
+    return (
+      element.scrollWidth > element.clientWidth + 1 ||
+      element.getBoundingClientRect().bottom > strip
+    );
+  });
+  expect(cut, `the note on ${name} is cut off`).toBe(false);
+}
+
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 768, height: 1024 },
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+]) {
+  test(`all stages at ${size.width}x${size.height} say what is not shown`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/viewer.html');
+    await expect(page.locator('.panel-title:visible')).toHaveCount(5, {
+      timeout: CROWD_BUILD_TIMEOUT_MS,
+    });
+    for (const name of Object.keys(NOTES)) {
+      await expectNote(page, name);
+    }
+  });
+}
+
+test.describe('1280x800 table and focused grid', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("the table's five stages show without scrolling", async ({ page }) => {
+    await page.goto('/viewer.html');
+    const rows = page.locator('#viewer-board tr');
+    await expect(rows).toHaveCount(6, { timeout: CROWD_BUILD_TIMEOUT_MS });
+    const bottom = (await rows.last().boundingBox()) ?? { y: Infinity, height: 0 };
+    expect(bottom.y + bottom.height).toBeLessThanOrEqual(800);
+  });
+
+  test('a focused drop grid fills its view, drop included', async ({ page }) => {
+    test.setTimeout(2 * CROWD_BUILD_TIMEOUT_MS);
+    await page.goto('/viewer.html?arena=side');
+    await waitForCars(page);
+    const side = (await readStages(page)).find((stage) => stage.arena === 'side');
+    expect(side?.share.width ?? 0).toBeGreaterThan(0.72);
+    expect(side?.share.height ?? 0).toBeGreaterThan(0.65);
+  });
+});
+
+/** The largest the course camera trailed its cars over a second or two of driving. */
+async function largestLag(page: Page): Promise<number> {
+  await page.goto('/viewer.html?arena=driving');
+  await waitForCars(page);
+  let largest = 0;
+  for (let sample = 0; sample < 20; sample += 1) {
+    await page.waitForTimeout(100);
+    const course = (await readStages(page)).find((stage) => stage.arena === 'driving');
+    largest = Math.max(largest, course?.lagM ?? 0);
+  }
+  return largest;
+}
+
+test('reduced motion stops the camera easing', async ({ page }) => {
+  test.setTimeout(3 * CROWD_BUILD_TIMEOUT_MS);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  expect(await largestLag(page), 'the camera eases after the cars').toBeGreaterThan(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await largestLag(page), 'the camera stays on the cars').toBe(0);
+});
+
+test('the viewer and the crowd view link to each other, with no errors', async ({ page }) => {
+  test.setTimeout(2 * CROWD_BUILD_TIMEOUT_MS);
+  const failed: string[] = [];
+  page.on('response', (response) => response.status() >= 400 && failed.push(response.url()));
+  await page.goto('/viewer.html');
+  await page.getByRole('link', { name: 'Crowd view' }).click();
+  await expect(page.locator('#crowd-status')).toContainText('16 recorded drops', {
+    timeout: CROWD_BUILD_TIMEOUT_MS,
+  });
+  await page.getByRole('link', { name: 'Training viewer' }).click();
+  await expect(page.locator('#viewer-status')).toContainText('8 checkpoints', {
+    timeout: CROWD_BUILD_TIMEOUT_MS,
+  });
+  expect(failed).toEqual([]);
+});
+
 test.describe('375x812 phone', () => {
   test.use({
     viewport: { width: 375, height: 812 },
@@ -94,6 +198,7 @@ test.describe('375x812 phone', () => {
       await page.getByRole('button', { name, exact: true }).tap();
       await expect(page.locator('.panel-title:visible')).toHaveCount(1);
       await expect(page.locator('.panel-title:visible')).toContainText(name);
+      await expectNote(page, name);
       expect(await coveringTheCanvas(page), `over the cars on ${name}`).toEqual([]);
     }
     await expect(page.getByRole('button', { name: 'All stages' })).toBeHidden();

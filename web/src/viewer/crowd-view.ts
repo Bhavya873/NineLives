@@ -25,10 +25,10 @@ import {
 import { buildCarBody, buildWheel } from '../render/car-mesh.ts';
 import { blendPose, newBlendedPose } from '../render/pose-blend.ts';
 
-/** Metres between neighbouring cars, along a row and between rows. */
-export const GRID_SPACING_M = 5.8;
+/** Metres between neighbouring cars along a row, and the least between rows. */
+export const GRID_SPACING_M = 5.3;
 /** How far left of its row's first car a label sits, in m. */
-const ROW_LABEL_GAP_M = 6.5;
+export const ROW_LABEL_GAP_M = 5.2;
 /** How see-through a car is while it flies or after it lands. */
 const FLYING_OPACITY = 0.7;
 /** How faint a crashed car becomes. */
@@ -89,6 +89,17 @@ function gridSpot(row: number, column: number, rows: number, columns: number): V
     0,
     (row - (rows - 1) / 2) * GRID_SPACING_M,
   );
+}
+
+/** Moves the rows of the grid (cars and labels) `spacingM` apart. */
+export function setRowSpacing(view: CrowdView, spacingM: number): void {
+  const rows = view.rowLabels.length;
+  view.cars.forEach((car, index) => {
+    car.gridOffset.z = (Math.floor(index / view.carsPerRow) - (rows - 1) / 2) * spacingM;
+  });
+  view.rowLabels.forEach((label, row) => {
+    label.position.z = (row - (rows - 1) / 2) * spacingM;
+  });
 }
 
 /** One label sprite per row, hidden until `showRowLabels` sizes it. */

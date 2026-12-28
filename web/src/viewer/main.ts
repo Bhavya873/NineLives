@@ -245,10 +245,10 @@ function wireFocus(
   return { setFocus, applyRunning, refresh };
 }
 
-/** Said beside a view that has the screen to itself, where the picture needs a word. */
+/** Said under the title of every view whose picture needs a word, in every layout. */
 const VIEW_NOTES: Partial<Record<ArenaKind, string>> = {
-  flat: 'Each car stays in place.',
-  side: 'Each car stays in place.',
+  flat: 'Sideways travel is not shown.',
+  side: 'Sideways travel is not shown.',
   driving: 'Same drives, so cars overlap.',
 };
 
@@ -401,6 +401,7 @@ function exposeTestHooks(
           stepMs: panel.stepMs,
           visible: shownFocus(state) === null || shownFocus(state) === panel.arena,
           share: viewShare(panel, state.camera),
+          lagM: panel.lagM,
         })),
       tab: () => arenaTab(shownFocus(state) ?? OVERVIEW_RESULTS),
       leaderCamera: () => state.camera === 'leader',

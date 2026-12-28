@@ -10,10 +10,12 @@ import { type ArenaKind, followsCars, rowsShareSeeds, spreadsOnGrid } from './ar
 import {
   type CrowdView,
   GRID_SPACING_M,
+  ROW_LABEL_GAP_M,
   type RowPoses,
   beginCrowdFrame,
   createCrowdView,
   endCrowdFrame,
+  setRowSpacing,
   showRowLabels,
   updateCrowdRow,
 } from './crowd-view.ts';
@@ -26,6 +28,7 @@ import {
   VIEW_DIRECTION,
   carsBox,
   easeBox,
+  fillingRowSpacing,
   fitCamera,
 } from './panel-camera.ts';
 import { advanceClock, newSnapshotClock, onSnapshot } from './snapshot-clock.ts';
@@ -72,6 +75,8 @@ export interface StagePanel {
   flying: number;
   /** The box the camera frames now, or null before the first cars of a round. */
   framed: Box | null;
+  /** How far, in m, the eased picture trails the cars' true box (0 with reduced motion). */
+  lagM: number;
   /** The furthest-along car, for the leader camera. */
   leader: { x: number; y: number; z: number } | null;
   error: string | null;
@@ -142,6 +147,7 @@ function newPanel(
     crashed: config.policies.map(() => 0),
     flying: 0,
     framed: null,
+    lagM: 0,
     leader: null,
     error: failure,
     stepping: true,
@@ -287,16 +293,35 @@ export function updateStagePanel(panel: StagePanel, realDtS: number): void {
   panel.leader = car ? { x: car.at.x, y: car.at.y, z: car.at.z } : null;
 }
 
-/** The highest a dropped car starts, in m (scenarios.toml), less a little: what the drop
- * grids keep in view above the floor. */
-const GRID_TOP_M = 4;
+/** The room kept above each drop grid, in m: the flat drops start up to 8 m up and most well
+ * under 6 m (scenarios.toml); the cars on their side start on the floor. */
+const GRID_TOP_M: Partial<Record<ArenaKind, number>> = { flat: 6, side: 2 };
+/** The farthest apart the rows of a drop grid move, in m. */
+const MAX_ROW_SPACING_M = 11;
 
-/** The fixed box of a drop grid; `labels` leaves room for the row labels on the left. */
-function gridBox(panel: StagePanel, labels: boolean): Box {
-  const half = (cars: number) => ((cars - 1) / 2) * GRID_SPACING_M + CAR_RADIUS_M;
-  const x = half(panel.carsPerCheckpoint);
-  const z = half(panel.rowLabels.length);
-  return { min: [labels ? -x - 8.5 : -x, 0, -z], max: [x, GRID_TOP_M, z] };
+/** The box of a drop grid with its rows `rowSpacingM` apart; `labels` leaves room for the
+ * row labels on the left. */
+function gridBox(panel: StagePanel, labels: boolean, rowSpacingM: number): Box {
+  const half = (cars: number, spacing: number) => ((cars - 1) / 2) * spacing + CAR_RADIUS_M;
+  const x = half(panel.carsPerCheckpoint, GRID_SPACING_M);
+  const z = half(panel.rowLabels.length, rowSpacingM);
+  const labelRoom = labels ? ROW_LABEL_GAP_M : 0;
+  return { min: [-x - labelRoom, 0, -z], max: [x, GRID_TOP_M[panel.arena] ?? 2, z] };
+}
+
+/** The box of a drop grid laid out to fill the view's shape. */
+function fillingGridBox(panel: StagePanel, labels: boolean): Box {
+  const spacing = fillingRowSpacing(
+    (rowSpacing) => gridBox(panel, labels, rowSpacing),
+    VIEW_DIRECTION[panel.arena],
+    panel.camera.aspect,
+    GRID_SPACING_M,
+    MAX_ROW_SPACING_M,
+  );
+  if (panel.view) {
+    setRowSpacing(panel.view, spacing);
+  }
+  return gridBox(panel, labels, spacing);
 }
 
 /** The cars the camera should keep in view: on a course the ones still going, elsewhere
@@ -320,6 +345,14 @@ function framedCars(panel: StagePanel, mode: CameraMode): number[] {
   return points;
 }
 
+/** The largest distance between two boxes' matching faces, in m. */
+function boxGap(a: Box, b: Box): number {
+  return Math.max(
+    ...a.min.map((value, i) => Math.abs(value - (b.min[i] ?? 0))),
+    ...a.max.map((value, i) => Math.abs(value - (b.max[i] ?? 0))),
+  );
+}
+
 /** Points the panel's camera at its cars so they fill the view. `dtS` eases the picture as
  * the cars move; 0 jumps straight there (reduced motion, a new round). */
 export function aimStageCamera(
@@ -329,12 +362,13 @@ export function aimStageCamera(
   dtS: number,
 ): void {
   if (spreadsOnGrid(panel.arena)) {
-    panel.framed = gridBox(panel, labels);
+    panel.framed = fillingGridBox(panel, labels);
   } else {
     const goal = carsBox(framedCars(panel, mode), MIN_HALF_M[panel.arena]);
     // Once every car has finished, the last framing holds.
     if (goal) {
       panel.framed = panel.framed && dtS > 0 ? easeBox(panel.framed, goal, dtS) : goal;
+      panel.lagM = boxGap(panel.framed, goal);
     }
   }
   if (!panel.framed) {
