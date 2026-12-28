@@ -21,6 +21,10 @@ import {
   ARENAS,
   type ArenaKind,
   arenaFromUrl,
+  arenaCode,
+  PANEL_FAILED_TEXT,
+  PANEL_STARTING_TEXT,
+  panelCountsText,
   arenaLabel,
   followsCars,
   searchWithArena,
@@ -32,9 +36,9 @@ import {
   loadNewestRun,
   loadShowcase,
 } from './checkpoints.ts';
-import { CURVE_LABEL, type CurveFile, curveSvg } from './curve.ts';
+import { CURVE_LABEL, type CurveFile, bestCheckpoint, curveSvg } from './curve.ts';
 import { type Rect, layoutPanels } from './panel-layout.ts';
-import { STAGE_TABS, type StageTab, arenaTab, showcaseSeed, tabArena } from './showcase.ts';
+import { type StageTab, arenaTab, showcaseSeed } from './showcase.ts';
 import {
   type CameraMode,
   type StagePanel,
@@ -74,7 +78,12 @@ interface ViewerState {
 interface PanelLabel {
   element: HTMLButtonElement;
   heading: HTMLElement;
-  detail: HTMLElement;
+  /** "38 of 64 landed". */
+  landed: HTMLElement;
+  /** "12 running", empty once every car has finished. */
+  running: HTMLElement;
+  /** The filled part of the thin progress bar under the counts. */
+  barFill: HTMLElement;
 }
 
 /** What the viewer loads from the network before it can draw anything. */
@@ -109,7 +118,7 @@ async function start(): Promise<void> {
   const board = createBoard(requireElement('viewer-board'), data.run);
   const cameraButton = requireElement('camera-toggle');
   cameraButton.setAttribute('aria-keyshortcuts', 'L');
-  const { setFocus, applyRunning } = wireFocus(state, data.curve);
+  const { setFocus, applyRunning } = wireFocus(state, data.curve, board);
   const panelLabels = createPanelLabels(state, setFocus);
   setFocus(focus);
   const toggleCamera = () => {
@@ -175,6 +184,7 @@ function createPanels(scene: Scene, data: ViewerData): StagePanel[] {
 function wireFocus(
   state: ViewerState,
   curve: CurveFile | null,
+  board: Board,
 ): { setFocus: (next: ArenaKind | null) => void; applyRunning: () => void } {
   // A stage runs only while it can be seen: it is in the focus and the tab is showing.
   const applyRunning = () => {
@@ -197,17 +207,7 @@ function wireFocus(
     curvePanel.select(state.tab);
     curvePanel.markFocus(next);
   };
-  const curvePanel = createCurvePanel(
-    curve,
-    state,
-    (tab) => {
-      const kind = tabArena(tab);
-      if (kind) {
-        setFocus(kind);
-      }
-    },
-    () => setFocus(null),
-  );
+  const curvePanel = createCurvePanel(curve, state, board, setFocus);
   return { setFocus, applyRunning };
 }
 
@@ -225,14 +225,23 @@ function createPanelLabels(
     element.dataset.arena = panel.arena;
     const heading = document.createElement('span');
     heading.className = 'panel-heading';
-    const detail = document.createElement('span');
-    detail.className = 'panel-detail';
-    element.append(heading, detail);
+    const counts = document.createElement('span');
+    counts.className = 'panel-detail';
+    const landed = document.createElement('span');
+    const running = document.createElement('span');
+    running.className = 'panel-running';
+    counts.append(landed, running);
+    const bar = document.createElement('span');
+    bar.className = 'panel-bar';
+    const barFill = document.createElement('span');
+    barFill.className = 'panel-bar-fill';
+    bar.appendChild(barFill);
+    element.append(heading, counts, bar);
     element.addEventListener('click', () =>
       setFocus(state.focus === panel.arena ? null : panel.arena),
     );
     labelsLayer.appendChild(element);
-    panelLabels.set(panel.arena, { element, heading, detail });
+    panelLabels.set(panel.arena, { element, heading, landed, running, barFill });
   }
   return panelLabels;
 }
@@ -462,70 +471,107 @@ function placeLabel(label: PanelLabel, rect: Rect | undefined, panel: StagePanel
   // A narrow panel (a phone held sideways) shortens its title with an ellipsis instead of
   // running over the next panel.
   label.element.style.maxWidth = `${Math.max(0, rect.w - 16)}px`;
-  const totals = stageTotals(panel);
-  const cars = panel.rows.length * CARS_PER_CHECKPOINT;
   setText(label.heading, arenaLabel(panel.arena));
-  setText(label.detail, `${totals.landed}/${cars} landed`);
+  showPanelProgress(label, panel);
 }
 
-/** The stage tabs, the All tab and the curve under them: the chart of the selected stage,
- * titled as the plan requires, with a note on tabs whose stage the crowd cannot fly. */
+/** Line 2 of a panel's title: "38 of 64 landed", "12 running" while cars are on their
+ * way, and a thin bar that fills as cars land. */
+function showPanelProgress(label: PanelLabel, panel: StagePanel): void {
+  const cars = panel.rowLabels.length * CARS_PER_CHECKPOINT;
+  if (panel.error !== null || panel.rows.length === 0) {
+    setText(label.landed, panel.error !== null ? PANEL_FAILED_TEXT : PANEL_STARTING_TEXT);
+    setText(label.running, '');
+    return;
+  }
+  const { landed } = stageTotals(panel);
+  const text = panelCountsText(landed, cars, panel.flying);
+  setText(label.landed, text.landed);
+  setText(label.running, text.running);
+  const percent = cars > 0 ? Math.round((100 * landed) / cars) : 0;
+  const width = `${percent}%`;
+  if (label.barFill.style.width !== width) {
+    label.barFill.style.width = width;
+  }
+}
+
+/** The stage tabs, the All tab and the curve under them: one tab per panel (the segmented
+ * control), the chart of the stage the focused panel belongs to, and the board's best row. */
 function createCurvePanel(
   curve: CurveFile | null,
   state: ViewerState,
-  onTab: (tab: StageTab) => void,
-  onAll: () => void,
+  board: Board,
+  setFocus: (next: ArenaKind | null) => void,
 ): { select: (tab: StageTab) => void; markFocus: (focus: ArenaKind | null) => void } {
   const tabs = requireElement('stage-tabs');
   const chart = requireElement('curve-chart');
   setText(requireElement('curve-title'), CURVE_LABEL);
-  const buttons = new Map<StageTab, HTMLButtonElement>();
   const all = document.createElement('button');
   all.type = 'button';
   all.textContent = 'All';
   all.setAttribute('aria-keyshortcuts', 'Escape');
-  all.addEventListener('click', onAll);
+  all.addEventListener('click', () => setFocus(null));
   tabs.appendChild(all);
+  const buttons = new Map<ArenaKind, HTMLButtonElement>();
+  for (const kind of ARENAS) {
+    const button = createStageTab(kind);
+    button.addEventListener('click', () => setFocus(kind));
+    tabs.appendChild(button);
+    buttons.set(kind, button);
+  }
+  installArrowKeys(tabs);
   const select = (tab: StageTab) => {
     state.tab = tab;
-    for (const [name, button] of buttons) {
-      button.setAttribute('aria-pressed', String(name === tab && state.focus !== null));
-    }
+    markBestRow(board, state.run, curve, tab);
     if (!curve) {
       chart.textContent = 'no curve data';
       return;
     }
-    const note = tabArena(tab) ? '' : '<p>curve only</p>';
-    const facts = `<p>${curve.episodes} drops per point</p>`;
-    chart.innerHTML = curveSvg(curve, tab) + note + facts;
+    chart.innerHTML = `${curveSvg(curve, tab)}<p>Stage ${tab} · ${curve.episodes} drops per point</p>`;
   };
   const markFocus = (focus: ArenaKind | null) => {
     all.setAttribute('aria-pressed', String(focus === null));
-    for (const [name, button] of buttons) {
-      button.setAttribute('aria-pressed', String(focus !== null && name === state.tab));
+    for (const [kind, button] of buttons) {
+      button.setAttribute('aria-pressed', String(kind === focus));
     }
   };
-  for (const tab of STAGE_TABS) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = tab;
-    // the number key that focuses this stage (the curve-only tabs have none)
-    const kind = tabArena(tab);
-    if (kind) {
-      const key = String(ARENAS.indexOf(kind) + 1);
-      button.dataset.key = key;
-      button.setAttribute('aria-keyshortcuts', key);
-    }
-    button.addEventListener('click', () => {
-      select(tab);
-      onTab(tab);
-    });
-    tabs.appendChild(button);
-    buttons.set(tab, button);
-  }
   select(state.tab);
   markFocus(state.focus);
   return { select, markFocus };
+}
+
+/** The tab button of one panel: its stage code, with the full name as tooltip and label. */
+function createStageTab(kind: ArenaKind): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = arenaCode(kind);
+  button.title = arenaLabel(kind);
+  button.setAttribute('aria-label', arenaLabel(kind));
+  // the number key that focuses this stage
+  const key = String(ARENAS.indexOf(kind) + 1);
+  button.dataset.key = key;
+  button.setAttribute('aria-keyshortcuts', key);
+  return button;
+}
+
+/** Left and Right move between the buttons of a tab strip (Tab still reaches each one). */
+function installArrowKeys(strip: HTMLElement): void {
+  strip.addEventListener('keydown', (event) => {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) {
+      return;
+    }
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (step === 0) {
+      return;
+    }
+    const buttons = [...strip.querySelectorAll('button')];
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next = buttons[(current + step + buttons.length) % buttons.length];
+    if (current >= 0 && next) {
+      event.preventDefault();
+      next.focus();
+    }
+  });
 }
 
 /** A checkpoint's training steps in millions, e.g. "16M". */
@@ -543,17 +589,20 @@ function rowLabels(run: RunEntry): string[] {
 interface Board {
   /** `cells[row][stage]` */
   cells: HTMLElement[][];
+  /** The `<tr>` of each checkpoint, for marking the best one. */
+  rows: HTMLElement[];
 }
 
-/** Fills `table` with one row per checkpoint and one column per stage. */
+/** What the numbers in the board's cells mean (the drops of one checkpoint in this round). */
+const BOARD_LEGEND = `Landed / crashed, of ${CARS_PER_CHECKPOINT} drops.`;
+const BOARD_BEST_NOTE = 'Marked row: best in chart.';
+
+/** Fills `table` with a legend, one row per checkpoint and one column per stage. */
 function createBoard(table: HTMLElement, run: RunEntry): Board {
   const header = document.createElement('tr');
-  for (const title of ['Checkpoint', 'Steps', ...ARENAS.map(shortLabel)]) {
-    const cell = document.createElement('th');
-    cell.textContent = title;
-    header.appendChild(cell);
-  }
+  header.append(headerCell('#'), headerCell('Steps'), ...ARENAS.map(stageHeaderCell));
   table.appendChild(header);
+  const rows: HTMLElement[] = [];
   const cells = run.checkpoints.map((entry, index) => {
     const row = document.createElement('tr');
     const texts = [`#${index + 1}`, stepsText(entry.steps), ...ARENAS.map(() => '–')];
@@ -564,25 +613,45 @@ function createBoard(table: HTMLElement, run: RunEntry): Board {
       return cell;
     });
     table.appendChild(row);
+    rows.push(row);
     return made.slice(2);
   });
-  return { cells };
+  table.appendChild(legendRow(ARENAS.length + 2));
+  return { cells, rows };
 }
 
-/** A column heading for a stage. */
-function shortLabel(kind: ArenaKind): string {
-  switch (kind) {
-    case 'flat':
-      return 'A';
-    case 'side':
-      return 'B';
-    case 'obstacles':
-      return 'Arena';
-    case 'driving':
-      return 'D';
-    case 'flight':
-      return 'F';
-  }
+/** The legend under the table: what the numbers are, and what the marked row is. */
+function legendRow(columns: number): HTMLElement {
+  const row = document.createElement('tr');
+  row.className = 'board-legend';
+  const cell = document.createElement('td');
+  cell.colSpan = columns;
+  cell.append(BOARD_LEGEND, document.createElement('br'), BOARD_BEST_NOTE);
+  row.appendChild(cell);
+  return row;
+}
+
+function headerCell(text: string): HTMLElement {
+  const cell = document.createElement('th');
+  cell.scope = 'col';
+  cell.textContent = text;
+  return cell;
+}
+
+/** A stage's column heading: its code only (as short as the tab); the full name is the tooltip. */
+function stageHeaderCell(kind: ArenaKind): HTMLElement {
+  const cell = headerCell(arenaCode(kind));
+  cell.title = arenaLabel(kind);
+  return cell;
+}
+
+/** Marks the checkpoint the chart paints rust (the best one on the tab's stage). */
+function markBestRow(board: Board, run: RunEntry, curve: CurveFile | null, tab: StageTab): void {
+  const best = curve ? bestCheckpoint(curve, tab) : null;
+  run.checkpoints.forEach((entry, index) => {
+    const isBest = best !== null && entry.file === best.file;
+    board.rows[index]?.classList.toggle('is-best', isBest);
+  });
 }
 
 /** Writes "landed/crashed" for each checkpoint and stage. */
@@ -597,7 +666,7 @@ function updateBoard(board: Board, panels: StagePanel[]): void {
   });
 }
 
-/** The headline, e.g. "8 checkpoints, 5 stages" (or the focused stage's name). */
+/** The subtitle, e.g. "8 checkpoints · 5 stages" (or the focused stage's name). */
 function statusText(state: ViewerState): string {
   const where = state.focus === null ? `${state.panels.length} stages` : arenaLabel(state.focus);
   const reasons = new Set(
@@ -608,7 +677,7 @@ function statusText(state: ViewerState): string {
     reasons.size > 0
       ? ` - ${failedCount === state.panels.length ? 'all stages' : `${failedCount} stage(s)`} failed: ${[...reasons].join('; ')}`
       : '';
-  return `${state.run.checkpoints.length} checkpoints, ${where}${problem}`;
+  return `${state.run.checkpoints.length} checkpoints \u00b7 ${where}${problem}`;
 }
 
 start().catch((error: unknown) => {

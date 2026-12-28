@@ -11,15 +11,10 @@ import {
   curveSeries,
   curveSvg,
   parseCurve,
+  stepsTick,
 } from '../src/viewer/curve.ts';
 import { pickCrowdLeader, pickLeader } from '../src/viewer/leader.ts';
-import {
-  STAGE_TABS,
-  arenaTab,
-  pickShowcase,
-  showcaseSeed,
-  tabArena,
-} from '../src/viewer/showcase.ts';
+import { arenaTab, pickShowcase, showcaseSeed } from '../src/viewer/showcase.ts';
 
 const dir = new URL('../public/checkpoints/flight-r5/', import.meta.url);
 const curve = parseCurve(JSON.parse(readFileSync(new URL('curve.json', dir), 'utf8')));
@@ -58,6 +53,18 @@ test('curveSeries and bestCheckpoint read one stage', () => {
   assert.equal(bestCheckpoint(fake, 'A')?.file, '3.json');
   assert.deepEqual(curveSeries(fake, 'Z'), []);
   assert.equal(bestCheckpoint(fake, 'Z'), null);
+});
+
+test('stepsTick writes small and large step counts', () => {
+  assert.equal(stepsTick(0), '0');
+  assert.equal(stepsTick(40_000), '40k');
+  assert.equal(stepsTick(5_000_000), '5M');
+  assert.equal(stepsTick(150_000_000), '150M');
+  assert.equal(stepsTick(2_500_000), '2.5M');
+});
+
+test('curveSvg draws no x ticks for a stage with no points', () => {
+  assert.doesNotMatch(curveSvg(curve, 'Z'), /chart-tick/);
 });
 
 test('curveSvg draws one dot per checkpoint', () => {
@@ -101,14 +108,7 @@ test('pickShowcase: most landed, then biggest gain, then lowest seed', () => {
   assert.equal(pickShowcase([block(0, 8, 3), block(8, 8, 3)])?.firstSeed, 0);
 });
 
-test('tabs map to arenas the crowd can fly', () => {
-  assert.deepEqual([...STAGE_TABS], ['A', 'B', 'C', 'D', 'E', 'F']);
-  assert.equal(tabArena('A'), 'flat');
-  assert.equal(tabArena('D'), 'driving');
-  assert.equal(tabArena('F'), 'flight');
-  assert.equal(tabArena('B'), 'side');
-  assert.equal(tabArena('C'), null);
-  assert.equal(tabArena('E'), null);
+test('each arena belongs to one curve stage', () => {
   assert.equal(arenaTab('side'), 'B');
   assert.equal(arenaTab('obstacles'), 'A');
   assert.equal(arenaTab('driving'), 'D');
