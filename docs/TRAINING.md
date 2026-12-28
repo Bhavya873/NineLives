@@ -69,6 +69,29 @@ Scores alone can hide reward hacking: a policy can stop crashing by hovering unt
 
 Log every run or chunk in `docs/EXPERIMENTS.md`: date, config, seed, steps, wall time, success per stage, and notes.
 
+## Experiment records
+
+`ninelives.trial_log` keeps one record per experiment in a JSON Lines file (one JSON object per line). It needs only the standard library. The caller chooses the path; nothing writes this file yet.
+
+| Field | Meaning |
+|---|---|
+| `format` | format version, now 1; added by the writer |
+| `change` | what was tried, in words |
+| `config` | the settings the trial ran with (an object) |
+| `seeds` | named whole-number seeds (an object, not empty) |
+| `started_utc` | start time, ISO 8601 in UTC |
+| `wall_seconds` | how long the trial took |
+| `scores` | cell name, such as `A_realistic`, to the `summary` of that `ninelives.eval` report (numbers or null) |
+| `decision` | `kept` or `reverted` |
+
+An example line with made-up values, not a result:
+
+```json
+{"format": 1, "change": "example: lower the learning rate", "config": {"ppo": {"learning_rate": 0.0001}}, "seeds": {"train": 1, "eval_first_seed": 1000000}, "started_utc": "2000-01-01T00:00:00+00:00", "wall_seconds": 12.5, "scores": {"A_realistic": {"success_rate": 0.5, "episodes": 2}}, "decision": "kept"}
+```
+
+`append_record(path, record)` checks the record, then adds one line without rewriting earlier ones. If a killed process left a half line, the next record starts on a new line. Only one process may append to a file at a time. `read_records(path)` returns `records` and `broken`; each broken line has its line number, the reason and its text. A reader running during an append may see the last line as broken until the write finishes.
+
 ## The hover-hack experiment
 
 SPEC 9.11: the same Stage A, Arcade run with a broken and with the fixed reward (about 10 to 13 minutes each at 12 M steps), then a report.
