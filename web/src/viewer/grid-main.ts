@@ -114,30 +114,40 @@ async function start(): Promise<void> {
     requireElement('crowd-status'),
     `${CAR_COUNT} cars replaying ${sample.drops.length} recorded drops. Ground travel is not shown.`,
   );
+  const tallyLine = requireElement('crowd-tally');
+  let tally: Tally = { flying: CAR_COUNT, landed: 0, crashed: 0 };
+  const showTally = (): void => {
+    setText(
+      tallyLine,
+      `${tally.landed} landed \u00b7 ${tally.crashed} crashed \u00b7 ${tally.flying} flying`,
+    );
+  };
+  // The header must have all its lines before the grid is framed below it.
+  showTally();
   layOut();
   // createArena's own resize listener runs first and sets the new aspect.
   window.addEventListener('resize', layOut);
 
-  const tallyLine = requireElement('crowd-tally');
-  let tally: Tally = { flying: 0, landed: 0, crashed: 0 };
   const draw = (timeMs: number): void => {
     tally = updateGridCars(cars, sample.frames_per_second, columns, timeMs / 1000);
     renderer.render(scene, camera);
   };
 
-  renderer.setAnimationLoop((timeMs: number) => {
+  const loop = (timeMs: number): void => {
     draw(timeMs);
-    setText(
-      tallyLine,
-      `${tally.landed} landed \u00b7 ${tally.crashed} crashed \u00b7 ${tally.flying} flying`,
-    );
-  });
+    showTally();
+  };
+  renderer.setAnimationLoop(loop);
 
-  /** Times `frames` animation frames, after `warmUp` frames that are thrown away. */
+  /**
+   * Times `frames` animation frames, after `warmUp` frames that are thrown away. The page's
+   * own loop is stopped meanwhile, so each timed frame is drawn once.
+   */
   const measure = (frames: number, warmUp = 30): Promise<FrameTimes> => {
     const gl = renderer.getContext();
     const pixel = new Uint8Array(4);
     const times: FrameTimes = { work: [], interval: [] };
+    renderer.setAnimationLoop(null);
     return new Promise((resolve) => {
       let seen = 0;
       let last = 0;
@@ -155,6 +165,7 @@ async function start(): Promise<void> {
         if (times.work.length < frames) {
           requestAnimationFrame(step);
         } else {
+          renderer.setAnimationLoop(loop);
           resolve(times);
         }
       };

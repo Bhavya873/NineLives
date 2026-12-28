@@ -19,15 +19,15 @@
       "triangles": 2057154,
       "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
       "work_ms": {
-        "mean": 10.87,
-        "median": 10.3,
-        "p95": 15.6,
-        "max": 17.4
+        "mean": 8.42,
+        "median": 8.4,
+        "p95": 11.1,
+        "max": 12.6
       },
       "interval_ms": {
         "mean": 16.67,
         "median": 16.7,
-        "p95": 16.7,
+        "p95": 16.8,
         "max": 16.8
       }
     },
@@ -41,10 +41,10 @@
       "triangles": 2057154,
       "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
       "work_ms": {
-        "mean": 11.16,
-        "median": 10.9,
-        "p95": 14.7,
-        "max": 19.3
+        "mean": 10.39,
+        "median": 9.8,
+        "p95": 14.6,
+        "max": 17.2
       },
       "interval_ms": {
         "mean": 16.67,
