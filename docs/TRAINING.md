@@ -75,6 +75,20 @@ For each number of cars this trains with `configs/train/base.yaml` (only the num
 
 Timed: whole updates (rollout and PPO optimisation), at least 1,000,000 steps per repeat, after one warm-up update. Not timed: start-up, evals and checkpoint saves. Run it from a clean commit, plugged in, with nothing else busy. `--help` lists the options.
 
+## Profile a training round
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.profile_round --cars 4096
+```
+
+This trains three rounds (a round is one rollout and the PPO update after it) with `configs/train/base.yaml`: a warm-up, a round under `cProfile` and a round without it. It writes the split between simulation, network, Python and waiting to `results/training_profile.json`, and the profile it was computed from to `results/training_profile.prof`:
+
+```bash
+python3 -m pstats results/training_profile.prof   # then: sort tottime, stats 20
+```
+
+Run it from a clean commit, plugged in, with nothing else busy. Report: docs/research/training-profile.md.
+
 ## After a run
 
 Log every run or chunk in `docs/EXPERIMENTS.md`: date, config, seed, steps, wall time, success per stage, and notes.

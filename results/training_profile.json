@@ -1,0 +1,186 @@
+{
+  "note": "A round is one rollout and the PPO update after it, with the finite-check and curriculum callbacks. Shares are each function's own time in the profiled round, from the saved .prof file, over that round's wall time. A C function counts for the Python function that called it. Simulation is the BatchedSim calls, including Rust's array packing, episode restarts and the main thread's wait for Rust's workers. Network is torch and SB3's policy code and PPO.train, optimiser and autograd included. cProfile slows code that makes many small calls, which raises the Python share. Core use comes from the unprofiled round: CPU seconds / (wall seconds x logical cores); spinning torch threads count as busy.",
+  "started_utc": "2026-12-28T22:44:42+00:00",
+  "git_sha": "607d86c5416f34b56c645320273433cec8239431",
+  "config": "configs/train/base.yaml",
+  "cars": 4096,
+  "seed": 0,
+  "ppo": {
+    "n_steps": 512,
+    "batch_size": 4096,
+    "n_epochs": 10,
+    "learning_rate": 0.0003,
+    "gamma": 0.99,
+    "gae_lambda": 0.95,
+    "clip_range": 0.2,
+    "ent_coef": 0.0,
+    "net_arch": [
+      128,
+      128
+    ],
+    "activation": "tanh",
+    "log_std_init": 0.0,
+    "initial_action_bias": -1.0
+  },
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "logical_cores": 8,
+    "total_memory_bytes": 17179869184,
+    "os": "macOS 27.0",
+    "arch": "arm64",
+    "python": "3.12.11",
+    "torch": "2.16.0",
+    "numpy": "2.5.5",
+    "stable_baselines3": "2.9.2",
+    "rayon_num_threads": null,
+    "load_average_at_start": [
+      2.58251953125,
+      8.07275390625,
+      9.25146484375
+    ],
+    "torch_threads": 6
+  },
+  "round_steps": 2097152,
+  "profile": "training_profile.prof",
+  "rounds": {
+    "profiled": {
+      "rollout_seconds": 9.876880042022094,
+      "rollout_cpu_seconds": 46.703010999999975,
+      "update_seconds": 45.287864916957915,
+      "update_cpu_seconds": 90.170298,
+      "round_seconds": 55.16740654199384
+    },
+    "unprofiled": {
+      "rollout_seconds": 8.825017208000645,
+      "rollout_cpu_seconds": 45.84506899999997,
+      "update_seconds": 43.796963582979515,
+      "update_cpu_seconds": 88.93489700000003,
+      "round_seconds": 52.6253284169361
+    }
+  },
+  "core_use": {
+    "rollout": 0.6493623173680249,
+    "update": 0.2538272340258827
+  },
+  "shares": {
+    "simulation": {
+      "seconds": 5.406308506,
+      "share": 0.09799823564090651
+    },
+    "network": {
+      "seconds": 42.34629151199998,
+      "share": 0.7675961979428136
+    },
+    "python": {
+      "seconds": 7.4145285370000025,
+      "share": 0.13440052744469705
+    },
+    "waiting": {
+      "seconds": 0.000171864,
+      "share": 3.1153177351046193e-06
+    }
+  },
+  "unaccounted": {
+    "seconds": 0.00010612299386281165,
+    "share": 1.9236538477122364e-06
+  },
+  "top_costs": [
+    {
+      "cost": "network during the update",
+      "seconds": 40.14601384499998,
+      "share": 0.7277125455306754
+    },
+    {
+      "cost": "simulation (BatchedSim)",
+      "seconds": 5.406308506,
+      "share": 0.09799823564090651
+    },
+    {
+      "cost": "Python: _get_samples (stable_baselines3/common/buffers.py)",
+      "file": "stable_baselines3/common/buffers.py",
+      "line": 508,
+      "function": "_get_samples",
+      "seconds": 4.025160132,
+      "share": 0.07296264922180125
+    }
+  ],
+  "largest_python_function": {
+    "file": "stable_baselines3/common/buffers.py",
+    "line": 508,
+    "function": "_get_samples",
+    "seconds": 4.025160132,
+    "share": 0.07296264922180125
+  },
+  "python_functions": [
+    {
+      "file": "stable_baselines3/common/buffers.py",
+      "line": 508,
+      "function": "_get_samples",
+      "seconds": 4.025160132,
+      "share": 0.07296264922180125
+    },
+    {
+      "file": "stable_baselines3/common/base_class.py",
+      "line": 438,
+      "function": "_update_info_buffer",
+      "seconds": 0.734589322,
+      "share": 0.013315639941145777
+    },
+    {
+      "file": "stable_baselines3/common/buffers.py",
+      "line": 128,
+      "function": "to_torch",
+      "seconds": 0.610789329,
+      "share": 0.011071561403472223
+    },
+    {
+      "file": "ninelives/callbacks.py",
+      "line": 39,
+      "function": "_on_step",
+      "seconds": 0.339461974,
+      "share": 0.006153306730879202
+    },
+    {
+      "file": "stable_baselines3/common/buffers.py",
+      "line": 481,
+      "function": "get",
+      "seconds": 0.26883923000000004,
+      "share": 0.0048731533137298675
+    },
+    {
+      "file": "stable_baselines3/common/buffers.py",
+      "line": 62,
+      "function": "swap_and_flatten",
+      "seconds": 0.17724,
+      "share": 0.003212766579213464
+    },
+    {
+      "file": "ninelives/env.py",
+      "line": 102,
+      "function": "step_wait",
+      "seconds": 0.17075668600000002,
+      "share": 0.003095245847201803
+    },
+    {
+      "file": "stable_baselines3/common/vec_env/vec_normalize.py",
+      "line": 214,
+      "function": "_normalize_obs",
+      "seconds": 0.14390208100000002,
+      "share": 0.0026084619528101375
+    },
+    {
+      "file": "numpy/_core/_methods.py",
+      "line": 96,
+      "function": "_clip",
+      "seconds": 0.134026963,
+      "share": 0.002429459193409385
+    },
+    {
+      "file": "numpy/_core/_methods.py",
+      "line": 148,
+      "function": "_var",
+      "seconds": 0.10325553100000001,
+      "share": 0.0018716763660332869
+    }
+  ]
+}
