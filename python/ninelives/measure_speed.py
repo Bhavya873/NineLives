@@ -272,6 +272,13 @@ def main(argv: list[str] | None = None) -> int:
     before = None
     if args.before is not None:
         before = json.loads(args.before.read_text())
+        if "before" in before and "after" in before:
+            print(
+                f"{args.before} is already a combined before/after file: "
+                "--before needs a single report",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
         # Through JSON, as the earlier report went. Checked first: measuring takes minutes.
         different = differences(before, json.loads(json.dumps(report)), args.cars)
         if different:
