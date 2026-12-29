@@ -1,0 +1,45 @@
+# Tracked run: the baseline the other five are compared with (docs/plans/tracked-runs.md).
+# Not to be started before Bhavya approves that plan.
+seed: 0
+mode: realistic        # with randomize_mode, each episode draws Realistic or Arcade (§9.8)
+controller: hybrid     # PD flies hidden until the gate hands over; each AI stretch is an episode
+stages: [A, D, E, F]   # B almost never upsets the car, so the gate would skip it all
+randomize: true
+randomize_share: 0.5    # half the episodes plain, as the game and the plain eval run
+total_steps: 12_000_000
+
+ppo:
+  n_envs: 64
+  n_steps: 512
+  batch_size: 4096
+  n_epochs: 10
+  learning_rate: 3.0e-4
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  net_arch: [128, 128]
+  activation: tanh
+  log_std_init: 0.0
+  initial_action_bias: -1.0
+
+normalize:
+  clip_obs: 10.0
+
+curriculum:
+  # The Hybrid checkpoint eval runs every stage at its hardest level, so training does too.
+  start_at_hardest: true
+  window: 500
+  advance_at: 0.85
+  promote_on: eval
+  # Stage F (strong flip plates) gets the most practice: it is where Hybrid trails PD.
+  stage_weights: {A: 0.2, D: 0.15, E: 0.2, F: 0.45}
+
+checkpoint:
+  every_steps: 2_000_000
+  eval_episodes: 200     # Hybrid episodes per stage on validation seeds
+  eval_seed: 1_000_000   # validation; the plan's evaluation seeds start at 5,000,000
+
+# Save quality reaches 0 at the success rule's 30° (reward.toml has 45°), as in R2.
+reward_overrides:
+  shape.save_heading_scale_deg: 30.0

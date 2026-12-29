@@ -27,5 +27,8 @@ Rules frozen before the stunts/speed/viewer work. Code comments point at them.
 - `BUILD-PLAN.md`: the original M0 to M8 build plan. The Gauntlet in it is retired.
 - `plans/2026-10-27-stunts-speed-viewer.md`: the plan behind the contracts.
 
+## Waiting for approval (`plans/`)
+- `plans/tracked-runs.md`: six tracked training runs for one night, not yet started.
+
 ## Images (`images/`)
 Only images the README, SPEC or a chart script uses: `game.png`, `viewer.png`, `viewer-curve.svg`, `results-by-stage.svg`, `hover-hack.svg`.

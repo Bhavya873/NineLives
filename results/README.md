@@ -13,6 +13,7 @@ Name pattern: `eval_<controller>_<stage>_<mode>.json` (+ `.csv` from the Python 
 - `crowd_view_frame_time.json`: frame times of the 256-car crowd view (`crowd.html`) in headless Chromium at phone and laptop window sizes, from `web/scripts/measure-crowd-frame.mjs`.
 - `onnx_parity.json`: the ONNX form of `models/policy.json` against the Rust forward pass on 10,000 observations (action differences and ONNX Runtime time per batch), from `python -m ninelives.onnx_parity` (docs/TRAINING.md).
 - `training_speed.json`: training steps per second, peak memory and machine details for each number of cars, from `python -m ninelives.measure_speed` (docs/TRAINING.md).
+- `tracked_runs_speed.json`: training speed with `configs/train/tracked-base.yaml` at 64 cars, on a busy machine, which the times in docs/plans/tracked-runs.md are worked out from.
 - `training_speed_split.json`: the same measurement before (`ba5f144`) and after (`177eced`) splitting the cars over the performance cores, from `measure_speed --before`. Median steps per second went from 32,227 to 31,740 at 64 cars, 39,264 to 38,797 at 1,024 and 39,795 to 39,117 at 4,096: no gain.
 - `training_profile.json` / `.prof`: where one training round's time goes, and the profile it was computed from, from `python -m ninelives.profile_round` (docs/research/training-profile.md).
 - `hover_hack.json`: the hover-hack experiment (SPEC 9.11, docs/TRAINING.md, README chart `docs/images/hover-hack.svg`).

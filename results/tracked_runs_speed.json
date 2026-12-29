@@ -1,0 +1,75 @@
+{
+  "note": "Timed: PPO training, each update's rollout and optimisation, with the finite-check and curriculum callbacks. Not timed: start-up, the warm-up updates, evals and checkpoint saves. A step is one 60 Hz control step of one car, not a 120 Hz physics step. Peak memory is the training process's largest resident size, start-up included.",
+  "started_utc": "2026-12-29T17:00:54+00:00",
+  "git_sha": "cc7189f3a7cf5200d29d9437728dc96a0bc3c75d",
+  "config": "configs/train/tracked-base.yaml",
+  "seed": 0,
+  "ppo": {
+    "n_steps": 512,
+    "batch_size": 4096,
+    "n_epochs": 10,
+    "learning_rate": 0.0003,
+    "gamma": 0.99,
+    "gae_lambda": 0.95,
+    "clip_range": 0.2,
+    "ent_coef": 0.0,
+    "net_arch": [
+      128,
+      128
+    ],
+    "activation": "tanh",
+    "log_std_init": 0.0,
+    "initial_action_bias": -1.0
+  },
+  "warmup_updates": 1,
+  "min_steps": 1000000,
+  "allowed_spread": 0.1,
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "logical_cores": 8,
+    "performance_cores": 6,
+    "total_memory_bytes": 17179869184,
+    "os": "macOS 27.0",
+    "arch": "arm64",
+    "python": "3.12.11",
+    "torch": "2.16.0",
+    "numpy": "2.6.0",
+    "stable_baselines3": "2.9.2",
+    "rayon_num_threads": null,
+    "load_average_at_start": [
+      19.2197265625,
+      23.451171875,
+      18.99853515625
+    ],
+    "torch_threads": 6
+  },
+  "results": [
+    {
+      "cars": 64,
+      "steps_per_second": 5869.45360370405,
+      "peak_memory_bytes": 364249088,
+      "spread": 0.01714885666886893,
+      "agrees": true,
+      "repeats": [
+        {
+          "steps": 1015808,
+          "seconds": 171.9444487078581,
+          "steps_per_second": 5907.768512642747,
+          "peak_memory_bytes": 364249088
+        },
+        {
+          "steps": 1015808,
+          "seconds": 174.92475325008854,
+          "steps_per_second": 5807.11409406825,
+          "peak_memory_bytes": 359350272
+        },
+        {
+          "steps": 1015808,
+          "seconds": 173.0668761669658,
+          "steps_per_second": 5869.45360370405,
+          "peak_memory_bytes": 338952192
+        }
+      ]
+    }
+  ]
+}
