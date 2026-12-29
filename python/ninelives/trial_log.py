@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 # Goes up when a field is added, removed or changes meaning.
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 DECISIONS = ("kept", "reverted")
 
 
@@ -36,6 +36,8 @@ class TrialRecord:
     scores: dict[str, dict[str, float | None]]
     # "kept" or "reverted".
     decision: str
+    # The MLflow run that holds the trial's settings, scores and files (None: not tracked).
+    mlflow_run_id: str | None = None
 
 
 @dataclass
@@ -145,6 +147,9 @@ def check_record(record: TrialRecord) -> None:
     check_scores(record.scores)
     if record.decision not in DECISIONS:
         raise ValueError(f"'decision' must be one of {DECISIONS}, not {record.decision!r}")
+    run_id = record.mlflow_run_id
+    if run_id is not None and (not isinstance(run_id, str) or not run_id.strip()):
+        raise ValueError("'mlflow_run_id' must be a non-empty text or null")
 
 
 def check_seeds(seeds: object) -> None:

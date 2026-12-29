@@ -21,7 +21,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# `train --mlflow`: tracks runs in a local MLflow store. The tracked policy is saved as ONNX too.
+tracking = [
+    "mlflow>=3.19",
+    "onnx>=1.22",
+]
 dev = [
+    "ninelives[tracking]",
     "cma>=4",
     "maturin>=1.15,<2",
     # ONNX export of the policy and its parity test (SPEC §9.12).

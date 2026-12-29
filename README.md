@@ -83,6 +83,10 @@ PYTHONPATH=python .venv/bin/python -m ninelives.export --onnx runs/policy.onnx
 
 The policy is the AI half only: the game also flies PD and decides when to hand over.
 
+## Track training runs
+
+`python -m ninelives.train ... --mlflow` keeps each run's settings, code version, scores, policy files and eval reports in a local MLflow store (`mlruns/`, no server or account). It is off unless asked for. See [docs/TRAINING.md](docs/TRAINING.md#track-runs-in-mlflow).
+
 ## How it was built
 
 The work followed a milestone plan ([docs/BUILD-PLAN.md](docs/BUILD-PLAN.md)). Experiments are in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md), design choices with reasons in [docs/DECISIONS.md](docs/DECISIONS.md), and the AI in plain words in [docs/AI-IN-PLAIN-WORDS.md](docs/AI-IN-PLAIN-WORDS.md).

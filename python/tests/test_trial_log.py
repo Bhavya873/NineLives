@@ -30,7 +30,7 @@ def example_record(**changes) -> TrialRecord:
 
 
 def valid_line(**changes) -> str:
-    data = {"format": 1, **vars(example_record())}
+    data = {"format": 2, **vars(example_record())}
     data.update(changes)
     return json.dumps(data)
 
@@ -47,6 +47,14 @@ def test_records_come_back_as_written_and_in_order(tmp_path):
     assert log.records == [first, second]
     assert log.broken == []
     assert path.read_bytes().count(b"\n") == 2
+
+
+def test_a_record_keeps_the_mlflow_run_it_links_to(tmp_path):
+    path = tmp_path / "trials.jsonl"
+
+    append_record(path, example_record(mlflow_run_id="0123abcd"))
+
+    assert read_records(path).records[0].mlflow_run_id == "0123abcd"
 
 
 def test_appending_leaves_earlier_bytes_untouched(tmp_path):
@@ -81,9 +89,9 @@ def test_a_half_written_line_is_reported_and_the_next_record_is_not_glued_to_it(
         (b"\xff\xfe", "not a complete JSON line"),
         (b"[1, 2]", "not a JSON object"),
         (b"{}", "missing 'format'"),
-        (valid_line(format=2).encode(), "format 2"),
+        (valid_line(format=1).encode(), "format 1"),
         (valid_line(format=True).encode(), "format True"),
-        (valid_line(format=1.0).encode(), "format 1.0"),
+        (valid_line(format=2.0).encode(), "format 2.0"),
         (
             valid_line().replace('"decision"', '"decision": "reverted", "decision"').encode(),
             "repeated key 'decision'",
@@ -92,7 +100,7 @@ def test_a_half_written_line_is_reported_and_the_next_record_is_not_glued_to_it(
             valid_line().replace('"train": 1', '"train": 2, "train": 1').encode(),
             "repeated key 'train'",
         ),
-        (b'{"format": 1, "change": "x"}', "missing ['config'"),
+        (b'{"format": 2, "change": "x"}', "missing ['config'"),
         (valid_line(extra=1).encode(), "unknown ['extra']"),
         (valid_line(change=" ").encode(), "'change'"),
         (valid_line(config=[]).encode(), "'config'"),
@@ -104,6 +112,8 @@ def test_a_half_written_line_is_reported_and_the_next_record_is_not_glued_to_it(
         (valid_line(scores={}).encode(), "'scores'"),
         (valid_line(scores={"A": {"success_rate": "high"}}).encode(), "'success_rate'"),
         (valid_line(decision="maybe").encode(), "'decision'"),
+        (valid_line(mlflow_run_id=" ").encode(), "'mlflow_run_id'"),
+        (valid_line(mlflow_run_id=7).encode(), "'mlflow_run_id'"),
     ],
 )
 def test_a_broken_line_is_reported_with_its_number_and_reason(tmp_path, line, reason):

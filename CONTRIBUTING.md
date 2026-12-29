@@ -43,6 +43,7 @@ pip install -e python[dev]
 maturin develop --release -m crates/nl-py/Cargo.toml
 ruff check python && pytest python/tests
 python -m ninelives.train --config configs/train/base.yaml --run-id <name>
+python -m ninelives.train --config configs/train/base.yaml --run-id <name> --mlflow   # tracked in mlruns/
 python -m ninelives.eval --controller ai --stage A --mode realistic --episodes 1000 --seed 0
 python -m ninelives.export --run runs/<name> --out models/policy.json
 python -m ninelives.export --onnx runs/policy.onnx   # the committed policy as ONNX
