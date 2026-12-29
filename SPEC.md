@@ -124,7 +124,8 @@ ninelives/
 │   │   ├── env.py             # single Gymnasium env (for checks) + SB3 VecEnv adapter over BatchedSim
 │   │   ├── train.py           # PPO training + curriculum callback
 │   │   ├── eval.py            # fixed-seed evaluation → results/*.json, *.csv
-│   │   ├── export.py          # SB3 model + VecNormalize → models/policy.json
+│   │   ├── export.py          # SB3 model + VecNormalize → models/policy.json; --onnx
+│   │   ├── onnx_policy.py     # policy JSON → ONNX
 │   │   └── charts.py          # README charts from results/
 │   └── tests/
 ├── web/
@@ -513,6 +514,8 @@ For the training viewer (§11.6), training also exports up to 8 evenly spaced ch
 ```
 - Weights are row-major `out × in`, `float32` values as JSON numbers. The layers come from SB3's `mlp_extractor.policy_net` plus `action_net`.
 - **Parity test** *(req)*: on 1000 random observations, the Rust forward pass matches SB3 `predict(deterministic=True)` (after VecNormalize) with max absolute difference < 1e-4.
+- **ONNX** *(req)*: `python -m ninelives.export --onnx <file>.onnx` converts a policy JSON for other runtimes; `policy.json` stays the format the game loads. The graph is built from the JSON (so the committed policy needs no checkpoint) and does everything the Rust forward pass does, in float32: `(observations − mean) / sqrt(var + eps)`, clip to ±`clip`, the dense layers, clip to [−1, 1]. Input `observations` is raw float32 `[batch, obs_dim]`, output `actions` is `[batch, act_dim]` in [−1, 1] (the `(a+1)/2` throttle map is not in the graph), with any batch size. Opset 17, IR version 8. Metadata (strings): `run_id`, `steps` and `git_sha` from the file's `trained` block, `obs_schema_hash`, and `policy_hash` (`nl_sim::provenance::text_hash` of the JSON text). A file the Rust loader would refuse is not converted.
+- **ONNX parity test** *(req)*: on 1000 observations, some beyond the normalizer's clip, ONNX Runtime matches SB3 `predict(deterministic=True)` and the Rust forward pass with max absolute difference < 1e-4.
 
 ---
 
@@ -671,6 +674,7 @@ Buttons are edge-detected: a held button requests once.
 - Auto-reset returns the terminal obs correctly.
 - A 20k-step smoke train runs and writes a checkpoint.
 - Export plus the parity test (< 1e-4).
+- ONNX export: the parity test against SB3 and Rust, the metadata, several batch sizes, and the refused inputs.
 
 ### Web
 - `tsc --noEmit`, `eslint`, `vite build`.

@@ -24,6 +24,9 @@ dependencies = [
 dev = [
     "cma>=4",
     "maturin>=1.15,<2",
+    # ONNX export of the policy and its parity test (SPEC §9.12).
+    "onnx>=1.22",
+    "onnxruntime>=1.27",
     "pytest>=9",
     "ruff>=0.17",
 ]

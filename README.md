@@ -70,6 +70,19 @@ Full tables and runs: [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md). File index: [r
 
 ![Success rate by stage and mode: Off, PD, Hybrid](docs/images/results-by-stage.svg)
 
+## Use the policy elsewhere (ONNX)
+
+The shipped policy converts to ONNX (after the setup in [docs/TRAINING.md](docs/TRAINING.md)):
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.export --onnx runs/policy.onnx
+```
+
+- **Input** `observations`: float32 `[batch, 43]`, raw values in the order of `ObsSpec` (`crates/nl-sim/src/obs.rs`). Normalization and clipping are inside the model.
+- **Output** `actions`: float32 `[batch, 10]`, one per nozzle, in [−1, 1]. The throttle is `(a + 1) / 2`.
+
+The policy is the AI half only: the game also flies PD and decides when to hand over.
+
 ## How it was built
 
 The work followed a milestone plan ([docs/BUILD-PLAN.md](docs/BUILD-PLAN.md)). Experiments are in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md), design choices with reasons in [docs/DECISIONS.md](docs/DECISIONS.md), and the AI in plain words in [docs/AI-IN-PLAIN-WORDS.md](docs/AI-IN-PLAIN-WORDS.md).

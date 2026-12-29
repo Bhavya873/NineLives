@@ -1,8 +1,11 @@
-"""Exports a trained policy to the JSON the Rust runtime and the browser load (SPEC §9.12).
+"""Exports a trained policy to the JSON the Rust runtime and the browser load, and to
+ONNX for other runtimes (SPEC §9.12).
 
     python -m ninelives.export --run runs/<name> --out models/policy.json
     python -m ninelives.export --run runs/<name> --viewer   # also the training viewer files
     python -m ninelives.export --viewer-curve [--run-id flight-r4] [--episodes 200]
+    python -m ninelives.export --onnx runs/policy.onnx [--policy models/policy.json]
+    python -m ninelives.export --run runs/<name> --out <json> --onnx <onnx>   # both files
 
 The file holds the VecNormalize statistics and the MLP layers (SB3's
 `mlp_extractor.policy_net` plus `action_net`), row-major `out × in`. Viewer checkpoints
@@ -13,6 +16,9 @@ to `web/public/checkpoints/<run-id>/<n>.json` (under 3 MB together).
 (every stage A-F, a few hundred seeded episodes each) and writes `curve.json` beside them,
 the data the viewer's chart loads. It is a re-evaluation of old policies in today's
 physics, not the training history, and the file says so (`CURVE_TITLE`).
+
+`--onnx` converts a policy JSON to ONNX (`onnx_policy.py`): the one `--run` just wrote,
+or without `--run` the file given by `--policy`, which is only read.
 """
 
 import argparse
@@ -221,43 +227,95 @@ def write_curve(run_dir: Path, episodes: int = CURVE_EPISODES) -> Path:
     return path
 
 
-def main(argv: list[str] | None = None) -> None:
-    """The command line (see the module docstring)."""
-    parser = argparse.ArgumentParser(description="Export a trained policy to JSON.")
+def export_parser() -> argparse.ArgumentParser:
+    """The command line's options (see the module docstring)."""
+    parser = argparse.ArgumentParser(description="Export a trained policy to JSON or ONNX.")
     parser.add_argument("--run", type=Path, help="runs/<name>")
-    parser.add_argument("--checkpoint", default="best", help="best, latest or a step count")
-    parser.add_argument("--out", type=Path, default=DEFAULT_POLICY_PATH)
+    parser.add_argument("--checkpoint", help="best (default), latest or a step count")
+    parser.add_argument("--out", type=Path, help="policy JSON to write (default: the shipped one)")
     parser.add_argument("--viewer", action="store_true", help="also write viewer checkpoints")
     parser.add_argument(
         "--viewer-curve", action="store_true", help="evaluate the committed viewer checkpoints"
     )
     parser.add_argument("--run-id", default=None, help="with --viewer-curve (default: newest)")
     parser.add_argument("--episodes", type=int, default=CURVE_EPISODES, help="per stage")
-    args = parser.parse_args(argv)
-    # progress messages go to the console
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    if args.viewer_curve:
-        index = json.loads((VIEWER_DIR / "index.json").read_text())
-        run_id = args.run_id or index["runs"][-1]["run_id"]
-        log.info(f"wrote {write_curve(VIEWER_DIR / run_id, args.episodes)}")
+    parser.add_argument("--onnx", type=Path, help="also, or only, write this .onnx file")
+    parser.add_argument(
+        "--policy",
+        type=Path,
+        help="policy JSON for --onnx without --run (default: the shipped one)",
+    )
+    return parser
+
+
+def check_options(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    """Stops with a usage message on options that do not go together."""
+    if args.onnx and args.onnx.suffix != ".onnx":
+        parser.error(f"--onnx must name a .onnx file, not {args.onnx}")
+    if args.onnx and args.viewer_curve:
+        parser.error("--onnx does not go with --viewer-curve")
+    if args.policy and (args.onnx is None or args.run):
+        parser.error("--policy is the file to convert: use it with --onnx and without --run")
+    if args.run or args.viewer_curve:
         return
-    if args.run is None:
-        parser.error("--run is required (or use --viewer-curve)")
-    folder = args.run / args.checkpoint
-    if args.checkpoint.isdigit():
-        folder = args.run / "checkpoints" / args.checkpoint
+    if args.onnx is None:
+        parser.error("--run is required (or use --onnx or --viewer-curve)")
+    if args.out or args.checkpoint or args.viewer:
+        parser.error("--out, --checkpoint and --viewer need --run")
+
+
+def export_run(args: argparse.Namespace) -> None:
+    """Exports a run's checkpoint to policy JSON, then whatever else was asked for."""
+    checkpoint = args.checkpoint or "best"
+    out = args.out or DEFAULT_POLICY_PATH
+    folder = args.run / checkpoint
+    if checkpoint.isdigit():
+        folder = args.run / "checkpoints" / checkpoint
     if not folder.is_dir():
         raise SystemExit(
             f"{folder} does not exist (best/ appears after the first 1M-step eval); "
             "try --checkpoint latest"
         )
     model, normalizer = load_model_and_normalizer(folder)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(export_policy(model, normalizer, args.run.name)))
-    log.info(f"wrote {args.out} ({model.num_timesteps} steps)")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(export_policy(model, normalizer, args.run.name)))
+    log.info(f"wrote {out} ({model.num_timesteps} steps)")
+    if args.onnx:
+        convert_to_onnx(out, args.onnx)
     if args.viewer:
         for path in export_viewer_checkpoints(args.run, folder):
             log.info(f"wrote {path}")
+
+
+def convert_to_onnx(policy_path: Path, onnx_path: Path) -> None:
+    """Writes the ONNX form of the policy file at `policy_path` to `onnx_path`."""
+    try:
+        # Imported late: onnx is a dev dependency and training imports this module.
+        from ninelives.onnx_policy import write_onnx
+    except ModuleNotFoundError as error:
+        raise SystemExit(f'--onnx needs {error.name}: pip install -e "python[dev]"') from error
+    try:
+        write_onnx(policy_path.read_text(), onnx_path)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"cannot convert {policy_path} to ONNX: {error}") from error
+    log.info(f"wrote {onnx_path}")
+
+
+def main(argv: list[str] | None = None) -> None:
+    """The command line (see the module docstring)."""
+    parser = export_parser()
+    args = parser.parse_args(argv)
+    check_options(parser, args)
+    # progress messages go to the console
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if args.viewer_curve:
+        index = json.loads((VIEWER_DIR / "index.json").read_text())
+        run_id = args.run_id or index["runs"][-1]["run_id"]
+        log.info(f"wrote {write_curve(VIEWER_DIR / run_id, args.episodes)}")
+    elif args.run:
+        export_run(args)
+    else:
+        convert_to_onnx(args.policy or DEFAULT_POLICY_PATH, args.onnx)
 
 
 if __name__ == "__main__":

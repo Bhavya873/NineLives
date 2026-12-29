@@ -99,6 +99,23 @@ Run it from a clean commit, plugged in, with nothing else busy. Report: docs/res
 
 Log every run or chunk in `docs/EXPERIMENTS.md`: date, config, seed, steps, wall time, success per stage, and notes.
 
+## Export to ONNX
+
+`policy.json` is what the game loads. To run a policy in an ONNX runtime, convert it (SPEC §9.12). The committed policy needs no checkpoint and is only read:
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.export --onnx runs/policy.onnx
+```
+
+`--policy <file>.json` converts another policy file. To export a run's checkpoint to both formats at once, give `--out` as well, because `--out` defaults to `models/policy.json`:
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.export --run runs/<name> \
+    --out runs/<name>/policy.json --onnx runs/<name>/policy.onnx
+```
+
+The packages come with `pip install -e "python[dev]"`.
+
 ## Experiment records
 
 `ninelives.trial_log` keeps one record per experiment in a JSON Lines file (one JSON object per line). It needs only the standard library. The caller chooses the path; nothing writes this file yet.
