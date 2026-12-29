@@ -116,6 +116,16 @@ PYTHONPATH=python .venv/bin/python -m ninelives.export --run runs/<name> \
 
 The packages come with `pip install -e "python[dev]"`.
 
+### Compare ONNX with Rust
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.onnx_parity
+```
+
+This converts `models/policy.json` in memory and writes `results/onnx_parity.json` (`--out` picks another file): the largest and mean absolute difference between ONNX Runtime's actions and the Rust forward pass's over 10,000 observations, the median ONNX Runtime time per batch of 100 (CPU provider, after one untimed batch), the machine and the usual provenance fields. No Rust time is measured, because the Python call into Rust also parses the policy file.
+
+The observations are recorded, not made up: 50 simulated cars flown for 200 control steps each by the Rust forward pass alone (no PD, no Hybrid gate), on all stages at their hardest levels with equal weights and domain randomization, from seed 0. The differences repeat on the same machine; the times depend on what else it is doing, so the file records the load average at the start.
+
 ## Experiment records
 
 `ninelives.trial_log` keeps one record per experiment in a JSON Lines file (one JSON object per line). It needs only the standard library. The caller chooses the path; nothing writes this file yet.

@@ -126,6 +126,7 @@ ninelives/
 │   │   ├── eval.py            # fixed-seed evaluation → results/*.json, *.csv
 │   │   ├── export.py          # SB3 model + VecNormalize → models/policy.json; --onnx
 │   │   ├── onnx_policy.py     # policy JSON → ONNX
+│   │   ├── onnx_parity.py     # ONNX vs Rust → results/onnx_parity.json
 │   │   └── charts.py          # README charts from results/
 │   └── tests/
 ├── web/
@@ -516,6 +517,7 @@ For the training viewer (§11.6), training also exports up to 8 evenly spaced ch
 - **Parity test** *(req)*: on 1000 random observations, the Rust forward pass matches SB3 `predict(deterministic=True)` (after VecNormalize) with max absolute difference < 1e-4.
 - **ONNX** *(req)*: `python -m ninelives.export --onnx <file>.onnx` converts a policy JSON for other runtimes; `policy.json` stays the format the game loads. The graph is built from the JSON (so the committed policy needs no checkpoint) and does everything the Rust forward pass does, in float32: `(observations − mean) / sqrt(var + eps)`, clip to ±`clip`, the dense layers, clip to [−1, 1]. Input `observations` is raw float32 `[batch, obs_dim]`, output `actions` is `[batch, act_dim]` in [−1, 1] (the `(a+1)/2` throttle map is not in the graph), with any batch size. Opset 17, IR version 8. Metadata (strings): `run_id`, `steps` and `git_sha` from the file's `trained` block, `obs_schema_hash`, and `policy_hash` (`nl_sim::provenance::text_hash` of the JSON text). A file the Rust loader would refuse is not converted.
 - **ONNX parity test** *(req)*: on 1000 observations, some beyond the normalizer's clip, ONNX Runtime matches SB3 `predict(deterministic=True)` and the Rust forward pass with max absolute difference < 1e-4.
+- **ONNX parity report**: `python -m ninelives.onnx_parity` compares ONNX Runtime with the Rust forward pass on the shipped policy over 10,000 observations recorded from the sim, and writes the largest and mean action difference, the ONNX Runtime time per batch and the provenance fields to `results/onnx_parity.json`.
 
 ---
 
