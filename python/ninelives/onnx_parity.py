@@ -1,5 +1,6 @@
-"""How closely the ONNX form of the shipped policy matches the Rust forward pass, and how
-long ONNX Runtime takes per batch (SPEC §9.12). Writes `results/onnx_parity.json`.
+"""Compare the shipped policy in ONNX with the Rust forward pass, and time each batch.
+
+Measures how closely the two agree (SPEC §9.12) and writes `results/onnx_parity.json`.
 
     python -m ninelives.onnx_parity
 
