@@ -1,6 +1,6 @@
 // The crowd view (crowd.html): 256 cars in a grid, drawn with instancing, replaying the
-// recorded drops of public/crowd/sample.json. The camera frames the whole grid on any
-// screen. `window.ninelivesCrowd` lets tests and scripts/measure-crowd-frame.mjs read it.
+// recorded drops of public/crowd/sample.json. The camera frames the whole grid in the
+// #crowd box. Beside it, progress-panel.ts shows public/crowd/progress.json. `window.ninelivesCrowd` lets tests and scripts/measure-crowd-frame.mjs read it.
 import { type Fog, type PerspectiveCamera, Vector3 } from 'three';
 
 import { createArena } from '../render/scene.ts';
@@ -13,10 +13,11 @@ import {
   updateGridCars,
 } from './grid-cars.ts';
 import { type CrowdSample } from './grid-playback.ts';
+import { startProgressPanel } from './progress-panel.ts';
 
 const CAR_COUNT = 256;
 const ELEVATION_RAD = (56 * Math.PI) / 180;
-/** Share of the screen (in each direction) the grid may fill. */
+/** Share of the view (in each direction) the grid may fill. */
 const FILL = 0.96;
 /** The column counts tried when laying out the grid. */
 const MIN_COLUMNS = 6;
@@ -33,11 +34,11 @@ interface FrameTimes {
 }
 
 /** The column count that lets the camera come closest, so the cars look biggest. */
-function bestColumns(camera: PerspectiveCamera, headerPx: number): number {
+function bestColumns(camera: PerspectiveCamera): number {
   let best = MIN_COLUMNS;
   let nearest = Infinity;
   for (let columns = MIN_COLUMNS; columns <= MAX_COLUMNS; columns += 1) {
-    const distance = frameGrid(camera, columns, headerPx);
+    const distance = frameGrid(camera, columns);
     if (distance < nearest) {
       best = columns;
       nearest = distance;
@@ -46,26 +47,20 @@ function bestColumns(camera: PerspectiveCamera, headerPx: number): number {
   return best;
 }
 
-/** Moves `camera` so the grid of `columns` fills the screen below the header. */
-function frameGrid(camera: PerspectiveCamera, columns: number, headerPx: number): number {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+/** Moves `camera` so the grid of `columns` fills its view. */
+function frameGrid(camera: PerspectiveCamera, columns: number): number {
   const halfX = (columns * SPACING_M) / 2;
   const halfZ = (Math.ceil(CAR_COUNT / columns) * SPACING_M) / 2;
   const corners = [-halfX, halfX].flatMap((x) =>
     [-halfZ, halfZ].flatMap((z) => [new Vector3(x, 0, z), new Vector3(x, HEADROOM_M, z)]),
   );
-  // Shift the picture down by half the header, so the grid sits in the free area.
-  camera.setViewOffset(width, height, 0, -headerPx / 2, width, height);
-  const limitY = FILL * (1 - headerPx / height);
-  const shiftY = -headerPx / height;
   const fits = (distance: number): boolean => {
     camera.position.set(0, distance * Math.sin(ELEVATION_RAD), distance * Math.cos(ELEVATION_RAD));
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
     return corners.every((corner) => {
       const seen = corner.clone().project(camera);
-      return Math.abs(seen.x) <= FILL && Math.abs(seen.y - shiftY) <= limitY;
+      return Math.abs(seen.x) <= FILL && Math.abs(seen.y) <= FILL;
     });
   };
   let near = 10;
@@ -89,19 +84,22 @@ async function start(): Promise<void> {
   }
   const sample = (await response.json()) as CrowdSample;
 
-  const arena = createArena(requireElement('crowd'));
+  const box = requireElement('crowd');
+  const arena = createArena(box);
   const { renderer, scene, camera, backdrop } = arena;
   renderer.shadowMap.enabled = false;
   const cars: GridCars = createGridCars(scene, sample, CAR_COUNT);
 
   let columns = 1;
   const layOut = (): void => {
-    const header = requireElement('crowd-head').getBoundingClientRect().bottom;
+    // The canvas takes the #crowd box, not the window createArena sizes it to.
+    renderer.setSize(box.clientWidth, box.clientHeight);
+    camera.aspect = box.clientWidth / box.clientHeight;
     camera.far = 4000;
     // A far-off camera needs a near plane this far out, or the pads fight the floor.
     camera.near = 2;
-    columns = bestColumns(camera, header);
-    const distance = frameGrid(camera, columns, header);
+    columns = bestColumns(camera);
+    const distance = frameGrid(camera, columns);
     // The arena's fog and dome are sized for one car; push them out past the grid.
     const fog = scene.fog as Fog;
     fog.near = distance * 1.2;
@@ -122,10 +120,11 @@ async function start(): Promise<void> {
       `${tally.landed} landed \u00b7 ${tally.crashed} crashed \u00b7 ${tally.flying} flying`,
     );
   };
-  // The header must have all its lines before the grid is framed below it.
   showTally();
   layOut();
-  // createArena's own resize listener runs first and sets the new aspect.
+  new ResizeObserver(layOut).observe(box);
+  // createArena resizes the canvas to the window; this later listener puts it back even
+  // when the box itself did not change.
   window.addEventListener('resize', layOut);
 
   const draw = (timeMs: number): void => {
@@ -189,6 +188,9 @@ async function start(): Promise<void> {
     },
   });
 }
+
+// Apart from the crowd, so that a failure in either leaves the other working.
+void startProgressPanel(`${import.meta.env.BASE_URL}crowd/progress.json`);
 
 start().catch((error: unknown) => {
   console.error(error);

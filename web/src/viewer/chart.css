@@ -1,0 +1,30 @@
+/* The chart's marks: sand, rust for the best checkpoint. */
+.chart-grid {
+  stroke: var(--slate-line);
+  stroke-width: 1;
+}
+.chart-tick {
+  stroke: var(--sand-soft);
+}
+.chart-text {
+  fill: var(--sand-soft);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-xs);
+}
+.chart-best-label {
+  fill: var(--sand);
+}
+.chart-line {
+  fill: none;
+  stroke: var(--sand);
+  stroke-width: 2;
+}
+.chart-dot {
+  fill: var(--sand);
+}
+.chart-best {
+  fill: var(--rust);
+  stroke: var(--sand);
+  stroke-width: 1.5;
+}

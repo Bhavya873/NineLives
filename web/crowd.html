@@ -7,6 +7,7 @@
     <!-- no icon file: an empty one stops the browser asking for /favicon.ico -->
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/ui/theme.css" />
+    <link rel="stylesheet" href="/src/viewer/chart.css" />
     <link rel="stylesheet" href="/src/viewer/grid.css" />
   </head>
   <body>
@@ -19,6 +20,36 @@
       <p id="crowd-status">Loading…</p>
       <p id="crowd-tally"></p>
     </header>
+    <main id="progress" tabindex="0" aria-labelledby="progress-title">
+      <h2 id="progress-title">Training progress</h2>
+      <p id="progress-message" role="status">Loading…</p>
+      <div id="progress-body" hidden>
+        <p id="progress-sample" hidden>Sample data, not a training run</p>
+        <dl id="progress-figures">
+          <div>
+            <dt>Iteration</dt>
+            <dd id="progress-iteration"></dd>
+          </div>
+          <div>
+            <dt>Steps per second</dt>
+            <dd id="progress-speed"></dd>
+          </div>
+        </dl>
+        <section>
+          <h3>Mean success rate</h3>
+          <div id="progress-chart"></div>
+          <p id="progress-skipped" hidden></p>
+        </section>
+        <section>
+          <h3>Best trial</h3>
+          <p>
+            <span id="progress-best-rate"></span>
+            <span id="progress-best-unit">mean success rate</span>
+          </p>
+          <p id="progress-best-change"></p>
+        </section>
+      </div>
+    </main>
     <script type="module" src="/src/viewer/grid-main.ts"></script>
   </body>
 </html>

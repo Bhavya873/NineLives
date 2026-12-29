@@ -1,0 +1,15 @@
+{
+  "format": "ninelives-progress",
+  "version": 1,
+  "sample": true,
+  "iteration": 40,
+  "steps_per_second": 1000,
+  "scores": [
+    { "iteration": 0, "success_rate": 0.1 },
+    { "iteration": 10, "success_rate": 0.2 },
+    { "iteration": 20, "success_rate": 0.4 },
+    { "iteration": 30, "success_rate": 0.4 },
+    { "iteration": 40, "success_rate": 0.5 }
+  ],
+  "best_trial": { "change": "Example change", "success_rate": 0.5 }
+}
