@@ -200,6 +200,39 @@ An example line with made-up values, not a result:
 
 `append_record(path, record)` checks the record, then adds one line without rewriting earlier ones. If a killed process left a half line, the next record starts on a new line. Only one process may append to a file at a time. `read_records(path)` returns `records` and `broken`; each broken line has its line number, the reason and its text. A reader running during an append may see the last line as broken until the write finishes.
 
+## Progress file
+
+The crowd view (`web/crowd.html`) shows training progress beside the cars, from one file: `web/public/crowd/progress.json`, served as `crowd/progress.json` and read once when the page loads. **Nothing writes this file yet.** The committed one is made-up sample data.
+
+```json
+{
+  "format": "ninelives-progress",
+  "version": 1,
+  "sample": true,
+  "iteration": 40,
+  "steps_per_second": 1000,
+  "scores": [{ "iteration": 0, "success_rate": 0.1 }],
+  "best_trial": { "change": "Example change", "success_rate": 0.5 }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | `"ninelives-progress"` |
+| `version` | format version, now 1 |
+| `sample` | `true` for made-up data: the panel then says "Sample data, not a training run". `false` only for figures from a real run |
+| `iteration` | finished training rounds (one rollout and the PPO update after it); a whole number, 0 or more |
+| `steps_per_second` | 60 Hz control steps per second summed over all cars, as `ninelives.measure_speed` counts them; above 0 |
+| `scores` | the curve: objects with `iteration` (whole, 0 or more) and `success_rate` (0 to 1), in rising iteration order. `success_rate` is the unweighted mean over the eval cells, the same cells at every point |
+| `best_trial` | the kept trial (see "Experiment records") with the highest mean `success_rate`: its `change` text and that rate; `null` while no trial is kept |
+
+The panel shows what it can:
+
+- No file: "No progress file found."
+- Not complete JSON, another `format` or `version`, or no true/false `sample`: "The progress file could not be read." with the reason, and no figures. The same if the server answers with an error.
+- A missing or invalid `iteration`, `steps_per_second`, `scores` or `best_trial`: "Not recorded" in its place; the other fields still show.
+- Invalid or out-of-order score points are left out, and the panel says how many. With none left: "No scores yet".
+
 ## The hover-hack experiment
 
 SPEC 9.11: the same Stage A, Arcade run with a broken and with the fixed reward (about 10 to 13 minutes each at 12 M steps), then a report.

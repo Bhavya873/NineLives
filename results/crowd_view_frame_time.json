@@ -1,7 +1,7 @@
 {
   "generated_by": "web/scripts/measure-crowd-frame.mjs",
   "note": "Headless Chromium on this computer; the phone row is a phone-sized window, not a phone. work_ms: update and draw, waiting for the GPU. interval_ms: time between animation frames.",
-  "date": "2026-12-28",
+  "date": "2026-12-29",
   "machine": {
     "cpu": "Apple M1 Pro",
     "os": "darwin 27.0.0",
@@ -19,10 +19,10 @@
       "triangles": 2057154,
       "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
       "work_ms": {
-        "mean": 8.42,
-        "median": 8.4,
-        "p95": 11.1,
-        "max": 12.6
+        "mean": 7.2,
+        "median": 7.2,
+        "p95": 9.7,
+        "max": 13.9
       },
       "interval_ms": {
         "mean": 16.67,
@@ -41,15 +41,15 @@
       "triangles": 2057154,
       "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
       "work_ms": {
-        "mean": 10.39,
-        "median": 9.8,
-        "p95": 14.6,
-        "max": 17.2
+        "mean": 9.81,
+        "median": 9.9,
+        "p95": 14.2,
+        "max": 14.9
       },
       "interval_ms": {
         "mean": 16.67,
         "median": 16.7,
-        "p95": 16.7,
+        "p95": 16.8,
         "max": 16.8
       }
     }
