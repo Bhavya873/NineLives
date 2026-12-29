@@ -19,6 +19,9 @@ web/playwright-report/
 # Training checkpoints stay on the training machine, never in git (ADR-003)
 runs/
 
+# The default `train --mlflow` store (SQLite database and artifacts)
+/mlruns/
+
 # Editors and OS
 .DS_Store
 .idea/

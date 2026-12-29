@@ -3,20 +3,25 @@
     python -m ninelives.train --config configs/train/base.yaml --run-id <name>
     python -m ninelives.train --config configs/train/base.yaml --run-id <name> --resume
     ... --max-minutes 60   # save and stop after an hour of wall time
+    ... --mlflow [DIR]     # also track the run in a local MLflow store (run_tracking.py)
 
 Everything lands in runs/<name>/ (see run_files.py). A run always saves `latest/` when
 it stops, even on Ctrl-C, so `--resume` loses at most the last rollout.
 """
 
 import argparse
+import contextlib
 import json
 import logging
+import os
 import pickle
 import shutil
 from pathlib import Path
+from types import ModuleType
 
 import torch
 from stable_baselines3 import PPO
+from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.utils import LinearSchedule
 from stable_baselines3.common.vec_env import VecNormalize
 
@@ -32,7 +37,7 @@ from ninelives.curriculum import Curriculum
 from ninelives.env import NineLivesVecEnv
 from ninelives.eval import evaluate
 from ninelives.run_files import RUNS_DIR, RunState, load_checkpoint, save_checkpoint
-from ninelives.sim_config import CONFIGS_DIR
+from ninelives.sim_config import CONFIGS_DIR, REPO_ROOT
 from ninelives.train_config import TrainConfig, load_train_config
 
 log = logging.getLogger(__name__)
@@ -61,6 +66,15 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--keep-curriculum",
         action="store_true",
         help="with --init-from: also carry over that checkpoint's unlocked stages and levels",
+    )
+    parser.add_argument(
+        "--mlflow",
+        type=Path,
+        nargs="?",
+        const=REPO_ROOT / "mlruns",
+        default=None,
+        metavar="DIR",
+        help="track the run in a local MLflow store in DIR (default: mlruns/ in the repo)",
     )
     parser.add_argument("--runs-dir", type=Path, default=RUNS_DIR, help=argparse.SUPPRESS)
     return parser.parse_args(argv)
@@ -247,6 +261,7 @@ def learn_and_save(
     model: PPO,
     state: RunState,
     run_dir: Path,
+    extra_callbacks: list[BaseCallback],
 ) -> None:
     """Runs model.learn() with the training callbacks, then saves the latest checkpoint."""
     checkpoints = RunCheckpointCallback(state, run_dir, config)
@@ -257,6 +272,7 @@ def learn_and_save(
         CurriculumCallback(state, promote_from_training),
         checkpoints,
         TimeLimitCallback(args.max_minutes),
+        *extra_callbacks,
     ]
     try:
         model.learn(
@@ -276,6 +292,19 @@ def learn_and_save(
     log.info(f"saved {run_dir / 'latest'} at {state.steps} steps")
 
 
+def load_run_tracking() -> ModuleType:
+    """The tracking module, imported only for --mlflow because MLflow is optional."""
+    # Read when mlflow is imported. Its usage reports would leave this machine.
+    os.environ["MLFLOW_DISABLE_TELEMETRY"] = "true"
+    try:
+        from ninelives import run_tracking
+    except ModuleNotFoundError as error:
+        raise SystemExit(
+            f'--mlflow needs {error.name}: pip install -e "python[tracking]"'
+        ) from error
+    return run_tracking
+
+
 def train(argv: list[str] | None = None) -> RunState:
     """Runs (or resumes) training until total_steps or the time limit; returns the state."""
     args = parse_args(argv)
@@ -285,12 +314,22 @@ def train(argv: list[str] | None = None) -> RunState:
     run_dir = args.runs_dir / args.run_id
     if not args.resume and (run_dir / "latest").exists():
         raise SystemExit(f"{run_dir} already has a run; pass --resume or pick a new --run-id")
-    env = make_vec_env(config)
-    model, state = start_model(args, config, env, run_dir)
-    # Before learn(): it resets every env, and those first episodes must already run
-    # the curriculum's stages and levels.
-    env.set_stage_mix(state.curriculum.mix())
-    learn_and_save(args, config, model, state, run_dir)
+    tracking = contextlib.nullcontext()
+    if args.mlflow is not None:
+        tracking = load_run_tracking().RunTracker(args, config, run_dir)
+    with tracking as tracker:
+        env = make_vec_env(config)
+        model, state = start_model(args, config, env, run_dir)
+        # Before learn(): it resets every env, and those first episodes must already run
+        # the curriculum's stages and levels.
+        env.set_stage_mix(state.curriculum.mix())
+        extra_callbacks = []
+        if tracker is not None:
+            tracker.model_ready(state)
+            extra_callbacks = tracker.callbacks()
+        learn_and_save(args, config, model, state, run_dir, extra_callbacks)
+        if tracker is not None:
+            tracker.save_results()
     return state
 
 

@@ -53,7 +53,33 @@ runs/<run-id>/
   best/                the same, for the best fixed-seed eval success
   checkpoints/<steps>/ model.zip, vecnormalize.pkl every 1M steps
   tb/                  TensorBoard logs
+  mlflow_run_id        with --mlflow only: the MLflow run a resume continues
 ```
+
+## Track runs in MLflow
+
+Optional, off by default (SPEC §9.13). `pip install -e "python[dev]"` includes it; `pip install -e "python[tracking]"` adds only what tracking needs.
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.train \
+    --config configs/train/base.yaml --run-id stage-a-002 --mlflow --max-minutes 60
+PYTHONPATH=python .venv/bin/python -m ninelives.train \
+    --config configs/train/base.yaml --run-id stage-a-002 --mlflow --resume --max-minutes 60
+```
+
+- `--mlflow` alone uses `mlruns/` in the repo; `--mlflow <dir>` uses another folder. From a temporary git worktree give a folder outside it, or the store is deleted with the worktree. Do not move the folder later: it holds absolute artifact paths. The folder path must not contain `?` or `%`.
+- Pass the flag, with the same folder, on every resume. A chunk resumed without it is missing from the MLflow run. A run started without it cannot be tracked later.
+- Each run holds the settings of its first start as params, the logged metrics, `wall_seconds`, and as artifacts `starts/<steps>-<UTC time>/` (config files and settings of each start), `policy/` (JSON and ONNX) and `eval/` (one report per stage, on the validation seeds).
+- The policy and reports are made when training ends, including by `--max-minutes` or Ctrl-C, and add the time of one eval per stage. A chunk that fails adds none; files from earlier chunks stay, and the `exported_checkpoint` tag is there only if the latest chunk saved them. A second Ctrl-C during them marks the run `KILLED`.
+- A process that is killed outright cannot record its end, so its run stays `RUNNING`.
+
+To browse the runs, on this machine only:
+
+```bash
+MLFLOW_DISABLE_TELEMETRY=true .venv/bin/mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db
+```
+
+Then open http://127.0.0.1:5000.
 
 ## Watch it learn
 
@@ -132,7 +158,7 @@ The observations are recorded, not made up: 50 simulated cars flown for 200 cont
 
 | Field | Meaning |
 |---|---|
-| `format` | format version, now 1; added by the writer |
+| `format` | format version, now 2; added by the writer |
 | `change` | what was tried, in words |
 | `config` | the settings the trial ran with (an object) |
 | `seeds` | named whole-number seeds (an object, not empty) |
@@ -140,11 +166,12 @@ The observations are recorded, not made up: 50 simulated cars flown for 200 cont
 | `wall_seconds` | how long the trial took |
 | `scores` | cell name, such as `A_realistic`, to the `summary` of that `ninelives.eval` report (numbers or null) |
 | `decision` | `kept` or `reverted` |
+| `mlflow_run_id` | the MLflow run holding the trial's settings, scores and files, or null if it was not tracked |
 
 An example line with made-up values, not a result:
 
 ```json
-{"format": 1, "change": "example: lower the learning rate", "config": {"ppo": {"learning_rate": 0.0001}}, "seeds": {"train": 1, "eval_first_seed": 1000000}, "started_utc": "2000-01-01T00:00:00+00:00", "wall_seconds": 12.5, "scores": {"A_realistic": {"success_rate": 0.5, "episodes": 2}}, "decision": "kept"}
+{"format": 2, "change": "example: lower the learning rate", "config": {"ppo": {"learning_rate": 0.0001}}, "seeds": {"train": 1, "eval_first_seed": 1000000}, "started_utc": "2000-01-01T00:00:00+00:00", "wall_seconds": 12.5, "scores": {"A_realistic": {"success_rate": 0.5, "episodes": 2}}, "decision": "kept", "mlflow_run_id": null}
 ```
 
 `append_record(path, record)` checks the record, then adds one line without rewriting earlier ones. If a killed process left a half line, the next record starts on a new line. Only one process may append to a file at a time. `read_records(path)` returns `records` and `broken`; each broken line has its line number, the reason and its text. A reader running during an append may see the last line as broken until the write finishes.

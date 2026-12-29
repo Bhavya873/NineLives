@@ -123,6 +123,7 @@ ninelives/
 │   ├── ninelives/
 │   │   ├── env.py             # single Gymnasium env (for checks) + SB3 VecEnv adapter over BatchedSim
 │   │   ├── train.py           # PPO training + curriculum callback
+│   │   ├── run_tracking.py    # train --mlflow: local MLflow store
 │   │   ├── eval.py            # fixed-seed evaluation → results/*.json, *.csv
 │   │   ├── export.py          # SB3 model + VecNormalize → models/policy.json; --onnx
 │   │   ├── onnx_policy.py     # policy JSON → ONNX
@@ -518,6 +519,13 @@ For the training viewer (§11.6), training also exports up to 8 evenly spaced ch
 - **ONNX** *(req)*: `python -m ninelives.export --onnx <file>.onnx` converts a policy JSON for other runtimes; `policy.json` stays the format the game loads. The graph is built from the JSON (so the committed policy needs no checkpoint) and does everything the Rust forward pass does, in float32: `(observations − mean) / sqrt(var + eps)`, clip to ±`clip`, the dense layers, clip to [−1, 1]. Input `observations` is raw float32 `[batch, obs_dim]`, output `actions` is `[batch, act_dim]` in [−1, 1] (the `(a+1)/2` throttle map is not in the graph), with any batch size. Opset 17, IR version 8. Metadata (strings): `run_id`, `steps` and `git_sha` from the file's `trained` block, `obs_schema_hash`, and `policy_hash` (`nl_sim::provenance::text_hash` of the JSON text). A file the Rust loader would refuse is not converted.
 - **ONNX parity test** *(req)*: on 1000 observations, some beyond the normalizer's clip, ONNX Runtime matches SB3 `predict(deterministic=True)` and the Rust forward pass with max absolute difference < 1e-4.
 - **ONNX parity report**: `python -m ninelives.onnx_parity` compares ONNX Runtime with the Rust forward pass on the shipped policy over 10,000 observations recorded from the sim, and writes the largest and mean action difference, the ONNX Runtime time per batch and the provenance fields to `results/onnx_parity.json`.
+
+### 9.13 Run tracking (optional)
+`train --mlflow [DIR]` records the run in a local MLflow store: `DIR/mlflow.db` (SQLite) and `DIR/artifacts/`, by default `mlruns/` in the repo (gitignored). No server, account or cloud service, and MLflow's telemetry is turned off. Without the flag training does not import MLflow. MLflow is the `tracking` extra of the Python package; the deployed image has no Python.
+- **Per run:** the training config and seed, git sha, physics and controller config hashes, the numbers sent to the SB3 logger, `wall_seconds` over all chunks, and the status: `FINISHED` (tag `outcome`: `completed` or `stopped_early`), `FAILED` (tag `error`) or `KILLED` (Ctrl-C outside learning).
+- **Artifacts:** each start's config files (`starts/<steps>-<UTC time>/`), and after training the `best/` (else `latest/`) policy as JSON and ONNX with its eval report per configured stage on the validation seeds.
+- `--resume` continues the run named in `runs/<id>/mlflow_run_id` and refuses if there is none. Residual and non-tanh configs are refused, as their policy cannot be exported or scored alone.
+- The trial log (`trial_log.py`) stays the record of keep or revert decisions; a record links to its run by `mlflow_run_id`.
 
 ---
 

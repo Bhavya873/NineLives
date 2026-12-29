@@ -17,6 +17,7 @@ charts.py          README charts from results/
 tune_pd.py         CMA-ES tuning of the PD gains
 hover_experiment.py  the hover-hack reward experiment report
 run_files.py       where a run keeps its files
+run_tracking.py    optional MLflow tracking of a run (train --mlflow)
 trial_log.py       the log of training experiments, one record per line
 sim_config.py      builds the sim's JSON config from configs/
 provenance.py      hashes that tie a result to its settings
