@@ -37,6 +37,12 @@ def test_warm_up_time_is_not_counted():
     assert measure_speed.timed_seconds([0.0, 50.0, 60.0], 70.0) == 20.0
 
 
+def test_update_time_leaves_out_the_warm_up_and_the_rollouts():
+    # Updates run 10-50 (warm-up), 52-55 and 59-70.
+    starts, ends = [0.0, 50.0, 55.0], [10.0, 52.0, 59.0]
+    assert measure_speed.update_seconds(starts, ends, 70.0) == 14.0
+
+
 def test_peak_memory_is_in_bytes():
     assert measure_speed.peak_memory_bytes(2048, "Darwin") == 2048
     assert measure_speed.peak_memory_bytes(2048, "Linux") == 2048 * 1024
