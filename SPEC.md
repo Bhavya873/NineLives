@@ -124,6 +124,10 @@ ninelives/
 │   │   ├── env.py             # single Gymnasium env (for checks) + SB3 VecEnv adapter over BatchedSim
 │   │   ├── train.py           # PPO training + curriculum callback
 │   │   ├── run_tracking.py    # train --mlflow: local MLflow store
+│   │   ├── model_registry.py  # registered policies and the champion, in that store
+│   │   ├── promote.py         # champion only if the keep rule passes on eval reports
+│   │   ├── mlflow_store.py    # store location and the optional MLflow import
+│   │   ├── keep_rule.py       # whether a change is kept or reverted
 │   │   ├── eval.py            # fixed-seed evaluation → results/*.json, *.csv
 │   │   ├── export.py          # SB3 model + VecNormalize → models/policy.json; --onnx
 │   │   ├── onnx_policy.py     # policy JSON → ONNX
@@ -517,6 +521,7 @@ For the training viewer (§11.6), training also exports up to 8 evenly spaced ch
 - Weights are row-major `out × in`, `float32` values as JSON numbers. The layers come from SB3's `mlp_extractor.policy_net` plus `action_net`.
 - **Parity test** *(req)*: on 1000 random observations, the Rust forward pass matches SB3 `predict(deterministic=True)` (after VecNormalize) with max absolute difference < 1e-4.
 - **ONNX** *(req)*: `python -m ninelives.export --onnx <file>.onnx` converts a policy JSON for other runtimes; `policy.json` stays the format the game loads. The graph is built from the JSON (so the committed policy needs no checkpoint) and does everything the Rust forward pass does, in float32: `(observations − mean) / sqrt(var + eps)`, clip to ±`clip`, the dense layers, clip to [−1, 1]. Input `observations` is raw float32 `[batch, obs_dim]`, output `actions` is `[batch, act_dim]` in [−1, 1] (the `(a+1)/2` throttle map is not in the graph), with any batch size. Opset 17, IR version 8. Metadata (strings): `run_id`, `steps` and `git_sha` from the file's `trained` block, `obs_schema_hash`, and `policy_hash` (`nl_sim::provenance::text_hash` of the JSON text). A file the Rust loader would refuse is not converted.
+- **Registry:** `export --run ... --mlflow` also registers the exported policy as a model version with its hashes as tags (§9.13.1).
 - **ONNX parity test** *(req)*: on 1000 observations, some beyond the normalizer's clip, ONNX Runtime matches SB3 `predict(deterministic=True)` and the Rust forward pass with max absolute difference < 1e-4.
 - **ONNX parity report**: `python -m ninelives.onnx_parity` compares ONNX Runtime with the Rust forward pass on the shipped policy over 10,000 observations recorded from the sim, and writes the largest and mean action difference, the ONNX Runtime time per batch and the provenance fields to `results/onnx_parity.json`.
 
@@ -526,6 +531,13 @@ For the training viewer (§11.6), training also exports up to 8 evenly spaced ch
 - **Artifacts:** each start's config files (`starts/<steps>-<UTC time>/`), and after training the `best/` (else `latest/`) policy as JSON and ONNX with its eval report per configured stage on the validation seeds.
 - `--resume` continues the run named in `runs/<id>/mlflow_run_id` and refuses if there is none. Residual and non-tanh configs are refused, as their policy cannot be exported or scored alone.
 - The trial log (`trial_log.py`) stays the record of keep or revert decisions; a record links to its run by `mlflow_run_id`.
+- The exported policy is also registered as a model version, and can be promoted to champion (9.13.1).
+
+#### 9.13.1 Model registry and champion
+The same store holds the MLflow Model Registry, with one registered model, `ninelives-policy`. With tracking off, nothing is registered.
+- **Registering:** at the end of `train --mlflow`, and by `export --run ... --mlflow [DIR]`. Viewer checkpoints and `--onnx` without `--run` are not registered. Each version has its own `DIR/models/<policy_hash>/` (`policy.json`, `policy.onnx`) as its source, and the tags `policy_hash`, `obs_schema_hash`, `git_sha`, `run_id` and `steps`. It links to the run's MLflow run if it was tracked. A policy that is already registered keeps its version.
+- **Promoting:** `python -m ninelives.promote --report FILE... --best FILE... --margin POINTS [--mlflow DIR]` sets the alias `champion` on the registered policy of the `--report` files only if `keep_rule.py` says `kept`. Each file is one eval report (one cell). `--best` must be reports of the champion, or with no champion yet of the shipped `models/policy.json`. A cell's two reports must have the same `controller`, `first_seed`, episode count, `randomized`, `widened`, `physics_hash` and `controller_config_hash`. A refusal exits non-zero and changes nothing.
+- Promoting writes no trial record and does not change `models/policy.json`.
 
 ---
 

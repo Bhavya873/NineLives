@@ -87,6 +87,10 @@ The policy is the AI half only: the game also flies PD and decides when to hand 
 
 `python -m ninelives.train ... --mlflow` keeps each run's settings, code version, scores, policy files and eval reports in a local MLflow store (`mlruns/`, no server or account). It is off unless asked for. See [docs/TRAINING.md](docs/TRAINING.md#track-runs-in-mlflow).
 
+## Champion policy
+
+Tracked runs also register their policy in the store's model registry, tagged with its hashes. `python -m ninelives.promote` gives one the `champion` alias only if its eval reports pass the project's keep-or-revert rule against the current champion (or, the first time, the shipped policy). It does not change the policy the game plays. See [docs/TRAINING.md](docs/TRAINING.md#register-and-promote-a-champion).
+
 ## How it was built
 
 The work followed a milestone plan ([docs/BUILD-PLAN.md](docs/BUILD-PLAN.md)). Experiments are in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md), design choices with reasons in [docs/DECISIONS.md](docs/DECISIONS.md), and the AI in plain words in [docs/AI-IN-PLAIN-WORDS.md](docs/AI-IN-PLAIN-WORDS.md).

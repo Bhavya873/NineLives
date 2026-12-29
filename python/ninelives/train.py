@@ -13,11 +13,9 @@ import argparse
 import contextlib
 import json
 import logging
-import os
 import pickle
 import shutil
 from pathlib import Path
-from types import ModuleType
 
 import torch
 from stable_baselines3 import PPO
@@ -36,8 +34,9 @@ from ninelives.callbacks import (
 from ninelives.curriculum import Curriculum
 from ninelives.env import NineLivesVecEnv
 from ninelives.eval import evaluate
+from ninelives.mlflow_store import DEFAULT_STORE_DIR, load_mlflow_module
 from ninelives.run_files import RUNS_DIR, RunState, load_checkpoint, save_checkpoint
-from ninelives.sim_config import CONFIGS_DIR, REPO_ROOT
+from ninelives.sim_config import CONFIGS_DIR
 from ninelives.train_config import TrainConfig, load_train_config
 
 log = logging.getLogger(__name__)
@@ -71,7 +70,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--mlflow",
         type=Path,
         nargs="?",
-        const=REPO_ROOT / "mlruns",
+        const=DEFAULT_STORE_DIR,
         default=None,
         metavar="DIR",
         help="track the run in a local MLflow store in DIR (default: mlruns/ in the repo)",
@@ -292,19 +291,6 @@ def learn_and_save(
     log.info(f"saved {run_dir / 'latest'} at {state.steps} steps")
 
 
-def load_run_tracking() -> ModuleType:
-    """The tracking module, imported only for --mlflow because MLflow is optional."""
-    # Read when mlflow is imported. Its usage reports would leave this machine.
-    os.environ["MLFLOW_DISABLE_TELEMETRY"] = "true"
-    try:
-        from ninelives import run_tracking
-    except ModuleNotFoundError as error:
-        raise SystemExit(
-            f'--mlflow needs {error.name}: pip install -e "python[tracking]"'
-        ) from error
-    return run_tracking
-
-
 def train(argv: list[str] | None = None) -> RunState:
     """Runs (or resumes) training until total_steps or the time limit; returns the state."""
     args = parse_args(argv)
@@ -316,7 +302,7 @@ def train(argv: list[str] | None = None) -> RunState:
         raise SystemExit(f"{run_dir} already has a run; pass --resume or pick a new --run-id")
     tracking = contextlib.nullcontext()
     if args.mlflow is not None:
-        tracking = load_run_tracking().RunTracker(args, config, run_dir)
+        tracking = load_mlflow_module("run_tracking").RunTracker(args, config, run_dir)
     with tracking as tracker:
         env = make_vec_env(config)
         model, state = start_model(args, config, env, run_dir)

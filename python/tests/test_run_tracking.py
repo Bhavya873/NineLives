@@ -281,12 +281,22 @@ def test_without_the_flag_mlflow_is_never_imported_and_no_store_appears(tmp_path
         f"train({args!r})\n"
         "assert sys.modules['mlflow'] is None\n"
         "assert 'ninelives.run_tracking' not in sys.modules\n"
+        "assert 'ninelives.model_registry' not in sys.modules\n"
+    )
+    export_args = ["--run", str(tmp_path / "runs" / "tiny"), "--checkpoint", "latest"]
+    export_args += ["--out", str(tmp_path / "policy.json")]
+    script += (
+        "from ninelives.export import main\n"
+        f"main({export_args!r})\n"
+        "assert 'ninelives.run_tracking' not in sys.modules\n"
+        "assert 'ninelives.model_registry' not in sys.modules\n"
     )
 
     subprocess.run([sys.executable, "-c", script], cwd=PACKAGE_DIR, check=True)
 
     assert not (tmp_path / "runs" / "tiny" / "mlflow_run_id").exists()
     assert not list(tmp_path.rglob("mlflow.db"))
+    assert (tmp_path / "policy.json").is_file()
 
 
 def test_the_flag_without_mlflow_installed_says_what_to_install(tmp_path, monkeypatch):
