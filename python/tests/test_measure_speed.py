@@ -101,6 +101,17 @@ def test_before_writes_both_reports_and_other_settings_are_refused(tmp_path, cap
     assert "min_steps" in capsys.readouterr().err
 
 
+def test_a_combined_file_is_refused_as_before(tmp_path, capsys):
+    combined = tmp_path / "both.json"
+    combined.write_text(json.dumps({"before": {}, "after": {}}))
+
+    with pytest.raises(SystemExit) as stopped:
+        measure_speed.main(["--cars", "2", "--before", str(combined)])
+
+    assert stopped.value.code == 2
+    assert "already a combined before/after file" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("key", ["cars", "config", "seed", "ppo", "min_steps"])
 def test_each_differing_setting_is_named(key):
     report = {"config": "a.yaml", "seed": 0, "ppo": {"gamma": 0.99}, "min_steps": 100}
