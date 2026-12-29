@@ -33,9 +33,13 @@ The three seeds show the spread from chance alone. A setting change means someth
 | Evaluation, 12 cells of 1,000 episodes | `ninelives.eval --controller hybrid`, `models/policy.json`, seeds 1,500,000+ | 28 s |
 | Checkpoint eval, 4 stages of 200 episodes | the same command | 5 s |
 
+The two evaluation timings were read off the terminal and not saved to a file. The time budget below does not use them.
+
 The Mac was busy with other jobs: the load average was about 19 when the speed measurement started. Past runs reached about 11,400 steps/s (R3) on it, so an idle night should be faster. The plan uses the slower, measured figure. The speed was measured at commit `cc7189f`, when the configs said 24M steps; the step count does not change the work per step.
 
 The speed is for a fresh policy. It can fall as the policy changes (`flight-pilot` went from 11.8k to 6.5k steps/s), which is what the cap is for.
+
+**The cap leaves little room.** With about 1 minute of the 39 spent on checkpoints, a run reaches 12M steps only if it averages at least 5,263 steps/s, about 10% below the measured speed. If every run slows more than that, every run is capped and nothing can be promoted.
 
 ### Per run
 
@@ -67,7 +71,7 @@ Why they are unseen:
 | Use of seeds | Seeds | Reaches 5,000,000? |
 |---|---|---|
 | Choosing `best/` during a run | 1,000,000 to 1,000,199 | No |
-| Stage promotion evals | would be 200-seed blocks from 1,000,200, one per checkpoint, ending below 1,001,400. None run: all stages start unlocked at their hardest level | No |
+| Stage promotion evals | would be one 200-seed block per checkpoint, from 1,000,400 to 1,001,599. None run: all stages start unlocked at their hardest level | No |
 | Choosing the night's candidate (below) | 1,500,000 to 1,500,999 | No |
 | PD tuning | `tune_pd.py` refuses 3,000,000 and up | No |
 | Earlier evals, including r5's promotion | blocks starting at 0, 1,000,000, 1,500,000, 3,000,000 and 4,000,000 | No |
@@ -153,18 +157,18 @@ The candidate is the run with the highest mean that ran its full 12M steps; on a
 
 ### 4. Score on the new seeds, then promote only the candidate
 
-On the `candidate=` line, put the run chosen in step 3.
+Put the run chosen in step 3 after `candidate=`. Left empty, as when no run reached 12M steps, the `promote` command stops with an error.
 
 ```bash
-score models/policy.json 5000000 runs/tracked-eval/final/r5
+score models/policy.json 5000000 runs/tracked-eval/final/r5 || echo "FAILED: r5"
 for run in tracked-base tracked-seed1 tracked-seed2 tracked-lr tracked-gamma tracked-stage-f; do
   [ -f runs/tracked-eval/$run.json ] || continue
   score runs/tracked-eval/$run.json 5000000 runs/tracked-eval/final/$run || echo "FAILED: $run"
 done
 
-candidate=tracked-base
+candidate=
 PYTHONPATH=python .venv/bin/python -m ninelives.promote \
-  --report runs/tracked-eval/final/$candidate/*.json \
+  --report runs/tracked-eval/final/${candidate:?set it from step 3}/*.json \
   --best runs/tracked-eval/final/r5/*.json --margin 0.5
 ```
 

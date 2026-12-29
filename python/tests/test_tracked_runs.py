@@ -33,7 +33,10 @@ def settings(name):
 
 
 def run_cap_minutes():
-    return int(re.search(r"--max-minutes (\d+)", PLAN).group(1))
+    # Every mention must agree, so the training command cannot drift from the prose.
+    caps = set(re.findall(r"--max-minutes (\d+)", PLAN))
+    assert len(caps) == 1, f"the plan names these caps: {sorted(caps)}"
+    return int(caps.pop())
 
 
 def test_there_are_at_least_six_runs_and_the_plan_runs_each():
@@ -58,6 +61,12 @@ def test_each_run_differs_from_the_baseline_in_one_setting(name):
 def test_no_two_runs_are_the_same():
     every = [json.dumps(settings(name), sort_keys=True) for name in NAMES]
     assert len(set(every)) == len(every)
+
+
+def test_the_plan_scores_every_policy_on_the_test_block():
+    seeds = re.findall(r"score \S+ (\d+) runs/tracked-eval/final/", PLAN)
+    assert seeds
+    assert {int(seed) for seed in seeds} == {FIRST_TEST_SEED}
 
 
 @pytest.mark.parametrize("name", NAMES)
