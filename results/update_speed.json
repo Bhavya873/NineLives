@@ -1,0 +1,224 @@
+{
+  "note": "update_seconds is the PPO update time of the timed rounds, from each rollout's end to the next rollout or the end of training. steps_per_second covers whole rounds, rollout and update. Both leave out the warm-up round. A spread is max - min over the repeats. A thread count passes if its median update beats the default's by more than the larger spread and its median steps per second is not lower; chosen_torch_threads is the passing count with the fastest update, or null.",
+  "started_utc": "2026-12-29T20:02:08+00:00",
+  "git_sha": "be332eaf6eb3d34892562cb367c4c6c243dcb4f3",
+  "config": "configs/train/base.yaml",
+  "cars": 4096,
+  "seed": 0,
+  "ppo": {
+    "n_steps": 512,
+    "batch_size": 4096,
+    "n_epochs": 10,
+    "learning_rate": 0.0003,
+    "gamma": 0.99,
+    "gae_lambda": 0.95,
+    "clip_range": 0.2,
+    "ent_coef": 0.0,
+    "net_arch": [
+      128,
+      128
+    ],
+    "activation": "tanh",
+    "log_std_init": 0.0,
+    "initial_action_bias": -1.0
+  },
+  "warmup_updates": 1,
+  "min_steps": 1000000,
+  "default_torch_threads": 6,
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "logical_cores": 8,
+    "performance_cores": 6,
+    "total_memory_bytes": 17179869184,
+    "os": "macOS 27.0",
+    "arch": "arm64",
+    "python": "3.12.11",
+    "torch": "2.16.0",
+    "numpy": "2.6.0",
+    "stable_baselines3": "2.9.2",
+    "rayon_num_threads": null,
+    "load_average_at_start": [
+      5.302734375,
+      5.3427734375,
+      4.828125
+    ]
+  },
+  "chosen_torch_threads": null,
+  "results": [
+    {
+      "torch_threads": 6,
+      "update_seconds": 43.44553787494078,
+      "update_spread_seconds": 2.5534175420179963,
+      "steps_per_second": 39931.7330469433,
+      "repeats": [
+        {
+          "steps": 2097152,
+          "seconds": 52.483642499893904,
+          "steps_per_second": 39958.20221518046,
+          "update_seconds": 43.44553787494078,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1554546688,
+          "torch_threads": 6
+        },
+        {
+          "steps": 2097152,
+          "seconds": 52.51843183301389,
+          "steps_per_second": 39931.7330469433,
+          "update_seconds": 43.36188345798291,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1485127680,
+          "torch_threads": 6
+        },
+        {
+          "steps": 2097152,
+          "seconds": 54.76409095805138,
+          "steps_per_second": 38294.290351799915,
+          "update_seconds": 45.91530100000091,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1385119744,
+          "torch_threads": 6
+        }
+      ]
+    },
+    {
+      "torch_threads": 1,
+      "update_seconds": 62.09674279205501,
+      "update_spread_seconds": 0.2810705837327987,
+      "steps_per_second": 28544.97453092896,
+      "repeats": [
+        {
+          "steps": 2097152,
+          "seconds": 73.61489383294247,
+          "steps_per_second": 28488.14812881697,
+          "update_seconds": 62.20333449984901,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1574191104,
+          "torch_threads": 1
+        },
+        {
+          "steps": 2097152,
+          "seconds": 73.24927274999209,
+          "steps_per_second": 28630.345684902743,
+          "update_seconds": 61.92226391611621,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1313046528,
+          "torch_threads": 1
+        },
+        {
+          "steps": 2097152,
+          "seconds": 73.46834370889701,
+          "steps_per_second": 28544.97453092896,
+          "update_seconds": 62.09674279205501,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1575010304,
+          "torch_threads": 1
+        }
+      ]
+    },
+    {
+      "torch_threads": 2,
+      "update_seconds": 46.693285167217255,
+      "update_spread_seconds": 0.663176666945219,
+      "steps_per_second": 37195.22299742653,
+      "repeats": [
+        {
+          "steps": 2097152,
+          "seconds": 55.782833125209436,
+          "steps_per_second": 37594.93526068781,
+          "update_seconds": 46.22290850011632,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1345503232,
+          "torch_threads": 2
+        },
+        {
+          "steps": 2097152,
+          "seconds": 56.49136483389884,
+          "steps_per_second": 37123.40826188641,
+          "update_seconds": 46.88608516706154,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1569652736,
+          "torch_threads": 2
+        },
+        {
+          "steps": 2097152,
+          "seconds": 56.38229404203594,
+          "steps_per_second": 37195.22299742653,
+          "update_seconds": 46.693285167217255,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1392279552,
+          "torch_threads": 2
+        }
+      ]
+    },
+    {
+      "torch_threads": 4,
+      "update_seconds": 42.82750283298083,
+      "update_spread_seconds": 0.40854066726751626,
+      "steps_per_second": 40613.806499087106,
+      "repeats": [
+        {
+          "steps": 2097152,
+          "seconds": 51.93885670811869,
+          "steps_per_second": 40377.32312409928,
+          "update_seconds": 43.03654362517409,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1586167808,
+          "torch_threads": 4
+        },
+        {
+          "steps": 2097152,
+          "seconds": 51.63643058296293,
+          "steps_per_second": 40613.806499087106,
+          "update_seconds": 42.82750283298083,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1360871424,
+          "torch_threads": 4
+        },
+        {
+          "steps": 2097152,
+          "seconds": 51.56156533304602,
+          "steps_per_second": 40672.77605817616,
+          "update_seconds": 42.628002957906574,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1586626560,
+          "torch_threads": 4
+        }
+      ]
+    },
+    {
+      "torch_threads": 8,
+      "update_seconds": 48.334966332884505,
+      "update_spread_seconds": 0.5892687500454485,
+      "steps_per_second": 36278.411916410616,
+      "repeats": [
+        {
+          "steps": 2097152,
+          "seconds": 57.67583870817907,
+          "steps_per_second": 36361.014368788026,
+          "update_seconds": 48.10805712500587,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1372438528,
+          "torch_threads": 8
+        },
+        {
+          "steps": 2097152,
+          "seconds": 57.8071610420011,
+          "steps_per_second": 36278.411916410616,
+          "update_seconds": 48.69732587505132,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1460109312,
+          "torch_threads": 8
+        },
+        {
+          "steps": 2097152,
+          "seconds": 57.81352795800194,
+          "steps_per_second": 36274.41663002221,
+          "update_seconds": 48.334966332884505,
+          "policy_sha256": "b829a43e7d00ffddc24e4c050bd59c181d0a417b829780e32f23f4709d9f02bf",
+          "peak_memory_bytes": 1567883264,
+          "torch_threads": 8
+        }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,7 @@ differ by more than `ALLOWED_SPREAD`.
 """
 
 import argparse
+import hashlib
 import json
 import math
 import multiprocessing
@@ -51,11 +52,12 @@ NOTE = (
 
 
 class TimerCallback(BaseCallback):
-    """Records the clock at the start of each rollout and at the end of training."""
+    """Records the clock at the start and end of each rollout and at the end of training."""
 
     def __init__(self) -> None:
         super().__init__()
         self.rollout_starts: list[float] = []
+        self.rollout_ends: list[float] = []
         self.ended_at = 0.0
 
     def _on_step(self) -> bool:
@@ -63,6 +65,9 @@ class TimerCallback(BaseCallback):
 
     def _on_rollout_start(self) -> None:
         self.rollout_starts.append(time.perf_counter())
+
+    def _on_rollout_end(self) -> None:
+        self.rollout_ends.append(time.perf_counter())
 
     def _on_training_end(self) -> None:
         self.ended_at = time.perf_counter()
@@ -78,14 +83,35 @@ def timed_seconds(rollout_starts: list[float], ended_at: float) -> float:
     return ended_at - rollout_starts[WARMUP_UPDATES]
 
 
+def update_seconds(
+    rollout_starts: list[float], rollout_ends: list[float], ended_at: float
+) -> float:
+    """Seconds spent after the warm-up between each rollout's end and what follows it: the
+    next rollout or the end of training. That is the PPO update."""
+    followers = [*rollout_starts[1:], ended_at]
+    gaps = [follower - end for end, follower in zip(rollout_ends, followers, strict=True)]
+    return sum(gaps[WARMUP_UPDATES:])
+
+
+def policy_sha256(policy: torch.nn.Module) -> str:
+    """A hash of every policy parameter, equal only for bit-equal weights."""
+    weights = torch.nn.utils.parameters_to_vector(policy.parameters()).detach()
+    return hashlib.sha256(weights.numpy().tobytes()).hexdigest()
+
+
 def peak_memory_bytes(max_rss: int, system: str) -> int:
     """`ru_maxrss` in bytes: macOS reports bytes, Linux KiB."""
     return max_rss if system == "Darwin" else max_rss * 1024
 
 
-def measure_once(config_path: Path, cars: int, min_steps: int) -> dict[str, Any]:
-    """Trains `cars` cars as train.py would and returns the timed steps, seconds, speed
-    and this process's peak memory. Call it in a fresh process."""
+def measure_once(
+    config_path: Path, cars: int, min_steps: int, torch_threads: int | None = None
+) -> dict[str, Any]:
+    """Trains `cars` cars as train.py would and returns the timed steps, seconds, speed,
+    update time, a hash of the learned policy and this process's peak memory.
+    `torch_threads` replaces torch's thread count. Call it in a fresh process."""
+    if torch_threads is not None:
+        torch.set_num_threads(torch_threads)
     config = load_train_config(config_path)
     config.ppo.n_envs = cars
     # Otherwise new_run first runs a PD eval, which is not part of training speed.
@@ -113,16 +139,20 @@ def measure_once(config_path: Path, cars: int, min_steps: int) -> dict[str, Any]
         "steps": steps,
         "seconds": seconds,
         "steps_per_second": steps / seconds,
+        "update_seconds": update_seconds(timer.rollout_starts, timer.rollout_ends, timer.ended_at),
+        "policy_sha256": policy_sha256(model.policy),
         "peak_memory_bytes": peak_memory_bytes(usage.ru_maxrss, platform.system()),
         "torch_threads": torch.get_num_threads(),
     }
 
 
-def measure_in_fresh_process(config_path: Path, cars: int, min_steps: int) -> dict[str, Any]:
+def measure_in_fresh_process(
+    config_path: Path, cars: int, min_steps: int, torch_threads: int | None = None
+) -> dict[str, Any]:
     """`measure_once` in its own newly started interpreter."""
     context = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=1, mp_context=context) as pool:
-        return pool.submit(measure_once, config_path, cars, min_steps).result()
+        return pool.submit(measure_once, config_path, cars, min_steps, torch_threads).result()
 
 
 def summarize(cars: int, repeats: list[dict[str, Any]]) -> dict[str, Any]:

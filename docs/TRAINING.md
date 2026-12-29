@@ -127,6 +127,14 @@ Timed: whole updates (rollout and PPO optimisation), at least 1,000,000 steps pe
 
 To compare two versions, keep the first report and pass it to the second run: `--before old.json --out both.json` writes `{"before": ..., "after": ...}`. It refuses a report with other car counts, config, seed, PPO settings or `--min-steps`.
 
+## Measure the update's thread count
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.measure_update --cars 4096 --threads 1 2 4 8
+```
+
+This measures training as `measure_speed` does, with torch's default thread count ("before") and each count in `--threads`, at least three times each, and writes `results/update_speed.json`: every repeat's update time, steps per second and a hash of the learned policy, and for each count the median update time, its spread (max − min) and the median steps per second. `chosen_torch_threads` is the count whose median update beats the default's by more than the larger of the two spreads without lowering median steps per second, or null. The command changes no training setting. At 4096 cars the five counts take about half an hour. Run it from a clean commit, plugged in, with nothing else busy.
+
 ## Many cars
 
 Set `ppo.n_envs` in the training config, up to 4,096. `NineLivesVecEnv` splits the cars into one block per performance core (on macOS; elsewhere one per logical core), with block sizes differing by at most one. The results do not depend on the split. macOS offers no hard pinning, so the system still decides which cores run the threads.

@@ -39,7 +39,23 @@ CPU seconds / (wall seconds × 8 cores):
 
 ## What this suggests
 
-The update is where the time is. Its network math already runs in torch's compiled code, so rewriting our Python would not touch it; its low core use makes how torch uses the cores the first thing to test. Among Python functions, only `_get_samples` looks worth moving to fast code. Neither change has been tried or measured.
+The update is where the time is. Its network math already runs in torch's compiled code, so rewriting our Python would not touch it; its low core use makes how torch uses the cores the first thing to test. Among Python functions, only `_get_samples` looks worth moving to fast code. Torch's thread count has since been measured (below); moving `_get_samples` has not been tried.
+
+## Torch thread count: no gain
+
+Run on 2026-12-29 at commit `be332ea`, same machine and config, 4096 cars, three repeats each, with `ninelives.measure_update` (docs/TRAINING.md). Figures are from `results/update_speed.json`.
+
+| Torch threads | Median update (s) | Spread (s) | Median steps/s |
+|---:|---:|---:|---:|
+| 6 (default) | 43.45 | 2.55 | 39,932 |
+| 1 | 62.10 | 0.28 | 28,545 |
+| 2 | 46.69 | 0.66 | 37,195 |
+| 4 | 42.83 | 0.41 | 40,614 |
+| 8 | 48.33 | 0.59 | 36,278 |
+
+Four threads was 0.62 s faster than the default at the median, less than the default's 2.55 s spread, so the default stays. 1, 2 and 8 threads were slower. All 15 runs learned bit-equal policy weights. The load average was 5.3 when the run started.
+
+Only torch's intra-op thread count was varied. The next thing to test is inside the update: in the saved profile its largest torch operations by own time are the backward pass (`run_backward`, 13.94 s) and `torch.tanh` (9.55 s).
 
 ## Limits
 
