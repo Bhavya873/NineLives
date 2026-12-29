@@ -14,6 +14,7 @@ import numbers
 import shutil
 import tempfile
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Any
@@ -54,15 +55,27 @@ class RunTracker:
         self.state: RunState | None = None
 
     def __enter__(self) -> "RunTracker":
-        """Creates the MLflow run, or marks the resumed one as running again."""
+        """Creates the MLflow run, or marks the resumed one as running again. A failure
+        here still closes the run, since `__exit__` is not called for it."""
         self.started_at = time.monotonic()
         sim_config = load_sim_config(self.config.mode, self.config.stages[0])
         self.code_version = provenance(sim_config, None)
         del self.code_version["policy_hash"]
         if self.resumed is None:
-            self.create_run()
+            run = self.client.create_run(self.experiment_id, run_name=self.args.run_id)
+            self.wall_seconds_before = 0.0
         else:
-            self.reopen_run(self.resumed)
+            run = self.resumed
+            self.wall_seconds_before = run.data.metrics.get("wall_seconds", 0.0)
+        self.run_id = run.info.run_id
+        try:
+            if self.resumed is None:
+                self.log_settings()
+            else:
+                self.reopen_run(self.resumed)
+        except BaseException as error:
+            self.__exit__(type(error), error, error.__traceback__)
+            raise
         return self
 
     def __exit__(
@@ -86,11 +99,8 @@ class RunTracker:
             # The training error matters more than this one, so it is the one raised.
             log.warning(f"MLflow could not record how the run ended: {tracking_error}")
 
-    def create_run(self) -> None:
-        """A new MLflow run holding the settings and code version as params."""
-        run = self.client.create_run(self.experiment_id, run_name=self.args.run_id)
-        self.run_id = run.info.run_id
-        self.wall_seconds_before = 0.0
+    def log_settings(self) -> None:
+        """Saves the settings and code version of the run's first start as params."""
         settings = {**dataclasses.asdict(self.config), **self.code_version}
         if self.args.init_from is not None:
             settings["init_from"] = str(self.args.init_from)
@@ -99,11 +109,10 @@ class RunTracker:
         self.client.log_batch(self.run_id, params=params)
 
     def reopen_run(self, run: Run) -> None:
-        """Continues `run`. Its params stay those of its first start."""
-        self.run_id = run.info.run_id
-        self.wall_seconds_before = run.data.metrics.get("wall_seconds", 0.0)
+        """Continues `run`. Its params stay those of its first start; the tags describing
+        how the last chunk ended are dropped."""
         self.client.update_run(self.run_id, status="RUNNING")
-        for tag in ("error", "outcome"):
+        for tag in ("error", "outcome", "exported_checkpoint"):
             if tag in run.data.tags:
                 self.client.delete_tag(self.run_id, tag)
 
@@ -111,6 +120,7 @@ class RunTracker:
         """Call once the model exists: saves this start's config files and writes the
         MLflow run id into the run folder, where `--resume` looks for it."""
         self.state = state
+        self.metrics = MetricWriterCallback(MetricWriter(self.client, self.run_id))
         (self.run_dir / RUN_ID_FILE).write_text(self.run_id + "\n")
         log.info(f"MLflow run {self.run_id}")
         with tempfile.TemporaryDirectory() as folder:
@@ -119,16 +129,20 @@ class RunTracker:
             shutil.copytree(CONFIGS_DIR, start / "configs", ignore=shutil.ignore_patterns("train"))
             settings = {**dataclasses.asdict(self.config), **self.code_version}
             (start / "settings.json").write_text(json.dumps(settings, indent=2))
-            # One folder per start, so a resume with changed settings stays traceable.
-            self.client.log_artifacts(self.run_id, folder, f"starts/{state.steps}")
+            # The time keeps starts apart: a chunk that dies before its first checkpoint
+            # leaves the next resume at the same step.
+            started = f"{datetime.now(UTC):%Y%m%dT%H%M%S%fZ}"
+            self.client.log_artifacts(self.run_id, folder, f"starts/{state.steps}-{started}")
 
     def callbacks(self) -> list[BaseCallback]:
         """The training callbacks tracking adds."""
-        return [MetricWriterCallback(MetricWriter(self.client, self.run_id))]
+        return [self.metrics]
 
     def save_results(self) -> None:
-        """Call after training: saves the best (else latest) policy as JSON and ONNX, and
-        an eval report of it per stage on the validation seeds."""
+        """Call after training: logs the numbers SB3 had not dumped yet, then saves the
+        best (else latest) policy as JSON and ONNX, and an eval report of it per stage on
+        the validation seeds."""
+        self.metrics.write_undumped()
         checkpoint = self.run_dir / "best"
         if not checkpoint.is_dir():
             checkpoint = self.run_dir / "latest"
@@ -198,9 +212,20 @@ class MetricWriterCallback(BaseCallback):
     def __init__(self, writer: MetricWriter) -> None:
         super().__init__()
         self.writer = writer
+        self.learning = False
 
     def _on_training_start(self) -> None:
         self.logger.output_formats.append(self.writer)
+        self.learning = True
+
+    def write_undumped(self) -> None:
+        """Logs what was recorded after SB3's last dump: the last update's `train/`
+        numbers and, if training stopped mid-rollout, that rollout's `eval/` scores."""
+        if not self.learning:
+            return
+        self.writer.write(
+            self.logger.name_to_value, self.logger.name_to_excluded, self.model.num_timesteps
+        )
 
     def _on_step(self) -> bool:
         return True
@@ -219,6 +244,9 @@ def check_can_track(config: TrainConfig) -> None:
 
 def open_store(folder: Path) -> tuple[MlflowClient, str]:
     """A client for the store in `folder`, created if needed, and its experiment id."""
+    # SQLite URIs read `?` as a query and MLflow decodes `%`: both would move the store.
+    if any(mark in str(folder) for mark in "?%"):
+        raise SystemExit(f"the --mlflow folder {folder} must not contain '?' or '%'")
     try:
         folder.mkdir(parents=True, exist_ok=True)
         client = MlflowClient(tracking_uri=f"sqlite:///{folder / 'mlflow.db'}")

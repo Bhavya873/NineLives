@@ -15,7 +15,7 @@ from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
 from stable_baselines3 import PPO
 
-from ninelives.callbacks import CurriculumCallback
+from ninelives.callbacks import CurriculumCallback, TimeLimitCallback
 from ninelives.run_tracking import MetricWriter, flattened
 from ninelives.sim_config import CONFIGS_DIR
 from ninelives.train import train
@@ -59,6 +59,12 @@ def only_run(tmp_path: Path) -> object:
     return runs[0]
 
 
+def start_folders(tmp_path: Path, run_id: str) -> list[str]:
+    """The run's per-start artifact folders, oldest step first."""
+    items = store_client(tmp_path).list_artifacts(run_id, "starts")
+    return sorted((item.path for item in items), key=lambda path: (len(path), path))
+
+
 def test_a_tiny_run_logs_its_settings_scores_and_files(tmp_path):
     state = tracked(tmp_path, tiny_config(tmp_path, 2048))
 
@@ -79,9 +85,11 @@ def test_a_tiny_run_logs_its_settings_scores_and_files(tmp_path):
     assert history[-1].step == state.steps
 
     files = Path(client.download_artifacts(run.info.run_id, "", str(tmp_path)))
-    assert (files / "starts" / "0" / "config.yaml").is_file()
-    assert (files / "starts" / "0" / "configs" / "reward.toml").is_file()
-    settings = json.loads((files / "starts" / "0" / "settings.json").read_text())
+    [first_start] = start_folders(tmp_path, run.info.run_id)
+    assert first_start.startswith("starts/0-")
+    assert (files / first_start / "config.yaml").is_file()
+    assert (files / first_start / "configs" / "reward.toml").is_file()
+    settings = json.loads((files / first_start / "settings.json").read_text())
     assert settings["git_sha"] == run.data.params["git_sha"]
     policy = json.loads((files / "policy" / "policy.json").read_text())
     assert policy["trained"]["run_id"] == "tiny"
@@ -105,6 +113,50 @@ def test_a_run_that_fails_is_marked_failed_and_keeps_its_error(tmp_path, monkeyp
     assert run.info.status == "FAILED"
     assert run.data.tags["error"] == "RuntimeError: the sim broke"
     assert run.data.metrics["wall_seconds"] > 0
+
+
+def test_the_scores_of_a_rollout_cut_short_after_a_checkpoint_are_logged(tmp_path, monkeypatch):
+    def interrupt_after_the_checkpoint(callback):
+        if callback.num_timesteps >= 1024:
+            raise KeyboardInterrupt
+        return True
+
+    # Ctrl-C on the step that made the checkpoint: SB3 never dumps that rollout.
+    monkeypatch.setattr(TimeLimitCallback, "_on_step", interrupt_after_the_checkpoint)
+
+    state = tracked(tmp_path, tiny_config(tmp_path, 4096))
+
+    run = only_run(tmp_path)
+    assert run.info.status == "FINISHED"
+    assert run.data.tags["outcome"] == "stopped_early"
+    assert run.data.tags["exported_checkpoint"] == "best"
+    history = store_client(tmp_path).get_metric_history(run.info.run_id, "eval/success_rate")
+    assert [metric.step for metric in history] == [state.steps]
+
+
+def test_a_run_whose_settings_cannot_be_saved_is_marked_failed(tmp_path, monkeypatch):
+    def refuse(client, run_id, **kwargs):
+        raise MlflowException("disk is full")
+
+    monkeypatch.setattr(MlflowClient, "log_batch", refuse)
+
+    with pytest.raises(MlflowException, match="disk is full"):
+        tracked(tmp_path, tiny_config(tmp_path, 1024))
+
+    assert only_run(tmp_path).info.status == "FAILED"
+
+
+def test_a_hybrid_run_saves_the_hybrid_controllers_eval_report(tmp_path):
+    path = tiny_config(tmp_path, 1024)
+    config = yaml.safe_load(path.read_text())
+    config["controller"] = "hybrid"
+    config["curriculum"]["start_at_hardest"] = True
+    path.write_text(yaml.safe_dump(config))
+
+    tracked(tmp_path, path)
+
+    reports = store_client(tmp_path).list_artifacts(only_run(tmp_path).info.run_id, "eval")
+    assert "eval/eval_hybrid_A_realistic.json" in [item.path for item in reports]
 
 
 def test_a_run_interrupted_before_learning_is_marked_killed(tmp_path, monkeypatch):
@@ -134,15 +186,51 @@ def test_a_resumed_run_continues_the_same_mlflow_run(tmp_path):
     client = store_client(tmp_path)
     steps = [m.step for m in client.get_metric_history(run.info.run_id, "time/total_timesteps")]
     assert max(steps) == state.steps
-    assert sorted(item.path for item in client.list_artifacts(run.info.run_id, "starts")) == [
-        "starts/0",
-        "starts/1024",
+    first_start, second_start = start_folders(tmp_path, run.info.run_id)
+    assert first_start.startswith("starts/0-")
+    assert second_start.startswith("starts/1024-")
+
+
+def test_a_resume_that_dies_before_a_checkpoint_keeps_its_own_settings(tmp_path, monkeypatch):
+    tracked(tmp_path, tiny_config(tmp_path, 1024))
+
+    def fail(callback):
+        raise RuntimeError("diverged")
+
+    with monkeypatch.context() as patch:
+        # The first step of the chunk, so it ends before any checkpoint.
+        patch.setattr(CurriculumCallback, "_on_step", fail)
+        with pytest.raises(RuntimeError, match="diverged"):
+            tracked(tmp_path, tiny_config(tmp_path, 2048), "--resume")
+    failed = only_run(tmp_path)
+    # What the first chunk exported is no longer presented as this chunk's result.
+    assert "exported_checkpoint" not in failed.data.tags
+
+    tracked(tmp_path, tiny_config(tmp_path, 2048, learning_rate=0.0001), "--resume")
+
+    client = store_client(tmp_path)
+    folders = start_folders(tmp_path, failed.info.run_id)
+    steps = [folder.split("-")[0] for folder in folders]
+    assert steps == ["starts/0", "starts/1024", "starts/1024"]
+    settings = [
+        json.loads(
+            Path(
+                client.download_artifacts(
+                    failed.info.run_id, f"{folder}/settings.json", str(tmp_path)
+                )
+            ).read_text()
+        )
+        for folder in folders[1:]
     ]
+    assert [start["ppo"]["learning_rate"] for start in settings] == [0.0003, 0.0001]
 
 
 def test_a_run_stopped_by_the_time_limit_says_so_and_a_resume_clears_it(tmp_path):
     tracked(tmp_path, tiny_config(tmp_path, 4096), "--max-minutes", "0")
-    assert only_run(tmp_path).data.tags["outcome"] == "stopped_early"
+    stopped = only_run(tmp_path)
+    assert stopped.data.tags["outcome"] == "stopped_early"
+    # No checkpoint was reached, so there is no best/ to export.
+    assert stopped.data.tags["exported_checkpoint"] == "latest"
 
     tracked(tmp_path, tiny_config(tmp_path, 4096), "--resume")
 
@@ -234,6 +322,16 @@ def test_a_folder_that_cannot_hold_the_store_is_reported(tmp_path):
 
     with pytest.raises(SystemExit, match="as the MLflow folder"):
         tracked(tmp_path, tiny_config(tmp_path, 1024))
+
+
+@pytest.mark.parametrize("name", ["what?", "50%20"])
+def test_a_folder_name_that_would_move_the_store_is_refused(tmp_path, name):
+    args = train_args(tmp_path, tiny_config(tmp_path, 1024))
+
+    with pytest.raises(SystemExit, match="must not contain"):
+        train([*args, "--mlflow", str(tmp_path / name)])
+
+    assert not (tmp_path / "runs").exists()
 
 
 def test_a_metric_write_that_fails_only_warns(caplog):

@@ -67,10 +67,10 @@ PYTHONPATH=python .venv/bin/python -m ninelives.train \
     --config configs/train/base.yaml --run-id stage-a-002 --mlflow --resume --max-minutes 60
 ```
 
-- `--mlflow` alone uses `mlruns/` in the repo; `--mlflow <dir>` uses another folder. From a temporary git worktree give a folder outside it, or the store is deleted with the worktree. Do not move the folder later: it holds absolute artifact paths.
+- `--mlflow` alone uses `mlruns/` in the repo; `--mlflow <dir>` uses another folder. From a temporary git worktree give a folder outside it, or the store is deleted with the worktree. Do not move the folder later: it holds absolute artifact paths. The folder path must not contain `?` or `%`.
 - Pass the flag, with the same folder, on every resume. A chunk resumed without it is missing from the MLflow run. A run started without it cannot be tracked later.
-- Each run holds the settings of its first start as params, the logged metrics, `wall_seconds`, and as artifacts `starts/<steps>/` (config files and settings of each start), `policy/` (JSON and ONNX) and `eval/` (one report per stage, on the validation seeds).
-- The policy and reports are made when training ends, including by `--max-minutes` or Ctrl-C, and add the time of one eval per stage. A failed run has none. A second Ctrl-C during them marks the run `KILLED`.
+- Each run holds the settings of its first start as params, the logged metrics, `wall_seconds`, and as artifacts `starts/<steps>-<UTC time>/` (config files and settings of each start), `policy/` (JSON and ONNX) and `eval/` (one report per stage, on the validation seeds).
+- The policy and reports are made when training ends, including by `--max-minutes` or Ctrl-C, and add the time of one eval per stage. A chunk that fails adds none; files from earlier chunks stay, and the `exported_checkpoint` tag is there only if the latest chunk saved them. A second Ctrl-C during them marks the run `KILLED`.
 - A process that is killed outright cannot record its end, so its run stays `RUNNING`.
 
 To browse the runs, on this machine only:

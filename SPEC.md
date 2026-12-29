@@ -523,7 +523,7 @@ For the training viewer (§11.6), training also exports up to 8 evenly spaced ch
 ### 9.13 Run tracking (optional)
 `train --mlflow [DIR]` records the run in a local MLflow store: `DIR/mlflow.db` (SQLite) and `DIR/artifacts/`, by default `mlruns/` in the repo (gitignored). No server, account or cloud service, and MLflow's telemetry is turned off. Without the flag training does not import MLflow. MLflow is the `tracking` extra of the Python package; the deployed image has no Python.
 - **Per run:** the training config and seed, git sha, physics and controller config hashes, the numbers sent to the SB3 logger, `wall_seconds` over all chunks, and the status: `FINISHED` (tag `outcome`: `completed` or `stopped_early`), `FAILED` (tag `error`) or `KILLED` (Ctrl-C outside learning).
-- **Artifacts:** each start's config files, and after training the `best/` (else `latest/`) policy as JSON and ONNX with its eval report per configured stage on the validation seeds.
+- **Artifacts:** each start's config files (`starts/<steps>-<UTC time>/`), and after training the `best/` (else `latest/`) policy as JSON and ONNX with its eval report per configured stage on the validation seeds.
 - `--resume` continues the run named in `runs/<id>/mlflow_run_id` and refuses if there is none. Residual and non-tanh configs are refused, as their policy cannot be exported or scored alone.
 - The trial log (`trial_log.py`) stays the record of keep or revert decisions; a record links to its run by `mlflow_run_id`.
 
