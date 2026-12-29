@@ -434,7 +434,8 @@ run is logged in `docs/EXPERIMENTS.md`.
 normalizer's mean, variance and clip, every layer's weights (row-major, out × in) and activation,
 and the action mapping. A parity test runs 1000 random observations through SB3 and through the
 Rust forward pass and requires a maximum difference below 1e-4. Up to eight evenly spaced
-checkpoints are exported for the training viewer.
+checkpoints are exported for the training viewer. `--onnx` also converts a policy file to ONNX
+for other runtimes, with the normalization and both clips inside the graph.
 
 ## 8. Evaluation
 
