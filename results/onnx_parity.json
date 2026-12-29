@@ -1,0 +1,51 @@
+{
+  "note": "Absolute differences between ONNX Runtime's actions and the Rust forward pass's over every action value. The batch time is ONNX Runtime only.",
+  "started_utc": "2026-12-29T09:11:05+00:00",
+  "physics_hash": "5cf7862fd0ccf2b2",
+  "controller_config_hash": "727118f1fa27ec3d",
+  "policy_hash": "5c325d425e7b3f90",
+  "git_sha": "67eae775989e527dc94ff4621310d02e039c2f80",
+  "observations": {
+    "count": 10000,
+    "how": "Recorded from 50 simulated cars over 200 control steps each, flown by the policy's Rust forward pass alone (no PD, no Hybrid gate), on a mix of all stages at their hardest levels with equal weights and domain randomization, which adds sensor noise and can change the air mode, so `mode` is only the starting preset.",
+    "cars": 50,
+    "steps_per_car": 200,
+    "stages": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F"
+    ],
+    "mode": "realistic",
+    "randomized": true,
+    "first_seed": 0
+  },
+  "largest_action_difference": 2.205371856689453e-06,
+  "mean_action_difference": 1.0144776490051299e-07,
+  "batch_size": 100,
+  "timed_batches": 100,
+  "median_batch_ms": 0.06397941615432501,
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "logical_cores": 8,
+    "performance_cores": 6,
+    "total_memory_bytes": 17179869184,
+    "os": "macOS 27.0",
+    "arch": "arm64",
+    "python": "3.12.11",
+    "torch": "2.16.0",
+    "numpy": "2.6.0",
+    "stable_baselines3": "2.9.2",
+    "rayon_num_threads": null,
+    "load_average_at_start": [
+      2.97314453125,
+      7.07275390625,
+      12.9873046875
+    ],
+    "onnx": "1.24.0",
+    "onnxruntime": "1.32.0",
+    "provider": "CPUExecutionProvider"
+  }
+}
