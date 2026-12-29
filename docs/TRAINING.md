@@ -81,6 +81,30 @@ MLFLOW_DISABLE_TELEMETRY=true .venv/bin/mlflow ui --backend-store-uri sqlite:///
 
 Then open http://127.0.0.1:5000.
 
+### Register and promote a champion
+
+`train --mlflow` registers the policy it saves as a version of `ninelives-policy` (SPEC §9.13.1). To register a run's checkpoint yourself (give `--out`, or `models/policy.json` is overwritten):
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.export --run runs/<name> \
+    --out runs/<name>/policy.json --mlflow
+```
+
+Score the candidate and the policy to beat in the same way, one eval per stage and mode, each side in its own folder. Before the first promotion the policy to beat is `models/policy.json`; after it, the champion's `mlruns/models/<policy_hash>/policy.json` (the version's source).
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.eval --controller ai --stage A --mode realistic \
+    --episodes 1000 --seed 0 --policy runs/<name>/policy.json --out runs/<name>/eval
+PYTHONPATH=python .venv/bin/python -m ninelives.eval --controller ai --stage A --mode realistic \
+    --episodes 1000 --seed 0 --policy models/policy.json --out runs/<name>/eval-best
+PYTHONPATH=python .venv/bin/python -m ninelives.promote \
+    --report runs/<name>/eval/*.json --best runs/<name>/eval-best/*.json --margin 1
+```
+
+The `1` is an example: `--margin` has no default. The rule keeps a candidate whose mean success rate over the cells is at least that many points higher and which loses no more than 1 point in any cell. If it passes, the version gets the alias `champion`; otherwise the command says why, exits non-zero and changes nothing. Use `--mlflow <dir>` on both commands for another store.
+
+The eval reports saved with a training run are on the validation seeds, under its `eval/` artifacts; they can be used if the other side is scored with the same settings. Reports made under other physics or controller settings are refused, so score both sides again after such a change.
+
 ## Watch it learn
 
 ```bash

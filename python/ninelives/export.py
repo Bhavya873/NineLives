@@ -6,6 +6,7 @@ ONNX for other runtimes (SPEC §9.12).
     python -m ninelives.export --viewer-curve [--run-id flight-r4] [--episodes 200]
     python -m ninelives.export --onnx runs/policy.onnx [--policy models/policy.json]
     python -m ninelives.export --run runs/<name> --out <json> --onnx <onnx>   # both files
+    python -m ninelives.export --run runs/<name> --out <json> --mlflow [DIR]  # also register
 
 The file holds the VecNormalize statistics and the MLP layers (SB3's
 `mlp_extractor.policy_net` plus `action_net`), row-major `out × in`. Viewer checkpoints
@@ -19,11 +20,16 @@ physics, not the training history, and the file says so (`CURVE_TITLE`).
 
 `--onnx` converts a policy JSON to ONNX (`onnx_policy.py`): the one `--run` just wrote,
 or without `--run` the file given by `--policy`, which is only read.
+
+`--mlflow` registers the policy `--run` exported as a model version in the local MLflow
+store (`model_registry.py`, SPEC §9.13).
 """
 
 import argparse
 import json
 import logging
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +37,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecNormalize
 from torch import nn
 
+from ninelives.mlflow_store import DEFAULT_STORE_DIR, load_mlflow_module
 from ninelives.provenance import git_sha
 from ninelives.run_files import DEFAULT_POLICY_PATH, load_model_and_normalizer
 from ninelives.sim_config import REPO_ROOT
@@ -245,6 +252,14 @@ def export_parser() -> argparse.ArgumentParser:
         type=Path,
         help="policy JSON for --onnx without --run (default: the shipped one)",
     )
+    parser.add_argument(
+        "--mlflow",
+        type=Path,
+        nargs="?",
+        const=DEFAULT_STORE_DIR,
+        metavar="DIR",
+        help="with --run, register the policy in the MLflow store in DIR (default: mlruns/)",
+    )
     return parser
 
 
@@ -256,6 +271,8 @@ def check_options(parser: argparse.ArgumentParser, args: argparse.Namespace) -> 
         parser.error("--onnx does not go with --viewer-curve")
     if args.policy and (args.onnx is None or args.run):
         parser.error("--policy is the file to convert: use it with --onnx and without --run")
+    if args.mlflow and (args.run is None or args.viewer_curve):
+        parser.error("--mlflow registers an exported run: use it with --run")
     if args.run or args.viewer_curve:
         return
     if args.onnx is None:
@@ -276,15 +293,29 @@ def export_run(args: argparse.Namespace) -> None:
             f"{folder} does not exist (best/ appears after the first 1M-step eval); "
             "try --checkpoint latest"
         )
+    # Before any file is written, so a store that cannot be used changes nothing.
+    register = None if args.mlflow is None else registration(args.mlflow.resolve(), args.run)
     model, normalizer = load_model_and_normalizer(folder)
+    policy_json = json.dumps(export_policy(model, normalizer, args.run.name))
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(export_policy(model, normalizer, args.run.name)))
+    out.write_text(policy_json)
     log.info(f"wrote {out} ({model.num_timesteps} steps)")
     if args.onnx:
         convert_to_onnx(out, args.onnx)
     if args.viewer:
         for path in export_viewer_checkpoints(args.run, folder):
             log.info(f"wrote {path}")
+    if register is not None:
+        register(policy_json)
+
+
+def registration(store: Path, run_dir: Path) -> Callable[[str], None]:
+    """Opens the MLflow store in `store` and returns what registers a policy file's text
+    there, linked to the MLflow run of `run_dir` if it has one."""
+    tracking = load_mlflow_module("run_tracking")
+    client, _ = tracking.open_store(store)
+    run_id = tracking.linked_run_id(client, run_dir)
+    return partial(tracking.register_export, client, store, run_id=run_id)
 
 
 def convert_to_onnx(policy_path: Path, onnx_path: Path) -> None:

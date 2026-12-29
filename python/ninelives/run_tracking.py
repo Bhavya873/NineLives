@@ -1,9 +1,9 @@
 """Tracks one training run in a local MLflow store (`train --mlflow`, SPEC §9.13).
 
-The store is `<dir>/mlflow.db` (SQLite) plus `<dir>/artifacts/`. Only train.py imports
-this module, and only with the flag: MLflow is optional. `RunTracker` wraps the whole run,
-so a run that fails is marked failed; `--resume` reopens the run named in
-`runs/<id>/mlflow_run_id`.
+The store is `<dir>/mlflow.db` (SQLite) plus `<dir>/artifacts/`. train, export and
+promote import this module only when they need the store: MLflow is optional. `RunTracker`
+wraps the whole run, so a run that fails is marked failed; `--resume` reopens the run named
+in `runs/<id>/mlflow_run_id`.
 """
 
 import argparse
@@ -27,6 +27,7 @@ from stable_baselines3.common.logger import KVWriter
 
 from ninelives.eval import evaluate, write_report
 from ninelives.export import export_policy
+from ninelives.model_registry import register_policy
 from ninelives.onnx_policy import write_onnx
 from ninelives.provenance import provenance
 from ninelives.run_files import RunState, load_model_and_normalizer
@@ -50,7 +51,8 @@ class RunTracker:
         self.args = args
         self.config = config
         self.run_dir = run_dir
-        self.client, self.experiment_id = open_store(args.mlflow.resolve())
+        self.store = args.mlflow.resolve()
+        self.client, self.experiment_id = open_store(self.store)
         self.resumed = find_resumed_run(self.client, run_dir) if args.resume else None
         self.state: RunState | None = None
 
@@ -141,7 +143,7 @@ class RunTracker:
     def save_results(self) -> None:
         """Call after training: logs the numbers SB3 had not dumped yet, then saves the
         best (else latest) policy as JSON and ONNX, and an eval report of it per stage on
-        the validation seeds."""
+        the validation seeds. That policy is also registered as a model version."""
         self.metrics.write_undumped()
         checkpoint = self.run_dir / "best"
         if not checkpoint.is_dir():
@@ -166,6 +168,7 @@ class RunTracker:
                 write_report(report, results / "eval")
             self.client.log_artifacts(self.run_id, folder)
         self.client.set_tag(self.run_id, "exported_checkpoint", checkpoint.name)
+        register_policy(self.client, self.store, policy_json, self.run_id)
 
     def close_run(self, status: str) -> None:
         """Logs the run's total wall time and sets its final status."""
@@ -249,7 +252,9 @@ def open_store(folder: Path) -> tuple[MlflowClient, str]:
         raise SystemExit(f"the --mlflow folder {folder} must not contain '?' or '%'")
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        client = MlflowClient(tracking_uri=f"sqlite:///{folder / 'mlflow.db'}")
+        uri = f"sqlite:///{folder / 'mlflow.db'}"
+        # Both named, or MLFLOW_REGISTRY_URI could send the models to another server.
+        client = MlflowClient(tracking_uri=uri, registry_uri=uri)
         experiment = client.get_experiment_by_name(EXPERIMENT)
         if experiment is not None:
             return client, experiment.experiment_id
@@ -279,6 +284,23 @@ def find_resumed_run(client: MlflowClient, run_dir: Path) -> Run:
     if run.info.lifecycle_stage != "active":
         raise SystemExit(f"MLflow run {run_id} was deleted; restore it or drop --mlflow")
     return run
+
+
+def linked_run_id(client: MlflowClient, run_dir: Path) -> str | None:
+    """The id of the MLflow run `run_dir` was tracked in, or None if it was not tracked."""
+    if not (run_dir / RUN_ID_FILE).is_file():
+        return None
+    return find_resumed_run(client, run_dir).info.run_id
+
+
+def register_export(
+    client: MlflowClient, store: Path, policy_json: str, run_id: str | None
+) -> None:
+    """`register_policy` for the export command: exits with a message if it fails."""
+    try:
+        register_policy(client, store, policy_json, run_id)
+    except (MlflowException, OSError, ValueError) as error:
+        raise SystemExit(f"the policy was exported but not registered: {error}") from error
 
 
 def flattened(settings: dict[str, Any], prefix: str = "") -> dict[str, str]:

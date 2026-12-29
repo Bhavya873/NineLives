@@ -46,6 +46,8 @@ python -m ninelives.train --config configs/train/base.yaml --run-id <name>
 python -m ninelives.train --config configs/train/base.yaml --run-id <name> --mlflow   # tracked in mlruns/
 python -m ninelives.eval --controller ai --stage A --mode realistic --episodes 1000 --seed 0
 python -m ninelives.export --run runs/<name> --out models/policy.json
+python -m ninelives.export --run runs/<name> --out runs/<name>/policy.json --mlflow   # register it
+python -m ninelives.promote --report <candidate.json> --best <best.json> --margin <points>   # champion if the keep rule passes
 python -m ninelives.export --onnx runs/policy.onnx   # the committed policy as ONNX
 python -m ninelives.onnx_parity   # ONNX against Rust, into results/onnx_parity.json
 python -m ninelives.charts
