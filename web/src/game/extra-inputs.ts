@@ -4,6 +4,7 @@
 import { requireElement } from '../shared/dom.ts';
 import { createAirHint, updateAirHint } from '../ui/air-hint.ts';
 import { createGamepad, pollGamepad, readGamepad } from '../ui/gamepad.ts';
+import type { MenuMove } from '../ui/gamepad-map.ts';
 import { addInputSource } from '../ui/input-merge.ts';
 import {
   motionActive,
@@ -30,6 +31,8 @@ export interface GameActions {
   /** The M key. */
   toggleAirMode: () => void;
   isPaused: () => boolean;
+  /** A gamepad move while paused. */
+  onPauseMenu: (move: MenuMove) => void;
   /** True while a run is live and no wheel touches the ground. */
   isAirborne: () => boolean;
 }
@@ -98,7 +101,12 @@ export function startExtraInputs(actions: GameActions): ExtraInputs {
   wirePauseButtons(actions, motion);
   const hint = createAirHint(requireElement('hud-hint'));
 
-  const pad = createGamepad({ onStunt: actions.requestStunt, onPause: actions.togglePause });
+  const pad = createGamepad({
+    onStunt: actions.requestStunt,
+    onPause: actions.togglePause,
+    inMenu: actions.isPaused,
+    onMenu: actions.onPauseMenu,
+  });
   addInputSource((out) => readGamepad(pad, out));
 
   return {

@@ -18,6 +18,14 @@ import {
   arenaName,
   panelCountsText,
 } from '../src/viewer/arena-choice.ts';
+import {
+  CONFIRMATIONS,
+  crashCountText,
+  NOTICES,
+  practiceText,
+  SHARING_SENTENCE,
+  verdictText,
+} from '../src/learning/panel-text.ts';
 import { approachHintText, tooSlowWarning } from '../src/ui/approach-hud.ts';
 import { MOTION_HINT_TEXT, SWIPE_HINT_TEXT } from '../src/ui/air-hint.ts';
 import { HOP_BLOCKED_TEXT, MODE_TEXT, nozzleWhoText } from '../src/ui/hud.ts';
@@ -27,6 +35,26 @@ import { changeText } from '../src/viewer/results.ts';
 import { ControllerCode, CrashCode, EventKind } from './load-wasm.mjs';
 
 const MAX_WORDS = 6;
+
+/** Consent text names every field that is sent, so it may run longer than six words. It is
+ * set from the module, not written in index.html, and kept out of the list below. */
+const DISCLOSURE = SHARING_SENTENCE;
+
+/** Every wording of the pause menu's learning section but the disclosure. */
+function learningStrings() {
+  const practice = (running, practised) =>
+    practiceText({ kind: 'on', running, practised, policyChanged: false, test: null });
+  return [
+    ...['loading', 'unavailable', 0, 1, 12].map(crashCountText),
+    practice(true, 3),
+    practice(false, 0),
+    practice(false, 12),
+    verdictText({ cases: 8, savesBefore: 3, savesAfter: 3 }),
+    verdictText({ cases: 8, savesBefore: 3, savesAfter: 5 }),
+    ...Object.values(CONFIRMATIONS).flatMap(Object.values),
+    ...Object.values(NOTICES).flatMap(Object.values),
+  ];
+}
 
 /** The visible text of a page: tags, comments and scripts stripped, plus aria-labels. */
 function pageStrings(file) {
@@ -107,6 +135,7 @@ function moduleStrings() {
     'Camera: all cars',
     'Camera: leading car',
     'Out of lives - 12 saves',
+    ...learningStrings(),
   ].filter((text) => typeof text === 'string' && text !== '');
 }
 
@@ -139,6 +168,10 @@ test('toasts have no exclamation mark and no g number', () => {
     assert.doesNotMatch(text, /\d\s*g\b/, text);
     assert.doesNotMatch(text, /\bkg\b/, text);
   }
+});
+
+test('the sharing disclosure is one sentence', () => {
+  assert.equal(sentences(DISCLOSURE).length, 1);
 });
 
 test('the removed help blocks and copy are gone', () => {

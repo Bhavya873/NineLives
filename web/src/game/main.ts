@@ -11,6 +11,9 @@ import { startGameLoop } from './game-loop.ts';
 import { createLoopCallbacks, type LoopContext, type RunState } from './frame-steps.ts';
 import { createHudParts, type HudParts } from './hud-parts.ts';
 import { saveRun, sessionStore, takeSavedRun } from './run-storage.ts';
+import { type Learning, startLearning } from '../learning/learning.ts';
+import type { MenuMove } from '../ui/gamepad-map.ts';
+import { moveFocus, pressFocused } from '../ui/menu-focus.ts';
 import { enableRefractionIfSupported } from '../ui/refraction.ts';
 import {
   createLives,
@@ -140,7 +143,12 @@ function setupRestart(game: Game, lives: LivesState, courses: CourseControls): v
  * Esc pauses and resumes; nothing moves while paused or after the last life.
  * `releaseHeldInputs` lets go of touch controls when the game pauses under a finger.
  */
-function setupPause(state: RunState, lives: LivesState, releaseHeldInputs: () => void): () => void {
+function setupPause(
+  state: RunState,
+  lives: LivesState,
+  learning: Learning,
+  releaseHeldInputs: () => void,
+): { togglePause: () => void; back: () => void } {
   const pausedPanel = requireElement('paused');
   let restorePauseFocus: (() => void) | null = null;
   const togglePause = () => {
@@ -150,6 +158,9 @@ function setupPause(state: RunState, lives: LivesState, releaseHeldInputs: () =>
     state.paused = !state.paused;
     if (state.paused) {
       releaseHeldInputs();
+      void learning.menuOpened();
+    } else {
+      learning.menuClosed();
     }
     pausedPanel.hidden = !state.paused;
     // The pause card is a dialog: the page behind it is inert, and Esc gives focus back.
@@ -160,8 +171,32 @@ function setupPause(state: RunState, lives: LivesState, releaseHeldInputs: () =>
       restorePauseFocus = null;
     }
   };
-  onKeyPress('Escape', togglePause);
-  return togglePause;
+  // Back closes an open confirmation first, then the menu.
+  const back = () => {
+    if (!learning.cancelConfirm()) {
+      togglePause();
+    }
+  };
+  onKeyPress('Escape', back);
+  // Keep Space from the driving keys, so it presses the focused button.
+  pausedPanel.addEventListener('keydown', (event) => {
+    if (event.code === 'Space') {
+      event.stopPropagation();
+    }
+  });
+  return { togglePause, back };
+}
+
+/** Gamepad moves in the pause menu. */
+function pauseMenuMoves(back: () => void): (move: MenuMove) => void {
+  const menu = requireElement('paused');
+  const moves: Record<MenuMove, () => void> = {
+    previous: () => moveFocus(menu, -1),
+    next: () => moveFocus(menu, 1),
+    choose: () => pressFocused(menu),
+    back,
+  };
+  return (move) => moves[move]();
 }
 
 /** The key card starts folded to a chip; the chip and the H key unfold and fold it. */
@@ -186,6 +221,7 @@ function installDebugHook(
   ctx: LoopContext,
   params: URLSearchParams,
   courses: CourseControls,
+  learning: Learning,
 ): void {
   const { game, world, state, lives } = ctx;
   Object.assign(window, {
@@ -205,8 +241,10 @@ function installDebugHook(
       drawnCarPosition: () => plainPoint(world.view.carBody.position),
       cameraPosition: () => plainPoint(world.view.camera.position),
       heartsLeft: () => livesLeft(lives, hudValues),
-      // tests only (?testhooks): takes a life as a crash would
-      ...(params.has('testhooks') ? { loseLife: () => grantFreeRespawns(lives, -1) } : {}),
+      // tests only (?testhooks): takes a life as a crash would, and feeds the learning menu
+      ...(params.has('testhooks')
+        ? { loseLife: () => grantFreeRespawns(lives, -1), learning }
+        : {}),
     },
   });
 }
@@ -228,14 +266,15 @@ function setupControls(
   state: RunState,
   lives: LivesState,
   courses: CourseControls,
+  learning: Learning,
   releaseHeldInputs: () => void,
-): { togglePause: () => void; dropTest: () => void } {
+): { togglePause: () => void; dropTest: () => void; onPauseMenu: (move: MenuMove) => void } {
   setupRestart(game, lives, courses);
-  const togglePause = setupPause(state, lives, releaseHeldInputs);
+  const { togglePause, back } = setupPause(state, lives, learning, releaseHeldInputs);
   setupKeyCard(state);
   const dropTest = createDropTest(world);
   onKeyPress('KeyX', dropTest);
-  return { togglePause, dropTest };
+  return { togglePause, dropTest, onPauseMenu: pauseMenuMoves(back) };
 }
 
 /** Touch, motion and gamepad call the same actions the keys do (ui/input-merge.ts). */
@@ -245,7 +284,7 @@ function startInputs(
   lives: LivesState,
   actions: Pick<
     GameActions,
-    'requestStunt' | 'togglePause' | 'dropTest' | 'cycleWind' | 'toggleAirMode'
+    'requestStunt' | 'togglePause' | 'onPauseMenu' | 'dropTest' | 'cycleWind' | 'toggleAirMode'
   >,
 ): ExtraInputs {
   const extra = startExtraInputs({
@@ -289,13 +328,13 @@ async function start(): Promise<void> {
   courses.startFreeDrive();
   const lives = setupLives(game, params);
   state.lastRenderMs = performance.now();
-  const { togglePause, dropTest } = setupControls(game, world, state, lives, courses, () =>
+  const learning = startLearning();
+  const controls = setupControls(game, world, state, lives, courses, learning, () =>
     extra.releaseHeld(),
   );
   const extra = startInputs(params, state, lives, {
     requestStunt,
-    togglePause,
-    dropTest,
+    ...controls,
     cycleWind,
     toggleAirMode,
   });
@@ -314,7 +353,7 @@ async function start(): Promise<void> {
   };
   // the game loop: physics ticks at 120 hz, one render per browser frame
   startGameLoop(Game.physics_dt_s(), createLoopCallbacks(ctx));
-  installDebugHook(ctx, params, courses);
+  installDebugHook(ctx, params, courses, learning);
 }
 
 start().catch((error: unknown) => {
