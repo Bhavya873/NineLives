@@ -194,6 +194,11 @@ impl EventTracker {
         self.peak_displayed_g
     }
 
+    /// How long the upset in progress has lasted, in s; None with no upset.
+    pub fn upset_elapsed_s(&self) -> Option<f32> {
+        self.upset.as_ref().map(|upset| upset.elapsed_s)
+    }
+
     /// True once a crash has happened. Nothing else is reported until `reset`.
     pub fn crashed(&self) -> bool {
         self.crashed

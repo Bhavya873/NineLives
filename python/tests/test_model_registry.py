@@ -40,6 +40,8 @@ def assert_tags_describe_the_stored_policy(tmp_path: Path, version) -> None:
         "git_sha": policy["trained"]["git_sha"],
         "run_id": policy["trained"]["run_id"],
         "steps": str(policy["trained"]["steps"]),
+        # A run that never trained on play moments says so.
+        "trained_on_play_moments": "false",
     }
 
 
@@ -48,6 +50,8 @@ def saved_run(tmp_path: Path) -> Path:
     model, normalizer = random_policy()
     run_dir = tmp_path / "made-up"
     save_checkpoint(run_dir / "latest", model, normalizer)
+    # Every run folder has its copy of the config.
+    (run_dir / "config.yaml").write_text("made up\n")
     return run_dir
 
 

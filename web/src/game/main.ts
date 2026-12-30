@@ -11,6 +11,9 @@ import { startGameLoop } from './game-loop.ts';
 import { createLoopCallbacks, type LoopContext, type RunState } from './frame-steps.ts';
 import { createHudParts, type HudParts } from './hud-parts.ts';
 import { saveRun, sessionStore, takeSavedRun } from './run-storage.ts';
+import { type ShareMenu, startShareMenu } from '../sharing/share-menu.ts';
+import type { MenuMove } from '../ui/gamepad-map.ts';
+import { moveFocus, pressFocused } from '../ui/menu-focus.ts';
 import { enableRefractionIfSupported } from '../ui/refraction.ts';
 import {
   createLives,
@@ -140,28 +143,54 @@ function setupRestart(game: Game, lives: LivesState, courses: CourseControls): v
  * Esc pauses and resumes; nothing moves while paused or after the last life.
  * `releaseHeldInputs` lets go of touch controls when the game pauses under a finger.
  */
-function setupPause(state: RunState, lives: LivesState, releaseHeldInputs: () => void): () => void {
+function setupPause(
+  state: RunState,
+  lives: LivesState,
+  shareMenu: ShareMenu,
+  releaseHeldInputs: () => void,
+): (by?: 'pad') => void {
   const pausedPanel = requireElement('paused');
   let restorePauseFocus: (() => void) | null = null;
-  const togglePause = () => {
+  const togglePause = (by?: 'pad') => {
     if (!state.started || lives.over) {
       return;
     }
     state.paused = !state.paused;
     if (state.paused) {
       releaseHeldInputs();
+      void shareMenu.menuOpened();
     }
     pausedPanel.hidden = !state.paused;
     // The pause card is a dialog: the page behind it is inert, and Esc gives focus back.
     if (state.paused) {
-      restorePauseFocus = focusDialog(pausedPanel, pausedPanel.querySelector('a') ?? pausedPanel);
+      // A pad's first A must not follow the link, so it starts on the panel itself.
+      const link = by === 'pad' ? null : pausedPanel.querySelector('a');
+      restorePauseFocus = focusDialog(pausedPanel, link ?? pausedPanel);
     } else {
       restorePauseFocus?.();
       restorePauseFocus = null;
     }
   };
-  onKeyPress('Escape', togglePause);
+  onKeyPress('Escape', () => togglePause());
+  // Keep Space from the driving keys, so it presses the focused button.
+  pausedPanel.addEventListener('keydown', (event) => {
+    if (event.code === 'Space') {
+      event.stopPropagation();
+    }
+  });
   return togglePause;
+}
+
+/** Gamepad moves in the pause menu. */
+function pauseMenuMoves(back: () => void): (move: MenuMove) => void {
+  const menu = requireElement('paused');
+  const moves: Record<MenuMove, () => void> = {
+    previous: () => moveFocus(menu, -1),
+    next: () => moveFocus(menu, 1),
+    choose: () => pressFocused(menu),
+    back,
+  };
+  return (move) => moves[move]();
 }
 
 /** The key card starts folded to a chip; the chip and the H key unfold and fold it. */
@@ -228,14 +257,19 @@ function setupControls(
   state: RunState,
   lives: LivesState,
   courses: CourseControls,
+  shareMenu: ShareMenu,
   releaseHeldInputs: () => void,
-): { togglePause: () => void; dropTest: () => void } {
+): {
+  togglePause: (by?: 'pad') => void;
+  dropTest: () => void;
+  onPauseMenu: (move: MenuMove) => void;
+} {
   setupRestart(game, lives, courses);
-  const togglePause = setupPause(state, lives, releaseHeldInputs);
+  const togglePause = setupPause(state, lives, shareMenu, releaseHeldInputs);
   setupKeyCard(state);
   const dropTest = createDropTest(world);
   onKeyPress('KeyX', dropTest);
-  return { togglePause, dropTest };
+  return { togglePause, dropTest, onPauseMenu: pauseMenuMoves(togglePause) };
 }
 
 /** Touch, motion and gamepad call the same actions the keys do (ui/input-merge.ts). */
@@ -245,7 +279,7 @@ function startInputs(
   lives: LivesState,
   actions: Pick<
     GameActions,
-    'requestStunt' | 'togglePause' | 'dropTest' | 'cycleWind' | 'toggleAirMode'
+    'requestStunt' | 'togglePause' | 'onPauseMenu' | 'dropTest' | 'cycleWind' | 'toggleAirMode'
   >,
 ): ExtraInputs {
   const extra = startExtraInputs({
@@ -289,13 +323,13 @@ async function start(): Promise<void> {
   courses.startFreeDrive();
   const lives = setupLives(game, params);
   state.lastRenderMs = performance.now();
-  const { togglePause, dropTest } = setupControls(game, world, state, lives, courses, () =>
+  const shareMenu = startShareMenu();
+  const controls = setupControls(game, world, state, lives, courses, shareMenu, () =>
     extra.releaseHeld(),
   );
   const extra = startInputs(params, state, lives, {
     requestStunt,
-    togglePause,
-    dropTest,
+    ...controls,
     cycleWind,
     toggleAirMode,
   });
@@ -311,6 +345,7 @@ async function start(): Promise<void> {
     stuntQueue,
     extra,
     reducedMotion,
+    onCrash: () => shareMenu.crashed(() => game.take_crash_moment()),
   };
   // the game loop: physics ticks at 120 hz, one render per browser frame
   startGameLoop(Game.physics_dt_s(), createLoopCallbacks(ctx));

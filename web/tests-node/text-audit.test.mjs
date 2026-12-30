@@ -18,6 +18,7 @@ import {
   arenaName,
   panelCountsText,
 } from '../src/viewer/arena-choice.ts';
+import { SHARING_SENTENCE } from '../src/sharing/share-text.ts';
 import { approachHintText, tooSlowWarning } from '../src/ui/approach-hud.ts';
 import { MOTION_HINT_TEXT, SWIPE_HINT_TEXT } from '../src/ui/air-hint.ts';
 import { HOP_BLOCKED_TEXT, MODE_TEXT, nozzleWhoText } from '../src/ui/hud.ts';
@@ -27,6 +28,10 @@ import { changeText } from '../src/viewer/results.ts';
 import { ControllerCode, CrashCode, EventKind } from './load-wasm.mjs';
 
 const MAX_WORDS = 6;
+
+/** Consent text names every field that is sent, so it may run longer than six words. It is
+ * set from the module, not written in index.html, and kept out of the list below. */
+const DISCLOSURE = SHARING_SENTENCE;
 
 /** The visible text of a page: tags, comments and scripts stripped, plus aria-labels. */
 function pageStrings(file) {
@@ -139,6 +144,10 @@ test('toasts have no exclamation mark and no g number', () => {
     assert.doesNotMatch(text, /\d\s*g\b/, text);
     assert.doesNotMatch(text, /\bkg\b/, text);
   }
+});
+
+test('the sharing disclosure is one sentence', () => {
+  assert.equal(sentences(DISCLOSURE).length, 1);
 });
 
 test('the removed help blocks and copy are gone', () => {

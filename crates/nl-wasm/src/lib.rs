@@ -22,6 +22,7 @@ use nl_sim::input::{
     INPUT_FRAME_BYTES, InputFrame,
 };
 use nl_sim::modes::{ModeParams, ModesConfig};
+use nl_sim::play_moment::MomentMode;
 use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage, start_episode};
 use nl_sim::vehicle_config::VehicleConfig;
 use nl_sim::wind::WindLevel;
@@ -31,6 +32,7 @@ use wasm_bindgen::prelude::*;
 mod course;
 pub mod crowd;
 mod eval;
+mod moment;
 
 /// Number of floats in one pose: position x, y, z then quaternion x, y, z, w.
 pub(crate) const FLOATS_PER_POSE: usize = 7;
@@ -197,6 +199,8 @@ pub struct Game {
     stunt: StuntDirector,
     /// Stunt events since the last `drain_events`, already as the floats it returns.
     stunt_events: Vec<[f32; FLOATS_PER_EVENT]>,
+    /// The play moment of the upset in progress and of the last crash.
+    moments: moment::MomentRecorder,
 }
 
 /// Number of floats per event in `Game::drain_events`.
@@ -319,12 +323,14 @@ impl Game {
             crashes: 0,
             stunt,
             stunt_events: Vec::new(),
+            moments: moment::MomentRecorder::new(vehicle_toml, modes_toml),
         })
     }
 
     /// Switches physics mode: "realistic" or "arcade". Throws on any other name.
     pub fn set_mode(&mut self, mode: &str) -> Result<(), JsError> {
         self.world.set_mode(self.mode_params(mode)?);
+        self.moments.forget();
         Ok(())
     }
 
@@ -377,6 +383,7 @@ impl Game {
     /// full tank, exactly as a training episode starts. The respawn point is unchanged.
     pub fn drop_test(&mut self, seed: u64) -> Result<(), JsError> {
         start_episode(&mut self.world, Stage::A, &self.scenarios, seed)?;
+        self.moments.forget();
         self.controller.reset(seed);
         // Taps from before the drop must not reach its first control step.
         self.buttons_since_control_step = 0;
@@ -423,8 +430,28 @@ impl Game {
             };
             self.world.set_controller_throttles(throttles);
         }
+        let upset_before_s = self.world.upset_elapsed_s();
+        let was_crashed = self.world.is_crashed();
         self.world.step(input);
+        let mode = self.moment_mode();
+        self.moments.after_step(
+            &self.world,
+            upset_before_s,
+            was_crashed,
+            mode,
+            self.wind_level,
+        );
         Ok(())
+    }
+
+    /// The play moment (docs/contracts/play-moments.md) of the latest crash that followed
+    /// an upset, as canonical JSON: where the car was when it was knocked off balance.
+    /// Given once. None after a crash with no upset, and once the car has respawned or
+    /// the drop test, course, mode or snapshot has changed. No moments come from a game
+    /// built with other vehicle or mode configs, on another course than the playground or
+    /// flat ground, or after `restore` until a course is loaded.
+    pub fn take_crash_moment(&mut self) -> Option<String> {
+        self.moments.take_crash().map(|moment| moment.to_json())
     }
 
     /// Asks for a stunt: 1 barrel roll left, 2 barrel roll right, 3 front flip, 4 back flip
@@ -535,6 +562,8 @@ impl Game {
     pub fn restore(&mut self, snapshot: &[u8]) -> Result<(), JsError> {
         self.world.restore(snapshot)?;
         self.stunt.reset();
+        // A snapshot does not say which course its world was built on.
+        self.moments.set_course(None);
         Ok(())
     }
 
@@ -686,6 +715,15 @@ impl Game {
                 ],
             };
             self.stunt_events.push(floats);
+        }
+    }
+
+    /// The mode a play moment names; None for a mode that is not one of the presets.
+    fn moment_mode(&self) -> Option<MomentMode> {
+        match self.mode_code() {
+            ModeCode::Realistic => Some(MomentMode::Realistic),
+            ModeCode::Arcade => Some(MomentMode::Arcade),
+            ModeCode::Custom => None,
         }
     }
 

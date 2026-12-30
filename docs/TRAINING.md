@@ -101,9 +101,88 @@ PYTHONPATH=python .venv/bin/python -m ninelives.promote \
     --report runs/<name>/eval/*.json --best runs/<name>/eval-best/*.json --margin 1
 ```
 
+A run that trains on [shared moments](#train-on-shared-moments), or warm-starts from one that did, is recorded as such on the registered version. `promote` then requires the `play` cell on both sides. A version with no record either way needs the `play` cell or `--no-play`, which states that it did not train on moments. That is a version registered before this was recorded, or one whose run warm-started (`--init-from`) from a checkpoint outside a run folder (one with `config.yaml`), for example a copied one, and did not train on moments itself.
+
 The `1` is an example: `--margin` has no default. The rule keeps a candidate whose mean success rate over the cells is at least that many points higher and which loses no more than 1 point in any cell. If it passes, the version gets the alias `champion`; otherwise the command says why, exits non-zero and changes nothing. Use `--mlflow <dir>` on both commands for another store.
 
 The eval reports saved with a training run are on the validation seeds, under its `eval/` artifacts; they can be used if the other side is scored with the same settings. Reports made under other physics or controller settings are refused, so score both sides again after such a change.
+
+## Train on shared moments
+
+Players who agree send the moment their car was knocked off balance to the sharing server ([contract](contracts/play-moments.md)). This is the owner's whole routine, in order. Nothing in it replaces `models/policy.json`; that is your decision at the end.
+
+### 1. Pull
+
+```bash
+read -rs MOMENTS_TOKEN && export MOMENTS_TOKEN   # paste the token; it stays out of shell history
+PYTHONPATH=python .venv/bin/python -m ninelives.pull_moments --url https://<your site>
+```
+
+The moments go to `data/play_moments.jsonl` (ignored by git; `--out` picks another file), and the command says how many are new. It needs https (plain http for localhost only), does not follow redirects, and keeps the old file if the download is empty, cut off or has a bad line. A moment captured under other physics is a bad line: after a physics change, the server's old moments must be removed before a pull succeeds.
+
+One moment in five, chosen by its id, is held out: training never starts from it, and only step 3's `play` cell flies it.
+
+### 2. Train
+
+Copy the config the shipped policy was trained with (here `configs/train/flight-r5.yaml`) and add:
+
+```yaml
+play_moments:
+  file: data/play_moments.jsonl   # from the repo root, or a full path
+  share: 0.1                      # 1 sim episode in 10 starts from a training moment
+```
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.train --config configs/train/<your copy>.yaml \
+    --init-from runs/flight-r5/best --run-id play-001 --mlflow --max-minutes 210
+```
+
+`share` is a share of sim episodes, not of what the policy sees. Under the Hybrid gate the policy gets only the episodes where the gate hands it the car; PD flies the others alone, so a moment PD saves by itself never reaches the policy.
+
+Each episode decides from its own seed whether to start from a moment, and which one. Such an episode runs under Stage A's goal and time limit, in the moment's mode, without randomization, and counts for no curriculum stage; TensorBoard shows it as `episode/play/success`. Under the Hybrid gate, the hidden PD is the config's mode's, as in every training episode. The run keeps the file's hash and count in `runs/<id>/play_moments.jsonl` and in MLflow, never the moments.
+
+The share is a starting guess, not a measured value.
+
+### 3. Evaluate
+
+Score the candidate and the policy to beat in the same way: every stage and mode, then `play`. Seeds from 2,000,000 are validation seeds that training did not use to pick its checkpoint. The `play` cell needs at least 20 held-out moments (about 100 shared ones); with fewer, `eval_play` says how many there are and the routine stops here, because a candidate trained on moments cannot be promoted without that cell.
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.export --run runs/play-001 \
+    --out runs/play-001/policy.json --mlflow
+
+score() {   # score <policy file> <folder>; stops at the first eval that fails
+    # play first: it is quick, and refuses at once if there are too few held-out moments.
+    PYTHONPATH=python .venv/bin/python -m ninelives.eval_play --controller hybrid \
+        --policy "$1" --out "$2" || return 1
+    for stage in A B C D E F; do
+        for mode in realistic arcade; do
+            PYTHONPATH=python .venv/bin/python -m ninelives.eval --controller hybrid \
+                --stage $stage --mode $mode --episodes 1000 --seed 2000000 \
+                --policy "$1" --out "$2" || return 1
+        done
+    done
+}
+score runs/play-001/policy.json runs/play-001/eval &&
+    score models/policy.json runs/play-001/eval-best
+```
+
+Before the first promotion the policy to beat is `models/policy.json`; after it, the champion's (see "Register and promote a champion"). Do not pull between the two `score` calls: both sides must fly the same moments file.
+
+### 4. Read the report
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.promote \
+    --report runs/play-001/eval/*.json --best runs/play-001/eval-best/*.json --margin 1
+```
+
+`promote` refuses cells that were not scored the same way, including a `play` cell from another moments file. It keeps the candidate only if the mean over all cells, `play` among them, gains the margin and no cell loses more than 1 point. The `play` cell has few episodes: at the minimum of 20 held-out moments, one moment is 5 points. Check `episodes` in `eval_hybrid_play.json` before trusting a change there.
+
+A replay starts where the player was knocked off balance, with the valves closed and no driver input. It is not a copy of the player's crash, and a gain on `play` does not show that players crash less.
+
+### 5. Decide
+
+If the candidate passed and its episodes look right in the replay, copy `runs/play-001/policy.json` over `models/policy.json`, and log the run in [`EXPERIMENTS.md`](EXPERIMENTS.md). Otherwise change nothing.
 
 ## Watch it learn
 

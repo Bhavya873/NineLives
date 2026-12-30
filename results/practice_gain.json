@@ -1,0 +1,2249 @@
+{
+  "approximate_wall_s": 678.0,
+  "command": "cargo run --release -p nl-practice --example practice_gain",
+  "dev_seeds": false,
+  "episodes_budget": 4000,
+  "git_sha": "270fb775a1a8b54f71c8ae29adcc05de72b851c3",
+  "ordinary_starts_per_stage": 1000,
+  "physics_hash": "5cf7862fd0ccf2b2",
+  "policy_hash": "5c325d425e7b3f90",
+  "runs": [
+    {
+      "crashes": 5,
+      "episodes": 1168,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 0,
+      "progress": {
+        "accepted": 0,
+        "held_out": 0,
+        "held_out_cases": 0,
+        "held_out_saves_before": 0,
+        "held_out_saves_now": 0,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 5,
+        "tries": 152
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 12.533589363098145
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 1,
+      "progress": {
+        "accepted": 0,
+        "held_out": 1,
+        "held_out_cases": 6,
+        "held_out_saves_before": 0,
+        "held_out_saves_now": 0,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 4,
+        "tries": 447
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 25.055768966674805
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 2,
+      "progress": {
+        "accepted": 0,
+        "held_out": 4,
+        "held_out_cases": 24,
+        "held_out_saves_before": 14,
+        "held_out_saves_now": 14,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 1,
+        "tries": 611
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 14.805193901062012
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 3,
+      "progress": {
+        "accepted": 0,
+        "held_out": 2,
+        "held_out_cases": 12,
+        "held_out_saves_before": 11,
+        "held_out_saves_now": 11,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 3,
+        "tries": 791
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 34.43778610229492
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 4,
+      "progress": {
+        "accepted": 0,
+        "held_out": 0,
+        "held_out_cases": 0,
+        "held_out_saves_before": 0,
+        "held_out_saves_now": 0,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 5,
+        "tries": 138
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 53.66017150878906
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 0,
+      "progress": {
+        "accepted": 0,
+        "held_out": 1,
+        "held_out_cases": 6,
+        "held_out_saves_before": 0,
+        "held_out_saves_now": 0,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 9,
+        "tries": 155
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 32.33870315551758
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 1,
+      "progress": {
+        "accepted": 0,
+        "held_out": 3,
+        "held_out_cases": 18,
+        "held_out_saves_before": 8,
+        "held_out_saves_now": 8,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 7,
+        "tries": 131
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 26.211933135986328
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 2,
+      "progress": {
+        "accepted": 0,
+        "held_out": 6,
+        "held_out_cases": 36,
+        "held_out_saves_before": 14,
+        "held_out_saves_now": 14,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 4,
+        "tries": 186
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 22.0135498046875
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 3,
+      "progress": {
+        "accepted": 0,
+        "held_out": 5,
+        "held_out_cases": 30,
+        "held_out_saves_before": 17,
+        "held_out_saves_now": 17,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 5,
+        "tries": 771
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 34.9969367980957
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 4,
+      "progress": {
+        "accepted": 0,
+        "held_out": 2,
+        "held_out_cases": 12,
+        "held_out_saves_before": 1,
+        "held_out_saves_now": 1,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 8,
+        "tries": 119
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 37.98120880126953
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 820,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 636,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 0,
+      "progress": {
+        "accepted": 2,
+        "held_out": 4,
+        "held_out_cases": 24,
+        "held_out_saves_before": 3,
+        "held_out_saves_now": 5,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 237,
+        "practised": 16,
+        "tries": 55
+      },
+      "unseen": {
+        "after": 162,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 28.00434112548828
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 1,
+      "progress": {
+        "accepted": 0,
+        "held_out": 8,
+        "held_out_cases": 48,
+        "held_out_saves_before": 29,
+        "held_out_saves_now": 29,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 12,
+        "tries": 94
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 29.681039810180664
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 2,
+      "progress": {
+        "accepted": 0,
+        "held_out": 9,
+        "held_out_cases": 54,
+        "held_out_saves_before": 20,
+        "held_out_saves_now": 20,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 11,
+        "tries": 69
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 24.98598289489746
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 3,
+      "progress": {
+        "accepted": 0,
+        "held_out": 9,
+        "held_out_cases": 54,
+        "held_out_saves_before": 26,
+        "held_out_saves_now": 26,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 11,
+        "tries": 84
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 24.555912017822266
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 823,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 681,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 4,
+      "progress": {
+        "accepted": 1,
+        "held_out": 4,
+        "held_out_cases": 24,
+        "held_out_saves_before": 3,
+        "held_out_saves_now": 6,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 239,
+        "practised": 16,
+        "tries": 48
+      },
+      "unseen": {
+        "after": 176,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 29.011293411254883
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 819,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 643,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 0,
+      "progress": {
+        "accepted": 1,
+        "held_out": 12,
+        "held_out_cases": 72,
+        "held_out_saves_before": 19,
+        "held_out_saves_now": 20,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 38,
+        "tries": 20
+      },
+      "unseen": {
+        "after": 160,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 27.76555061340332
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 1,
+      "progress": {
+        "accepted": 0,
+        "held_out": 16,
+        "held_out_cases": 96,
+        "held_out_saves_before": 46,
+        "held_out_saves_now": 46,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 34,
+        "tries": 24
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 34.10428237915039
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 2,
+      "progress": {
+        "accepted": 0,
+        "held_out": 20,
+        "held_out_cases": 120,
+        "held_out_saves_before": 45,
+        "held_out_saves_now": 45,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 30,
+        "tries": 26
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 28.95146369934082
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 3,
+      "progress": {
+        "accepted": 0,
+        "held_out": 19,
+        "held_out_cases": 114,
+        "held_out_saves_before": 49,
+        "held_out_saves_now": 49,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 31,
+        "tries": 31
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 31.089794158935547
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "biases",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 4,
+      "progress": {
+        "accepted": 0,
+        "held_out": 11,
+        "held_out_cases": 66,
+        "held_out_saves_before": 13,
+        "held_out_saves_now": 13,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 39,
+        "tries": 22
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 28.28399085998535
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 0,
+      "progress": {
+        "accepted": 0,
+        "held_out": 0,
+        "held_out_cases": 0,
+        "held_out_saves_before": 0,
+        "held_out_saves_now": 0,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 5,
+        "tries": 862
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 37.74821472167969
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 1,
+      "progress": {
+        "accepted": 0,
+        "held_out": 1,
+        "held_out_cases": 6,
+        "held_out_saves_before": 0,
+        "held_out_saves_now": 0,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 4,
+        "tries": 431
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 25.3670711517334
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 2,
+      "progress": {
+        "accepted": 0,
+        "held_out": 4,
+        "held_out_cases": 24,
+        "held_out_saves_before": 14,
+        "held_out_saves_now": 14,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 1,
+        "tries": 611
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 14.87405490875244
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 3,
+      "progress": {
+        "accepted": 0,
+        "held_out": 2,
+        "held_out_cases": 12,
+        "held_out_saves_before": 11,
+        "held_out_saves_now": 11,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 3,
+        "tries": 727
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 34.11677551269531
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 4,
+      "progress": {
+        "accepted": 0,
+        "held_out": 0,
+        "held_out_cases": 0,
+        "held_out_saves_before": 0,
+        "held_out_saves_now": 0,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 5,
+        "tries": 135
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 54.01622772216797
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 0,
+      "progress": {
+        "accepted": 0,
+        "held_out": 1,
+        "held_out_cases": 6,
+        "held_out_saves_before": 0,
+        "held_out_saves_now": 0,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 9,
+        "tries": 190
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 35.84846878051758
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 1,
+      "progress": {
+        "accepted": 0,
+        "held_out": 3,
+        "held_out_cases": 18,
+        "held_out_saves_before": 8,
+        "held_out_saves_now": 8,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 7,
+        "tries": 150
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 26.00439453125
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 2,
+      "progress": {
+        "accepted": 0,
+        "held_out": 6,
+        "held_out_cases": 36,
+        "held_out_saves_before": 14,
+        "held_out_saves_now": 14,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 4,
+        "tries": 152
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 23.08272933959961
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 3,
+      "progress": {
+        "accepted": 0,
+        "held_out": 5,
+        "held_out_cases": 30,
+        "held_out_saves_before": 17,
+        "held_out_saves_now": 17,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 5,
+        "tries": 705
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 34.632415771484375
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 4,
+      "progress": {
+        "accepted": 0,
+        "held_out": 2,
+        "held_out_cases": 12,
+        "held_out_saves_before": 1,
+        "held_out_saves_now": 1,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 8,
+        "tries": 91
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 36.4595947265625
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 828,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 650,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 0,
+      "progress": {
+        "accepted": 1,
+        "held_out": 4,
+        "held_out_cases": 24,
+        "held_out_saves_before": 3,
+        "held_out_saves_now": 4,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 238,
+        "practised": 16,
+        "tries": 37
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 26.450927734375
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 1,
+      "progress": {
+        "accepted": 0,
+        "held_out": 8,
+        "held_out_cases": 48,
+        "held_out_saves_before": 29,
+        "held_out_saves_now": 29,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 12,
+        "tries": 97
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 28.799406051635746
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 2,
+      "progress": {
+        "accepted": 0,
+        "held_out": 9,
+        "held_out_cases": 54,
+        "held_out_saves_before": 20,
+        "held_out_saves_now": 20,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 11,
+        "tries": 69
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 25.496644973754883
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 3,
+      "progress": {
+        "accepted": 0,
+        "held_out": 9,
+        "held_out_cases": 54,
+        "held_out_saves_before": 26,
+        "held_out_saves_now": 26,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 11,
+        "tries": 78
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 24.293184280395508
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 4,
+      "progress": {
+        "accepted": 0,
+        "held_out": 4,
+        "held_out_cases": 24,
+        "held_out_saves_before": 3,
+        "held_out_saves_now": 3,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 16,
+        "tries": 47
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 28.844253540039062
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 828,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 645,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 0,
+      "progress": {
+        "accepted": 2,
+        "held_out": 12,
+        "held_out_cases": 72,
+        "held_out_saves_before": 19,
+        "held_out_saves_now": 23,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 237,
+        "practised": 38,
+        "tries": 18
+      },
+      "unseen": {
+        "after": 158,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 27.24620819091797
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 1,
+      "progress": {
+        "accepted": 0,
+        "held_out": 16,
+        "held_out_cases": 96,
+        "held_out_saves_before": 46,
+        "held_out_saves_now": 46,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 34,
+        "tries": 25
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 33.86064529418945
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 2,
+      "progress": {
+        "accepted": 0,
+        "held_out": 20,
+        "held_out_cases": 120,
+        "held_out_saves_before": 45,
+        "held_out_saves_now": 45,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 30,
+        "tries": 26
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 29.499425888061523
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 3,
+      "progress": {
+        "accepted": 0,
+        "held_out": 19,
+        "held_out_cases": 114,
+        "held_out_saves_before": 49,
+        "held_out_saves_now": 49,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 31,
+        "tries": 25
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 30.848913192749023
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "last_layer",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 4,
+      "progress": {
+        "accepted": 0,
+        "held_out": 11,
+        "held_out_cases": 66,
+        "held_out_saves_before": 13,
+        "held_out_saves_now": 13,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 39,
+        "tries": 23
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 28.718992233276367
+    },
+    {
+      "crashes": 5,
+      "episodes": 578,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 0,
+      "progress": {
+        "accepted": 0,
+        "held_out": 0,
+        "held_out_cases": 0,
+        "held_out_saves_before": 0,
+        "held_out_saves_now": 0,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 5,
+        "tries": 21
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 3.68878722190857
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 1,
+      "progress": {
+        "accepted": 0,
+        "held_out": 1,
+        "held_out_cases": 6,
+        "held_out_saves_before": 0,
+        "held_out_saves_now": 0,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 4,
+        "tries": 463
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 25.32180976867676
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 2,
+      "progress": {
+        "accepted": 0,
+        "held_out": 4,
+        "held_out_cases": 24,
+        "held_out_saves_before": 14,
+        "held_out_saves_now": 14,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 1,
+        "tries": 611
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 14.403287887573242
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 820,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 647,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 3,
+      "progress": {
+        "accepted": 1,
+        "held_out": 2,
+        "held_out_cases": 12,
+        "held_out_saves_before": 11,
+        "held_out_saves_now": 12,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 3,
+        "tries": 680
+      },
+      "unseen": {
+        "after": 165,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 34.51331329345703
+    },
+    {
+      "crashes": 5,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 4,
+      "progress": {
+        "accepted": 0,
+        "held_out": 0,
+        "held_out_cases": 0,
+        "held_out_saves_before": 0,
+        "held_out_saves_now": 0,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 5,
+        "tries": 136
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 47.20931625366211
+    },
+    {
+      "crashes": 10,
+      "episodes": 2386,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 834,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 658,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 0,
+      "progress": {
+        "accepted": 1,
+        "held_out": 1,
+        "held_out_cases": 6,
+        "held_out_saves_before": 0,
+        "held_out_saves_now": 1,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 237,
+        "practised": 9,
+        "tries": 799
+      },
+      "unseen": {
+        "after": 175,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 17.050443649291992
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 1,
+      "progress": {
+        "accepted": 0,
+        "held_out": 3,
+        "held_out_cases": 18,
+        "held_out_saves_before": 8,
+        "held_out_saves_now": 8,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 7,
+        "tries": 148
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 26.297945022583008
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 2,
+      "progress": {
+        "accepted": 0,
+        "held_out": 6,
+        "held_out_cases": 36,
+        "held_out_saves_before": 14,
+        "held_out_saves_now": 14,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 4,
+        "tries": 212
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 22.6856632232666
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 3,
+      "progress": {
+        "accepted": 0,
+        "held_out": 5,
+        "held_out_cases": 30,
+        "held_out_saves_before": 17,
+        "held_out_saves_now": 17,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 5,
+        "tries": 687
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 35.90253448486328
+    },
+    {
+      "crashes": 10,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 4,
+      "progress": {
+        "accepted": 0,
+        "held_out": 2,
+        "held_out_cases": 12,
+        "held_out_saves_before": 1,
+        "held_out_saves_now": 1,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 8,
+        "tries": 98
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 43.8375244140625
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 831,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 678,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 0,
+      "progress": {
+        "accepted": 2,
+        "held_out": 4,
+        "held_out_cases": 24,
+        "held_out_saves_before": 3,
+        "held_out_saves_now": 8,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 240,
+        "practised": 16,
+        "tries": 55
+      },
+      "unseen": {
+        "after": 171,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 29.621667861938477
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 1,
+      "progress": {
+        "accepted": 0,
+        "held_out": 8,
+        "held_out_cases": 48,
+        "held_out_saves_before": 29,
+        "held_out_saves_now": 29,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 12,
+        "tries": 92
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 29.980213165283203
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 824,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 671,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 2,
+      "progress": {
+        "accepted": 1,
+        "held_out": 9,
+        "held_out_cases": 54,
+        "held_out_saves_before": 20,
+        "held_out_saves_now": 21,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 11,
+        "tries": 68
+      },
+      "unseen": {
+        "after": 182,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 26.479894638061523
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 824,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 660,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 3,
+      "progress": {
+        "accepted": 1,
+        "held_out": 9,
+        "held_out_cases": 54,
+        "held_out_saves_before": 26,
+        "held_out_saves_now": 28,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 238,
+        "practised": 11,
+        "tries": 84
+      },
+      "unseen": {
+        "after": 150,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 24.016254425048828
+    },
+    {
+      "crashes": 20,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 4,
+      "progress": {
+        "accepted": 0,
+        "held_out": 4,
+        "held_out_cases": 24,
+        "held_out_saves_before": 3,
+        "held_out_saves_now": 3,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 16,
+        "tries": 51
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 29.435256958007812
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 826,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 652,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 0,
+      "progress": {
+        "accepted": 2,
+        "held_out": 12,
+        "held_out_cases": 72,
+        "held_out_saves_before": 19,
+        "held_out_saves_now": 24,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 241,
+        "practised": 38,
+        "tries": 19
+      },
+      "unseen": {
+        "after": 169,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 28.04982566833496
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 1,
+      "progress": {
+        "accepted": 0,
+        "held_out": 16,
+        "held_out_cases": 96,
+        "held_out_saves_before": 46,
+        "held_out_saves_now": 46,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 34,
+        "tries": 25
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 33.89577102661133
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 2,
+      "progress": {
+        "accepted": 0,
+        "held_out": 20,
+        "held_out_cases": 120,
+        "held_out_saves_before": 45,
+        "held_out_saves_now": 45,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 30,
+        "tries": 19
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 29.112464904785156
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 3,
+      "progress": {
+        "accepted": 0,
+        "held_out": 19,
+        "held_out_cases": 114,
+        "held_out_saves_before": 49,
+        "held_out_saves_now": 49,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 31,
+        "tries": 27
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 31.23910140991211
+    },
+    {
+      "crashes": 50,
+      "episodes": 4000,
+      "method": "repeat_what_worked",
+      "ordinary_a": {
+        "after": 830,
+        "before": 830,
+        "cases": 1000
+      },
+      "ordinary_f": {
+        "after": 644,
+        "before": 644,
+        "cases": 1000
+      },
+      "player": 4,
+      "progress": {
+        "accepted": 0,
+        "held_out": 11,
+        "held_out_cases": 66,
+        "held_out_saves_before": 13,
+        "held_out_saves_now": 13,
+        "ordinary_cases": 300,
+        "ordinary_saves_before": 236,
+        "ordinary_saves_now": 236,
+        "practised": 39,
+        "tries": 23
+      },
+      "unseen": {
+        "after": 161,
+        "before": 161,
+        "cases": 500
+      },
+      "wall_s": 28.6298885345459
+    }
+  ],
+  "summary": [
+    {
+      "crashes": 5,
+      "held_out_mean_gain": 0.0,
+      "method": "biases",
+      "ordinary_a_best_gain": 0,
+      "ordinary_a_mean_gain": 0.0,
+      "ordinary_a_worst_gain": 0,
+      "ordinary_f_best_gain": 0,
+      "ordinary_f_mean_gain": 0.0,
+      "ordinary_f_worst_gain": 0,
+      "players": 5,
+      "unseen_best_gain": 0,
+      "unseen_mean_gain": 0.0,
+      "unseen_worst_gain": 0,
+      "versions_accepted": 0
+    },
+    {
+      "crashes": 10,
+      "held_out_mean_gain": 0.0,
+      "method": "biases",
+      "ordinary_a_best_gain": 0,
+      "ordinary_a_mean_gain": 0.0,
+      "ordinary_a_worst_gain": 0,
+      "ordinary_f_best_gain": 0,
+      "ordinary_f_mean_gain": 0.0,
+      "ordinary_f_worst_gain": 0,
+      "players": 5,
+      "unseen_best_gain": 0,
+      "unseen_mean_gain": 0.0,
+      "unseen_worst_gain": 0,
+      "versions_accepted": 0
+    },
+    {
+      "crashes": 20,
+      "held_out_mean_gain": 1.0,
+      "method": "biases",
+      "ordinary_a_best_gain": 0,
+      "ordinary_a_mean_gain": -3.4,
+      "ordinary_a_worst_gain": -10,
+      "ordinary_f_best_gain": 37,
+      "ordinary_f_mean_gain": 5.8,
+      "ordinary_f_worst_gain": -8,
+      "players": 5,
+      "unseen_best_gain": 15,
+      "unseen_mean_gain": 3.2,
+      "unseen_worst_gain": 0,
+      "versions_accepted": 3
+    },
+    {
+      "crashes": 50,
+      "held_out_mean_gain": 0.2,
+      "method": "biases",
+      "ordinary_a_best_gain": 0,
+      "ordinary_a_mean_gain": -2.2,
+      "ordinary_a_worst_gain": -11,
+      "ordinary_f_best_gain": 0,
+      "ordinary_f_mean_gain": -0.2,
+      "ordinary_f_worst_gain": -1,
+      "players": 5,
+      "unseen_best_gain": 0,
+      "unseen_mean_gain": -0.2,
+      "unseen_worst_gain": -1,
+      "versions_accepted": 1
+    },
+    {
+      "crashes": 5,
+      "held_out_mean_gain": 0.0,
+      "method": "last_layer",
+      "ordinary_a_best_gain": 0,
+      "ordinary_a_mean_gain": 0.0,
+      "ordinary_a_worst_gain": 0,
+      "ordinary_f_best_gain": 0,
+      "ordinary_f_mean_gain": 0.0,
+      "ordinary_f_worst_gain": 0,
+      "players": 5,
+      "unseen_best_gain": 0,
+      "unseen_mean_gain": 0.0,
+      "unseen_worst_gain": 0,
+      "versions_accepted": 0
+    },
+    {
+      "crashes": 10,
+      "held_out_mean_gain": 0.0,
+      "method": "last_layer",
+      "ordinary_a_best_gain": 0,
+      "ordinary_a_mean_gain": 0.0,
+      "ordinary_a_worst_gain": 0,
+      "ordinary_f_best_gain": 0,
+      "ordinary_f_mean_gain": 0.0,
+      "ordinary_f_worst_gain": 0,
+      "players": 5,
+      "unseen_best_gain": 0,
+      "unseen_mean_gain": 0.0,
+      "unseen_worst_gain": 0,
+      "versions_accepted": 0
+    },
+    {
+      "crashes": 20,
+      "held_out_mean_gain": 0.2,
+      "method": "last_layer",
+      "ordinary_a_best_gain": 0,
+      "ordinary_a_mean_gain": -0.4,
+      "ordinary_a_worst_gain": -2,
+      "ordinary_f_best_gain": 6,
+      "ordinary_f_mean_gain": 1.2,
+      "ordinary_f_worst_gain": 0,
+      "players": 5,
+      "unseen_best_gain": 0,
+      "unseen_mean_gain": 0.0,
+      "unseen_worst_gain": 0,
+      "versions_accepted": 1
+    },
+    {
+      "crashes": 50,
+      "held_out_mean_gain": 0.8,
+      "method": "last_layer",
+      "ordinary_a_best_gain": 0,
+      "ordinary_a_mean_gain": -0.4,
+      "ordinary_a_worst_gain": -2,
+      "ordinary_f_best_gain": 1,
+      "ordinary_f_mean_gain": 0.2,
+      "ordinary_f_worst_gain": 0,
+      "players": 5,
+      "unseen_best_gain": 0,
+      "unseen_mean_gain": -0.6,
+      "unseen_worst_gain": -3,
+      "versions_accepted": 2
+    },
+    {
+      "crashes": 5,
+      "held_out_mean_gain": 0.2,
+      "method": "repeat_what_worked",
+      "ordinary_a_best_gain": 0,
+      "ordinary_a_mean_gain": -2.0,
+      "ordinary_a_worst_gain": -10,
+      "ordinary_f_best_gain": 3,
+      "ordinary_f_mean_gain": 0.6,
+      "ordinary_f_worst_gain": 0,
+      "players": 5,
+      "unseen_best_gain": 4,
+      "unseen_mean_gain": 0.8,
+      "unseen_worst_gain": 0,
+      "versions_accepted": 1
+    },
+    {
+      "crashes": 10,
+      "held_out_mean_gain": 0.2,
+      "method": "repeat_what_worked",
+      "ordinary_a_best_gain": 4,
+      "ordinary_a_mean_gain": 0.8,
+      "ordinary_a_worst_gain": 0,
+      "ordinary_f_best_gain": 14,
+      "ordinary_f_mean_gain": 2.8,
+      "ordinary_f_worst_gain": 0,
+      "players": 5,
+      "unseen_best_gain": 14,
+      "unseen_mean_gain": 2.8,
+      "unseen_worst_gain": 0,
+      "versions_accepted": 1
+    },
+    {
+      "crashes": 20,
+      "held_out_mean_gain": 1.6,
+      "method": "repeat_what_worked",
+      "ordinary_a_best_gain": 1,
+      "ordinary_a_mean_gain": -2.2,
+      "ordinary_a_worst_gain": -6,
+      "ordinary_f_best_gain": 34,
+      "ordinary_f_mean_gain": 15.4,
+      "ordinary_f_worst_gain": 0,
+      "players": 5,
+      "unseen_best_gain": 21,
+      "unseen_mean_gain": 4.0,
+      "unseen_worst_gain": -11,
+      "versions_accepted": 4
+    },
+    {
+      "crashes": 50,
+      "held_out_mean_gain": 1.0,
+      "method": "repeat_what_worked",
+      "ordinary_a_best_gain": 0,
+      "ordinary_a_mean_gain": -0.8,
+      "ordinary_a_worst_gain": -4,
+      "ordinary_f_best_gain": 8,
+      "ordinary_f_mean_gain": 1.6,
+      "ordinary_f_worst_gain": 0,
+      "players": 5,
+      "unseen_best_gain": 8,
+      "unseen_mean_gain": 1.6,
+      "unseen_worst_gain": 0,
+      "versions_accepted": 2
+    }
+  ],
+  "threads": 3,
+  "unseen_moments": 500,
+  "unseen_useful": 238
+}

@@ -4,7 +4,10 @@
 
 use nl_control::{ControllerChoices, HybridSwitch, RESIDUAL_ACTION_COUNT, ResidualPd};
 use nl_sim::conventions::NOZZLE_COUNT;
+use nl_sim::modes::ModesConfig;
 use nl_sim::obs::{OBS_DIM, Observation};
+use nl_sim::play_moment::PlayMoment;
+use nl_sim::play_starts::PlayStarts;
 use nl_sim::reward::RewardTerms;
 use nl_sim::scenarios::ScenariosConfig;
 use nl_sim::training::{FinishedEpisode, StageChoice};
@@ -37,6 +40,8 @@ pub struct BatchedSim {
     action_size: usize,
     /// The scenarios every slot was built with (for `level_count`).
     scenarios: ScenariosConfig,
+    /// Both presets, for play moments.
+    modes: ModesConfig,
     /// The pool `step` splits the environments over, one block per thread; without it
     /// `step` uses rayon's default pool.
     pool: Option<ThreadPool>,
@@ -97,6 +102,7 @@ impl BatchedSim {
             slots,
             action_size,
             scenarios: config.training.scenarios,
+            modes: config.modes,
             pool,
         })
     }
@@ -152,6 +158,21 @@ impl BatchedSim {
                 .collect(),
         });
         step_return(py, &steps.map_err(PyValueError::new_err)?)
+    }
+
+    /// Makes `share` (0..=1) of every environment's next episodes start from a play moment
+    /// of `moments_jsonl` (one per line). Each episode decides from its own seed, so runs
+    /// stay reproducible. A bad line is refused, naming it.
+    fn set_play_moments(&mut self, moments_jsonl: &str, share: f32) -> PyResult<()> {
+        let refuse = |problem: String| PyValueError::new_err(format!("BatchedSim: {problem}"));
+        let moments = PlayMoment::from_json_lines(moments_jsonl)
+            .map_err(|error| refuse(format!("play moments {error}")))?;
+        let play = PlayStarts::new(moments, share, self.modes)
+            .map_err(|error| refuse(error.to_string()))?;
+        for slot in &mut self.slots {
+            slot.set_play_starts(play.clone());
+        }
+        Ok(())
     }
 
     /// Restarts every environment's stream of episode seeds from `seed` (the same

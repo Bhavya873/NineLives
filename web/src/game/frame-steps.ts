@@ -68,6 +68,8 @@ export interface LoopContext {
   stuntQueue: ReturnType<typeof createStuntQueue>;
   extra: ExtraInputs;
   reducedMotion: boolean;
+  /** Called in the frame a crash happens (out of bounds is not one). Must not throw. */
+  onCrash: () => void;
 }
 
 /**
@@ -80,6 +82,7 @@ function reactToEvents(ctx: LoopContext, events: Float32Array, nowMs: number): v
   const { game, world, lives, state, stuntQueue } = ctx;
   if (hasRealCrash(events)) {
     startExplosion(world.explosion, crashPosition);
+    ctx.onCrash();
   }
   if (containsEvent(events, EventKind.Respawn)) {
     stopExplosion(world.explosion);

@@ -12,8 +12,8 @@ The project's goal is now a full simulator of the car, built the way humanoid ro
 Build the MuJoCo simulator in C++20 in `cpp/`, on MuJoCo's C API, and use it from Python through a thin pybind11 module (`ninelives_mujoco`). It loads `assets/car/car.urdf`, adds a free joint, ground, thruster actuators and sensors, and applies the game's rules (valve lag, air, drag, wind, tyre grip, bump stop, drive, brake, steering) in the order of `nl-sim`. Every number comes from the existing configs.
 
 - **Why MuJoCo:** it is what robot-learning work trains in. It reads the URDF, has actuators and sensors built in, and models the wheels as real bodies, so agreeing with it is evidence a policy does not depend on Rapier's shortcuts.
-- **Why C++:** MuJoCo's native interface is C, so C++ reaches all of it with no binding layer in between, and owns its objects safely with RAII. The core has no Python, threads or file access, so the browser game could move to it later.
-- **Why Rapier stays for the game:** the game, its golden trace and the shipped policy are built on it, it is bit-identical natively and in wasm (ADR-001), and nothing has measured MuJoCo in the browser. Moving is a later decision.
+- **Why C++:** MuJoCo's native interface is C, so C++ reaches all of it with no binding layer in between, and owns its objects safely with RAII. The core has no Python, threads or file access, so it can be built for the browser.
+- **Why Rapier stays for the game:** the game, its golden trace and the shipped policy are built on it, it is bit-identical natively and in wasm (ADR-001), and MuJoCo failed 9 of 30 track and drop tests measured on 2026-12-30 (`../plans/cpp-migration.md`).
 
 ## Cost
 - **Two engines.** The thruster, tank, drag and driving rules now exist twice. A change to one must be made in both. CI compares only the valve lag and air use (`crates/nl-sim/tests/actuator_trace.rs` writes the trace, `cpp/tests/test_trace.cpp` replays it); the other rules are tested against hand-worked values.
@@ -46,4 +46,4 @@ Hop, Boost, Chaos, the thruster interlock (SPEC §7.4), events, crashes, courses
 - Easier: training at scale can build on the C++ core, and scores can be compared across engines.
 - Harder: physics changes happen twice until one engine goes.
 - MuJoCo writes its own warnings to `MUJOCO_LOG.TXT` in the working directory. The library leaves that process-wide setting to the program using it.
-- Revisit: when the game could run on the C++ core, or if the two engines' scores disagree.
+- Revisit: if a C++ engine passes the track tests, or if the two engines' scores disagree.

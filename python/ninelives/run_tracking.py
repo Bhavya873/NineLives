@@ -29,6 +29,7 @@ from ninelives.eval import evaluate, write_report
 from ninelives.export import export_policy
 from ninelives.model_registry import register_policy
 from ninelives.onnx_policy import write_onnx
+from ninelives.play_moments import MomentFile, trained_on_moments
 from ninelives.provenance import provenance
 from ninelives.run_files import RunState, load_model_and_normalizer
 from ninelives.sim_config import CONFIGS_DIR, load_sim_config
@@ -44,13 +45,20 @@ ERROR_TAG_MAX_CHARS = 500
 class RunTracker:
     """The MLflow side of one `train` call, used as a context manager around it."""
 
-    def __init__(self, args: argparse.Namespace, config: TrainConfig, run_dir: Path) -> None:
+    def __init__(
+        self,
+        args: argparse.Namespace,
+        config: TrainConfig,
+        run_dir: Path,
+        moments: MomentFile | None = None,
+    ) -> None:
         """Opens the store and, on --resume, finds the run to continue. Exits with a
         message, before anything is trained, if this run cannot be tracked."""
         check_can_track(config)
         self.args = args
         self.config = config
         self.run_dir = run_dir
+        self.moments = moments
         self.store = args.mlflow.resolve()
         self.client, self.experiment_id = open_store(self.store)
         self.resumed = find_resumed_run(self.client, run_dir) if args.resume else None
@@ -63,6 +71,8 @@ class RunTracker:
         sim_config = load_sim_config(self.config.mode, self.config.stages[0])
         self.code_version = provenance(sim_config, None)
         del self.code_version["policy_hash"]
+        if self.moments is not None:
+            self.code_version.update(self.moments.record())
         if self.resumed is None:
             run = self.client.create_run(self.experiment_id, run_name=self.args.run_id)
             self.wall_seconds_before = 0.0
@@ -168,7 +178,8 @@ class RunTracker:
                 write_report(report, results / "eval")
             self.client.log_artifacts(self.run_id, folder)
         self.client.set_tag(self.run_id, "exported_checkpoint", checkpoint.name)
-        register_policy(self.client, self.store, policy_json, self.run_id)
+        trained_on_play = trained_on_moments(self.run_dir)
+        register_policy(self.client, self.store, policy_json, self.run_id, trained_on_play)
 
     def close_run(self, status: str) -> None:
         """Logs the run's total wall time and sets its final status."""
@@ -294,11 +305,15 @@ def linked_run_id(client: MlflowClient, run_dir: Path) -> str | None:
 
 
 def register_export(
-    client: MlflowClient, store: Path, policy_json: str, run_id: str | None
+    client: MlflowClient,
+    store: Path,
+    policy_json: str,
+    run_id: str | None,
+    trained_on_play_moments: bool | None,
 ) -> None:
     """`register_policy` for the export command: exits with a message if it fails."""
     try:
-        register_policy(client, store, policy_json, run_id)
+        register_policy(client, store, policy_json, run_id, trained_on_play_moments)
     except (MlflowException, OSError, ValueError) as error:
         raise SystemExit(f"the policy was exported but not registered: {error}") from error
 

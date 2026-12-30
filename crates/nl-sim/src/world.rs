@@ -411,6 +411,11 @@ impl World {
         self.wind.set_level(level);
     }
 
+    /// Where the wind blows towards, as a heading about +Y, in rad (see `set_wind`).
+    pub fn wind_direction_yaw_rad(&self) -> f32 {
+        self.wind.direction_yaw_rad()
+    }
+
     /// The wind now, mean plus gust, in world coordinates, in m/s (for the HUD).
     pub fn wind_m_s(&self) -> [f32; 3] {
         self.wind.velocity_m_s()
@@ -703,6 +708,12 @@ impl World {
     /// Returns and forgets the events since the last call (SPEC §7.9).
     pub fn drain_events(&mut self) -> Vec<SimEvent> {
         std::mem::take(&mut self.pending_events)
+    }
+
+    /// How long the car's upset (knocked off balance, SPEC §7.9) has lasted, in s; None
+    /// with no upset. It restarts from zero with each new upset.
+    pub fn upset_elapsed_s(&self) -> Option<f32> {
+        self.events.upset_elapsed_s()
     }
 
     /// True from a crash until the car respawns or is placed again.
@@ -1017,6 +1028,11 @@ impl World {
     pub fn time_s(&self) -> f64 {
         // Divide by the exact rate; PHYSICS_DT_S is a rounded f32.
         self.step_count as f64 / PHYSICS_HZ as f64
+    }
+
+    /// The car's pose and velocities, in world coordinates.
+    pub(crate) fn chassis_motion(&self) -> Checkpoint {
+        Checkpoint::of_chassis(&self.physics.bodies[self.car.chassis])
     }
 
     /// The car's current position and orientation (its centre of mass).

@@ -24,7 +24,7 @@ def registered(tmp_path: Path, run_id: str) -> str:
     policy["trained"]["run_id"] = run_id
     text = json.dumps(policy)
     client, _ = open_store(tmp_path / "store")
-    register_policy(client, tmp_path / "store", text, None)
+    register_policy(client, tmp_path / "store", text, None, trained_on_play_moments=False)
     return text_hash([text])
 
 
@@ -57,10 +57,13 @@ def report(
 
 
 def promote(tmp_path: Path, candidate: list[str], best: list[str], margin: str = "2") -> None:
-    main(
-        ["--report", *candidate, "--best", *best, "--margin", margin]
-        + ["--mlflow", str(tmp_path / "store")]
-    )
+    main(promote_args(tmp_path, candidate, best, margin))
+
+
+def promote_args(tmp_path: Path, candidate: list[str], best: list[str], margin: str = "2") -> list:
+    """The command line that promotes `candidate` over `best` in the test store."""
+    store = str(tmp_path / "store")
+    return ["--report", *candidate, "--best", *best, "--margin", margin, "--mlflow", store]
 
 
 def champion_hash(tmp_path: Path) -> str | None:

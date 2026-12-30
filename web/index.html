@@ -195,16 +195,34 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="paused-title"
+      tabindex="-1"
       hidden
     >
-      <h2 id="paused-title" class="tile-display">
-        Paused<span class="keys-only"> - Esc to resume</span>
-      </h2>
-      <a href="./viewer.html">Watch the AI train</a>
-      <div id="paused-touch" class="touch-only">
-        <button type="button" id="paused-resume" class="primary">Resume</button>
-        <button type="button" id="paused-drop">Drop test</button>
-        <button type="button" id="paused-motion" aria-pressed="true">Motion stunts: on</button>
+      <div id="paused-main">
+        <h2 id="paused-title" class="tile-display">
+          Paused<span class="keys-only"> - Esc to resume</span>
+        </h2>
+        <a href="./viewer.html">Watch the AI train</a>
+        <div id="paused-touch" class="touch-only">
+          <button type="button" id="paused-resume" class="primary">Resume</button>
+          <button type="button" id="paused-drop">Drop test</button>
+          <button type="button" id="paused-motion" aria-pressed="true">Motion stunts: on</button>
+        </div>
+      </div>
+      <!-- Sharing crashes (src/sharing): filled in and wired by share-panel.ts. -->
+      <div id="sharing" role="group" aria-labelledby="sharing-title" hidden>
+        <h3 id="sharing-title" class="tile-label">Sharing crashes</h3>
+        <button
+          type="button"
+          id="share-switch"
+          role="switch"
+          aria-checked="false"
+          aria-describedby="share-sentence"
+        >
+          <span>Share new crashes</span>
+          <span id="share-state" aria-hidden="true">Off</span>
+        </button>
+        <p id="share-sentence"></p>
       </div>
     </section>
     <section

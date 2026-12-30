@@ -22,6 +22,7 @@ pub mod envelope;
 pub mod eval;
 mod hybrid;
 mod manual;
+pub mod moment;
 mod off;
 mod pd;
 mod residual;

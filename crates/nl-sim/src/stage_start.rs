@@ -389,7 +389,7 @@ fn obstacle_zones(
 }
 
 /// A start with no driver, knocks or obstacles.
-fn no_driver(goal: Goal) -> StageStart {
+pub(crate) fn no_driver(goal: Goal) -> StageStart {
     StageStart {
         goal,
         hold_after_knocks: false,

@@ -26,6 +26,9 @@ runs/
 # The default `train --mlflow` store (SQLite database and artifacts)
 /mlruns/
 
+# Shared play moments downloaded for training (python -m ninelives.pull_moments)
+/data/
+
 # Editors and OS
 .DS_Store
 .idea/

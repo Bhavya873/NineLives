@@ -353,14 +353,29 @@ a {
   font-size: var(--text-s);
 }
 
-/* Esc: the game stops until Esc again. */
+/* Esc: the game stops until Esc again. Two parts: the pause lines, then the sharing switch,
+   side by side where the window is too short to stack them. It scrolls if still too tall. */
 #paused {
+  --glass-tint: 0.82;
   position: fixed;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  padding: 16px 34px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--edge));
+  max-height: calc(100dvh - 2 * var(--edge));
+  overflow-y: auto;
+  padding: 20px 24px;
   text-align: center;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+/* The panel itself takes focus when a gamepad opens it: no ring around the whole card. */
+#paused:focus {
+  outline: none;
 }
 #paused h2 {
   margin: 0;
@@ -371,7 +386,6 @@ a {
   margin-top: 12px;
   color: var(--sand);
   font-weight: 600;
-  pointer-events: auto;
 }
 
 /* Title and game-over: a dark scrim over the scene, with one glass card to look through. */
@@ -445,7 +459,7 @@ a {
 /* The card buttons and the pause-menu buttons (touch.css) share this look; each adds its own size. */
 .card button,
 .card a.button,
-#paused-touch button {
+#paused button {
   padding: 8px 26px;
   border: var(--tile-border) solid rgb(var(--bone-rgb) / 0.6);
   border-radius: var(--radius-control);
@@ -461,7 +475,7 @@ a {
 }
 /* slate-deep on rust is 4.1:1, and the label is 18 px bold */
 .card button.primary,
-#paused-touch button.primary {
+#paused button.primary {
   background: var(--rust);
   color: var(--slate-deep);
 }
@@ -469,13 +483,67 @@ a {
 .card a.button:hover,
 .card button:focus-visible,
 .card a.button:focus-visible,
-#paused-touch button:focus-visible {
+#paused button:focus-visible {
   background: var(--sand);
   color: var(--slate);
+}
+/* Not on touch screens, where a hover sticks to the last button tapped. */
+@media (hover: hover) {
+  #paused button:hover:not(:disabled) {
+    background: var(--sand);
+    color: var(--slate);
+  }
 }
 .card > a {
   color: var(--sand);
   font-weight: 600;
+}
+
+/* The sharing section of the pause menu: a heading, the switch and its sentence under a rule. */
+#sharing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 22rem;
+  max-width: 100%;
+  padding-top: 16px;
+  border-top: 1px solid rgb(var(--bone-rgb) / 0.25);
+  text-align: left;
+}
+#sharing h3,
+#sharing p {
+  margin: 0;
+}
+/* The switch is a full-width row: its name, then On or Off. */
+#sharing button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+  padding: 6px 14px;
+  font-size: var(--text-s);
+}
+#share-sentence {
+  line-height: 1.35;
+}
+@media (max-height: 560px) and (min-width: 700px) {
+  #paused {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 24px;
+    padding: 12px 20px;
+  }
+  /* Wide enough for the title and its key hint on one line. */
+  #paused-main {
+    width: 19rem;
+  }
+  #sharing {
+    width: 24rem;
+    padding: 0 0 0 24px;
+    border-top: 0;
+    border-left: 1px solid rgb(var(--bone-rgb) / 0.25);
+  }
 }
 
 /* Narrow windows (touch devices have their own layout below, which overrides every rule here):

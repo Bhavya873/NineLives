@@ -28,18 +28,23 @@ class CurriculumCallback(BaseCallback):
     """Feeds every finished episode to the curriculum, logs outcomes per stage to
     TensorBoard each rollout and, with `promote_from_training`, promotes stages from the
     training window and sends the envs the new mix. Otherwise `RunCheckpointCallback`
-    promotes them from its deterministic eval."""
+    promotes them from its deterministic eval. Episodes that started from a play moment
+    are logged on their own and count for no stage."""
 
     def __init__(self, state: RunState, promote_from_training: bool) -> None:
         super().__init__()
         self.state = state
         self.promote_from_training = promote_from_training
         self.episodes: list[dict[str, Any]] = []
+        self.play_episodes: list[dict[str, Any]] = []
 
     def _on_step(self) -> bool:
         for info in self.locals["infos"]:
             episode = info.get("nl_episode")
             if episode is None:
+                continue
+            if "play_moment" in episode:
+                self.play_episodes.append(episode)
                 continue
             self.episodes.append(episode)
             if not self.promote_from_training:
@@ -62,7 +67,11 @@ class CurriculumCallback(BaseCallback):
             self.logger.record("episode/air_used_kg", mean_of(self.episodes, "air_used_kg"))
             for stage, rows in rows_by_stage(self.episodes).items():
                 self.logger.record(f"episode/{stage}/success", success_and_crash_rates(rows)[0])
+        if self.play_episodes:
+            success = success_and_crash_rates(self.play_episodes)[0]
+            self.logger.record("episode/play/success", success)
         self.episodes = []
+        self.play_episodes = []
 
 
 def send_mix(training_env: VecEnv, state: RunState) -> None:

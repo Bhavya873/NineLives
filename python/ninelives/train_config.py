@@ -6,6 +6,8 @@ from typing import Any
 
 import yaml
 
+from ninelives.sim_config import REPO_ROOT
+
 # Activation names `ppo.activation` may use (train.py maps them to torch layers).
 ACTIVATION_NAMES = ("tanh", "relu")
 # The scenario stages the sim knows (SPEC §9.6).
@@ -66,6 +68,20 @@ class ResidualSettings:
 
 
 @dataclass
+class PlayMomentsSettings:
+    """Starting some training episodes from shared play moments (SPEC §9.14)."""
+
+    # The JSON Lines file of moments; a relative path is from the repo root.
+    file: str
+    # The share of episodes that start from one of its training moments (above 0, up to 1).
+    share: float
+
+    def path(self) -> Path:
+        """`file` as a full path."""
+        return REPO_ROOT / self.file
+
+
+@dataclass
 class TrainConfig:
     """One training run's settings."""
 
@@ -108,6 +124,8 @@ class TrainConfig:
     controller: str = "ai"
     # Extra reward per step while upright. Only the hover-hack experiment (SPEC §9.11) sets it.
     survival_bonus: float = 0.0
+    # Shared play moments some episodes start from; None trains without them.
+    play_moments: PlayMomentsSettings | None = None
 
 
 def read_curriculum_settings(raw: dict[str, Any]) -> dict[str, Any]:
@@ -155,6 +173,7 @@ def load_train_config(path: Path) -> TrainConfig:
             residual=read_residual(raw.get("residual")),
             controller=str(raw.get("controller", "ai")),
             survival_bonus=float(raw.get("survival_bonus", 0.0)),
+            play_moments=read_play_settings(raw.get("play_moments")),
             **read_curriculum_settings(raw),
         )
     except (AttributeError, KeyError, TypeError, ValueError) as error:
@@ -177,6 +196,16 @@ def read_residual(raw: dict[str, Any] | None) -> ResidualSettings | None:
         force_scaled=strict_bool("residual.force_scaled", raw.get("force_scaled", False)),
         gated=strict_bool("residual.gated", raw.get("gated", False)),
     )
+
+
+def read_play_settings(raw: dict[str, Any] | None) -> PlayMomentsSettings | None:
+    """The optional `play_moments` section: `{file: data/play_moments.jsonl, share: 0.1}`."""
+    if raw is None:
+        return None
+    unknown = set(raw) - set(PlayMomentsSettings.__dataclass_fields__)
+    if unknown:
+        raise ValueError(f"unknown play_moments settings {sorted(unknown)}")
+    return PlayMomentsSettings(file=str(raw["file"]), share=float(raw["share"]))
 
 
 def read_bar(value: object) -> float | list[float]:
@@ -234,6 +263,7 @@ def check_ranges(path: Path, config: TrainConfig) -> None:
         )
     check_residual(path, config)
     check_controller(path, config)
+    check_play_moments(path, config)
     if config.curriculum_promote_on not in ("eval", "training"):
         raise ValueError(f'{path}: curriculum.promote_on must be "eval" or "training"')
     counts = {
@@ -295,6 +325,23 @@ def check_controller(path: Path, config: TrainConfig) -> None:
         raise ValueError(
             f'{path}: controller "hybrid" needs one of stages {UPSETTING_STAGES}: the others '
             "almost never tip the car past the gate, so the AI would never fly"
+        )
+
+
+def check_play_moments(path: Path, config: TrainConfig) -> None:
+    """A share of the episodes, and a moments file that is there."""
+    play = config.play_moments
+    if play is None:
+        return
+    if not 0.0 < play.share <= 1.0:
+        raise ValueError(
+            f"{path}: play_moments.share must be above 0 and at most 1, not {play.share} "
+            "(leave the section out to train without moments)"
+        )
+    if not play.path().is_file():
+        raise ValueError(
+            f"{path}: play_moments.file {play.path()} does not exist; download it with "
+            "python -m ninelives.pull_moments"
         )
 
 

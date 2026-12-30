@@ -11,6 +11,7 @@ Start with `../SPEC.md` (what to build) and `DECISIONS.md` (why it changed). Eve
 
 ## Contracts (`contracts/`)
 Rules frozen before the stunts/speed/viewer work. Code comments point at them.
+- `play-moments.md`: crashes players share, and how training uses them.
 - `survival.md`: a clean entry never crashes up to 200 km/h. `traversal.md`, `crash-scrape.md`, `ramp-curvature.md`: how pieces are entered, scraped and shaped.
 - `stunt-states.md`: planned stunt states. `g-meter.md`: peak g per stunt. `events-hud.md`: event and HUD fields.
 
@@ -18,6 +19,7 @@ Rules frozen before the stunts/speed/viewer work. Code comments point at them.
 - `001-one-deterministic-physics-core.md`, `002-pyo3-batched-sim.md`, `003-resumable-chunked-training.md`, `004-mujoco-simulator-in-cpp.md`.
 
 ## Research (`research/`)
+- `cpp-tracks.md`: how MuJoCo drives the game's ramps, drops and fast cars, against Rapier.
 - `training-profile.md`: the three largest costs in a training round.
 - `speed-survival.md`: drive values and what makes a car crash at speed.
 - `stunt-planning.md`: planned flips and measured air budgets.
@@ -26,6 +28,7 @@ Rules frozen before the stunts/speed/viewer work. Code comments point at them.
 ## History (finished, kept for the record)
 - `BUILD-PLAN.md`: the original M0 to M8 build plan. The Gauntlet in it is retired.
 - `plans/2026-10-27-stunts-speed-viewer.md`: the plan behind the contracts.
+- `plans/cpp-migration.md`: the plan to move the game to C++, dropped after its track tests failed.
 
 ## Waiting for approval (`plans/`)
 - `plans/tracked-runs.md`: six tracked training runs for one night, not yet started.

@@ -4,6 +4,7 @@
 import { requireElement } from '../shared/dom.ts';
 import { createAirHint, updateAirHint } from '../ui/air-hint.ts';
 import { createGamepad, pollGamepad, readGamepad } from '../ui/gamepad.ts';
+import type { MenuMove } from '../ui/gamepad-map.ts';
 import { addInputSource } from '../ui/input-merge.ts';
 import {
   motionActive,
@@ -22,7 +23,8 @@ import type { StuntCodeValue } from './stunt-requests.ts';
 /** What the game offers to the input devices. */
 export interface GameActions {
   requestStunt: (code: StuntCodeValue) => void;
-  togglePause: () => void;
+  /** `pad` when a gamepad asks, so an opening menu focuses no control. */
+  togglePause: (by?: 'pad') => void;
   /** The X key: a drop test. */
   dropTest: () => void;
   /** The V key. */
@@ -30,6 +32,8 @@ export interface GameActions {
   /** The M key. */
   toggleAirMode: () => void;
   isPaused: () => boolean;
+  /** A gamepad move while paused. */
+  onPauseMenu: (move: MenuMove) => void;
   /** True while a run is live and no wheel touches the ground. */
   isAirborne: () => boolean;
 }
@@ -98,7 +102,12 @@ export function startExtraInputs(actions: GameActions): ExtraInputs {
   wirePauseButtons(actions, motion);
   const hint = createAirHint(requireElement('hud-hint'));
 
-  const pad = createGamepad({ onStunt: actions.requestStunt, onPause: actions.togglePause });
+  const pad = createGamepad({
+    onStunt: actions.requestStunt,
+    onPause: () => actions.togglePause('pad'),
+    inMenu: actions.isPaused,
+    onMenu: actions.onPauseMenu,
+  });
   addInputSource((out) => readGamepad(pad, out));
 
   return {

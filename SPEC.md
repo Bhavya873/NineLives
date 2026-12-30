@@ -40,7 +40,7 @@ On 2026-10-15 Tesla revealed a Roadster with a SpaceX-developed package of 10 co
 ### Non-goals (v1)
 - Hardware (no microcontroller, no ESP32).
 - AI that drives the car (steering/throttle stay human or scripted).
-- Photorealistic graphics, multiplayer, a backend server. (Phone touch controls and gamepads are in scope since 2026-11-10: §11.9.)
+- Photorealistic graphics, multiplayer, a backend server for the game (the optional sharing server of §9.14 is the one exception, since 2026-12-30). (Phone touch controls and gamepads are in scope since 2026-11-10: §11.9.)
 - Real Roadster specs. Numbers are plausible, not official.
 
 ---
@@ -116,8 +116,10 @@ ninelives/
 │   ├── nl-sim/                # world, vehicle, thrusters, tank, modes, courses, events, obs, reward, scenarios, driver bot
 │   ├── nl-control/            # Controller trait, Off, Manual, Pd, thruster allocation
 │   ├── nl-policy/             # policy JSON loader + MLP forward pass + obs normalization
+│   ├── nl-practice/           # practice on a player's crash moments (§9.14); native only, not in the game
 │   ├── nl-py/                 # PyO3 module `ninelives_sim` (BatchedSim, obs spec, eval helpers, minibatch rows)
-│   └── nl-wasm/               # wasm-bindgen `Game` API for the browser
+│   ├── nl-wasm/               # wasm-bindgen `Game` API for the browser
+│   └── nl-moments/            # optional sharing server for play moments (§9.14)
 ├── cpp/                       # the car in MuJoCo, C++ core + `ninelives_mujoco` Python module (ADR-004)
 ├── python/
 │   ├── pyproject.toml         # package `ninelives`
@@ -546,9 +548,17 @@ For the training viewer (§11.6), training also exports up to 8 evenly spaced ch
 
 #### 9.13.1 Model registry and champion
 The same store holds the MLflow Model Registry, with one registered model, `ninelives-policy`. With tracking off, nothing is registered.
-- **Registering:** at the end of `train --mlflow`, and by `export --run ... --mlflow [DIR]`. Viewer checkpoints and `--onnx` without `--run` are not registered. Each version has its own `DIR/models/<policy_hash>/` (`policy.json`, `policy.onnx`) as its source, and the tags `policy_hash`, `obs_schema_hash`, `git_sha`, `run_id` and `steps`. It links to the run's MLflow run if it was tracked. A policy that is already registered keeps its version.
-- **Promoting:** `python -m ninelives.promote --report FILE... --best FILE... --margin POINTS [--mlflow DIR]` sets the alias `champion` on the registered policy of the `--report` files only if `keep_rule.py` says `kept`. Each file is one eval report (one cell). `--best` must be reports of the champion, or with no champion yet of the shipped `models/policy.json`. A cell's two reports must have the same `controller`, `first_seed`, episode count, `randomized`, `widened`, `physics_hash` and `controller_config_hash`. A refusal exits non-zero and changes nothing.
+- **Registering:** at the end of `train --mlflow`, and by `export --run ... --mlflow [DIR]`. Viewer checkpoints and `--onnx` without `--run` are not registered. Each version has its own `DIR/models/<policy_hash>/` (`policy.json`, `policy.onnx`) as its source, and the tags `policy_hash`, `obs_schema_hash`, `git_sha`, `run_id`, `steps` and `trained_on_play_moments`. It links to the run's MLflow run if it was tracked. A policy that is already registered keeps its version.
+- **Promoting:** `python -m ninelives.promote --report FILE... --best FILE... --margin POINTS [--mlflow DIR]` sets the alias `champion` on the registered policy of the `--report` files only if `keep_rule.py` says `kept`. Each file is one eval report (one cell). `--best` must be reports of the champion, or with no champion yet of the shipped `models/policy.json`. A cell's two reports must have the same `controller`, `first_seed`, episode count, `randomized`, `widened`, `physics_hash` and `controller_config_hash`. A version whose `trained_on_play_moments` is `true` also needs the `play` cell (9.14); one without the tag (not known, for example after a warm start from a checkpoint copied out of its run folder) needs it unless `--no-play` is given. A refusal exits non-zero and changes nothing.
 - Promoting writes no trial record and does not change `models/policy.json`.
+
+### 9.14 Play moments
+When a player's car is knocked off balance and then crashes, a player who turned sharing on sends the **moment** of the upset for training. The format, its checks, replay, practice, sharing and training are in [`docs/contracts/play-moments.md`](docs/contracts/play-moments.md).
+- `nl-moments` is the sharing server (`/api/health`, `/api/moments`): its own container (`deploy/moments.Dockerfile`), reached through nginx only when `MOMENTS_UPSTREAM` is set. Setup is in [`docs/DEPLOY-MOMENTS.md`](docs/DEPLOY-MOMENTS.md).
+- `nl_sim::play_moment` owns the type, its checks and its JSON; the limits are in `configs/play.toml`.
+- `Episode::start_from_moment` replays one hands-off from a seed taken from its id, and `nl_control::moment::fly_moment` flies it with a controller.
+- Training: a config's `play_moments` (file, share) starts that share of sim episodes from shared moments (`nl_sim::play_starts`), chosen by each episode's seed; under the Hybrid gate the policy gets only those where the gate hands over. One moment in five, by id, is held out and makes the extra eval cell `play` (`ninelives.eval_play`), which `ninelives.promote` compares only across the same moments file. The routine is in [`docs/TRAINING.md`](docs/TRAINING.md) "Train on shared moments".
+- `nl_practice::Practice` practises moments on a player's copy of the policy, changing only its last layer, a few episodes per `step`. A new version is kept only if it saves more held-out cases and no fewer of 300 fixed ordinary starts. It gave no real gain, so it is not in the game or the wasm (`results/practice_gain.json`, docs/EXPERIMENTS.md 2026-12-30).
 
 ---
 
@@ -589,7 +599,9 @@ class Game {
   is_crashed(): boolean;
   set_checkpoint(): void;                   // the car's pose and motion now become the respawn point
   snapshot(): Uint8Array; restore(s: Uint8Array): void;
+  take_crash_moment(): string | undefined;  // the play moment of a crash, once (9.14)
 }
+function moment_id(json: string): string;   // checks a play moment and names it (9.14)
 ```
 `InputFrame`: throttle (i8), steer (i8), bit flags (hop, boost, chaos, reset, manual nozzle bits).
 
@@ -654,7 +666,7 @@ Liquid-glass look (owner's choice from a mock, DECISIONS 2026-11-10). Every read
 ### 11.7 Performance and deploy
 - Target 60 fps on a mid-range laptop. Budget: sim tick ≤ 1.5 ms; render ≤ 8 ms. Measure and show an optional FPS / ms overlay (F3).
 - Release wasm built with `opt-level = "s"` or `"z"`, LTO and `wasm-opt`. Target wasm ≤ 2.5 MB gzipped.
-- Static deploy on Railway: a small static file server container serves `web/dist` plus `models/policy.json` plus `courses/` plus `results/*.svg` (with the `application/wasm` MIME type). No game server or API.
+- Static deploy on Railway: a small static file server container serves `web/dist` plus `models/policy.json` plus `courses/` plus `results/*.svg` (with the `application/wasm` MIME type). No game server. `/api/` is 404 unless `MOMENTS_UPSTREAM` points nginx at the sharing server (§9.14).
 
 ### 11.8 Stunts
 A stunt is a request, never a trigger: the player asks, the planner decides, and the car rotates only if it can also land.
