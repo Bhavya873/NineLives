@@ -133,18 +133,25 @@ impl Store {
 }
 
 impl Inner {
-    /// Writes `line` and waits for the disk. A failed write is cut off again, so the
-    /// next one does not continue a half line.
+    /// Writes `line` and waits for the disk.
     fn append(&mut self, line: &str) -> io::Result<()> {
+        self.append_with(line, |file, bytes| {
+            file.write_all(bytes).and_then(|()| file.sync_data())
+        })
+    }
+
+    /// `append` with the write itself passed in, so that tests can make it fail. A failed
+    /// write is cut off again, so the next one does not continue a half line.
+    fn append_with(
+        &mut self,
+        line: &str,
+        write: impl FnOnce(&mut File, &[u8]) -> io::Result<()>,
+    ) -> io::Result<()> {
         if self.broken {
             return Err(io::Error::other("an earlier write failed; restart"));
         }
         let text = format!("{line}\n");
-        let written = self
-            .file
-            .write_all(text.as_bytes())
-            .and_then(|()| self.file.sync_data());
-        if let Err(error) = written {
+        if let Err(error) = write(&mut self.file, text.as_bytes()) {
             self.broken = self.file.set_len(self.length).is_err();
             return Err(error);
         }
@@ -210,4 +217,53 @@ fn load(path: &Path) -> io::Result<(Inner, LoadReport)> {
         broken: false,
     };
     Ok((inner, report))
+}
+
+#[cfg(test)]
+mod tests {
+    // Test helpers may panic on bad setup; that is a test failure, not a library bug.
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    /// An open, empty store in its own folder.
+    fn empty(name: &str) -> (PathBuf, Store) {
+        let folder = std::env::temp_dir().join(format!("nl-store-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let store = Store::open(&folder.join("moments.jsonl"), 10).unwrap();
+        (folder, store)
+    }
+
+    /// A disk that takes half of the line and then fails.
+    fn half_then_fail(file: &mut File, bytes: &[u8]) -> io::Result<()> {
+        file.write_all(&bytes[..bytes.len() / 2])?;
+        Err(io::Error::from(io::ErrorKind::StorageFull))
+    }
+
+    #[test]
+    fn a_failed_write_is_cut_off_and_the_next_one_starts_a_clean_line() {
+        let (folder, store) = empty("rollback");
+        store.lock().append("first").unwrap();
+
+        let failed = store.lock().append_with("lost line", half_then_fail);
+        store.lock().append("second").unwrap();
+
+        assert_eq!(failed.unwrap_err().kind(), io::ErrorKind::StorageFull);
+        assert_eq!(store.contents().unwrap(), b"first\nsecond\n");
+        assert_eq!(store.lock().lines, 2);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_failed_write_that_cannot_be_cut_off_stops_all_writing() {
+        let (folder, store) = empty("broken");
+        // A handle that may only read refuses both the write and the cut.
+        store.lock().file = File::open(&store.path).unwrap();
+
+        let failed = store.lock().append("first");
+        let refused = store.lock().append("second");
+
+        assert!(failed.is_err());
+        assert!(refused.unwrap_err().to_string().contains("restart"));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }
