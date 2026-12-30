@@ -55,6 +55,16 @@ def read_config(name: str) -> str:
     return (CONFIGS_DIR / name).read_text(encoding="utf-8")
 
 
+def new_simulator() -> ninelives_mujoco.Simulator:
+    """The MuJoCo simulator of the repo's car and configs."""
+    return ninelives_mujoco.Simulator(
+        urdf=URDF_PATH.read_text(encoding="utf-8"),
+        vehicle_toml=read_config("vehicle.toml"),
+        modes_toml=read_config("modes.toml"),
+        scenarios_toml=read_config("scenarios.toml"),
+    )
+
+
 def fly(drop: Drop) -> tuple[ninelives_mujoco.Simulator, list[list[float]]]:
     """Runs the drop; returns the simulator at its end and MuJoCo's qpos per video frame."""
     if not all(math.isfinite(value) for value in astuple(drop)):
@@ -62,12 +72,7 @@ def fly(drop: Drop) -> tuple[ninelives_mujoco.Simulator, list[list[float]]]:
     if drop.height_m <= 0 or drop.duration_s <= 0:
         raise ValueError("height and duration must be above zero")
     vehicle_toml, modes_toml = read_config("vehicle.toml"), read_config("modes.toml")
-    sim = ninelives_mujoco.Simulator(
-        urdf=URDF_PATH.read_text(encoding="utf-8"),
-        vehicle_toml=vehicle_toml,
-        modes_toml=modes_toml,
-        scenarios_toml=read_config("scenarios.toml"),
-    )
+    sim = new_simulator()
     pd = ninelives_sim.PdController(
         vehicle_toml, modes_toml, read_config("controllers.toml"), "realistic"
     )

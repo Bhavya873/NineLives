@@ -1,0 +1,170 @@
+<mujoco model="nine_lives_car">
+  <compiler angle="radian"/>
+
+  <option timestep="0.00833333" integrator="discrete" cone="elliptic">
+    <flag autoreset="disable"/>
+  </option>
+
+  <size nkey="1"/>
+
+  <worldbody>
+    <geom name="ground" size="0 0 1" type="plane" contype="0"/>
+    <body name="chassis">
+      <inertial pos="0 0 0.0206681" quat="0 0.707107 0 0.707107" mass="1683.98" diaginertia="2966.66 2686.98 751.561"/>
+      <joint name="root" type="free"/>
+      <geom size="1.5 0.7 0.23" pos="0 0 -0.17" type="box" contype="0" conaffinity="0" group="1" rgba="0.137 0.149 0.169 1" density="0"/>
+      <geom size="0.15 0.7 0.105" pos="-1.65 0 -0.045" type="box" contype="0" conaffinity="0" group="1" rgba="0.137 0.149 0.169 1" density="0"/>
+      <geom size="0.15 0.7 0.105" pos="1.65 0 -0.045" type="box" contype="0" conaffinity="0" group="1" rgba="0.137 0.149 0.169 1" density="0"/>
+      <geom size="0.9 0.1 0.19" pos="0 0.8 -0.13" type="box" contype="0" conaffinity="0" group="1" rgba="0.878 0.329 0.184 1" density="0"/>
+      <geom size="0.9 0.1 0.19" pos="0 -0.8 -0.13" type="box" contype="0" conaffinity="0" group="1" rgba="0.878 0.329 0.184 1" density="0"/>
+      <geom size="0.9 0.1 0.04" pos="0 0.8 -0.36" type="box" contype="0" conaffinity="0" group="1" rgba="0.137 0.149 0.169 1" density="0"/>
+      <geom size="0.9 0.1 0.04" pos="0 -0.8 -0.36" type="box" contype="0" conaffinity="0" group="1" rgba="0.137 0.149 0.169 1" density="0"/>
+      <geom size="0.205 0.88 0.105" pos="1.885 0 -0.045" type="box" contype="0" conaffinity="0" group="1" rgba="0.878 0.329 0.184 1" density="0"/>
+      <geom size="0.205 0.88 0.105" pos="-1.885 0 -0.045" type="box" contype="0" conaffinity="0" group="1" rgba="0.878 0.329 0.184 1" density="0"/>
+      <geom size="1.895 0.9 0.115" pos="-0.195 0 0.175" type="box" contype="0" conaffinity="0" group="1" rgba="0.878 0.329 0.184 1" density="0"/>
+      <geom size="0.230705 0.88 0.09" pos="1.85514 0 0.0969784" quat="0.966154 0 0.257967 0" type="box" contype="0" conaffinity="0" group="1" rgba="0.878 0.329 0.184 1" density="0"/>
+      <geom size="0.275 0.67 0.09" pos="-0.275 0 0.38" type="box" contype="0" conaffinity="0" group="1" rgba="0.239 0.353 0.447 1" density="0"/>
+      <geom size="0.41 0.66 0.085" pos="0.381341 0 0.297073" quat="0.993884 0 0.110432 0" type="box" contype="0" conaffinity="0" group="1" rgba="0.239 0.353 0.447 1" density="0"/>
+      <geom size="0.508035 0.66 0.085" pos="-1.03494 0 0.296344" quat="0.996038 0 -0.0889288 0" type="box" contype="0" conaffinity="0" group="1" rgba="0.239 0.353 0.447 1" density="0"/>
+      <geom size="0.295 0.6 0.01" pos="-0.275 0 0.48" type="box" contype="0" conaffinity="0" group="1" rgba="0.878 0.329 0.184 1" density="0"/>
+      <geom size="0.0692116 0.17 0.0125" pos="1.91377 0.58 0.162664" quat="0.966154 0 0.257967 0" type="box" contype="0" conaffinity="0" group="1" rgba="1 0.95 0.816 1" density="0"/>
+      <geom size="0.0692116 0.17 0.0125" pos="1.91377 -0.58 0.162664" quat="0.966154 0 0.257967 0" type="box" contype="0" conaffinity="0" group="1" rgba="1 0.95 0.816 1" density="0"/>
+      <geom size="0.015 0.8 0.0175" pos="-2.085 0 0.1475" type="box" contype="0" conaffinity="0" group="1" rgba="1 0.188 0.125 1" density="0"/>
+      <geom size="0.02 0.42 0.02" pos="2.08 0 -0.1" type="box" contype="0" conaffinity="0" group="1" rgba="0.137 0.149 0.169 1" density="0"/>
+      <geom size="2.1 1 0.3" pos="0 0 0.15" type="box" conaffinity="0" rgba="0.137 0.149 0.169 1"/>
+      <geom size="1.5 1 0.15" pos="0 0 -0.3" type="box" conaffinity="0" rgba="0.137 0.149 0.169 1"/>
+      <geom size="1.2 0.8 0.05" pos="0 0 0.5" type="box" conaffinity="0" rgba="0.137 0.149 0.169 1"/>
+      <site name="imu"/>
+      <body name="suspension_fl" pos="1.3 0.85 -0.3">
+        <inertial pos="0 0 0" quat="0.707107 0 0 0.707107" mass="2.152" diaginertia="0.01076 0.0055414 0.0055414"/>
+        <joint name="suspension_fl" type="slide" range="0 0.2" actuatorfrcrange="-40000 40000"/>
+        <body name="knuckle_fl">
+          <inertial pos="0 0 0" quat="0.707107 0 0 0.707107" mass="2.152" diaginertia="0.01076 0.0055414 0.0055414"/>
+          <joint name="steering_fl" range="-0.5 0.5" actuatorfrcrange="-25840 25840"/>
+          <body name="wheel_fl">
+            <inertial pos="0 0 0" quat="0.707107 0 0 0.707107" mass="24.7" diaginertia="1.42766 0.852973 0.852973"/>
+            <joint name="spin_fl" axis="0 1 0"/>
+            <geom size="0.34 0.13" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" group="1" rgba="0.106 0.106 0.106 1" density="0"/>
+            <geom size="0.23 0.135" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" group="1" rgba="0.541 0.565 0.6 1" density="0"/>
+            <geom size="0.207 0.14 0.0225" type="box" contype="0" conaffinity="0" group="1" rgba="0.137 0.149 0.169 1" density="0"/>
+            <geom name="tyre_fl" size="0.34 0.13" quat="0.707107 0.707107 0 0" type="cylinder" conaffinity="0" priority="1" friction="1.9" rgba="0.137 0.149 0.169 1"/>
+          </body>
+        </body>
+      </body>
+      <body name="suspension_fr" pos="1.3 -0.85 -0.3">
+        <inertial pos="0 0 0" quat="0.707107 0 0 0.707107" mass="2.152" diaginertia="0.01076 0.0055414 0.0055414"/>
+        <joint name="suspension_fr" type="slide" range="0 0.2" actuatorfrcrange="-40000 40000"/>
+        <body name="knuckle_fr">
+          <inertial pos="0 0 0" quat="0.707107 0 0 0.707107" mass="2.152" diaginertia="0.01076 0.0055414 0.0055414"/>
+          <joint name="steering_fr" range="-0.5 0.5" actuatorfrcrange="-25840 25840"/>
+          <body name="wheel_fr">
+            <inertial pos="0 0 0" quat="0.707107 0 0 0.707107" mass="24.7" diaginertia="1.42766 0.852973 0.852973"/>
+            <joint name="spin_fr" axis="0 1 0"/>
+            <geom size="0.34 0.13" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" group="1" rgba="0.106 0.106 0.106 1" density="0"/>
+            <geom size="0.23 0.135" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" group="1" rgba="0.541 0.565 0.6 1" density="0"/>
+            <geom size="0.207 0.14 0.0225" type="box" contype="0" conaffinity="0" group="1" rgba="0.137 0.149 0.169 1" density="0"/>
+            <geom name="tyre_fr" size="0.34 0.13" quat="0.707107 0.707107 0 0" type="cylinder" conaffinity="0" priority="1" friction="1.9" rgba="0.137 0.149 0.169 1"/>
+          </body>
+        </body>
+      </body>
+      <body name="suspension_rl" pos="-1.3 0.85 -0.3">
+        <inertial pos="0 0 0" quat="0.707107 0 0 0.707107" mass="4.304" diaginertia="0.02152 0.0110828 0.0110828"/>
+        <joint name="suspension_rl" type="slide" range="0 0.2" actuatorfrcrange="-40000 40000"/>
+        <body name="wheel_rl">
+          <inertial pos="0 0 0" quat="0.707107 0 0 0.707107" mass="24.7" diaginertia="1.42766 0.852973 0.852973"/>
+          <joint name="spin_rl" axis="0 1 0"/>
+          <geom size="0.34 0.13" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" group="1" rgba="0.106 0.106 0.106 1" density="0"/>
+          <geom size="0.23 0.135" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" group="1" rgba="0.541 0.565 0.6 1" density="0"/>
+          <geom size="0.207 0.14 0.0225" type="box" contype="0" conaffinity="0" group="1" rgba="0.137 0.149 0.169 1" density="0"/>
+          <geom name="tyre_rl" size="0.34 0.13" quat="0.707107 0.707107 0 0" type="cylinder" conaffinity="0" priority="1" friction="1.9" rgba="0.137 0.149 0.169 1"/>
+        </body>
+      </body>
+      <body name="suspension_rr" pos="-1.3 -0.85 -0.3">
+        <inertial pos="0 0 0" quat="0.707107 0 0 0.707107" mass="4.304" diaginertia="0.02152 0.0110828 0.0110828"/>
+        <joint name="suspension_rr" type="slide" range="0 0.2" actuatorfrcrange="-40000 40000"/>
+        <body name="wheel_rr">
+          <inertial pos="0 0 0" quat="0.707107 0 0 0.707107" mass="24.7" diaginertia="1.42766 0.852973 0.852973"/>
+          <joint name="spin_rr" axis="0 1 0"/>
+          <geom size="0.34 0.13" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" group="1" rgba="0.106 0.106 0.106 1" density="0"/>
+          <geom size="0.23 0.135" quat="0.707107 0.707107 0 0" type="cylinder" contype="0" conaffinity="0" group="1" rgba="0.541 0.565 0.6 1" density="0"/>
+          <geom size="0.207 0.14 0.0225" type="box" contype="0" conaffinity="0" group="1" rgba="0.137 0.149 0.169 1" density="0"/>
+          <geom name="tyre_rr" size="0.34 0.13" quat="0.707107 0.707107 0 0" type="cylinder" conaffinity="0" priority="1" friction="1.9" rgba="0.137 0.149 0.169 1"/>
+        </body>
+      </body>
+      <body name="L_FL" pos="1.6 0.85 -0.3" quat="0.707107 0 -0.707107 0">
+        <site name="thrust_L_FL"/>
+      </body>
+      <body name="L_FR" pos="1.6 -0.85 -0.3" quat="0.707107 0 -0.707107 0">
+        <site name="thrust_L_FR"/>
+      </body>
+      <body name="L_RL" pos="-1.6 0.85 -0.3" quat="0.707107 0 -0.707107 0">
+        <site name="thrust_L_RL"/>
+      </body>
+      <body name="L_RR" pos="-1.6 -0.85 -0.3" quat="0.707107 0 -0.707107 0">
+        <site name="thrust_L_RR"/>
+      </body>
+      <body name="S_FL" pos="1.4 1 0.5" quat="0.707107 0 0 -0.707107">
+        <site name="thrust_S_FL"/>
+      </body>
+      <body name="S_RL" pos="-1.4 1 0.5" quat="0.707107 0 0 -0.707107">
+        <site name="thrust_S_RL"/>
+      </body>
+      <body name="S_FR" pos="1.4 -1 0.5" quat="0.707107 0 0 0.707107">
+        <site name="thrust_S_FR"/>
+      </body>
+      <body name="S_RR" pos="-1.4 -1 0.5" quat="0.707107 0 0 0.707107">
+        <site name="thrust_S_RR"/>
+      </body>
+      <body name="B_L" pos="-2.1 0.4 0">
+        <site name="thrust_B_L"/>
+      </body>
+      <body name="B_R" pos="-2.1 -0.4 0">
+        <site name="thrust_B_R"/>
+      </body>
+    </body>
+  </worldbody>
+
+  <equality>
+    <joint name="steering_fl" joint1="steering_fl" polycoef="0 0 0 0 0" solref="0.0166667"/>
+    <joint name="steering_fr" joint1="steering_fr" polycoef="0 0 0 0 0" solref="0.0166667"/>
+  </equality>
+
+  <actuator>
+    <general name="L_FL" site="thrust_L_FL"/>
+    <general name="L_FR" site="thrust_L_FR"/>
+    <general name="L_RL" site="thrust_L_RL"/>
+    <general name="L_RR" site="thrust_L_RR"/>
+    <general name="S_FL" site="thrust_S_FL"/>
+    <general name="S_RL" site="thrust_S_RL"/>
+    <general name="S_FR" site="thrust_S_FR"/>
+    <general name="S_RR" site="thrust_S_RR"/>
+    <general name="B_L" site="thrust_B_L"/>
+    <general name="B_R" site="thrust_B_R"/>
+    <general name="suspension_fl" joint="suspension_fl" forcelimited="true" forcerange="-40000 0" biastype="affine" gainprm="0" biasprm="0 -90000 -6300"/>
+    <general name="suspension_fr" joint="suspension_fr" forcelimited="true" forcerange="-40000 0" biastype="affine" gainprm="0" biasprm="0 -90000 -6300"/>
+    <general name="suspension_rl" joint="suspension_rl" forcelimited="true" forcerange="-40000 0" biastype="affine" gainprm="0" biasprm="0 -90000 -6300"/>
+    <general name="suspension_rr" joint="suspension_rr" forcelimited="true" forcerange="-40000 0" biastype="affine" gainprm="0" biasprm="0 -90000 -6300"/>
+  </actuator>
+
+  <sensor>
+    <accelerometer site="imu" name="accelerometer"/>
+    <gyro site="imu" name="gyro"/>
+    <framequat objtype="site" objname="imu" name="orientation"/>
+    <contact geom1="tyre_fl" geom2="ground" name="contact_fl"/>
+    <jointpos joint="suspension_fl" name="position_fl"/>
+    <jointvel joint="suspension_fl" name="velocity_fl"/>
+    <contact geom1="tyre_fr" geom2="ground" name="contact_fr"/>
+    <jointpos joint="suspension_fr" name="position_fr"/>
+    <jointvel joint="suspension_fr" name="velocity_fr"/>
+    <contact geom1="tyre_rl" geom2="ground" name="contact_rl"/>
+    <jointpos joint="suspension_rl" name="position_rl"/>
+    <jointvel joint="suspension_rl" name="velocity_rl"/>
+    <contact geom1="tyre_rr" geom2="ground" name="contact_rr"/>
+    <jointpos joint="suspension_rr" name="position_rr"/>
+    <jointvel joint="suspension_rr" name="velocity_rr"/>
+  </sensor>
+
+  <keyframe>
+    <key name="start" qpos="0 0 0.593743 1 0 0 0 0.0458885 -1.9997e-11 -1.81996e-05 0.0458885 1.9997e-11 -1.81996e-05 0.0458885 -1.79858e-05 0.0458885 -1.79858e-05" qvel="10 0 0 0 0 0 0 0 29.4118 0 0 29.4118 0 29.4118 0 29.4118"/>
+  </keyframe>
+</mujoco>
