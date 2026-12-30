@@ -51,11 +51,11 @@ export function newGame(seed = 0n) {
 }
 
 /** Runs drop tests with the thrusters off until one ends in a crash with a play moment,
- * and returns its JSON. */
-export function crashFromADrop(game) {
+ * and returns its JSON. Seeds are tried from `firstSeed`. */
+export function crashFromADrop(game, firstSeed = 0n) {
   const noInput = new Uint8Array(4);
   game.set_controller('off');
-  for (let seed = 0n; seed < 20n; seed += 1n) {
+  for (let seed = firstSeed; seed < firstSeed + 20n; seed += 1n) {
     game.drop_test(seed);
     for (let tick = 0; tick < 600; tick += 1) {
       game.tick(noInput);

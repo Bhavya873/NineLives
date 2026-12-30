@@ -8,11 +8,13 @@ import { performance } from 'node:perf_hooks';
 
 import { Practice, crashFromADrop, newGame, policyJson } from '../tests-node/load-wasm.mjs';
 
-const STEPS = 200;
+// Enough for the first flights of every case (about 80 steps) and many candidates.
+const STEPS = 400;
+const CRASHES = 10n;
 
 const practice = new Practice(policyJson, policyJson, 1n);
-for (let player = 0n; player < 5n; player += 1n) {
-  practice.add_moment(crashFromADrop(newGame(player)));
+for (let crash = 0n; crash < CRASHES; crash += 1n) {
+  practice.add_moment(crashFromADrop(newGame(), 100n * crash));
 }
 
 const times = [];
