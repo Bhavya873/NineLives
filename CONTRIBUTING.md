@@ -11,6 +11,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 - `crates/nl-policy` loads the policy JSON and runs the MLP forward pass.
 - `crates/nl-py` is the PyO3 module `ninelives_sim` (BatchedSim).
 - `crates/nl-wasm` is the wasm-bindgen `Game` API.
+- `crates/nl-moments` is the optional server that stores shared play moments; `deploy/` holds its image and the nginx setup.
 - `python/ninelives` holds the Gymnasium/SB3 env, train, eval, export and charts.
 - `web/` is the Vite + TypeScript + three.js game.
 - `configs/` holds the TOML configs and `configs/train/*.yaml` PPO settings.

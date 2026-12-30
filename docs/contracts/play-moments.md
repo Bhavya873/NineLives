@@ -53,7 +53,7 @@ The game swaps the policy only while the car is on its wheels, never mid-air. Th
 | Route | Who | Does |
 |---|---|---|
 | `GET /api/health` | anyone | `ok`, so the game knows sharing is available |
-| `POST /api/moments` | players | body: one moment. 201 stored, 200 already known, 422 with the failed check, 413 too large, 429 too many, 507 full |
+| `POST /api/moments` | players | body: one moment. 201 stored, 200 already known, 422 with the failed check or "not useful", 413 too large, 429 too many, 507 full |
 | `GET /api/moments` | owner, `Authorization: Bearer $MOMENTS_TOKEN` | every stored moment, one per line |
 
 - The server runs the moment and stores only useful ones, so invented junk costs the sender more than it gains. A request may take a bounded amount of simulation, and few run at once.
