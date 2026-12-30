@@ -1,0 +1,69 @@
+# Contract: play moments (the AI learns from people playing)
+
+Agreed with the owner on 2026-12-30. Every part below builds to this. Changing it needs a line in `docs/DECISIONS.md`.
+
+When a player crashes, the game keeps the **moment** the car was knocked off balance. The AI practises those moments in two places:
+
+1. **In the browser.** The player's own copy of the policy improves while they play. Nothing leaves the browser.
+2. **For everyone.** Players who agree share their moments. Training on the owner's machine uses them, and the owner approves any new released policy.
+
+A visitor's moment never changes the shared policy directly.
+
+## The moment
+
+`nl-sim` owns the type (`play_moment.rs`), its checks and its JSON. Python, the server and TypeScript call it or carry the text; none of them parses the physics themselves (CONTRIBUTING.md rule 1).
+
+```json
+{"v":1,"physics_hash":"0123456789abcdef","course":"playground","mode":"realistic",
+ "wind":{"level":"off","yaw_rad":0.0},"position_m":[0,1,0],"rotation_xyzw":[0,0,0,1],
+ "velocity_m_s":[0,0,0],"spin_rad_s":[0,0,0],"air_kg":260.0}
+```
+
+- World coordinates and SPEC §4 frames. `course` is `playground` or `flat`: a name, never a course file. `mode` is `realistic` or `arcade`. `air_kg` is ignored with unlimited air.
+- It is not a world snapshot. Snapshots are opaque bytes tied to one build, and the server must not decode bytes from strangers.
+- It holds no name, account, address, time, device or input history.
+- **Checks**, all in one Rust function with an error that names the field: known version, course, mode and wind level; this build's `physics_hash`; finite numbers; a unit rotation (within 1e-3, then normalised); position inside the course's bounds; speed, spin and air inside limits kept in `configs/play.toml`; at most 1 KB; no unknown fields.
+- **Id:** the existing `text_hash` of the canonical JSON the Rust type writes. The same moment always has the same id.
+
+## Replaying a moment
+
+`Episode::start_from_moment` places the car as the moment says and runs it hands-off (no driver input) under the ordinary landing goal, time limit and crash rules. The episode's seed comes from the moment's id, so a moment always replays the same way.
+
+The valves start closed and the driver's later inputs are not replayed, so this is the same start, not a copy of the player's crash. Text shown to people must not claim more.
+
+A moment is **useful** if, flown by the shipped Hybrid, it fails and the AI had the nozzles at some point. If only PD flew, training the policy cannot help.
+
+## Practice in the browser
+
+`crates/nl-practice` holds the learner: plain Rust, seeded, no browser types, tested natively and shared by the wasm binding and the native experiment.
+
+- It changes only the policy's last layer, by small seeded random changes, and keeps what scores better. A different simple method is allowed if the experiment shows it is better.
+- Moments are split into practice and held-out by id. A moment is never in both; neither are its nudged copies.
+- **A new version replaces the current one only if** it saves more held-out cases, and it saves no fewer of a fixed set of ordinary Stage A and F starts. Fine-tuned policies forget; this is the guard.
+- One `step` does a bounded amount of work, so a worker can stop at any time.
+- `results/practice_gain.json` records the gain, the ordinary-start change and the time for at least 5 seeds. **If practice does not give a real gain, the feature ships switched off and the docs say why.**
+
+The game swaps the policy only while the car is on its wheels, never mid-air. The player sees how many moments were practised and the held-out saves before and after, can reset to the original, and can delete the saved moments.
+
+## Sharing
+
+- **Off until the player turns it on.** The choice sits beside one plain sentence saying what is sent. It can be turned off at any time.
+- `crates/nl-moments` is a small server with its own container. The game's own site stays static, and nginx forwards `/api/` to the server when `MOMENTS_UPSTREAM` is set. If the server is missing or down, the game is unaffected and the sharing choice is hidden.
+
+| Route | Who | Does |
+|---|---|---|
+| `GET /api/health` | anyone | `ok`, so the game knows sharing is available |
+| `POST /api/moments` | players | body: one moment. 201 stored, 200 already known, 422 with the failed check, 413 too large, 429 too many, 507 full |
+| `GET /api/moments` | owner, `Authorization: Bearer $MOMENTS_TOKEN` | every stored moment, one per line |
+
+- The server runs the moment and stores only useful ones, so invented junk costs the sender more than it gains. A request may take a bounded amount of simulation, and few run at once.
+- Storage is one append-only JSON Lines file on a volume, with a fixed limit on the number of moments. A write is on disk before the reply. A half-written last line after a crash is dropped at start, with a log line.
+- No address is stored or logged by the server. nginx keeps request-rate counters in memory only and does not log `/api/`.
+- Without `MOMENTS_TOKEN` the server refuses to start.
+
+## Training on shared moments
+
+- `python -m ninelives.pull_moments` downloads the moments to a local, ignored file. The token comes from the environment and is never printed.
+- A training config may name a moments file and the share of episodes that start from it. Without it, training is exactly as before.
+- Moments are split into training and held-out by id. The held-out ones make one extra eval cell, `play`, and are never trained on.
+- A candidate must pass the existing keep rule over the ordinary cells and `play`. Nothing replaces `models/policy.json`: the owner reads the report and decides.
