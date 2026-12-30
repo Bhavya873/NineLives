@@ -35,6 +35,7 @@ from ninelives.curriculum import Curriculum
 from ninelives.env import NineLivesVecEnv
 from ninelives.eval import evaluate
 from ninelives.mlflow_store import DEFAULT_STORE_DIR, load_mlflow_module
+from ninelives.rollout_buffer import RustRolloutBuffer
 from ninelives.run_files import RUNS_DIR, RunState, load_checkpoint, save_checkpoint
 from ninelives.sim_config import CONFIGS_DIR
 from ninelives.train_config import TrainConfig, load_train_config
@@ -170,6 +171,7 @@ def new_run(
         tensorboard_log=str(run_dir / "tb"),
         seed=config.seed,
         device="cpu",
+        rollout_buffer_class=RustRolloutBuffer,
     )
     if init_from is None and config.residual is not None:
         start_at_zero_action(model)

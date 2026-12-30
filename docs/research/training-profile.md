@@ -39,7 +39,7 @@ CPU seconds / (wall seconds × 8 cores):
 
 ## What this suggests
 
-The update is where the time is. Its network math already runs in torch's compiled code, so rewriting our Python would not touch it; its low core use makes how torch uses the cores the first thing to test. Among Python functions, only `_get_samples` looks worth moving to fast code. Torch's thread count has since been measured (below); moving `_get_samples` has not been tried.
+The update is where the time is. Its network math already runs in torch's compiled code, so rewriting our Python would not touch it; its low core use makes how torch uses the cores the first thing to test. Among Python functions, only `_get_samples` looks worth moving to fast code. Both have since been measured: torch's thread count and moving `_get_samples` to Rust (below). The split and costs above are from before that move.
 
 ## Torch thread count: no gain
 
@@ -56,6 +56,20 @@ Run on 2026-12-29 at commit `be332ea`, same machine and config, 4096 cars, three
 Four threads was 0.62 s faster than the default at the median, less than the default's 2.55 s spread, so the default stays. 1, 2 and 8 threads were slower. All 15 runs learned bit-equal policy weights. The load average was 5.3 when the run started.
 
 Only torch's intra-op thread count was varied. The next thing to test is inside the update: in the saved profile its largest torch operations by own time are the backward pass (`run_backward`, 13.94 s) and `torch.tanh` (9.55 s).
+
+## `_get_samples` in Rust: kept
+
+Run on 2026-12-30 before (`f1bcdc6`) and after (`ed43a29`) the change, same machine and config, three repeats each, with `ninelives.measure_speed --before`. Figures are from `results/training_speed_take_rows.json`. The row copy is now `take_rows` in `crates/nl-py`, called by `ninelives/rollout_buffer.py`; the shuffle stays in Stable-Baselines3.
+
+| Cars | Median update before / after (s) | Larger spread (s) | Median steps/s before / after |
+|---:|---:|---:|---:|
+| 64 | 20.39 / 20.21 | 1.21 | 31,201 / 31,423 |
+| 1,024 | 22.05 / 21.39 | 0.80 | 38,355 / 38,827 |
+| 4,096 | 44.87 / 42.73 | 2.13 | 38,618 / 40,423 |
+
+It was kept by the rule used for the thread counts, at 4,096 cars: the median update fell by more than the larger spread (2.14 s against 2.13 s) and median steps per second did not fall. The margin over the spread is very small. At 64 and 1,024 cars the differences are within the spread. At every car count all six runs, before and after, learned bit-equal policy weights. The 5-minute load average was higher when the second run started (12.2) than the first (7.3).
+
+A run started before this change keeps Stable-Baselines3's buffer when resumed, because its checkpoint records the buffer class.
 
 ## Limits
 

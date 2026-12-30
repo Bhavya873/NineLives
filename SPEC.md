@@ -116,13 +116,14 @@ ninelives/
 │   ├── nl-sim/                # world, vehicle, thrusters, tank, modes, courses, events, obs, reward, scenarios, driver bot
 │   ├── nl-control/            # Controller trait, Off, Manual, Pd, thruster allocation
 │   ├── nl-policy/             # policy JSON loader + MLP forward pass + obs normalization
-│   ├── nl-py/                 # PyO3 module `ninelives_sim` (BatchedSim, obs spec, eval helpers)
+│   ├── nl-py/                 # PyO3 module `ninelives_sim` (BatchedSim, obs spec, eval helpers, minibatch rows)
 │   └── nl-wasm/               # wasm-bindgen `Game` API for the browser
 ├── python/
 │   ├── pyproject.toml         # package `ninelives`
 │   ├── ninelives/
 │   │   ├── env.py             # single Gymnasium env (for checks) + SB3 VecEnv adapter over BatchedSim
 │   │   ├── train.py           # PPO training + curriculum callback
+│   │   ├── rollout_buffer.py  # SB3's rollout buffer with the minibatch row copy in Rust
 │   │   ├── run_tracking.py    # train --mlflow: local MLflow store
 │   │   ├── model_registry.py  # registered policies and the champion, in that store
 │   │   ├── promote.py         # champion only if the keep rule passes on eval reports
@@ -380,6 +381,7 @@ The PD controller is required before RL. It proves the problem is controllable a
 - **Auto-reset:** an env that ends returns its terminal observation in `info["terminal_obs"]` (N × OBS_DIM, masked) and its reset observation in `obs`.
 - `info` arrays: `saves`, `crashes`, `crash_cause`, `air_used_kg`, `stage`, `success`, `episode_len`.
 - Envs are stepped in parallel with `rayon`; each env owns its own world and RNG. `threads` splits them into that many contiguous blocks (sizes differing by at most one, at most one thread per env) on a pool of their own; `None` uses rayon's default pool. Results are the same either way. `NineLivesVecEnv` passes the number of performance cores.
+- `take_rows(table: np.ndarray[f32, (N, C)], rows: np.ndarray[i64, (M,)]) -> np.ndarray[f32, (M, C)]` copies the rows named, in order, for the PPO update's minibatches (`ninelives.rollout_buffer`). It raises `ValueError` for a row outside `0..N` or a table that is not C-contiguous.
 - Implementation notes (`crates/nl-py`): `config_json` holds the text of `vehicle.toml`, `modes.toml`, `scenarios.toml`, `reward.toml` and `controllers.toml` plus `mode` and `stage` (built by `ninelives.sim_config.load_sim_config`; the Rust module reads no files). Env `i` draws its episode seeds from ChaCha8 stream `i` of `seed`; `reset(seeds)` overrides them once. `info` holds `done` (rows whose episode ended), `terminal_obs`, `episode` (per row: the finished episode as a JSON object string with the eval `EpisodeResult` fields, so `success`, `saves`, `crash_cause`, `air_used_kg` and the touchdown numbers, plus `stage`, `level` and `control_steps`; None elsewhere) and `reward_terms` (N × 7, columns from `reward_term_names()`). The episode row replaces separate `saves`/`crashes`/… arrays so its field names match the results files. `set_stage_and_level(stage, level)` applies from each env's next episode.
 
 `ninelives.env`:
