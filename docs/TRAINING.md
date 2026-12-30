@@ -101,7 +101,7 @@ PYTHONPATH=python .venv/bin/python -m ninelives.promote \
     --report runs/<name>/eval/*.json --best runs/<name>/eval-best/*.json --margin 1
 ```
 
-A run that trains on [shared moments](#train-on-shared-moments), or warm-starts from one that did, is recorded as such on the registered version. `promote` then requires the `play` cell on both sides. A version registered before this was recorded needs either the `play` cell or `--no-play`, which states that it did not train on moments.
+A run that trains on [shared moments](#train-on-shared-moments), or warm-starts from one that did, is recorded as such on the registered version. `promote` then requires the `play` cell on both sides. A version with no record either way needs the `play` cell or `--no-play`, which states that it did not train on moments. That is a version registered before this was recorded, or one whose run warm-started (`--init-from`) from a checkpoint outside a run folder (one with `config.yaml`), for example a copied one, and did not train on moments itself.
 
 The `1` is an example: `--margin` has no default. The rule keeps a candidate whose mean success rate over the cells is at least that many points higher and which loses no more than 1 point in any cell. If it passes, the version gets the alias `champion`; otherwise the command says why, exits non-zero and changes nothing. Use `--mlflow <dir>` on both commands for another store.
 

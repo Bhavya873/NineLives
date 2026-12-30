@@ -309,7 +309,7 @@ def register_export(
     store: Path,
     policy_json: str,
     run_id: str | None,
-    trained_on_play_moments: bool,
+    trained_on_play_moments: bool | None,
 ) -> None:
     """`register_policy` for the export command: exits with a message if it fails."""
     try:

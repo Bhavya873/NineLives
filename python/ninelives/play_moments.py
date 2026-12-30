@@ -16,9 +16,13 @@ DEFAULT_MOMENTS_PATH = REPO_ROOT / "data" / "play_moments.jsonl"
 # however many others the file gains or loses. Changing this moves moments that training
 # has already seen into the held-out set.
 HELD_OUT_EVERY = 5
-# The file in a run folder that says its policy has trained on moments. A run that never
-# did has no such file.
+# The file in a run folder that says its policy has trained on moments, or may have. A run
+# that never did has no such file.
 RECORD_FILE = "play_moments.jsonl"
+# `train` copies its config into every run folder, so a folder without it is not one.
+RUN_CONFIG_FILE = "config.yaml"
+# The record entry of a warm start from a checkpoint whose history cannot be told.
+UNKNOWN_KEY = "unknown_history_from"
 
 
 @dataclass(frozen=True)
@@ -93,9 +97,24 @@ def as_jsonl(moments: list[Moment]) -> str:
     return "".join(f"{moment.json_line}\n" for moment in moments)
 
 
-def trained_on_moments(run_dir: Path) -> bool:
-    """True if the run in `run_dir` trained on moments, itself or through its warm start."""
-    return (run_dir / RECORD_FILE).is_file()
+def trained_on_moments(run_dir: Path) -> bool | None:
+    """Whether the run in `run_dir` trained on moments, itself or through its warm starts.
+    None if that cannot be told: `run_dir` is not a run folder, or one of its warm starts
+    came from a checkpoint outside a run folder."""
+    record = run_dir / RECORD_FILE
+    if not record.is_file():
+        return False if (run_dir / RUN_CONFIG_FILE).is_file() else None
+    entries = [json.loads(line) for line in record.read_text().splitlines()]
+    if any(UNKNOWN_KEY not in entry for entry in entries):
+        return True
+    return None
+
+
+def run_folder_of(checkpoint: Path) -> Path:
+    """The run folder a checkpoint belongs in: runs/<id> for runs/<id>/<name> and for
+    runs/<id>/checkpoints/<steps>."""
+    folder = checkpoint.resolve().parent
+    return folder.parent if folder.name == "checkpoints" else folder
 
 
 def record_training_start(
@@ -105,12 +124,14 @@ def record_training_start(
     init_from: Path | None,
 ) -> None:
     """Adds one start of a run to its record: the moments file it trains on (hash and count
-    only), and whether the checkpoint it warm-starts from had trained on moments. A start
-    with neither writes nothing."""
+    only), and what is known of the checkpoint it warm-starts from, if that trained on
+    moments or cannot be told. A start with neither writes nothing."""
     entries: list[dict[str, str | int]] = []
-    # `init_from` is runs/<id>/<name> or runs/<id>/checkpoints/<steps>.
-    if init_from is not None and any(map(trained_on_moments, list(init_from.parents)[:2])):
-        entries.append({"steps": steps, "inherited_from": str(init_from)})
+    if init_from is not None:
+        inherited = trained_on_moments(run_folder_of(init_from))
+        if inherited is not False:
+            key = "inherited_from" if inherited else UNKNOWN_KEY
+            entries.append({"steps": steps, key: str(init_from)})
     if moments_record is not None:
         entries.append({"steps": steps, **moments_record})
     if not entries:

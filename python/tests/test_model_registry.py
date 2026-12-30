@@ -50,6 +50,8 @@ def saved_run(tmp_path: Path) -> Path:
     model, normalizer = random_policy()
     run_dir = tmp_path / "made-up"
     save_checkpoint(run_dir / "latest", model, normalizer)
+    # Every run folder has its copy of the config.
+    (run_dir / "config.yaml").write_text("made up\n")
     return run_dir
 
 

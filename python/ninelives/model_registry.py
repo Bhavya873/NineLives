@@ -18,7 +18,8 @@ log = logging.getLogger(__name__)
 MODEL_NAME = "ninelives-policy"
 CHAMPION_ALIAS = "champion"
 # Version tag, "true" or "false": whether the policy trained on shared play moments. A
-# version without it was registered before runs recorded this.
+# version without it has no known answer: it was registered before runs recorded this, or
+# its run warm-started from a checkpoint outside a run folder.
 PLAY_TAG = "trained_on_play_moments"
 
 
