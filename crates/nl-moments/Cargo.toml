@@ -1,0 +1,18 @@
+[package]
+name = "nl-moments"
+description = "Nine Lives sharing server: stores the play moments players choose to share."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+axum.workspace = true
+nl-control.workspace = true
+nl-sim.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

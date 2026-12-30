@@ -7,6 +7,7 @@ members = [
     "crates/nl-policy",
     "crates/nl-py",
     "crates/nl-wasm",
+    "crates/nl-moments",
 ]
 
 [workspace.package]
@@ -24,6 +25,11 @@ serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 toml = "1"
 serde_json = "1"
+# The sharing server (nl-moments) only: HTTP, its async runtime, and a constant-time
+# comparison for the owner's token.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+subtle = "2"
 # Seeded randomness only (CONTRIBUTING.md golden rule 2): no thread_rng or system entropy.
 rand = { version = "0.10.3", default-features = false }
 rand_chacha = { version = "0.10.0", default-features = false, features = ["serde"] }
