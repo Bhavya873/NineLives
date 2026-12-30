@@ -129,13 +129,15 @@ Copy the config the shipped policy was trained with (here `configs/train/flight-
 ```yaml
 play_moments:
   file: data/play_moments.jsonl   # from the repo root, or a full path
-  share: 0.1                      # 1 episode in 10 starts from a training moment
+  share: 0.1                      # 1 sim episode in 10 starts from a training moment
 ```
 
 ```bash
 PYTHONPATH=python .venv/bin/python -m ninelives.train --config configs/train/<your copy>.yaml \
     --init-from runs/flight-r5/best --run-id play-001 --mlflow --max-minutes 210
 ```
+
+`share` is a share of sim episodes, not of what the policy sees. Under the Hybrid gate the policy gets only the episodes where the gate hands it the car; PD flies the others alone, so a moment PD saves by itself never reaches the policy.
 
 Each episode decides from its own seed whether to start from a moment, and which one. Such an episode runs under Stage A's goal and time limit, in the moment's mode, without randomization, and counts for no curriculum stage; TensorBoard shows it as `episode/play/success`. Under the Hybrid gate, the hidden PD is the config's mode's, as in every training episode. The run keeps the file's hash and count in `runs/<id>/play_moments.jsonl` and in MLflow, never the moments.
 
