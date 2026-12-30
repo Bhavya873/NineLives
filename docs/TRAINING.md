@@ -139,6 +139,24 @@ This measures training as `measure_speed` does, with torch's default thread coun
 
 Set `ppo.n_envs` in the training config, up to 4,096. `NineLivesVecEnv` splits the cars into one block per performance core (on macOS; elsewhere one per logical core), with block sizes differing by at most one. The results do not depend on the split. macOS offers no hard pinning, so the system still decides which cores run the threads.
 
+### How many cars
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.compare_cars --cars 64 512 4096 --minutes 2
+```
+
+This trains each number of cars (at least three seeds, the same for every count) for the same wall time, checkpoint evals included, then scores the policy of the last update that finished in time: success on the config's first stage at its hardest level, without randomization, over 1,000 episodes from seed 1,500,000. It writes `results/cars_by_score.json`. Another count replaces the config's `ppo.n_envs` only if its median success beats the default's by more than the larger of the two spreads (max − min).
+
+Result (Apple M1 Pro, 2 minutes per run):
+
+| Cars | Median success on Stage A | Spread | Updates finished |
+|---:|---:|---:|---:|
+| 64 | 59.7% | 6.1 points | 108 to 109 |
+| 512 | 35.6% | 2.4 points | 16 to 17 |
+| 4,096 | 21.3% | 2.3 points | 2 |
+
+The default stays at 64. The comparison covers short runs on Stage A only, with `n_steps` fixed at 512, so more cars means fewer updates. It does not show which count does best over a long run or with other PPO settings.
+
 ## Profile a training round
 
 ```bash

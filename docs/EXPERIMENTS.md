@@ -594,3 +594,9 @@ No training. `results/eval_hybrid_{A..E}_{realistic,arcade}.{json,csv}` still he
 | E | Unlimited air | 92.2 | 92.2 | 0.0 |
 
 - **Notes:** on seeds 0 to 999 the Hybrid is level with or slightly ahead of PD in every cell; seeds 0 to 999 were used during development, so the fresh blocks in `results/flight-r5_2026-11/` remain the fair comparison (there PD is about one point ahead on Stage A and E Unlimited air). Not regenerated: `eval_ai_A_arcade`, `eval_ai_A_realistic_dr` (R4, AI alone). `docs/images/results-by-stage.svg` was redrawn with `PYTHONPATH=python python -m ninelives.charts --repo . --out docs/images`.
+
+## 2026-12-30 Number of cars by score after equal time
+`python -m ninelives.compare_cars --cars 64 512 4096 --minutes 2` on `52e4265`, `configs/train/base.yaml` with only `ppo.n_envs` changed, training seeds 0, 1 and 2. Results: `results/cars_by_score.json`; the method and table are in docs/TRAINING.md.
+- **Success on Stage A (seeds 0, 1, 2), percent:** 64 cars 63.8, 57.7, 59.7; 512 cars 35.6, 34.6, 37.0; 4,096 cars 21.3, 19.2, 21.5.
+- **Decision:** no count beats 64, so the default stays.
+- **Limits:** the machine was not idle (load average 8.8 at the start). A 4,096-car update is long, so its scored policy was 106 to 108 s old against 119 to 120 s at 64 cars.
