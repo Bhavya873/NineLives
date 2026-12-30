@@ -78,9 +78,13 @@ mod tests {
     // Test helpers may panic on bad setup; that is a test failure, not a library bug.
     #![allow(clippy::unwrap_used)]
     use nl_sim::modes::DEFAULT_MODES_TOML;
+    use nl_sim::play_moment::{MomentCourse, MomentMode};
     use nl_sim::provenance::default_physics_hash;
     use nl_sim::scenarios::DEFAULT_SCENARIOS_TOML;
     use nl_sim::vehicle_config::DEFAULT_VEHICLE_TOML;
+    use nl_sim::wind::WindLevel;
+    use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+    use serde_json::{Value, json};
 
     use super::*;
     use crate::build_controller;
@@ -206,5 +210,153 @@ mod tests {
         let flight = fly(&setup, &moment(2.0, "[1,0,0,0]"), "pd");
 
         assert!(!flight.ai_had_nozzles);
+    }
+
+    /// The good text of `moment(12.0, ...)` as a value, with `mode` and `wind_level`.
+    fn text_of(mode: &str, wind_level: &str) -> Value {
+        json!({
+            "v": 1, "physics_hash": default_physics_hash(), "course": "playground",
+            "mode": mode, "wind": {"level": wind_level, "yaw_rad": 1.0},
+            "position_m": [0.0, 12.0, 0.0], "rotation_xyzw": [0.866025404, 0.0, 0.0, 0.5],
+            "velocity_m_s": [4.0, 0.0, 1.0], "spin_rad_s": [1.0, 0.0, 0.0], "air_kg": 200.0
+        })
+    }
+
+    /// `text` with the value at the JSON pointer `field` replaced.
+    fn with(text: &Value, field: &str, value: Value) -> PlayMoment {
+        let mut text = text.clone();
+        *text.pointer_mut(field).unwrap() = value;
+        PlayMoment::from_json(&text.to_string()).unwrap()
+    }
+
+    fn read_moment(text: &Value) -> PlayMoment {
+        PlayMoment::from_json(&text.to_string()).unwrap()
+    }
+
+    /// Where a Hybrid flight of `moment` ends, and how it went.
+    fn end_of_flight(setup: &Setup, moment: &PlayMoment) -> ([f32; 3], f32, MomentFlight) {
+        let mut episode =
+            Episode::start_from_moment(&setup.vehicle, &setup.modes, &setup.scenarios, moment)
+                .unwrap();
+        let mut controller = controller(setup, "hybrid");
+        controller.reset(moment.seed());
+        let mut throttles = [0.0; NOZZLE_COUNT];
+        while step_episode(&mut episode, &mut controller, &mut throttles) == EpisodeStatus::Running
+        {
+        }
+        let position_m = episode.world().chassis_pose().position_m;
+        let air_used_kg = episode.world().air_used_kg();
+        (position_m, air_used_kg, fly(setup, moment, "hybrid"))
+    }
+
+    /// The two texts name one moment, and so one flight. The replay itself must also
+    /// ignore the difference: `raw` puts it back into the moment that was read.
+    fn assert_same_moment(
+        setup: &Setup,
+        first: &PlayMoment,
+        second: &PlayMoment,
+        raw: impl Fn(&mut PlayMoment),
+    ) {
+        assert_eq!(first.id(), second.id());
+        let mut unread = first.clone();
+        raw(&mut unread);
+        assert_ne!(&unread, first, "the raw difference is no difference");
+        assert_eq!(end_of_flight(setup, &unread), end_of_flight(setup, second));
+    }
+
+    #[test]
+    fn with_unlimited_air_the_tank_is_no_part_of_a_moment() {
+        let setup = setup();
+        let text = text_of("arcade", "off");
+
+        let full = with(&text, "/air_kg", json!(260.0));
+        let low = with(&text, "/air_kg", json!(5.0));
+
+        assert_eq!(full.air_kg, 260.0);
+        assert_same_moment(&setup, &full, &low, |moment| moment.air_kg = 5.0);
+    }
+
+    #[test]
+    fn with_the_wind_off_its_direction_is_no_part_of_a_moment() {
+        let setup = setup();
+        let text = text_of("realistic", "off");
+
+        let east = with(&text, "/wind/yaw_rad", json!(0.0));
+        let other = with(&text, "/wind/yaw_rad", json!(2.5));
+
+        assert_same_moment(&setup, &east, &other, |moment| moment.wind.yaw_rad = 2.5);
+    }
+
+    #[test]
+    fn a_rotation_and_its_negative_are_one_moment() {
+        let setup = setup();
+        let text = text_of("arcade", "off");
+
+        let first = read_moment(&text);
+        let negated = with(
+            &text,
+            "/rotation_xyzw",
+            json!([-0.866025404, 0.0, 0.0, -0.5]),
+        );
+
+        assert_same_moment(&setup, &first, &negated, |moment| {
+            moment.rotation_xyzw = moment.rotation_xyzw.map(|part| -part);
+        });
+    }
+
+    #[test]
+    fn a_negative_zero_is_no_other_moment() {
+        let text = text_of("realistic", "storm");
+
+        let negative = with(&text, "/velocity_m_s", json!([4.0, -0.0, 1.0]));
+
+        assert_eq!(negative.id(), read_moment(&text).id());
+    }
+
+    #[test]
+    fn what_a_replay_reads_still_changes_the_id() {
+        let realistic = text_of("realistic", "storm");
+        let id = read_moment(&realistic).id();
+
+        // Limited air: the tank matters. Wind on: its direction matters.
+        assert_ne!(with(&realistic, "/air_kg", json!(5.0)).id(), id);
+        assert_ne!(with(&realistic, "/wind/yaw_rad", json!(2.5)).id(), id);
+        assert_ne!(with(&realistic, "/wind/level", json!("off")).id(), id);
+        assert_ne!(with(&realistic, "/mode", json!("arcade")).id(), id);
+        assert_ne!(
+            with(&realistic, "/velocity_m_s", json!([4.0, 0.0, -1.0])).id(),
+            id
+        );
+    }
+
+    #[test]
+    fn a_captured_moment_is_canonical() {
+        let setup = setup();
+        // A car in Arcade with what Realistic left in the tank, the wind off but turned.
+        let mut world = World::new_on_flat_ground(
+            &setup.vehicle,
+            setup.modes.realistic,
+            DEFAULT_GROUND_FRICTION,
+            0,
+        );
+        world.set_wind(setup.scenarios.wind.off, 2.5);
+        world.set_air_kg(50.0);
+        world.set_mode(setup.modes.arcade);
+        assert_eq!(world.air_kg(), 50.0);
+
+        let captured = PlayMoment::of_world(
+            &world,
+            MomentCourse::Flat,
+            MomentMode::Arcade,
+            WindLevel::Off,
+        )
+        .unwrap();
+
+        assert_eq!(captured.air_kg, 260.0);
+        assert_eq!(captured.wind.yaw_rad, 0.0);
+        assert_eq!(
+            PlayMoment::from_json(&captured.to_json()).unwrap(),
+            captured
+        );
     }
 }

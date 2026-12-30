@@ -623,6 +623,7 @@ No training. `results/eval_hybrid_{A..E}_{realistic,arcade}.{json,csv}` still he
 
 - **Decision:** no method gives a gain that can be told from zero, so practice in the browser is not in the game.
 - **The gate:** it keeps a version that saves more held-out cases, but those cases also picked when to stop, so they overstate the gain. Some accepted versions also lost up to 11 of 1,000 Stage A starts although the 300 guard starts showed no loss.
+- **Ids changed since:** moments that a replay cannot tell apart now share an id (`docs/contracts/play-moments.md`). Arcade and wind-off crashes get new ids, so running the experiment again splits them differently and does not reproduce `results/practice_gain.json` to the digit; the file stands as measured at its own commit.
 - **To fix before any retry:** the guard is too weak. 300 ordinary starts let through versions that lose up to 11 of 1,000 Stage A starts.
 - **Why, probably:** a try has to fly every practice case, so 4,000 episodes give about 550 tries with 5 crashes and about 23 with 50; and the policy already had 60M training steps. Neither cause was tested.
 - **Limits:** step sizes and gate settings were not tuned. The interval covers the choice of player only, not the fixed set of 500 crashes. About 11 minutes of runs on a shared 8-core Mac (load average 8 to 55); the saves do not depend on the load.
