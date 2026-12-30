@@ -605,4 +605,4 @@ No training. `results/eval_hybrid_{A..E}_{realistic,arcade}.{json,csv}` still he
 `python -m ninelives.run_trial --baseline --minutes 2`, then `--set ppo.learning_rate=1.0e-4 --minutes 2 --margin 1`, on `943c3ff` with `configs/train/base.yaml`. Records: `results/trials.jsonl` (1,000 episodes per stage, eval seeds from 1,500,000, training seed 0).
 - **Success, percent (baseline, then change):** Stage A 57.8, 61.1; B 68.3, 89.6; C 99.4, 100.0; D 33.6, 49.5; E 57.2, 66.3.
 - **Decision:** kept by the rule: the mean gained 10.04 points (margin 1) and no stage lost. The config is unchanged.
-- **Limits:** one training seed and one run each, so this is not a confirmed improvement. The machine was not idle (load average 7.9 at the start).
+- **Limits:** one training seed and one run each, so this is not a confirmed improvement. Other load on the machine was not recorded.

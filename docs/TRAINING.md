@@ -217,7 +217,7 @@ python -m ninelives.run_trial --set ppo.learning_rate=1.0e-4 --minutes 2 --margi
 
 The record's `config` holds the changed YAML (`train`), `minutes`, `episodes`, `controller`, `physics_hash` and `controller_config_hash`; `seeds` holds `train` and `eval_first_seed`. A kept change is not written to the config: its scores become the best only once the config contains the change.
 
-Refused before training: a change that alters no setting (such as a misspelled name), a change of `seed`, `mode` or `stages`, residual or non-`tanh` configs, and an unreadable log. Broken log lines are skipped with a warning. A run that ends early or finishes no update in time exits non-zero and adds no record.
+Refused before training: a change that alters no setting (such as a misspelled name), a change of `seed`, `mode` or `stages`, residual or non-`tanh` configs, and a log that cannot be read or appended to. Broken log lines are skipped with a warning. A run that ends early or finishes no update in time exits non-zero and adds no record.
 
 Limits:
 

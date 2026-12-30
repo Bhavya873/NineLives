@@ -109,6 +109,17 @@ def record_config(
     return settings
 
 
+def check_appendable(path: Path) -> None:
+    """Raises OSError if a record could not be added to `path`, so that no training run is
+    lost to it. Creates the log's folder, not the log."""
+    if path.exists():
+        with path.open("ab"):
+            return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryFile(dir=path.parent):
+        return
+
+
 def read_log(path: Path) -> list[TrialRecord]:
     """The log's good records, none if there is no file yet; broken lines are reported."""
     try:
@@ -148,7 +159,8 @@ def train_and_score_stages(config: TrainConfig, minutes: float, episodes: int) -
 
 def run_trial(args: argparse.Namespace) -> tuple[TrialRecord, str]:
     """Runs the trial the arguments describe; returns its record and the decision's reason.
-    Raises ValueError or OSError, before training, if the trial cannot be run."""
+    Raises ValueError or OSError before training if the trial cannot be run, RuntimeError
+    if training or scoring fails, and OSError if the record cannot be written after all."""
     started_utc = datetime.now(UTC).isoformat(timespec="seconds")
     started = time.monotonic()
     original = load_train_config(args.config)
@@ -170,6 +182,7 @@ def run_trial(args: argparse.Namespace) -> tuple[TrialRecord, str]:
                 "--baseline with the same --config, --log, --minutes and --episodes first"
             )
     check_scorable(config)
+    check_appendable(args.log)
     settings = record_config(raw, config, args.minutes, args.episodes)
 
     scores = train_and_score_stages(config, args.minutes, args.episodes)

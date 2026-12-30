@@ -157,7 +157,7 @@ def load_train_config(path: Path) -> TrainConfig:
             survival_bonus=float(raw.get("survival_bonus", 0.0)),
             **read_curriculum_settings(raw),
         )
-    except (KeyError, TypeError, ValueError) as error:
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
         raise ValueError(f"{path}: missing or invalid setting: {error}") from error
     check_ranges(path, config)
     return config
@@ -247,6 +247,11 @@ def check_ranges(path: Path, config: TrainConfig) -> None:
             raise ValueError(f"{path}: {name} must be at least 1, not {value}")
     if config.ppo.n_envs > MAX_CARS:
         raise ValueError(f"{path}: ppo.n_envs must be at most {MAX_CARS}, not {config.ppo.n_envs}")
+    # PPO normalizes advantages over a batch, which takes at least two samples.
+    if config.ppo.batch_size < 2 or config.ppo.n_envs * config.ppo.n_steps < 2:
+        raise ValueError(
+            f"{path}: ppo.batch_size and ppo.n_envs * ppo.n_steps must each be at least 2"
+        )
 
 
 def check_residual(path: Path, config: TrainConfig) -> None:

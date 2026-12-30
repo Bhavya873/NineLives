@@ -85,6 +85,9 @@ def test_a_malformed_change_is_refused(assignment, message):
         ("ppo.activation=relu", "only tanh"),
         ("ppo.learning_rate=.nan", "cannot store"),
         ("ppo.n_envs=0", "at least 1"),
+        ("ppo.batch_size=1", "at least 2"),
+        ("ppo.n_steps=0", "at least 2"),
+        ("curriculum=1", "missing or invalid setting"),
         ("ppo.gamma=0.9", "run --baseline"),
     ],
 )
@@ -92,6 +95,7 @@ def test_a_trial_that_cannot_be_compared_is_refused_before_training(
     tmp_path, no_training, fake_scores, assignment, message
 ):
     config = tiny_config(tmp_path)
+    original = config.read_bytes()
     if message != "run --baseline":
         run_trial.main(command(tmp_path, config, "--baseline"))
     log = tmp_path / "trials.jsonl"
@@ -102,6 +106,35 @@ def test_a_trial_that_cannot_be_compared_is_refused_before_training(
 
     assert (log.read_bytes() if log.exists() else None) == before
     assert len(fake_scores) == (0 if before is None else 1)
+    assert config.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("changed_rate", "margin", "decision"),
+    [
+        (0.52, "1", "kept"),
+        (0.51, "1", "kept"),
+        (0.505, "1", "reverted"),
+        (0.52, "3", "reverted"),
+        (0.40, "1", "reverted"),
+    ],
+)
+def test_a_change_is_kept_only_if_it_gains_the_margin_over_the_baseline(
+    tmp_path, monkeypatch, capsys, changed_rate, margin, decision
+):
+    def score(config, *_):
+        rate = changed_rate if config.ppo.gamma == 0.9 else 0.5
+        return {"A_realistic": {"success_rate": rate}}
+
+    monkeypatch.setattr(run_trial, "train_and_score_stages", score)
+    config = tiny_config(tmp_path)
+    run_trial.main(command(tmp_path, config, "--baseline"))
+    run_trial.main(command(tmp_path, config, "--set", "ppo.gamma=0.9", "--margin", margin))
+
+    baseline, trial = read_records(tmp_path / "trials.jsonl").records
+    assert (baseline.decision, trial.decision) == ("kept", decision)
+    assert trial.scores == {"A_realistic": {"success_rate": changed_rate}}
+    assert f"\n{decision}: " in capsys.readouterr().out
 
 
 def test_a_residual_config_is_refused(tmp_path, no_training):
@@ -173,6 +206,13 @@ def test_broken_log_lines_are_reported_and_skipped(tmp_path, fake_scores, capsys
 def test_an_unreadable_log_stops_the_trial_before_training(tmp_path, no_training):
     (tmp_path / "trials.jsonl").mkdir()
     with pytest.raises(SystemExit, match="trial not logged"):
+        run_trial.main(command(tmp_path, tiny_config(tmp_path), "--baseline"))
+
+
+def test_a_read_only_log_stops_the_trial_before_training(tmp_path, no_training):
+    log = tmp_path / "trials.jsonl"
+    log.touch(mode=0o444)
+    with pytest.raises(SystemExit, match="trial not logged.*Permission denied"):
         run_trial.main(command(tmp_path, tiny_config(tmp_path), "--baseline"))
 
 
