@@ -545,7 +545,7 @@ The same store holds the MLflow Model Registry, with one registered model, `nine
 - Promoting writes no trial record and does not change `models/policy.json`.
 
 ### 9.14 Play moments
-When a player's car is knocked off balance and then crashes, the game keeps the **moment** of the upset so the AI can practise it. The format, its checks, replay, practice, sharing and training are in [`docs/contracts/play-moments.md`](docs/contracts/play-moments.md).
+When a player's car is knocked off balance and then crashes, a player who turned sharing on sends the **moment** of the upset for training. The format, its checks, replay, practice, sharing and training are in [`docs/contracts/play-moments.md`](docs/contracts/play-moments.md).
 - `nl-moments` is the sharing server (`/api/health`, `/api/moments`): its own container (`deploy/moments.Dockerfile`), reached through nginx only when `MOMENTS_UPSTREAM` is set. Setup is in [`docs/DEPLOY-MOMENTS.md`](docs/DEPLOY-MOMENTS.md).
 - `nl_sim::play_moment` owns the type, its checks and its JSON; the limits are in `configs/play.toml`.
 - `Episode::start_from_moment` replays one hands-off from a seed taken from its id, and `nl_control::moment::fly_moment` flies it with a controller.

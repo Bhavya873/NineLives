@@ -1,10 +1,10 @@
-// Sharing moments (src/learning/sharing.ts) with a fake server, fake time and fake storage.
+// Sharing moments (src/sharing/sharing.ts) with a fake server, fake time and fake storage.
 /* global Response, setImmediate */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { REQUEST_TIMEOUT_MS } from '../src/learning/moments-server.ts';
-import { BACKOFF_MS, createSharing, SHARE_KEY } from '../src/learning/sharing.ts';
+import { REQUEST_TIMEOUT_MS } from '../src/sharing/moments-server.ts';
+import { BACKOFF_MS, createSharing, SHARE_KEY } from '../src/sharing/sharing.ts';
 
 /** Lets every pending promise run. */
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -40,6 +40,7 @@ function fakeStorage(initial) {
   return {
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
   };
 }
 
@@ -47,11 +48,15 @@ function fakeStorage(initial) {
  * A server whose POSTs answer with `answers` in turn (then 201). An answer is a status,
  * 'offline' or 'hang' (no answer until the request is aborted).
  */
-function newSharing({ answers = [], health = 'ok\n', stored = { [SHARE_KEY]: 'on' } } = {}) {
+function newSharing({
+  answers = [],
+  health = 'ok\n',
+  stored = { [SHARE_KEY]: 'on' },
+  storage = fakeStorage(stored),
+} = {}) {
   const posts = [];
   const healthChecks = [];
   const time = fakeTime();
-  const storage = fakeStorage(stored);
   const fetch = async (url, init) => {
     if (url === '/api/health') {
       healthChecks.push(url);
@@ -166,7 +171,7 @@ test('turning it off stops the request in flight and everything queued', async (
 
   assert.equal(posts[0].init.signal.aborted, true);
   assert.deepEqual(sent(), ['a']);
-  assert.equal(storage.getItem(SHARE_KEY), 'off');
+  assert.equal(storage.getItem(SHARE_KEY), null);
 });
 
 test('turning it off during a pause cancels the retry', async () => {
@@ -217,12 +222,57 @@ for (const health of ['offline', '<!doctype html><title>Nine Lives</title>']) {
   });
 }
 
+test('turning it off holds when storage is full', () => {
+  const storage = fakeStorage({ [SHARE_KEY]: 'on' });
+  storage.setItem = () => {
+    throw new Error('QuotaExceededError');
+  };
+  const { sharing } = newSharing({ storage });
+
+  sharing.setOn(false);
+
+  assert.equal(newSharing({ storage }).sharing.isOn(), false);
+});
+
+test('turning it off in one tab stops the other: its queue and its request', async () => {
+  const storage = fakeStorage({ [SHARE_KEY]: 'on' });
+  const here = newSharing({ storage });
+  const there = newSharing({ storage, answers: ['hang'] });
+  there.sharing.share('a');
+  there.sharing.share('b');
+  await settle();
+
+  here.sharing.setOn(false);
+  there.sharing.storageChanged(SHARE_KEY);
+  there.sharing.share('c');
+  await there.time.advance(10 * BACKOFF_MS.at(-1));
+
+  assert.equal(there.sharing.isOn(), false);
+  assert.equal(there.posts[0].init.signal.aborted, true);
+  assert.deepEqual(there.sent(), ['a']);
+});
+
+test('other storage keys change nothing, and clearing all storage turns it off', () => {
+  const storage = fakeStorage({ [SHARE_KEY]: 'on' });
+  const { sharing } = newSharing({ storage });
+  storage.removeItem(SHARE_KEY);
+  sharing.storageChanged('someone.else');
+  assert.equal(sharing.isOn(), true);
+
+  sharing.storageChanged(null);
+
+  assert.equal(sharing.isOn(), false);
+});
+
 test('blocked storage leaves it off, and the choice still works', () => {
   const blocked = {
     getItem() {
       throw new Error('blocked');
     },
     setItem() {
+      throw new Error('blocked');
+    },
+    removeItem() {
       throw new Error('blocked');
     },
   };

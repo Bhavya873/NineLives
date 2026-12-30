@@ -177,7 +177,7 @@
   gap: 8px;
   margin-top: 12px;
 }
-:root[data-touch='on'] #learning button {
+:root[data-touch='on'] #sharing button {
   min-height: 44px;
 }
 /* The look is shared with the card buttons (game.css); these add the finger-sized parts. */

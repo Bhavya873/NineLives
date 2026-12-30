@@ -1,9 +1,9 @@
 // Sharing crash moments with the project (docs/contracts/play-moments.md). Off until the player
-// turns it on. Moments are posted one at a time in the background; trouble is retried with
+// turns it on, and off in every tab as soon as it is turned off in one. Moments are posted one at a time in the background; trouble is retried with
 // growing pauses and then dropped without a word, so play is never affected.
 import { createMomentsServer, type MomentsServer, type NetworkDeps } from './moments-server.ts';
 
-/** The localStorage key of the player's choice. */
+/** The localStorage key of the player's choice: `on`, or absent. */
 export const SHARE_KEY = 'ninelives.share';
 /** Pauses before each retry, in ms. One more failure after the last gives up for the visit. */
 export const BACKOFF_MS = [5_000, 15_000, 45_000, 120_000];
@@ -13,7 +13,7 @@ const MAX_QUEUED = 50;
 /** The browser pieces used here, so tests can stand in for them. */
 export interface SharingDeps extends NetworkDeps {
   /** Null when the browser blocks storage. */
-  storage: Pick<Storage, 'getItem' | 'setItem'> | null;
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
 }
 
 /** The choice to share, and sending. */
@@ -25,8 +25,8 @@ export interface Sharing {
   setOn(on: boolean): void;
   /** Queues one new moment's JSON, if sharing is on. */
   share(momentJson: string): void;
-  /** Forgets every moment not yet sent. */
-  dropQueued(): void;
+  /** Takes over the choice another tab made, when `key` is the choice (or all storage). */
+  storageChanged(key: string | null): void;
 }
 
 /** The background queue of moments to post. */
@@ -138,23 +138,30 @@ export function createSharing(deps: SharingDeps): Sharing {
   const checkServer = () => (health ??= server.isThere());
   const outbox = createOutbox(deps, server, checkServer);
   let on = readChoice(deps.storage);
+  const apply = (next: boolean) => {
+    on = next;
+    outbox.revive();
+    if (!next) {
+      outbox.drop();
+    }
+  };
   return {
     checkServer,
     isOn: () => on,
     setOn(next) {
-      on = next;
       writeChoice(deps.storage, next);
-      outbox.revive();
-      if (!next) {
-        outbox.drop();
-      }
+      apply(next);
     },
     share(momentJson) {
       if (on) {
         outbox.add(momentJson);
       }
     },
-    dropQueued: () => outbox.drop(),
+    storageChanged(key) {
+      if (key === SHARE_KEY || key === null) {
+        apply(readChoice(deps.storage));
+      }
+    },
   };
 }
 
@@ -168,7 +175,12 @@ function readChoice(storage: SharingDeps['storage']): boolean {
 
 function writeChoice(storage: SharingDeps['storage'], on: boolean): void {
   try {
-    storage?.setItem(SHARE_KEY, on ? 'on' : 'off');
+    if (on) {
+      storage?.setItem(SHARE_KEY, 'on');
+    } else {
+      // Removing works when storage is full, so off always holds.
+      storage?.removeItem(SHARE_KEY);
+    }
   } catch {
     // storage may be blocked; the choice then lasts for this visit
   }

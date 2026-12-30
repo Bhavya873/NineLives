@@ -1,11 +1,8 @@
-# Contract: play moments (the AI learns from people playing)
+# Contract: play moments (crashes shared from play)
 
 Agreed with the owner on 2026-12-30. Every part below builds to this. Changing it needs a line in `docs/DECISIONS.md`.
 
-When a player crashes, the game keeps the **moment** the car was knocked off balance. The AI practises those moments in two places:
-
-1. **In the browser.** The player's own copy of the policy improves while they play. Nothing leaves the browser.
-2. **For everyone.** Players who agree share their moments. Training on the owner's machine uses them, and the owner approves any new released policy.
+A **moment** is where the car was when it was knocked off balance, before a crash. A player who turns sharing on sends the moments of their crashes. Training on the owner's machine uses them, and the owner approves any new released policy. The game keeps no moment in the browser; practice in the browser was tried and is not in the game (below).
 
 A visitor's moment never changes the shared policy directly.
 
@@ -52,8 +49,8 @@ A moment is **useful** if, flown by the shipped Hybrid, it fails and the AI had 
 
 ## Sharing
 
-- **Off until the player turns it on.** The choice sits beside one plain sentence saying what is sent. It can be turned off at any time.
-- `crates/nl-moments` is a small server with its own container. The game's own site stays static, and nginx forwards `/api/` to the server when `MOMENTS_UPSTREAM` is set. If the server is missing or down, the game is unaffected and the sharing choice is hidden.
+- **Off until the player turns it on.** The choice sits beside one plain sentence saying what is sent. It can be turned off at any time, and turning it off in one tab turns it off in every tab.
+- `crates/nl-moments` is a small server with its own container. The game's own site stays static, and nginx forwards `/api/` to the server when `MOMENTS_UPSTREAM` is set. If the server is missing or down, the game is unaffected and the sharing choice is hidden, unless sharing is already on: then it stays, so the player can turn it off.
 
 | Route | Who | Does |
 |---|---|---|

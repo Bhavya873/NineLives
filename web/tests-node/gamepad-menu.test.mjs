@@ -7,6 +7,7 @@ import { PadButton } from '../src/ui/gamepad-map.ts';
 import { BUTTON_HOP } from '../src/ui/keyboard.ts';
 
 let pressed = [];
+let stickX = 0;
 let stickY = 0;
 globalThis.window = { addEventListener() {} };
 Object.defineProperty(globalThis.navigator, 'getGamepads', {
@@ -14,7 +15,7 @@ Object.defineProperty(globalThis.navigator, 'getGamepads', {
     {
       connected: true,
       mapping: 'standard',
-      axes: [0, stickY, 0, 0],
+      axes: [stickX, stickY, 0, 0],
       buttons: Array.from({ length: 17 }, (_, index) => ({
         pressed: pressed.includes(index),
         value: pressed.includes(index) ? 1 : 0,
@@ -25,6 +26,7 @@ Object.defineProperty(globalThis.navigator, 'getGamepads', {
 
 function setup() {
   pressed = [];
+  stickX = 0;
   stickY = 0;
   const log = [];
   const menu = { open: true };
@@ -34,8 +36,9 @@ function setup() {
     inMenu: () => menu.open,
     onMenu: (move) => log.push(move),
   });
-  const poll = (buttons, y = 0) => {
+  const poll = (buttons, y = 0, x = 0) => {
     pressed = buttons;
+    stickX = x;
     stickY = y;
     pollGamepad(pad);
   };
@@ -59,6 +62,21 @@ test('the d-pad and the left stick move, A chooses, B goes back, once per press'
   poll([PadButton.Start]);
 
   assert.deepEqual(log, ['next', 'previous', 'choose', 'back', 'pause']);
+});
+
+test('a diagonal stick is one move, by its larger axis', () => {
+  for (const [y, x, move] of [
+    [1, -0.8, 'next'],
+    [-0.8, 1, 'next'],
+    [-1, 0.8, 'previous'],
+    [0.8, -1, 'previous'],
+  ]) {
+    const { log, poll } = setup();
+
+    poll([], y, x);
+
+    assert.deepEqual(log, [move]);
+  }
 });
 
 test('the A that chose Resume does not hop until pressed again', () => {
