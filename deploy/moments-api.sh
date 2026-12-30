@@ -79,9 +79,11 @@ location /api/ {
     proxy_connect_timeout 2s;
     proxy_read_timeout 30s;
 
-    # The server needs no address or cookie, so none is passed on.
+    # Not passed on: the three headers that carry the visitor's address (X-Real-IP,
+    # X-Forwarded-For, X-Envoy-External-Address) and Cookie. All others are.
     proxy_set_header X-Real-IP "";
     proxy_set_header X-Forwarded-For "";
+    proxy_set_header X-Envoy-External-Address "";
     proxy_set_header Cookie "";
 }
 CONF
