@@ -22,12 +22,15 @@ use crate::events::{CrashCause, SimEvent};
 use crate::forecast::LandingView;
 use crate::input::{BUTTON_CHAOS, InputFrame};
 use crate::landing::LandingQuality;
+use crate::modes::ModesConfig;
 use crate::obs::{Observation, PREV_ACTION_INDEX, observe};
+use crate::play_moment::{MomentMode, PlayMoment};
 use crate::randomization::{EpisodeVariation, ObsNoise, add_state_noise, noise_rng};
 use crate::scenarios::{EpisodeConfig, ScenariosConfig, Stage};
 use crate::spin_axis::SpinAxis;
-use crate::stage_start::{Goal, StagePlan, StageStart, begin_stage};
-use crate::world::{PlaceCarError, World};
+use crate::stage_start::{Goal, StagePlan, StageStart, begin_stage, no_driver};
+use crate::vehicle_config::VehicleConfig;
+use crate::world::{DEFAULT_GROUND_FRICTION, PlaceCarError, World};
 
 /// Where an episode stands after a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,6 +218,48 @@ impl Episode {
         Episode::begin(world, variation, scenarios, &plan, Some(course), seed)
     }
 
+    /// Replays a play moment (docs/contracts/play-moments.md): the car, tank, mode and
+    /// wind as the moment says, on its course, with no driver. The goal (land and hold),
+    /// time limit and crash rules are Stage A's; the seed comes from the moment's id, so
+    /// a moment always replays the same way. The valves start closed.
+    pub fn start_from_moment(
+        vehicle: &VehicleConfig,
+        modes: &ModesConfig,
+        scenarios: &ScenariosConfig,
+        moment: &PlayMoment,
+    ) -> Result<Episode, PlaceCarError> {
+        let mode = match moment.mode {
+            MomentMode::Realistic => modes.realistic,
+            MomentMode::Arcade => modes.arcade,
+        };
+        let variation = EpisodeVariation::none(vehicle, mode);
+        let seed = moment.seed();
+        let course = moment
+            .course
+            .course_spec()
+            .map_err(|error| PlaceCarError::BadCourse(error.to_string()))?;
+        let mut world = match &course {
+            Some(course) => Episode::world_on_course(&variation, course, seed),
+            None => World::new_on_flat_ground(vehicle, mode, DEFAULT_GROUND_FRICTION, seed),
+        };
+        world.set_wind(scenarios.wind.level(moment.wind.level), moment.wind.yaw_rad);
+        world.place_car(
+            moment.position_m,
+            moment.rotation_xyzw,
+            moment.velocity_m_s,
+            moment.spin_rad_s,
+        )?;
+        world.set_air_kg(moment.air_kg);
+        Ok(Episode::around(
+            world,
+            &variation,
+            scenarios,
+            no_driver(Goal::HoldOnWheels),
+            scenarios.time_limit_s(Stage::A),
+            seed,
+        ))
+    }
+
     /// A fresh world on `course` for `variation`.
     fn world_on_course(variation: &EpisodeVariation, course: &CourseSpec, seed: u64) -> World {
         World::new_on_course(
@@ -240,9 +285,28 @@ impl Episode {
         let wind = scenarios.wind.storm.scaled(variation.wind.strength);
         world.set_wind(wind, variation.wind.direction_yaw_rad);
         let stage_start = begin_stage(&mut world, variation, scenarios, plan, course, seed)?;
-        let delayed_throttles = vec![[0.0; NOZZLE_COUNT]; variation.latency_control_steps];
         let limit_s = plan.time_limit_s();
-        Ok(Episode {
+        Ok(Episode::around(
+            world,
+            variation,
+            scenarios,
+            stage_start,
+            limit_s,
+            seed,
+        ))
+    }
+
+    /// A fresh episode around a `world` whose car is already placed.
+    fn around(
+        world: World,
+        variation: &EpisodeVariation,
+        scenarios: &ScenariosConfig,
+        stage_start: StageStart,
+        limit_s: f32,
+        seed: u64,
+    ) -> Episode {
+        let delayed_throttles = vec![[0.0; NOZZLE_COUNT]; variation.latency_control_steps];
+        Episode {
             state: world.car_state(),
             touching: false,
             world,
@@ -258,7 +322,7 @@ impl Episode {
             settle_max_spin_rad_s: variation.vehicle.events.save_max_spin_rad_s,
             obs_noise: variation.obs_noise,
             noise_rng: noise_rng(seed),
-        })
+        }
     }
 
     /// What a controller sees now: the car's state with this episode's sensor noise
