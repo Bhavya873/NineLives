@@ -1,6 +1,10 @@
 # Rust
 target/
 
+# C++ simulator (cpp/), and the log MuJoCo writes beside whatever runs it
+build/
+MUJOCO_LOG.TXT
+
 # Python
 __pycache__/
 *.pyc

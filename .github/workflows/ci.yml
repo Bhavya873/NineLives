@@ -58,6 +58,39 @@ jobs:
       - name: Pytest
         run: .venv/bin/pytest python/tests
 
+  mujoco:
+    # The C++ simulator (cpp/): tests, the same tests under ASan and UBSan, and the drop demo.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: python/requirements-dev.lock
+      - name: Install Python dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -r python/requirements-dev.lock
+          .venv/bin/pip install -e python
+      - name: Build the Rust module (the demo's PD)
+        run: VIRTUAL_ENV=.venv .venv/bin/maturin develop --release -m crates/nl-py/Cargo.toml
+      - name: Build and test
+        run: |
+          cmake -S cpp -B build/cpp -DPython_EXECUTABLE=$PWD/.venv/bin/python
+          cmake --build build/cpp -j "$(nproc)"
+          ctest --test-dir build/cpp --output-on-failure
+      - name: Test under AddressSanitizer and UndefinedBehaviorSanitizer
+        run: |
+          cmake -S cpp -B build/cpp-sanitize -DPython_EXECUTABLE=$PWD/.venv/bin/python \
+            -DNINELIVES_SANITIZE=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build/cpp-sanitize -j "$(nproc)"
+          ctest --test-dir build/cpp-sanitize --output-on-failure
+      - name: Test the drop demo's flight
+        run: PYTHONPATH=build/cpp/python .venv/bin/pytest python/tests/test_mujoco_drop.py
+
   web:
     runs-on: ubuntu-latest
     defaults:
