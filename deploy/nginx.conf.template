@@ -1,8 +1,12 @@
 # Static file server for web/dist (SPEC 11.7). ${PORT} is filled in by the nginx image.
+# /etc/nginx/ninelives/ is written at start-up by deploy/moments-api.sh: /api/ is 404, or
+# forwarded to the sharing server when MOMENTS_UPSTREAM is set.
 types {
     application/wasm wasm;
     font/woff2 woff2;
 }
+
+include /etc/nginx/ninelives/http.conf;
 
 server {
     listen ${PORT};
@@ -26,6 +30,8 @@ server {
         add_header Cache-Control "no-cache";
         try_files $uri $uri/ =404;
     }
+
+    include /etc/nginx/ninelives/api.conf;
 
     location = /healthz {
         access_log off;

@@ -1,5 +1,6 @@
 # Static deploy of the Nine Lives web game (SPEC 11.7): build web/dist, serve it with nginx.
-# No game server or API. Railway builds this file; the container listens on $PORT.
+# No game server. With MOMENTS_UPSTREAM=host:port set, /api/ is forwarded to the sharing
+# server (deploy/moments.Dockerfile). Railway builds this file; it listens on $PORT.
 #
 #   docker build -t ninelives .
 #   docker run --rm -p 8080:8080 -e PORT=8080 ninelives
@@ -29,6 +30,10 @@ RUN npm ci && npm run wasm:release && npm run build && npm run size
 FROM nginx:1.27-alpine
 # nginx expands ${PORT} in templates at start-up (the official image's envsubst step).
 ENV PORT=8080
+# Has the image export the container's DNS servers, which deploy/moments-api.sh needs.
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+COPY deploy/moments-api.sh /docker-entrypoint.d/40-moments-api.sh
+RUN chmod 755 /docker-entrypoint.d/40-moments-api.sh
 COPY deploy/nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/web/dist /usr/share/nginx/html
 EXPOSE 8080

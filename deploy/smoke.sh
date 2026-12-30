@@ -1,17 +1,24 @@
 #!/usr/bin/env bash
 # Smoke test for a running Nine Lives deploy (the Docker image in CI, or Railway later).
-# Usage: deploy/smoke.sh http://localhost:8080
-#        deploy/smoke.sh https://<your-app>.up.railway.app
+# Usage: deploy/smoke.sh <base-url> [off|on|down]
+#        deploy/smoke.sh https://<your-app>.up.railway.app on
+# The second argument says how sharing should behave: off (default, MOMENTS_UPSTREAM unset),
+# on (the sharing server answers) or down (MOMENTS_UPSTREAM set, server away).
+# With `on`, MOMENTS_TOKEN (if set) also checks the owner's download, and SMOKE_RATE_LIMIT=1
+# checks the rate limit (it uses up this client's posts for about a minute).
 # Checks: /healthz says "ok"; / is HTML titled Nine Lives; /viewer.html is 200; the wasm file
 # the game bundle points at is served as application/wasm; /assets/ files are cached for a
-# year as immutable while / is not.
+# year as immutable while / is not; and /api/ (nothing stored: only refused posts).
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-  echo "usage: $0 <base-url>   e.g. $0 http://localhost:8080" >&2
+usage() {
+  echo "usage: $0 <base-url> [off|on|down]   e.g. $0 http://localhost:8080" >&2
   exit 2
-fi
+}
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || usage
 base="${1%/}"
+sharing="${2:-off}"
+case "$sharing" in off | on | down) ;; *) usage ;; esac
 
 fail() {
   echo "FAIL: $1" >&2
@@ -96,5 +103,58 @@ case "$page_cache" in
   *) fail "/ cache-control was '$page_cache', expected no-cache" ;;
 esac
 echo "ok   /assets/ is immutable, / is no-cache"
+
+# 6. Sharing.
+# Prints the status of a POST of $1 to /api/moments; extra arguments go to curl.
+post_status() {
+  local body="$1"
+  shift
+  curl -sS -o /dev/null -w '%{http_code}' --data-binary "$body" "$@" "$base/api/moments"
+}
+expect() {
+  [ "$2" = "$3" ] || fail "$1: HTTP $2, expected $3"
+  echo "ok   $1: $3"
+}
+
+case "$sharing" in
+  off)
+    expect "/api/health without a sharing server" "$(status_of /api/health)" 404
+    expect "posting without a sharing server" "$(post_status '{}')" 404
+    ;;
+  down)
+    code="$(status_of /api/health)"
+    case "$code" in
+      502 | 504) echo "ok   /api/health with the server away: $code" ;;
+      *) fail "/api/health with the server away: HTTP $code, expected 502 or 504" ;;
+    esac
+    ;;
+  on)
+    health="$(curl -sS "$base/api/health")"
+    [ "$health" = "ok" ] || fail "/api/health returned '$health', expected 'ok'"
+    echo "ok   /api/health returns ok"
+    expect "download without a token" "$(status_of /api/moments)" 401
+    expect "a moment that fails the checks" "$(post_status '{}')" 422
+    expect "a body over 1 KB" "$(post_status "$(printf '%2000s' x)")" 413
+    if [ -n "${MOMENTS_TOKEN:-}" ]; then
+      # The token is read from stdin, so it does not show in the process list.
+      code="$(printf 'header = "Authorization: Bearer %s"\n' "$MOMENTS_TOKEN" \
+        | curl -sS -K - -o /dev/null -w '%{http_code}' "$base/api/moments")"
+      expect "download with the token" "$code" 200
+    fi
+    if [ "${SMOKE_RATE_LIMIT:-}" = "1" ]; then
+      # A new X-Real-IP each time must not get round the limit.
+      limited=""
+      for attempt in $(seq 1 40); do
+        code="$(post_status '{}' -H "X-Real-IP: 10.0.0.$attempt")"
+        if [ "$code" = "429" ]; then
+          limited="$attempt"
+          break
+        fi
+      done
+      [ -n "$limited" ] || fail "40 posts in a row were never answered 429"
+      echo "ok   posts are rate limited (429 after $limited more)"
+    fi
+    ;;
+esac
 
 echo "All smoke checks passed for $base"
