@@ -546,6 +546,7 @@ The same store holds the MLflow Model Registry, with one registered model, `nine
 When a player's car is knocked off balance and then crashes, the game keeps the **moment** of the upset so the AI can practise it. The format, its checks, replay, practice, sharing and training are in [`docs/contracts/play-moments.md`](docs/contracts/play-moments.md).
 - `nl_sim::play_moment` owns the type, its checks and its JSON; the limits are in `configs/play.toml`.
 - `Episode::start_from_moment` replays one hands-off from a seed taken from its id, and `nl_control::moment::fly_moment` flies it with a controller.
+- Training: a config's `play_moments` (file, share) starts that share of episodes from shared moments (`nl_sim::play_starts`), chosen by each episode's seed. One moment in five, by id, is held out and makes the extra eval cell `play` (`ninelives.eval_play`), which `ninelives.promote` compares only across the same moments file. The routine is in [`docs/TRAINING.md`](docs/TRAINING.md) "Train on shared moments".
 
 ---
 
