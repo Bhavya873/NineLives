@@ -358,6 +358,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "nl-practice"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "nl-control",
+ "nl-policy",
+ "nl-sim",
+ "rand",
+ "rand_chacha",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "nl-py"
 version = "0.1.0"
 dependencies = [
