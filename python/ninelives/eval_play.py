@@ -24,16 +24,19 @@ from ninelives_sim import fly_play_moments
 log = logging.getLogger(__name__)
 
 PLAY_CELL = "play"
+# The fewest held-out moments the cell may be scored on. It counts as much as any other
+# cell in the keep rule's mean, so a handful of moments must not decide a promotion.
+MIN_HELD_OUT = 20
 
 
 def evaluate_play(controller: str, moments: MomentFile, policy: Path) -> dict[str, Any]:
     """The report of `controller` on the held-out moments of `moments`, each replayed in
     its own mode. `policy` is the exported policy file the AI and Hybrid load."""
     held_out = moments.held_out()
-    if not held_out:
+    if len(held_out) < MIN_HELD_OUT:
         raise SystemExit(
-            f"{moments.path} has no held-out moment among its {len(moments.moments)}; "
-            "the play cell needs more moments"
+            f"{moments.path} has {len(held_out)} held-out moments among its "
+            f"{len(moments.moments)}; the play cell needs at least {MIN_HELD_OUT}"
         )
     policy_json = policy.read_text() if controller in ("ai", "hybrid") else None
     config = load_sim_config()

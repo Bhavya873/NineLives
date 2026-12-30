@@ -175,6 +175,30 @@ def play_report(moments, out) -> object:
     return out / "eval_hybrid_play.json"
 
 
+def held_out_file(folder, count):
+    """A moments file with exactly `count` held-out made-up moments."""
+    held_out = parse_moments(made_up_jsonl(300))
+    held_out = [m for m in held_out if int(m.moment_id, 16) % 5 == 0][:count]
+    path = folder / "held_out.jsonl"
+    path.write_text(as_jsonl(held_out))
+    return path
+
+
+def test_too_few_held_out_moments_are_not_scored(tmp_path):
+    moments = held_out_file(tmp_path, 19)
+
+    with pytest.raises(SystemExit, match="has 19 held-out moments.*at least 20"):
+        play_report(moments, tmp_path / "out")
+
+    assert not (tmp_path / "out").exists()
+
+
+def test_20_held_out_moments_are_enough(tmp_path):
+    report = play_report(held_out_file(tmp_path, 20), tmp_path / "out")
+
+    assert json.loads(report.read_text())["summary"]["episodes"] == 20
+
+
 def test_the_play_cell_flies_only_held_out_moments_and_names_the_file(tmp_path):
     moments = made_up_file(tmp_path)
 
@@ -191,7 +215,7 @@ def test_promote_compares_play_cells_only_on_the_same_moments(tmp_path):
     first = play_report(made_up_file(tmp_path), tmp_path / "first")
     other = tmp_path / "other"
     other.mkdir()
-    second = play_report(made_up_file(other, 40), other)
+    second = play_report(made_up_file(other, 160), other)
 
     best = read_side([first])
 

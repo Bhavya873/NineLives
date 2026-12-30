@@ -31,8 +31,9 @@ def made_up_jsonl(count: int = 30) -> str:
     return "".join(f"{made_up_line(number)}\n" for number in range(count))
 
 
-def made_up_file(folder: Path, count: int = 30) -> Path:
-    """A moments file of made-up moments in `folder`."""
+def made_up_file(folder: Path, count: int = 150) -> Path:
+    """A moments file of made-up moments in `folder`: by default enough held-out ones for
+    the `play` cell."""
     path = folder / "made_up_moments.jsonl"
     path.write_text(made_up_jsonl(count))
     return path
