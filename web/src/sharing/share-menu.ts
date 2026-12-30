@@ -7,7 +7,7 @@ import { createSharing, type Sharing } from './sharing.ts';
 export interface ShareMenu {
   /** Call on a crash. `takeMoment` is called only with sharing on. Never throws. */
   crashed(takeMoment: () => string | undefined): void;
-  /** Call when the pause menu opens: checks for the server once and redraws. */
+  /** Call when the pause menu opens: checks for the server and redraws. */
   menuOpened(): Promise<void>;
 }
 
@@ -15,28 +15,34 @@ export interface ShareMenu {
 export interface ShareMenuParts {
   sharing: Sharing;
   createPanel: (setOn: (on: boolean) => void) => (view: ShareView) => void;
-  /** Reports the storage keys other tabs change (null: all of them). */
-  onStorage: (listener: (key: string | null) => void) => void;
+  /** The window: hears other tabs (`storage`) and its own return (`pageshow`). */
+  page: Pick<EventTarget, 'addEventListener'>;
 }
 
 /** Joins the choice, the switch and the other tabs. */
-export function createShareMenu({ sharing, createPanel, onStorage }: ShareMenuParts): ShareMenu {
-  let serverFound = false;
+export function createShareMenu({ sharing, createPanel, page }: ShareMenuParts): ShareMenu {
   const show = () => {
     if (sharing.isOn()) {
       // Shown even without a server, so it can always be turned off.
       draw('on');
     } else {
-      draw(serverFound ? 'off' : 'hidden');
+      draw(sharing.serverFound() ? 'off' : 'hidden');
     }
   };
   const draw = createPanel((on) => {
     sharing.setOn(on);
     show();
   });
-  onStorage((key) => {
+  const follow = (key: string | null) => {
     sharing.storageChanged(key);
     show();
+  };
+  page.addEventListener('storage', (event) => follow((event as StorageEvent).key));
+  // A page restored from the back/forward cache may have missed a `storage` event.
+  page.addEventListener('pageshow', (event) => {
+    if ((event as PageTransitionEvent).persisted) {
+      follow(null);
+    }
   });
   show();
   return {
@@ -54,7 +60,7 @@ export function createShareMenu({ sharing, createPanel, onStorage }: ShareMenuPa
       }
     },
     async menuOpened() {
-      serverFound = await sharing.checkServer();
+      await sharing.checkServer();
       show();
     },
   };
@@ -79,6 +85,6 @@ export function startShareMenu(): ShareMenu {
       clearTimeout: (timer) => window.clearTimeout(timer as number),
     }),
     createPanel: createSharePanel,
-    onStorage: (listener) => window.addEventListener('storage', (event) => listener(event.key)),
+    page: window,
   });
 }

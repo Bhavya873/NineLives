@@ -1,6 +1,7 @@
 // Sharing crash moments with the project (docs/contracts/play-moments.md). Off until the player
-// turns it on, and off in every tab as soon as it is turned off in one. Moments are posted one at a time in the background; trouble is retried with
-// growing pauses and then dropped without a word, so play is never affected.
+// turns it on, and off in every tab as soon as it is turned off in one. Moments are posted one at
+// a time in the background; trouble is retried with growing pauses and then dropped without a
+// word, so play is never affected.
 import { createMomentsServer, type MomentsServer, type NetworkDeps } from './moments-server.ts';
 
 /** The localStorage key of the player's choice: `on`, or absent. */
@@ -18,8 +19,10 @@ export interface SharingDeps extends NetworkDeps {
 
 /** The choice to share, and sending. */
 export interface Sharing {
-  /** Asks the server once whether it is there. */
+  /** Asks whether the server is there. A yes is kept for the visit; a no is asked again. */
   checkServer(): Promise<boolean>;
+  /** The answer of the newest check that has finished. */
+  serverFound(): boolean;
   isOn(): boolean;
   /** Remembers the choice. Turning it off stops everything waiting or being sent. */
   setOn(on: boolean): void;
@@ -131,11 +134,29 @@ function createOutbox(
   };
 }
 
+/** One health check at a time: callers share it, and only success is remembered. */
+function createHealthCheck(server: MomentsServer): Pick<Sharing, 'checkServer' | 'serverFound'> {
+  let found = false;
+  let check: Promise<boolean> | null = null;
+  return {
+    checkServer() {
+      check ??= server.isThere().then((there) => {
+        found = there;
+        if (!there) {
+          check = null;
+        }
+        return there;
+      });
+      return check;
+    },
+    serverFound: () => found,
+  };
+}
+
 /** The player's sharing choice and the queue it controls. */
 export function createSharing(deps: SharingDeps): Sharing {
   const server = createMomentsServer(deps);
-  let health: Promise<boolean> | null = null;
-  const checkServer = () => (health ??= server.isThere());
+  const { checkServer, serverFound } = createHealthCheck(server);
   const outbox = createOutbox(deps, server, checkServer);
   let on = readChoice(deps.storage);
   const apply = (next: boolean) => {
@@ -147,6 +168,7 @@ export function createSharing(deps: SharingDeps): Sharing {
   };
   return {
     checkServer,
+    serverFound,
     isOn: () => on,
     setOn(next) {
       writeChoice(deps.storage, next);
