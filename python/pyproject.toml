@@ -30,9 +30,13 @@ dev = [
     "ninelives[tracking]",
     "cma>=4",
     "maturin>=1.15,<2",
+    # The car's URDF tests and picture (assets/car/). The URDF importer and MjSpec used
+    # there are as in 4.2.
+    "mujoco>=4.2,<4.3",
     # ONNX export of the policy and its parity test (SPEC §9.12).
     "onnx>=1.22",
     "onnxruntime>=1.27",
+    "pillow>=13",
     "pytest>=9",
     "ruff>=0.17",
 ]

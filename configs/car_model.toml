@@ -1,0 +1,22 @@
+# Parts of the car that only the URDF needs (python/ninelives/car_urdf.py). The game's
+# Rapier wheels are massless rays, so these are not in vehicle.toml. Starting values.
+#
+# Masses and hub size are from Project Chrono's sedan model (BSD-3-Clause), at commit
+# eda8503dd7df4b36c7d4fd31ffe4ca19270b9943, under data/vehicle/sedan/:
+# https://github.com/projectchrono/chrono/tree/eda8503dd7df4b36c7d4fd31ffe4ca19270b9943/data/vehicle/sedan
+# Its wheel (0.229 m rim radius, 0.245 m wide tyre) is close to ours.
+
+[wheel]
+# Tyre 11.5 kg (tire/Sedan_Pac02Tire.json) + rim 13.2 kg (wheel/Sedan_Wheel.json).
+mass_kg = 24.7
+# Tyre width and rim radius of the game's car (web/src/render/car-mesh.ts).
+width_m = 0.26
+rim_radius_m = 0.23
+
+[hub]
+# Per corner: spindle 1.103 kg + upright 3.201 kg (suspension/Sedan_MultiLink.json).
+# The source gives no brake mass, so brakes stay part of the chassis.
+mass_kg = 4.304
+# The source's spindle cylinder.
+radius_m = 0.1
+width_m = 0.03

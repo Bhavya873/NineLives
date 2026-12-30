@@ -136,6 +136,10 @@ ninelives/
 │   │   ├── export.py          # SB3 model + VecNormalize → models/policy.json; --onnx
 │   │   ├── onnx_policy.py     # policy JSON → ONNX
 │   │   ├── onnx_parity.py     # ONNX vs Rust → results/onnx_parity.json
+│   │   ├── car_config.py      # reads and checks what the car URDF is built from
+│   │   ├── car_shape.py       # the URDF car's visual boxes
+│   │   ├── car_urdf.py        # configs → assets/car/car.urdf
+│   │   ├── car_picture.py     # car URDF → docs/images/car-urdf.png
 │   │   └── charts.py          # README charts from results/
 │   └── tests/
 ├── web/
@@ -144,10 +148,12 @@ ninelives/
 │   └── src/ (main.ts, render/, hud/, input/, wasm/)
 ├── configs/
 │   ├── vehicle.toml           # chassis, wheels, nozzles, tank
+│   ├── car_model.toml         # wheel and hub mass and size, for the URDF only
 │   ├── modes.toml             # realistic, arcade
 │   ├── reward.toml            # reward weights
 │   ├── scenarios.toml         # stage spawn distributions, domain randomization
 │   └── train/*.yaml           # PPO hyperparameters per run
+├── assets/car/car.urdf        # generated car description for MuJoCo (never edited by hand)
 ├── courses/
 │   ├── gauntlet.json          # the demo course
 │   └── pieces.json            # piece catalogue for procedural training courses
