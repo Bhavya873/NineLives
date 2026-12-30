@@ -86,6 +86,7 @@ class NineLivesVecEnv(VecEnv):
         controller: str | None = None,
         randomize_share: float = 1.0,
         survival_bonus: float = 0.0,
+        play_moments: tuple[str, float] | None = None,
     ) -> None:
         config = load_sim_config(
             mode,
@@ -98,6 +99,9 @@ class NineLivesVecEnv(VecEnv):
             randomize_share=randomize_share,
         )
         self.sim = BatchedSim(n_envs, config, seed, threads=min(performance_cores(), n_envs))
+        if play_moments is not None:
+            # (moments as JSON Lines, the share of episodes that start from one).
+            self.sim.set_play_moments(*play_moments)
         # The hover-hack experiment's broken reward (SPEC §9.11): this much per step while
         # the car is upright. 0 for every real run; the reward stays computed in Rust.
         self.survival_bonus = survival_bonus
