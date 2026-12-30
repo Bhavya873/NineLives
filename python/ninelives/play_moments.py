@@ -59,8 +59,19 @@ def is_held_out(moment_id: str) -> bool:
 def parse_moments(text: str) -> tuple[Moment, ...]:
     """The distinct moments of a JSON Lines text, in order of first appearance. Raises
     ValueError naming the first bad line."""
-    moments = {moment_id: Moment(moment_id, line) for moment_id, line in read_play_moments(text)}
+    try:
+        read = read_play_moments(text)
+    except ValueError as error:
+        # The message quotes the text, which came from a server and from strangers.
+        raise ValueError(printable(str(error))) from None
+    moments = {moment_id: Moment(moment_id, line) for moment_id, line in read}
     return tuple(moments.values())
+
+
+def printable(text: str) -> str:
+    """`text` with "?" for every character that is not printable, such as a terminal
+    escape code."""
+    return "".join(character if character.isprintable() else "?" for character in text)
 
 
 def read_moments(path: Path) -> MomentFile:

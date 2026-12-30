@@ -101,6 +101,16 @@ def test_a_bad_download_leaves_the_good_file_alone(server, tmp_path, caplog, cha
     assert list(tmp_path.iterdir()) == [out]
 
 
+def test_the_server_cannot_write_control_characters_to_the_terminal(server, tmp_path):
+    # A field name holding the escape code that turns terminal text red.
+    server.body = '{"\\u001b[31mowned": 1}\n'
+
+    with pytest.raises(SystemExit, match="line 1.*owned") as refusal:
+        pull(server, tmp_path / "moments.jsonl")
+
+    assert str(refusal.value).isprintable()
+
+
 def test_a_redirect_is_refused_and_the_token_goes_nowhere_else(server, tmp_path):
     elsewhere = Server()
     server.status = 302
