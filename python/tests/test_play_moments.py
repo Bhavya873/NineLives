@@ -16,7 +16,7 @@ from ninelives.promote import check_comparable, read_side
 from ninelives.run_files import DEFAULT_POLICY_PATH
 from ninelives.run_tracking import open_store
 from ninelives.sim_config import CONFIGS_DIR, load_sim_config
-from ninelives.train import train
+from ninelives.train import make_vec_env, train
 from ninelives.train_config import load_train_config
 from ninelives_sim import BatchedSim, policy_actions, text_hash
 
@@ -173,6 +173,25 @@ def test_a_tiny_run_trains_with_moments_and_records_only_their_hash_and_count(tm
     assert [json.loads(line) for line in lines] == [{"steps": 0, **read_moments(moments).record()}]
     [version] = open_store(tmp_path / "store")[0].search_model_versions("")
     assert version.tags[PLAY_TAG] == "true"
+
+
+def test_no_held_out_moment_reaches_the_training_environments(tmp_path, monkeypatch):
+    moments = read_moments(made_up_file(tmp_path))
+    config = load_train_config(train_config(tmp_path, {"file": str(moments.path), "share": 0.5}))
+    given: dict = {}
+
+    class RecordingEnv:
+        def __init__(self, *args, **settings):
+            given.update(settings)
+
+    monkeypatch.setattr("ninelives.train.NineLivesVecEnv", RecordingEnv)
+    make_vec_env(config)
+
+    lines, _ = given["play_moments"]
+    reached = {moment.moment_id for moment in parse_moments(lines)}
+    assert moments.held_out()
+    assert not reached & {moment.moment_id for moment in moments.held_out()}
+    assert reached == {moment.moment_id for moment in moments.training()}
 
 
 def play_report(moments, out) -> object:
