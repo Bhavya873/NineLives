@@ -195,6 +195,7 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="paused-title"
+      tabindex="-1"
       hidden
     >
       <div id="paused-main">
@@ -208,46 +209,20 @@
           <button type="button" id="paused-motion" aria-pressed="true">Motion stunts: on</button>
         </div>
       </div>
-      <!-- Learning from crashes (src/learning): filled in and wired by learning-panel.ts. -->
-      <div id="learning" role="group" aria-labelledby="learning-title">
-        <h3 id="learning-title" class="tile-label">Learning from crashes</h3>
-        <p id="learning-count">Counting saved crashes</p>
-        <div id="learning-practice" hidden>
-          <p id="learning-status"></p>
-          <div id="learning-test" hidden>
-            <p class="tile-label">Saved in unpractised replays</p>
-            <dl>
-              <div>
-                <dt>Before</dt>
-                <dd id="learning-before" class="num"></dd>
-              </div>
-              <div>
-                <dt>Now</dt>
-                <dd id="learning-after" class="num"></dd>
-              </div>
-            </dl>
-            <p id="learning-verdict"></p>
-          </div>
-        </div>
-        <div id="learning-actions" class="learning-row">
-          <button type="button" id="learning-reset" hidden>Reset the AI</button>
-          <button type="button" id="learning-delete" disabled>Delete saved crashes</button>
-        </div>
-        <div id="learning-confirm" role="group" aria-labelledby="learning-question" hidden>
-          <p id="learning-question"></p>
-          <div class="learning-row">
-            <button type="button" id="learning-yes" class="primary"></button>
-            <button type="button" id="learning-no"></button>
-          </div>
-        </div>
-        <p id="learning-notice" role="status"></p>
-        <div id="learning-sharing" hidden>
-          <button type="button" id="learning-share" role="switch" aria-checked="false">
-            <span>Share new crashes</span>
-            <span id="learning-share-state" aria-hidden="true">Off</span>
-          </button>
-          <p id="learning-sentence"></p>
-        </div>
+      <!-- Sharing crashes (src/sharing): filled in and wired by share-panel.ts. -->
+      <div id="sharing" role="group" aria-labelledby="sharing-title" hidden>
+        <h3 id="sharing-title" class="tile-label">Sharing crashes</h3>
+        <button
+          type="button"
+          id="share-switch"
+          role="switch"
+          aria-checked="false"
+          aria-describedby="share-sentence"
+        >
+          <span>Share new crashes</span>
+          <span id="share-state" aria-hidden="true">Off</span>
+        </button>
+        <p id="share-sentence"></p>
       </div>
     </section>
     <section

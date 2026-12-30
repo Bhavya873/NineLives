@@ -18,12 +18,9 @@ export function moveFocus(menu: HTMLElement, step: 1 | -1): void {
   all[(from + step + all.length) % all.length]?.focus(options);
 }
 
-/** Presses the focused control; with none focused, focuses the first. */
+/** Presses the focused control; with none focused, does nothing. */
 export function pressFocused(menu: HTMLElement): void {
-  const focused = controls(menu).find((element) => element === document.activeElement);
-  if (focused) {
-    focused.click();
-  } else {
-    moveFocus(menu, 1);
-  }
+  controls(menu)
+    .find((element) => element === document.activeElement)
+    ?.click();
 }

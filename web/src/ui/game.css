@@ -353,7 +353,7 @@ a {
   font-size: var(--text-s);
 }
 
-/* Esc: the game stops until Esc again. Two parts: the pause lines, then the learning controls,
+/* Esc: the game stops until Esc again. Two parts: the pause lines, then the sharing switch,
    side by side where the window is too short to stack them. It scrolls if still too tall. */
 #paused {
   --glass-tint: 0.82;
@@ -372,6 +372,10 @@ a {
   text-align: center;
   pointer-events: auto;
   touch-action: pan-y;
+}
+/* The panel itself takes focus when a gamepad opens it: no ring around the whole card. */
+#paused:focus {
+  outline: none;
 }
 #paused h2 {
   margin: 0;
@@ -495,72 +499,32 @@ a {
   font-weight: 600;
 }
 
-/* The learning section of the pause menu: plain lines and rows, split off by one rule. */
-#learning {
+/* The sharing section of the pause menu: a heading, the switch and its sentence under a rule. */
+#sharing {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   width: 22rem;
   max-width: 100%;
   padding-top: 16px;
   border-top: 1px solid rgb(var(--bone-rgb) / 0.25);
   text-align: left;
 }
-#learning h3,
-#learning p,
-#learning dl,
-#learning dd {
+#sharing h3,
+#sharing p {
   margin: 0;
 }
-#learning-practice,
-#learning-test,
-#learning-confirm,
-#learning-sharing {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-#learning-practice {
-  gap: 12px;
-}
-#learning-test dl {
-  display: flex;
-  gap: 32px;
-}
-#learning-test dl div {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-#learning-test dd {
-  font-size: var(--text-m);
-}
-.learning-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-#learning button {
-  min-height: 40px;
-  padding: 6px 14px;
-  font-size: var(--text-s);
-}
-#learning button:disabled {
-  border-color: var(--slate-line);
-  color: var(--sand-soft);
-  cursor: default;
-}
-#learning-notice:empty {
-  display: none;
-}
 /* The switch is a full-width row: its name, then On or Off. */
-#learning button#learning-share {
+#sharing button {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  min-height: 40px;
+  padding: 6px 14px;
+  font-size: var(--text-s);
 }
-#learning-sentence {
+#share-sentence {
   line-height: 1.35;
 }
 @media (max-height: 560px) and (min-width: 700px) {
@@ -574,23 +538,11 @@ a {
   #paused-main {
     width: 19rem;
   }
-  #learning {
-    gap: 8px;
+  #sharing {
     width: 24rem;
     padding: 0 0 0 24px;
     border-top: 0;
     border-left: 1px solid rgb(var(--bone-rgb) / 0.25);
-  }
-  #learning-practice {
-    gap: 6px;
-  }
-  #learning-test {
-    gap: 4px;
-  }
-  #learning-confirm {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
   }
 }
 

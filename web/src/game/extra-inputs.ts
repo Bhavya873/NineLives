@@ -23,7 +23,8 @@ import type { StuntCodeValue } from './stunt-requests.ts';
 /** What the game offers to the input devices. */
 export interface GameActions {
   requestStunt: (code: StuntCodeValue) => void;
-  togglePause: () => void;
+  /** `pad` when a gamepad asks, so an opening menu focuses no control. */
+  togglePause: (by?: 'pad') => void;
   /** The X key: a drop test. */
   dropTest: () => void;
   /** The V key. */
@@ -103,7 +104,7 @@ export function startExtraInputs(actions: GameActions): ExtraInputs {
 
   const pad = createGamepad({
     onStunt: actions.requestStunt,
-    onPause: actions.togglePause,
+    onPause: () => actions.togglePause('pad'),
     inMenu: actions.isPaused,
     onMenu: actions.onPauseMenu,
   });
