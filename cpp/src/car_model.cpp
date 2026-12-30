@@ -90,7 +90,9 @@ void add_free_joint(mjSpec& spec) {
 }
 
 void set_tyre(mjSpec& spec, std::size_t wheel, float friction_slip) {
-    const mjsBody& link = body(spec, wheel_part("wheel", wheel));
+    // Named: GCC takes a reference returned for a temporary string to be dangling.
+    const std::string link_name = wheel_part("wheel", wheel);
+    const mjsBody& link = body(spec, link_name);
     mjsElement* element = mjs_firstChild(&link, mjOBJ_GEOM, 0);
     for (; element != nullptr; element = mjs_nextChild(&link, element, 0)) {
         mjsGeom* geom = mjs_asGeom(element);
@@ -104,7 +106,7 @@ void set_tyre(mjSpec& spec, std::size_t wheel, float friction_slip) {
         geom->priority = 1;
         return;
     }
-    throw Error("car URDF: " + wheel_part("wheel", wheel) + " has no collision cylinder");
+    throw Error("car URDF: " + link_name + " has no collision cylinder");
 }
 
 // One actuator per thruster: its control is the push in newtons along the nozzle's +X.
