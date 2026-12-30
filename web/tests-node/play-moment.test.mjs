@@ -4,7 +4,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { crashFromADrop, momentId, newGame } from './load-wasm.mjs';
+import { momentId, newGame } from './load-wasm.mjs';
+
+const NO_INPUT = new Uint8Array(4);
+
+/** Runs drop tests with the thrusters off until one ends in a crash with a moment. */
+function crashFromADrop(game) {
+  game.set_controller('off');
+  for (let seed = 0n; seed < 20n; seed += 1n) {
+    game.drop_test(seed);
+    for (let tick = 0; tick < 600; tick += 1) {
+      game.tick(NO_INPUT);
+      if (game.is_crashed()) {
+        const moment = game.take_crash_moment();
+        if (moment !== undefined) return moment;
+        break;
+      }
+    }
+  }
+  return assert.fail('no drop test ended in a crash');
+}
 
 test('a crash after an upset gives its moment once, as JSON with a stable id', () => {
   const game = newGame();

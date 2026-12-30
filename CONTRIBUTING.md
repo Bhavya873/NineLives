@@ -9,7 +9,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 - `crates/nl-sim` holds the world, vehicle, thrusters, tank, modes, courses, events, obs, reward, scenarios and driver bot.
 - `crates/nl-control` holds the Controller trait, Off, Manual, Pd and thruster allocation.
 - `crates/nl-policy` loads the policy JSON and runs the MLP forward pass.
-- `crates/nl-practice` practises a player's crash moments on their copy of the policy (SPEC §9.14).
+- `crates/nl-practice` practises a player's crash moments on their copy of the policy (SPEC §9.14). It is not in the game.
 - `crates/nl-py` is the PyO3 module `ninelives_sim` (BatchedSim).
 - `crates/nl-wasm` is the wasm-bindgen `Game` API.
 - `crates/nl-moments` is the optional server that stores shared play moments; `deploy/` holds its image and the nginx setup.

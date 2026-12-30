@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::course::{BoundsSpec, CourseError, CourseSpec};
+use crate::modes::{DEFAULT_MODES_TOML, ModesConfig, ModesConfigError};
 use crate::provenance::{default_physics_hash, text_hash, text_hash_value};
 use crate::wind::WindLevel;
 use crate::world::World;
@@ -90,7 +91,9 @@ pub struct MomentWind {
 }
 
 /// One play moment, in world coordinates and SPEC §4 frames. `from_json` and `of_world`
-/// only give moments that pass every check; the field order is the canonical JSON's.
+/// only give moments that pass every check and are canonical: what a replay ignores has
+/// one value, so moments that fly the same way share an id. The field order is the
+/// canonical JSON's.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PlayMoment {
     /// The format version, `PLAY_MOMENT_VERSION`.
@@ -132,6 +135,10 @@ pub enum PlayMomentError {
         field: &'static str,
         problem: String,
     },
+
+    /// The built-in modes.toml is broken.
+    #[error(transparent)]
+    Modes(#[from] ModesConfigError),
 
     /// The built-in play.toml is broken.
     #[error("play.toml: {0}")]
@@ -279,7 +286,7 @@ impl PlayMoment {
         })
     }
 
-    /// Every value check of the contract, then the rotation normalised.
+    /// Every value check of the contract, then the canonical form.
     fn checked(mut self, config: &PlayConfig) -> Result<PlayMoment, PlayMomentError> {
         if self.v != PLAY_MOMENT_VERSION {
             let problem = format!("is {}; this build reads {PLAY_MOMENT_VERSION}", self.v);
@@ -294,7 +301,49 @@ impl PlayMoment {
         self.check_finite()?;
         self.check_limits(config)?;
         self.normalise_rotation()?;
+        self.canonicalise()?;
         Ok(self)
+    }
+
+    /// Gives one value to whatever `Episode::start_from_moment` ignores, and to numbers
+    /// that are written differently but mean the same motion.
+    fn canonicalise(&mut self) -> Result<(), PlayMomentError> {
+        // With unlimited air no thrust, Hop, controller or observation reads the tank.
+        let modes = ModesConfig::from_toml_str(DEFAULT_MODES_TOML)?;
+        let mode = match self.mode {
+            MomentMode::Realistic => modes.realistic,
+            MomentMode::Arcade => modes.arcade,
+        };
+        if mode.unlimited_air {
+            self.air_kg = mode.tank_capacity_kg;
+        }
+        // With the wind off there is no speed and no gust, so no direction.
+        if self.wind.level == WindLevel::Off {
+            self.wind.yaw_rad = 0.0;
+        }
+        // q and -q are one rotation: keep the one whose first non-zero part, w first,
+        // is positive.
+        let [x, y, z, w] = self.rotation_xyzw;
+        let lead = [w, x, y, z].into_iter().find(|&part| part != 0.0);
+        if lead.is_some_and(|part| part < 0.0) {
+            self.rotation_xyzw = self.rotation_xyzw.map(|part| -part);
+        }
+        self.forget_zero_signs();
+        Ok(())
+    }
+
+    /// Turns every -0.0 into 0.0, which is written, and so named, differently.
+    fn forget_zero_signs(&mut self) {
+        let vectors = self
+            .position_m
+            .iter_mut()
+            .chain(&mut self.velocity_m_s)
+            .chain(&mut self.spin_rad_s)
+            .chain(&mut self.rotation_xyzw);
+        for value in vectors.chain([&mut self.wind.yaw_rad, &mut self.air_kg]) {
+            // IEEE 754: -0.0 + 0.0 is 0.0, and every other number is unchanged.
+            *value += 0.0;
+        }
     }
 
     fn check_finite(&self) -> Result<(), PlayMomentError> {

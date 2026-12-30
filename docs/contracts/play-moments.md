@@ -24,6 +24,11 @@ A visitor's moment never changes the shared policy directly.
 - It holds no name, account, address, time, device or input history.
 - **Checks**, all in one Rust function with an error that names the field: known version, course, mode and wind level; this build's `physics_hash`; finite numbers; a unit rotation (within 1e-3, then normalised); position inside the course's bounds; speed, spin and air inside limits kept in `configs/play.toml`; at most 1 KB; no unknown fields.
 - **Id:** the existing `text_hash` of the canonical JSON the Rust type writes. The same moment always has the same id.
+- **Canonical values,** set when a moment is captured and again when it is read, so that moments a replay cannot tell apart share an id and never sit on both sides of a split:
+  - `air_kg` is the mode's tank capacity when that mode has unlimited air (Arcade), where nothing reads the tank. It is still checked first.
+  - `wind.yaw_rad` is 0 with the wind off, where there is no speed or gust.
+  - `rotation_xyzw` and its negative are one rotation: the first non-zero part, `w` first, then `x`, `y`, `z`, is positive.
+  - `-0.0` is written `0.0`.
 
 ## Replaying a moment
 
@@ -35,7 +40,7 @@ A moment is **useful** if, flown by the shipped Hybrid, it fails and the AI had 
 
 ## Practice in the browser
 
-`crates/nl-practice` holds the learner: plain Rust, seeded, no browser types, tested natively and shared by the wasm binding and the native experiment.
+`crates/nl-practice` holds the learner: plain Rust, seeded, no browser types, tested and measured natively.
 
 - It changes only the policy's last layer, by small seeded random changes, and keeps what scores better. A different simple method is allowed if the experiment shows it is better.
 - Moments are split into practice and held-out by id. A moment is never in both; neither are its nudged copies.
@@ -43,7 +48,7 @@ A moment is **useful** if, flown by the shipped Hybrid, it fails and the AI had 
 - One `step` does a bounded amount of work, so a worker can stop at any time.
 - `results/practice_gain.json` records the gain, the ordinary-start change and the time for at least 5 seeds. **If practice does not give a real gain, the feature ships switched off and the docs say why.**
 
-**Result, 2026-12-30: no real gain, so it is not in the game.** `nl-practice` and its experiment stay for a later try. The wasm binding, the stored crashes and the policy controls are left out: a player gets no control that does nothing, and the browser keeps no crash that nobody uses.
+**Result, 2026-12-30: no real gain, so it is not in the game.** `nl-practice` and its experiment stay for a later try. The wasm binding, the stored crashes and the policy controls are left out: a player gets no control that does nothing, and the browser keeps no crash that nobody uses. Before any retry, fix the guard: 300 ordinary starts let through versions that lose up to 11 of 1,000 Stage A starts.
 
 ## Sharing
 

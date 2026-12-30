@@ -33,7 +33,6 @@ mod course;
 pub mod crowd;
 mod eval;
 mod moment;
-mod practice;
 
 /// Number of floats in one pose: position x, y, z then quaternion x, y, z, w.
 pub(crate) const FLOATS_PER_POSE: usize = 7;

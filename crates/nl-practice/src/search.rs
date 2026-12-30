@@ -1,6 +1,6 @@
 //! The search step: a small seeded random change to the policy's last layer, one of
-//! three ways. `LastLayer` is the one the game uses; the others are kept so that the
-//! experiment (`results/practice_gain.json`) can be run again.
+//! three ways. `LastLayer` is the default; the others are kept so that the experiment
+//! (`results/practice_gain.json`) can be run again.
 
 use nl_policy::LastLayer;
 use rand::RngExt;
