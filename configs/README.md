@@ -5,6 +5,7 @@ Tunable numbers live here, not in code (CONTRIBUTING.md, golden rule 6).
 | File | Arrives in | Holds |
 |---|---|---|
 | `vehicle.toml` | M1 | chassis, wheels, suspension, drive |
+| `car_model.toml` | after v1 | wheel and hub mass and size, for the URDF only |
 | `modes.toml` | M3 | Realistic and Arcade parameters |
 | `controllers.toml` | M4 | PD gains, thruster allocation weights |
 | `scenarios.toml` | M4 | training stage spawn ranges (A–E), driver bot, domain randomization |
