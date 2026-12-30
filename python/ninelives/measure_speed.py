@@ -22,12 +22,13 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import torch
 from stable_baselines3.common.callbacks import BaseCallback
@@ -38,6 +39,8 @@ from ninelives.provenance import git_sha
 from ninelives.sim_config import REPO_ROOT
 from ninelives.train import make_vec_env, new_run
 from ninelives.train_config import TrainConfig, load_train_config
+
+Result = TypeVar("Result")
 
 # The repeats of one car count agree when (max − min) / median is at most this.
 ALLOWED_SPREAD = 0.10
@@ -146,13 +149,11 @@ def measure_once(
     }
 
 
-def measure_in_fresh_process(
-    config_path: Path, cars: int, min_steps: int, torch_threads: int | None = None
-) -> dict[str, Any]:
-    """`measure_once` in its own newly started interpreter."""
+def run_in_fresh_process(function: Callable[..., Result], *args: object) -> Result:
+    """`function(*args)` in its own newly started interpreter."""
     context = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(max_workers=1, mp_context=context) as pool:
-        return pool.submit(measure_once, config_path, cars, min_steps, torch_threads).result()
+        return pool.submit(function, *args).result()
 
 
 def summarize(cars: int, repeats: list[dict[str, Any]]) -> dict[str, Any]:
@@ -321,7 +322,7 @@ def main(argv: list[str] | None = None) -> int:
     # Repeats outside, car counts inside: slow drift of the machine hits every count.
     for repeat in range(args.repeats):
         for cars in args.cars:
-            run = measure_in_fresh_process(args.config, cars, args.min_steps)
+            run = run_in_fresh_process(measure_once, args.config, cars, args.min_steps)
             repeats[cars].append(run)
             print(
                 f"repeat {repeat + 1}/{args.repeats}, {cars} cars: "

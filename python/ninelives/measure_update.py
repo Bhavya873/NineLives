@@ -22,8 +22,9 @@ from ninelives.measure_speed import (
     WARMUP_UPDATES,
     at_least,
     machine_details,
-    measure_in_fresh_process,
+    measure_once,
     recorded_path,
+    run_in_fresh_process,
     settings,
 )
 from ninelives.provenance import git_sha
@@ -126,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     # Repeats outside, thread counts inside: slow drift of the machine hits every count.
     for repeat in range(args.repeats):
         for count in counts:
-            run = measure_in_fresh_process(args.config, args.cars, args.min_steps, count)
+            run = run_in_fresh_process(measure_once, args.config, args.cars, args.min_steps, count)
             repeats[count].append(run)
             print(
                 f"repeat {repeat + 1}/{args.repeats}, {count} threads: update "
