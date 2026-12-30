@@ -104,7 +104,8 @@ jobs:
           npm run size
 
   docker:
-    # Builds the root Dockerfile (the image Railway builds) and checks that it serves the game.
+    # Builds both images Railway builds, and checks that the game is served with sharing off,
+    # on, and with the sharing server away.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -119,6 +120,16 @@ jobs:
           tags: ninelives:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Build the sharing server image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/moments.Dockerfile
+          load: true
+          push: false
+          tags: ninelives-moments:ci
+          cache-from: type=gha,scope=moments
+          cache-to: type=gha,mode=max,scope=moments
       - name: Run the container
         run: docker run -d --name ninelives -p 8080:8080 -e PORT=8080 ninelives:ci
       - name: Wait for /healthz
@@ -132,11 +143,31 @@ jobs:
           done
           echo "/healthz did not answer within 30 s" >&2
           exit 1
-      - name: Smoke test
+      - name: Smoke test, sharing off
         run: deploy/smoke.sh http://localhost:8080
+      - name: Smoke test, sharing on and then the server away
+        run: |
+          export MOMENTS_TOKEN="$(openssl rand -hex 32)"
+          docker network create sharing
+          docker run -d --name moments --network sharing -e MOMENTS_TOKEN ninelives-moments:ci
+          docker run -d --name ninelives-on --network sharing -p 8081:8080 \
+            -e MOMENTS_UPSTREAM=moments:8090 ninelives:ci
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8081/api/health
+          SMOKE_RATE_LIMIT=1 deploy/smoke.sh http://localhost:8081 on
+          docker stop moments
+          deploy/smoke.sh http://localhost:8081 down
+      - name: Smoke test, started while the server's name does not resolve
+        run: |
+          docker run -d --name ninelives-down -p 8082:8080 \
+            -e MOMENTS_UPSTREAM=nothing.invalid:8090 ninelives:ci
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8082/healthz
+          deploy/smoke.sh http://localhost:8082 down
       - name: Container logs (on failure)
         if: failure()
-        run: docker logs ninelives
-      - name: Stop the container
+        run: |
+          for name in ninelives moments ninelives-on ninelives-down; do
+            docker logs "$name" || true
+          done
+      - name: Stop the containers
         if: always()
-        run: docker rm -f ninelives
+        run: docker rm -f ninelives moments ninelives-on ninelives-down
