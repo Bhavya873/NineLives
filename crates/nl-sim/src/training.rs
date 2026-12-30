@@ -15,6 +15,7 @@ use crate::episode::{Episode, EpisodeResult, EpisodeStatus};
 use crate::forecast::LandingView;
 use crate::modes::ModeParams;
 use crate::obs::{OBS_DIM, Observation};
+use crate::play_starts::PlayStarts;
 use crate::randomization::EpisodeVariation;
 use crate::reward::{RewardConfig, RewardTerms, StepSummary, reward_terms};
 use crate::scenarios::{ScenariosConfig, Stage};
@@ -86,6 +87,10 @@ pub struct FinishedEpisode {
     pub level: u32,
     /// How many control steps it lasted.
     pub control_steps: u32,
+    /// The id of the play moment it started from; left out of the JSON for an ordinary
+    /// start.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub play_moment: Option<String>,
 }
 
 /// What happened to the episode during one control step, for the reward.
@@ -106,6 +111,10 @@ pub struct TrainingEnv {
     stage: Stage,
     level: u32,
     episode: Option<Episode>,
+    /// Shared play moments some episodes start from.
+    play: Option<PlayStarts>,
+    /// The id of the moment the running episode started from.
+    play_moment: Option<String>,
     /// What a controller saw with the latest observation: the same noisy car state and
     /// observation (`Episode::controller_view`), so a base controller such as PD can act
     /// on exactly what the policy acted on (residual control).
@@ -130,6 +139,8 @@ impl TrainingEnv {
             stage,
             level: 0,
             episode: None,
+            play: None,
+            play_moment: None,
             view: (CarState::default(), [0.0; OBS_DIM]),
             previous_throttles: [0.0; NOZZLE_COUNT],
             flying_s: 0.0,
@@ -163,6 +174,13 @@ impl TrainingEnv {
         Ok(())
     }
 
+    /// Makes a share of the episodes that start after this begin from a play moment. Such
+    /// an episode runs under Stage A's rules and is reported as Stage A, level 0, with the
+    /// moment's id.
+    pub fn set_play_starts(&mut self, play: PlayStarts) {
+        self.play = Some(play);
+    }
+
     /// The stage and level of the episode with `seed`.
     fn pick_stage(&self, seed: u64) -> (Stage, u32) {
         if let [only] = self.mix.as_slice() {
@@ -178,8 +196,25 @@ impl TrainingEnv {
     /// error there is no running episode until the next successful `reset`.
     pub fn reset(&mut self, seed: u64) -> Result<Observation, PlaceCarError> {
         self.episode = None;
-        let (stage, level) = self.pick_stage(seed);
-        let mut episode = self.start_episode(stage, level, seed)?;
+        let (mut stage, mut level) = self.pick_stage(seed);
+        let moment = self
+            .play
+            .as_ref()
+            .and_then(|play| Some((play, play.pick(seed)?)));
+        let (mut episode, play_moment) = match moment {
+            Some((play, moment)) => {
+                (stage, level) = (Stage::A, 0);
+                let episode = Episode::start_from_moment(
+                    &self.config.vehicle,
+                    play.modes(),
+                    &self.config.scenarios,
+                    moment,
+                )?;
+                (episode, Some(moment.id()))
+            }
+            None => (self.start_episode(stage, level, seed)?, None),
+        };
+        self.play_moment = play_moment;
         self.view = episode.controller_view();
         let observation = self.view.1;
         self.episode = Some(episode);
@@ -337,6 +372,7 @@ impl TrainingEnv {
             stage: self.stage,
             level: self.level,
             control_steps: self.control_steps,
+            play_moment: self.play_moment.clone(),
         })
     }
 }

@@ -79,6 +79,8 @@ struct ResidualJson {
 pub struct SimConfig {
     /// The car, mode, scenarios and reward every environment is built from.
     pub training: TrainingConfig,
+    /// Both presets of modes.toml, for play moments (each replays in its own mode).
+    pub modes: ModesConfig,
     /// The stage every environment starts in.
     pub stage: Stage,
     /// The text of controllers.toml (for PD in `run_eval` and residual control).
@@ -120,6 +122,7 @@ pub fn parse_sim_config(json: &str) -> Result<SimConfig, String> {
             randomize: fields.randomize,
             randomize_share: fields.randomize_share,
         },
+        modes,
         stage,
         controllers_toml: fields.controllers_toml,
         residual,

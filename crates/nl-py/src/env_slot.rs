@@ -8,6 +8,7 @@ use nl_control::{ControlCtx, RESIDUAL_ACTION_COUNT, ResidualPd};
 use nl_sim::conventions::NOZZLE_COUNT;
 use nl_sim::input::InputFrame;
 use nl_sim::obs::Observation;
+use nl_sim::play_starts::PlayStarts;
 use nl_sim::reward::RewardTerms;
 use nl_sim::scenarios::Stage;
 use nl_sim::training::{FinishedEpisode, StageChoice, StepOutcome, TrainingConfig, TrainingEnv};
@@ -142,6 +143,11 @@ impl EnvSlot {
     /// The stage and curriculum level for the episodes this slot starts next.
     pub fn set_stage_and_level(&mut self, stage: Stage, level: u32) {
         self.env.set_stage_and_level(stage, level);
+    }
+
+    /// The play moments some of this slot's next episodes start from.
+    pub fn set_play_starts(&mut self, play: PlayStarts) {
+        self.env.set_play_starts(play);
     }
 
     /// The stages (weights and levels) this slot's next episodes pick from.
