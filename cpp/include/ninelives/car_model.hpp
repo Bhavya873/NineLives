@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <string>
 
 #include "ninelives/config.hpp"
@@ -28,6 +29,8 @@ struct WheelIds {
 struct CarIds {
     int chassis_body;
     int ground_geom;
+    // The chassis' highest collision box.
+    int roof_geom;
     int root_qpos;
     int root_dof;
     int accelerometer_sensor;
@@ -39,10 +42,18 @@ struct CarIds {
     std::array<int, kSteeredWheelCount> steering_qpos;
 };
 
+// MuJoCo's arena and stack for one car. Its default is about 15 MB, too much for hundreds
+// of cars; the most one car used in 3,000 violent drops was 56 KB. Running out is fatal:
+// MuJoCo prints why and ends the process.
+inline constexpr std::size_t kArenaBytes = 1U << 20U;
+
 class CarModel {
 public:
     // `urdf` is the text of assets/car/car.urdf, generated from the same vehicle config.
     CarModel(const std::string& urdf, const VehicleConfig& vehicle);
+    // A separate copy of the compiled model, for another car.
+    CarModel(const CarModel& other);
+    CarModel& operator=(const CarModel&) = delete;
 
     // Not const: the simulator changes spring rates, brakes and steering while running.
     mjModel& mujoco() { return *model_; }

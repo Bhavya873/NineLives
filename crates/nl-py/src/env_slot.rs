@@ -131,13 +131,23 @@ impl EnvSlot {
                 return hybrid.step(&mut self.env, &mut self.seeds, throttle_actions(action));
             }
         };
-        let outcome = outcome.ok_or(NOT_RESET)?;
+        self.close_step(outcome.ok_or(NOT_RESET)?)
+    }
+
+    /// A control step's outcome as the slot reports it, with the next episode started if
+    /// this one ended.
+    pub fn close_step(&mut self, outcome: StepOutcome) -> Result<SlotStep, String> {
         let mut step = slot_step(&outcome);
         if let Some(episode) = outcome.finished {
             let next = self.reset(None)?;
             step.end_episode(outcome.observation, Some(episode), next);
         }
         Ok(step)
+    }
+
+    /// The environment, for a caller that runs its physics steps itself.
+    pub fn env_mut(&mut self) -> &mut TrainingEnv {
+        &mut self.env
     }
 
     /// The stage and curriculum level for the episodes this slot starts next.

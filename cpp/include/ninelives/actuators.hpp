@@ -25,6 +25,8 @@ public:
 
     float air_kg() const { return air_kg_; }
     float air_used_kg() const { return air_used_kg_; }
+    // Seconds since air was last used.
+    float idle_s() const { return idle_s_; }
     // Multiplier on all thrust: 1, fading to 0 over the last of the tank (SPEC §7.5).
     float thrust_gate() const;
     // Pays for `total_force_n` of thrust held for `dt_s`.

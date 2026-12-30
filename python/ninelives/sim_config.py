@@ -12,6 +12,9 @@ from pathlib import Path
 # python/ninelives/sim_config.py -> the repo root is three levels up.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIGS_DIR = REPO_ROOT / "configs"
+# The physics a batch of training or eval cars can run on: the game's Rapier, or MuJoCo
+# (ADR-004).
+SIMULATORS = ("rapier", "mujoco")
 
 
 def load_sim_config(

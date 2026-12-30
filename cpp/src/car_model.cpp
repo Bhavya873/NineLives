@@ -238,10 +238,25 @@ WheelIds find_wheel(const mjModel& model, std::size_t wheel) {
             sensor_address(model, wheel_part("velocity", wheel))};
 }
 
+int find_roof(const mjModel& model, int chassis_body) {
+    int roof = -1;
+    for (int geom = 0; geom < model.ngeom; ++geom) {
+        const bool collides = model.geom_bodyid[geom] == chassis_body && model.geom_contype[geom] != 0;
+        if (collides && (roof < 0 || model.geom_pos[3 * geom + 2] > model.geom_pos[3 * roof + 2])) {
+            roof = geom;
+        }
+    }
+    if (roof < 0) {
+        throw Error("the car URDF's chassis has no collision box");
+    }
+    return roof;
+}
+
 CarIds find_ids(const mjModel& model) {
     CarIds ids{};
     ids.chassis_body = id_of(model, mjOBJ_BODY, "chassis");
     ids.ground_geom = id_of(model, mjOBJ_GEOM, "ground");
+    ids.roof_geom = find_roof(model, ids.chassis_body);
     ids.root_qpos = joint_qpos(model, "root");
     ids.root_dof = joint_dof(model, "root");
     ids.accelerometer_sensor = sensor_address(model, "accelerometer");
@@ -266,6 +281,7 @@ CarIds find_ids(const mjModel& model) {
 CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle) {
     const SpecPtr spec = parse_urdf(urdf);
     set_options(*spec);
+    spec->memory = static_cast<mjtSize>(kArenaBytes);
     set_collisions(*spec);
     add_ground(*spec);
     add_free_joint(*spec);
@@ -295,6 +311,15 @@ CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle) {
         throw Error("the car URDF weighs " + std::to_string(mass_kg) +
                     " kg but vehicle.toml says " + std::to_string(vehicle.dry_mass_kg) +
                     "; regenerate it with `python -m ninelives.car_urdf`");
+    }
+}
+
+CarModel::CarModel(const CarModel& other)
+    : model_(mj_copyModel(nullptr, other.model_.get())),
+      ids_(other.ids_),
+      scene_xml_(other.scene_xml_) {
+    if (!model_) {
+        throw Error("MuJoCo could not copy the car model");
     }
 }
 

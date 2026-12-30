@@ -30,6 +30,7 @@ use crate::scenarios::{EpisodeConfig, ScenariosConfig, Stage};
 use crate::spin_axis::SpinAxis;
 use crate::stage_start::{Goal, StagePlan, StageStart, begin_stage, no_driver};
 use crate::vehicle_config::VehicleConfig;
+use crate::world::external::PhysicsSample;
 use crate::world::{DEFAULT_GROUND_FRICTION, PlaceCarError, World};
 
 /// Where an episode stands after a step.
@@ -420,6 +421,33 @@ impl Episode {
         if self.status() != EpisodeStatus::Running {
             return self.status();
         }
+        let input = self.prepare_step(throttles);
+        self.world.step(input);
+        self.finish_step()
+    }
+
+    /// `step` for a car another engine moves (`world::external`): everything before the
+    /// physics. Returns the throttles the valves are told this step, or None once the
+    /// episode has ended.
+    pub fn begin_external_step(
+        &mut self,
+        throttles: [f32; NOZZLE_COUNT],
+    ) -> Option<[f32; NOZZLE_COUNT]> {
+        if self.status() != EpisodeStatus::Running {
+            return None;
+        }
+        let input = self.prepare_step(throttles);
+        Some(self.world.begin_external_step(input))
+    }
+
+    /// The rest of `step` after `begin_external_step`, on the state the engine reached.
+    pub fn finish_external_step(&mut self, sample: &PhysicsSample) -> EpisodeStatus {
+        self.world.finish_external_step(sample);
+        self.finish_step()
+    }
+
+    /// Queues the throttles and reads the driver, before the physics.
+    fn prepare_step(&mut self, throttles: [f32; NOZZLE_COUNT]) -> InputFrame {
         if self.world.is_control_step() {
             self.commanded_throttles = throttles;
             self.delayed_throttles.push_back(throttles);
@@ -427,10 +455,15 @@ impl Episode {
                 self.applied_throttles = oldest;
             }
         }
-        let before = self.state;
         let input = self.driver_input();
         self.world.set_controller_throttles(self.applied_throttles);
-        self.world.step(input);
+        input
+    }
+
+    /// Judges the step the world just took.
+    fn finish_step(&mut self) -> EpisodeStatus {
+        // Still the car from before the step.
+        let before = self.state;
         self.steps += 1;
         self.state = self.world.car_state();
         self.tally.peak_tilt_rad = self.tally.peak_tilt_rad.max(self.world.tilt_rad());

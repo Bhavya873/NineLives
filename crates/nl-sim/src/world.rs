@@ -8,6 +8,8 @@
 //! checkpoints and the determinism tests. The game's respawn is lighter: it only puts
 //! the car back at its `Checkpoint` (SPEC §7.9).
 
+pub mod external;
+
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use rapier3d::prelude::*;
@@ -168,6 +170,11 @@ pub struct World {
     /// The sim's random generator for Chaos (CONTRIBUTING.md golden rule 2).
     rng: ChaCha8Rng,
     step_count: u64,
+    /// Rapier's velocity from just before the latest step, for the test that feeds it to
+    /// the external-engine path (`external`).
+    #[cfg(test)]
+    #[serde(skip)]
+    motion_before_last_step: Option<MotionBeforeStep>,
 }
 
 impl World {
@@ -262,6 +269,8 @@ impl World {
             wind: Wind::calm(seed),
             rng: ChaCha8Rng::seed_from_u64(seed),
             step_count: 0,
+            #[cfg(test)]
+            motion_before_last_step: None,
         }
     }
 
@@ -300,6 +309,10 @@ impl World {
         );
         // 9. The physics step. Impacts are judged on the speed from just before it.
         let motion_before = MotionBeforeStep::of(&self.physics.bodies[self.car.chassis]);
+        #[cfg(test)]
+        {
+            self.motion_before_last_step = Some(motion_before);
+        }
         self.physics.step_with_events(&FloorNormalHook, &());
         self.update_g_load();
         let touching_after = self.wheels_touching();
@@ -461,8 +474,18 @@ impl World {
             &scrape_rule,
             &body_pose,
         );
+        self.apply_event_rules(motion_before, touching, &contacts);
+    }
+
+    /// The event rules on what the body and roof touched this step.
+    fn apply_event_rules(
+        &mut self,
+        motion_before: &MotionBeforeStep,
+        touching: [bool; WHEEL_COUNT],
+        contacts: &BodyContacts,
+    ) {
         self.report_scrape(contacts.scrape_speed_m_s);
-        let inputs = self.event_inputs(motion_before, touching, &contacts);
+        let inputs = self.event_inputs(motion_before, touching, contacts);
         let config = &self.car.config().events;
         self.events
             .update(&inputs, config, PHYSICS_DT_S, &mut self.pending_events);
@@ -687,6 +710,9 @@ impl World {
 
     /// True if the body or roof box touches anything now (wheels are rays, not boxes).
     pub fn chassis_touching(&self) -> bool {
+        if let Some(external) = self.car.external_wheels() {
+            return external.body_touching;
+        }
         is_touching(&self.physics, self.car.body_collider)
             || is_touching(&self.physics, self.car.roof_collider)
     }

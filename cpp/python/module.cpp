@@ -1,18 +1,109 @@
 // The `ninelives_mujoco` Python module: a thin wrapper around ninelives::Simulator.
+#include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <initializer_list>
+#include <string>
+
+#include "ninelives/batch.hpp"
 #include "ninelives/error.hpp"
 #include "ninelives/simulator.hpp"
 
 namespace py = pybind11;
 using namespace pybind11::literals;
 
+namespace {
+
+// A C-contiguous array of exactly this type: nothing is converted or copied.
+template <typename T>
+using Table = py::array_t<T, py::array::c_style>;
+
+void require_shape(const py::array& array, std::initializer_list<py::ssize_t> shape,
+                   const char* name) {
+    bool fits = array.ndim() == static_cast<py::ssize_t>(shape.size());
+    py::ssize_t axis = 0;
+    for (const py::ssize_t size : shape) {
+        fits = fits && array.shape(axis++) == size;
+    }
+    if (!fits) {
+        std::string wanted;
+        for (const py::ssize_t size : shape) {
+            wanted += (wanted.empty() ? "" : ", ") + std::to_string(size);
+        }
+        throw ninelives::Error(std::string(name) + " must have shape (" + wanted + ")");
+    }
+}
+
+// Placements are cars x 14: position, rotation (x, y, z, w), linear and angular velocity
+// in the world frame, air in kg (crates/nl-py/src/mujoco_episodes.rs).
+constexpr py::ssize_t kPlacementLength = 14;
+
+void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
+                const Table<float>& placements) {
+    const auto cars = static_cast<py::ssize_t>(batch.cars());
+    require_shape(mask, {cars}, "mask");
+    require_shape(placements, {cars, kPlacementLength}, "placements");
+    for (py::ssize_t car = 0; car < cars; ++car) {
+        if (!mask.data()[car]) {
+            continue;
+        }
+        const float* v = placements.data() + car * kPlacementLength;
+        const ninelives::Pose pose{{v[0], v[1], v[2]},
+                                   {v[3], v[4], v[5], v[6]},
+                                   {v[7], v[8], v[9]},
+                                   {v[10], v[11], v[12]}};
+        batch.place(static_cast<std::size_t>(car), pose, v[13]);
+    }
+}
+
+void step_batch(ninelives::Batch& batch, const Table<float>& throttles,
+                const Table<bool>& active, Table<float>& rows) {
+    const auto cars = static_cast<py::ssize_t>(batch.cars());
+    require_shape(throttles, {cars, ninelives::kNozzleCount}, "throttles");
+    require_shape(active, {cars}, "active");
+    require_shape(rows, {cars, ninelives::kRowLength}, "rows");
+    const std::span<const float> commands(throttles.data(),
+                                          static_cast<std::size_t>(throttles.size()));
+    const std::span<const bool> flags(active.data(), static_cast<std::size_t>(active.size()));
+    // Refuses a read-only array.
+    const std::span<float> output(rows.mutable_data(), static_cast<std::size_t>(rows.size()));
+    const py::gil_scoped_release release;
+    batch.step(commands, flags, output);
+}
+
+void add_batch(py::module_& module) {
+    using ninelives::Batch;
+    module.attr("ROW_FIELDS") = ninelives::kRowFields;
+    py::class_<Batch>(module, "Batch")
+        .def(py::init([](const std::string& urdf, const std::string& vehicle_toml,
+                         const std::string& modes_toml, const std::string& scenarios_toml,
+                         const std::string& mode, std::size_t cars, std::size_t threads) {
+                 return std::make_unique<Batch>(
+                     ninelives::SimulatorSetup{urdf, vehicle_toml, modes_toml, scenarios_toml,
+                                               mode},
+                     cars, threads);
+             }),
+             py::kw_only(), "urdf"_a, "vehicle_toml"_a, "modes_toml"_a, "scenarios_toml"_a,
+             "mode"_a, "cars"_a, "threads"_a)
+        .def_property_readonly("cars", &Batch::cars)
+        .def_property_readonly("threads", &Batch::threads)
+        .def("place", &place_cars, "mask"_a.noconvert(), "placements"_a.noconvert(),
+             "Resets the marked cars at their placements.")
+        .def("step", &step_batch, "throttles"_a.noconvert(), "active"_a.noconvert(),
+             "rows"_a.noconvert(),
+             "One physics step of the active cars, written into rows; releases the GIL.");
+}
+
+}  // namespace
+
 PYBIND11_MODULE(ninelives_mujoco, module) {
     using namespace ninelives;
     module.doc() = "The Nine Lives car in MuJoCo (docs/adr/004). Repo axes: +Y up.";
     py::register_exception<Error>(module, "SimulationError", PyExc_ValueError);
     module.attr("PHYSICS_DT_S") = kPhysicsDtS;
+
+    add_batch(module);
 
     py::class_<CarState>(module, "CarState")
         .def_readonly("gravity_dir_body", &CarState::gravity_dir_body)

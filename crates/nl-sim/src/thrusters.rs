@@ -18,6 +18,11 @@ pub struct Valves {
 }
 
 impl Valves {
+    /// Takes the openings another engine's valves reached.
+    pub(crate) fn set_openings(&mut self, openings: [f32; NOZZLE_COUNT]) {
+        self.effective_throttles = openings;
+    }
+
     /// Moves every valve one physics step toward its commanded throttle (SPEC §7.4):
     /// `u_eff += (u_cmd - u_eff) · (1 - exp(-dt / τ))`.
     pub fn update(

@@ -6,12 +6,14 @@ from typing import Any
 
 import yaml
 
-from ninelives.sim_config import REPO_ROOT
+from ninelives.sim_config import REPO_ROOT, SIMULATORS
 
 # Activation names `ppo.activation` may use (train.py maps them to torch layers).
 ACTIVATION_NAMES = ("tanh", "relu")
 # The scenario stages the sim knows (SPEC §9.6).
 STAGE_NAMES = ("A", "B", "C", "D", "E", "F")
+# The stages the MuJoCo simulator has: flat ground (ADR-004).
+MUJOCO_STAGES = ("A", "B")
 # Stages that regularly tip the car past the Hybrid gate's angle (DECISIONS 2026-10-21).
 UPSETTING_STAGES = ("A", "E", "F")
 
@@ -126,6 +128,8 @@ class TrainConfig:
     survival_bonus: float = 0.0
     # Shared play moments some episodes start from; None trains without them.
     play_moments: PlayMomentsSettings | None = None
+    # The physics the cars train and are scored on: "rapier" (the game's) or "mujoco".
+    simulator: str = "rapier"
 
 
 def read_curriculum_settings(raw: dict[str, Any]) -> dict[str, Any]:
@@ -174,6 +178,7 @@ def load_train_config(path: Path) -> TrainConfig:
             controller=str(raw.get("controller", "ai")),
             survival_bonus=float(raw.get("survival_bonus", 0.0)),
             play_moments=read_play_settings(raw.get("play_moments")),
+            simulator=str(raw.get("simulator", "rapier")),
             **read_curriculum_settings(raw),
         )
     except (AttributeError, KeyError, TypeError, ValueError) as error:
@@ -264,6 +269,7 @@ def check_ranges(path: Path, config: TrainConfig) -> None:
     check_residual(path, config)
     check_controller(path, config)
     check_play_moments(path, config)
+    check_simulator(path, config)
     if config.curriculum_promote_on not in ("eval", "training"):
         raise ValueError(f'{path}: curriculum.promote_on must be "eval" or "training"')
     counts = {
@@ -326,6 +332,25 @@ def check_controller(path: Path, config: TrainConfig) -> None:
             f'{path}: controller "hybrid" needs one of stages {UPSETTING_STAGES}: the others '
             "almost never tip the car past the gate, so the AI would never fly"
         )
+
+
+def check_simulator(path: Path, config: TrainConfig) -> None:
+    """ "rapier" or "mujoco". MuJoCo refuses what it does not have yet, before the run
+    starts rather than when a stage unlocks."""
+    if config.simulator not in SIMULATORS:
+        raise ValueError(f"{path}: simulator must be one of {SIMULATORS}, not {config.simulator!r}")
+    if config.simulator != "mujoco":
+        return
+    unsupported = {
+        "randomize: true": config.randomize,
+        "a stage other than A and B": not set(config.stages) <= set(MUJOCO_STAGES),
+        "residual control": config.residual is not None,
+        "controller: hybrid": config.controller == "hybrid",
+        "play_moments": config.play_moments is not None,
+    }
+    used = [name for name, present in unsupported.items() if present]
+    if used:
+        raise ValueError(f"{path}: simulator: mujoco does not support {', '.join(used)} yet")
 
 
 def check_play_moments(path: Path, config: TrainConfig) -> None:

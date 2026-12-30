@@ -1,0 +1,267 @@
+//! Running the world's rules on a car that another engine moved (the MuJoCo batch in
+//! `cpp/`, ADR-004). `World::begin_external_step` does what `step` does before the
+//! physics, the caller steps its own engine with the returned throttles, and
+//! `World::finish_external_step` takes that engine's state as a `PhysicsSample` and
+//! applies the same rules as after a Rapier step.
+//!
+//! Rapier never steps such a world. It still holds the car's pose for the ground
+//! queries (height, terrain probes, landing view), so removing Rapier must replace
+//! those queries. Only flat ground is supported: no kick plates, course or wind.
+
+use rapier3d::prelude::*;
+
+use crate::car::ExternalWheels;
+use crate::contacts::{BodyPose, MotionBeforeStep, sampled_body_contacts};
+use crate::conventions::{NOZZLE_COUNT, WHEEL_COUNT};
+#[cfg(test)]
+use crate::diagnostics::ChassisPart;
+use crate::input::InputFrame;
+
+use super::World;
+
+/// Most body and roof contact points one sample can hold.
+pub const MAX_BODY_CONTACTS: usize = 16;
+
+/// Numbers per contact point in a row: position, distance, roof flag.
+const CONTACT_WIDTH: usize = 5;
+
+/// The layout of a sample as a row of `f32`: each field's name and width, in order.
+/// `cpp/` declares the same list, and Python compares the two.
+pub const ROW_FIELDS: [(&str, usize); 14] = [
+    ("position_m", 3),
+    ("rotation_xyzw", 4),
+    ("linear_velocity_m_s", 3),
+    ("angular_velocity_rad_s", 3),
+    ("linear_velocity_before_step_m_s", 3),
+    ("angular_velocity_before_step_rad_s", 3),
+    ("wheel_contact", WHEEL_COUNT),
+    ("suspension_m", WHEEL_COUNT),
+    ("valve_openings", NOZZLE_COUNT),
+    ("air_kg", 1),
+    ("air_used_kg", 1),
+    ("tank_idle_s", 1),
+    ("contact_count", 1),
+    ("contacts", MAX_BODY_CONTACTS * CONTACT_WIDTH),
+];
+
+/// How many numbers a row holds.
+pub const ROW_LEN: usize = row_len();
+
+const fn row_len() -> usize {
+    let mut total = 0;
+    let mut field = 0;
+    while field < ROW_FIELDS.len() {
+        total += ROW_FIELDS[field].1;
+        field += 1;
+    }
+    total
+}
+
+/// A point where the body or roof box touches the flat ground.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ContactPoint {
+    /// World position.
+    pub position_m: [f32; 3],
+    /// Gap between the surfaces; negative when they overlap.
+    pub distance_m: f32,
+    /// The point is on the roof box, not the body.
+    pub roof: bool,
+}
+
+/// The car after one physics step of an external engine, in the repo's axes.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PhysicsSample {
+    /// The chassis frame's position (the centre of mass), world frame.
+    pub position_m: [f32; 3],
+    /// Unit quaternion (x, y, z, w).
+    pub rotation_xyzw: [f32; 4],
+    /// World frame.
+    pub linear_velocity_m_s: [f32; 3],
+    /// World frame.
+    pub angular_velocity_rad_s: [f32; 3],
+    /// The velocity the physics step started from, world frame: impact and landing speeds
+    /// are judged on it, because the step's contacts have already slowed the car.
+    pub linear_velocity_before_step_m_s: [f32; 3],
+    /// World frame.
+    pub angular_velocity_before_step_rad_s: [f32; 3],
+    /// Which wheels touch the ground, FL, FR, RL, RR.
+    pub wheel_contact: [bool; WHEEL_COUNT],
+    /// How far each spring is pushed in from its rest length, in m.
+    pub suspension_m: [f32; WHEEL_COUNT],
+    /// How open each thruster valve is, 0..1.
+    pub valve_openings: [f32; NOZZLE_COUNT],
+    /// Air left in the tank.
+    pub air_kg: f32,
+    /// All the air used since the tank was filled.
+    pub air_used_kg: f32,
+    /// Seconds since air was last used.
+    pub tank_idle_s: f32,
+    /// The first `contact_count` of `contacts` are real.
+    pub contact_count: usize,
+    /// Body and roof contact points.
+    pub contacts: [ContactPoint; MAX_BODY_CONTACTS],
+}
+
+/// Why a row could not be read.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum SampleError {
+    #[error("a physics row needs {ROW_LEN} numbers, not {0}")]
+    WrongLength(usize),
+
+    #[error("a physics row holds a NaN or infinite number at index {0}")]
+    NotFinite(usize),
+
+    #[error("a physics row has a contact count outside 0 to {MAX_BODY_CONTACTS}")]
+    BadContactCount,
+}
+
+impl PhysicsSample {
+    /// Reads a row laid out as `ROW_FIELDS`. Flags are 0 or 1.
+    pub fn from_row(row: &[f32]) -> Result<PhysicsSample, SampleError> {
+        if row.len() != ROW_LEN {
+            return Err(SampleError::WrongLength(row.len()));
+        }
+        if let Some(index) = row.iter().position(|value| !value.is_finite()) {
+            return Err(SampleError::NotFinite(index));
+        }
+        let mut values = row.iter().copied();
+        let mut sample = PhysicsSample {
+            position_m: take(&mut values),
+            rotation_xyzw: take(&mut values),
+            linear_velocity_m_s: take(&mut values),
+            angular_velocity_rad_s: take(&mut values),
+            linear_velocity_before_step_m_s: take(&mut values),
+            angular_velocity_before_step_rad_s: take(&mut values),
+            wheel_contact: take::<WHEEL_COUNT>(&mut values).map(|flag| flag != 0.0),
+            suspension_m: take(&mut values),
+            valve_openings: take(&mut values),
+            ..PhysicsSample::default()
+        };
+        let [air_kg, air_used_kg, tank_idle_s, count] = take(&mut values);
+        if !(0.0..=MAX_BODY_CONTACTS as f32).contains(&count) || count.fract() != 0.0 {
+            return Err(SampleError::BadContactCount);
+        }
+        sample.air_kg = air_kg;
+        sample.air_used_kg = air_used_kg;
+        sample.tank_idle_s = tank_idle_s;
+        sample.contact_count = count as usize;
+        for contact in &mut sample.contacts {
+            let [x, y, z, distance_m, roof] = take::<CONTACT_WIDTH>(&mut values);
+            *contact = ContactPoint {
+                position_m: [x, y, z],
+                distance_m,
+                roof: roof != 0.0,
+            };
+        }
+        Ok(sample)
+    }
+
+    fn contacts(&self) -> &[ContactPoint] {
+        &self.contacts[..self.contact_count.min(MAX_BODY_CONTACTS)]
+    }
+}
+
+/// The next `N` values; zeros past the end, which `from_row`'s length check rules out.
+fn take<const N: usize>(values: &mut impl Iterator<Item = f32>) -> [f32; N] {
+    std::array::from_fn(|_| values.next().unwrap_or_default())
+}
+
+impl World {
+    /// Everything `step` does before the physics: reads `input` and returns the throttles
+    /// the valves are told this step (with the thruster interlock applied). The caller
+    /// must not use this on a crashed car.
+    pub fn begin_external_step(&mut self, input: InputFrame) -> [f32; NOZZLE_COUNT] {
+        let presses = input.newly_pressed_buttons(self.previous_input);
+        self.previous_input = input;
+        self.apply_driver_input(input, presses);
+        self.commanded_throttles()
+    }
+
+    /// Takes the state the external engine reached and applies the rules of `step` that
+    /// follow the physics.
+    pub fn finish_external_step(&mut self, sample: &PhysicsSample) {
+        // The body is still where the step started.
+        let motion_before = MotionBeforeStep {
+            linear_velocity_m_s: Vector::from_array(sample.linear_velocity_before_step_m_s),
+            angular_velocity_rad_s: Vector::from_array(sample.angular_velocity_before_step_rad_s),
+            centre_of_mass_m: self.physics.bodies[self.car.chassis].center_of_mass(),
+        };
+        self.take_sample(sample);
+        self.update_g_load();
+        let touching_after = self.wheels_touching();
+        self.update_triggers();
+        let scrape_rule = self.scrape_rule();
+        let body_pose = BodyPose {
+            pose: *self.physics.bodies[self.car.chassis].position(),
+            tilt_rad: self.tilt_rad(),
+        };
+        let contacts =
+            sampled_body_contacts(sample.contacts(), &motion_before, &scrape_rule, &body_pose);
+        self.apply_event_rules(&motion_before, touching_after, &contacts);
+        self.update_traversal(touching_after);
+        self.step_count += 1;
+    }
+
+    /// Puts the sample's state into the car, its wheels, valves and tank.
+    fn take_sample(&mut self, sample: &PhysicsSample) {
+        let [x, y, z, w] = sample.rotation_xyzw;
+        // Not normalised again: the engine's quaternion is kept bit for bit.
+        let pose = Pose3::from_parts(
+            Vector::from_array(sample.position_m),
+            Rotation::from_xyzw(x, y, z, w),
+        );
+        let body = &mut self.physics.bodies[self.car.chassis];
+        body.set_position(pose, true);
+        body.set_linvel(Vector::from_array(sample.linear_velocity_m_s), true);
+        body.set_angvel(Vector::from_array(sample.angular_velocity_rad_s), true);
+        self.car.set_external_wheels(ExternalWheels {
+            touching: sample.wheel_contact,
+            compression_m: sample.suspension_m,
+            body_touching: sample.contacts().iter().any(ContactPoint::is_touching),
+        });
+        self.car.set_valve_openings(sample.valve_openings);
+        self.tank
+            .restore(sample.air_kg, sample.air_used_kg, sample.tank_idle_s);
+    }
+
+    /// The car after a Rapier step as the sample another engine would give, for the test
+    /// that both paths agree.
+    #[cfg(test)]
+    pub(crate) fn physics_sample(&self) -> PhysicsSample {
+        let body = &self.physics.bodies[self.car.chassis];
+        let rotation = body.rotation();
+        let (air_kg, air_used_kg, tank_idle_s) = self.tank.stored();
+        let before = self.motion_before_last_step.expect("the world has stepped");
+        let mut sample = PhysicsSample {
+            position_m: body.translation().to_array(),
+            rotation_xyzw: [rotation.x, rotation.y, rotation.z, rotation.w],
+            linear_velocity_m_s: body.linvel().to_array(),
+            angular_velocity_rad_s: body.angvel().to_array(),
+            linear_velocity_before_step_m_s: before.linear_velocity_m_s.to_array(),
+            angular_velocity_before_step_rad_s: before.angular_velocity_rad_s.to_array(),
+            wheel_contact: self.wheels_touching(),
+            suspension_m: self.car.compression_lengths_m(),
+            valve_openings: self.car.effective_throttles(),
+            air_kg,
+            air_used_kg,
+            tank_idle_s,
+            ..PhysicsSample::default()
+        };
+        // Only touching points are listed, so their distance is zero.
+        for point in self.chassis_contact_points() {
+            sample.contacts[sample.contact_count] = ContactPoint {
+                position_m: point.point_m,
+                distance_m: 0.0,
+                roof: point.part == ChassisPart::Roof,
+            };
+            sample.contact_count += 1;
+        }
+        sample
+    }
+}
+
+impl ContactPoint {
+    fn is_touching(&self) -> bool {
+        self.distance_m <= crate::contacts::TOUCH_DISTANCE_M
+    }
+}

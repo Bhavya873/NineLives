@@ -28,6 +28,19 @@ impl AirTank {
         }
     }
 
+    /// Takes the tank state another engine's tank reached.
+    pub(crate) fn restore(&mut self, air_kg: f32, air_used_kg: f32, idle_s: f32) {
+        self.air_kg = air_kg;
+        self.air_used_kg = air_used_kg;
+        self.idle_s = idle_s;
+    }
+
+    /// Air left, air used and idle time, as `restore` takes them.
+    #[cfg(test)]
+    pub(crate) fn stored(&self) -> (f32, f32, f32) {
+        (self.air_kg, self.air_used_kg, self.idle_s)
+    }
+
     /// Air left in the tank.
     pub fn air_kg(&self) -> f32 {
         self.air_kg

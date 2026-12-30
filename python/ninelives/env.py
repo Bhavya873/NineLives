@@ -20,7 +20,8 @@ from stable_baselines3.common.vec_env.base_vec_env import (
     VecEnvStepReturn,
 )
 
-from ninelives.sim_config import load_sim_config
+from ninelives.mujoco_batch import MujocoBatchedSim
+from ninelives.sim_config import SIMULATORS, load_sim_config
 from ninelives_sim import BatchedSim, nozzle_names, obs_spec
 
 ACTION_SIZE = len(nozzle_names())
@@ -66,10 +67,23 @@ def performance_cores() -> int:
     return os.cpu_count() or 1
 
 
+def batched_sim(
+    simulator: str, n_envs: int, config_json: str, seed: int, threads: int | None = None
+) -> BatchedSim | MujocoBatchedSim:
+    """`n_envs` cars on `simulator` ("rapier" or "mujoco"), with `BatchedSim`'s interface.
+    Without `threads`, Rapier uses every core and MuJoCo the performance cores."""
+    if simulator not in SIMULATORS:
+        raise ValueError(f"simulator must be one of {SIMULATORS}, not {simulator!r}")
+    if simulator == "rapier":
+        return BatchedSim(n_envs, config_json, seed, threads=threads)
+    threads = threads or min(performance_cores(), n_envs)
+    return MujocoBatchedSim(n_envs, config_json, seed, threads)
+
+
 class NineLivesVecEnv(VecEnv):
-    """SB3 VecEnv over `BatchedSim`. Finished envs restart inside Rust; their last
-    observation is passed on as `infos[i]["terminal_observation"]` and their row as
-    `infos[i]["nl_episode"]`."""
+    """SB3 VecEnv over `BatchedSim` (or, with `simulator="mujoco"`, the MuJoCo batch).
+    Finished envs restart inside Rust; their last observation is passed on as
+    `infos[i]["terminal_observation"]` and their row as `infos[i]["nl_episode"]`."""
 
     render_mode = None
 
@@ -87,6 +101,7 @@ class NineLivesVecEnv(VecEnv):
         randomize_share: float = 1.0,
         survival_bonus: float = 0.0,
         play_moments: tuple[str, float] | None = None,
+        simulator: str = "rapier",
     ) -> None:
         config = load_sim_config(
             mode,
@@ -98,7 +113,8 @@ class NineLivesVecEnv(VecEnv):
             controller,
             randomize_share=randomize_share,
         )
-        self.sim = BatchedSim(n_envs, config, seed, threads=min(performance_cores(), n_envs))
+        threads = min(performance_cores(), n_envs)
+        self.sim = batched_sim(simulator, n_envs, config, seed, threads)
         # What a run keeps about the moments file it trains on (hash and count); None
         # without one.
         self.play_record: dict[str, str | int] | None = None

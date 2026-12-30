@@ -1,7 +1,8 @@
 //! The `ninelives_sim` Python module (SPEC §9.1): `BatchedSim` for training, `run_eval`
 //! and `policy_actions` for evaluation and export checks, `read_play_moments` and
 //! `fly_play_moments` for shared play moments, `take_rows` for the update's minibatches,
-//! `PdController` to fly a car from another simulator, plus the observation layout and its
+//! `PdController` to fly a car from another simulator, `MujocoEpisodes` and `MujocoEval` to
+//! run the rules on a batch of MuJoCo cars, plus the observation layout and its
 //! schema hash, so Python never re-declares them (CONTRIBUTING.md golden rules 1, 4).
 
 mod batched_sim;
@@ -9,6 +10,7 @@ mod config;
 mod env_slot;
 mod eval;
 mod hybrid_pd;
+mod mujoco_episodes;
 mod pd;
 mod play;
 mod rows;
@@ -21,6 +23,7 @@ use pyo3::types::PyDict;
 
 use crate::batched_sim::BatchedSim;
 use crate::eval::{driving_air_kg, policy_actions, run_eval};
+use crate::mujoco_episodes::{MujocoEpisodes, MujocoEval, mujoco_row_fields};
 use crate::pd::PdController;
 use crate::play::{fly_play_moments, read_play_moments};
 use crate::rows::take_rows;
@@ -96,6 +99,9 @@ fn reward_term_names() -> Vec<&'static str> {
 fn ninelives_sim(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<BatchedSim>()?;
     module.add_class::<PdController>()?;
+    module.add_class::<MujocoEpisodes>()?;
+    module.add_class::<MujocoEval>()?;
+    module.add_function(wrap_pyfunction!(mujoco_row_fields, module)?)?;
     module.add_function(wrap_pyfunction!(run_eval, module)?)?;
     module.add_function(wrap_pyfunction!(read_play_moments, module)?)?;
     module.add_function(wrap_pyfunction!(fly_play_moments, module)?)?;
