@@ -600,3 +600,9 @@ No training. `results/eval_hybrid_{A..E}_{realistic,arcade}.{json,csv}` still he
 - **Success on Stage A (seeds 0, 1, 2), percent:** 64 cars 63.8, 57.7, 59.7; 512 cars 35.6, 34.6, 37.0; 4,096 cars 21.3, 19.2, 21.5.
 - **Decision:** no count beats 64, so the default stays.
 - **Limits:** the machine was not idle (load average 8.8 at the start). A 4,096-car update is long, so its scored policy was 106 to 108 s old against 119 to 120 s at 64 cars.
+
+## 2026-12-30 First trial from `run_trial`
+`python -m ninelives.run_trial --baseline --minutes 2`, then `--set ppo.learning_rate=1.0e-4 --minutes 2 --margin 1`, on `943c3ff` with `configs/train/base.yaml`. Records: `results/trials.jsonl` (1,000 episodes per stage, eval seeds from 1,500,000, training seed 0).
+- **Success, percent (baseline, then change):** Stage A 57.8, 61.1; B 68.3, 89.6; C 99.4, 100.0; D 33.6, 49.5; E 57.2, 66.3.
+- **Decision:** kept by the rule: the mean gained 10.04 points (margin 1) and no stage lost. The config is unchanged.
+- **Limits:** one training seed and one run each, so this is not a confirmed improvement. The machine was not idle (load average 7.9 at the start).
