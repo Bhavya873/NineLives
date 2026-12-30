@@ -23,7 +23,7 @@ use crate::hybrid_pd::HybridPd;
 const SLOT_SEED_KEY: u64 = 0x6e6c_5f73_6c6f_7473; // "nl_slots" in ASCII
 
 /// Stepping before the first `reset`.
-pub(crate) const NOT_RESET: &str = "BatchedSim: call reset() before step()";
+pub(crate) const NOT_RESET: &str = "call reset() before step()";
 
 /// How the policy's action reaches the nozzles.
 #[derive(Debug, Clone)]

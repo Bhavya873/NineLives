@@ -1,0 +1,263 @@
+{
+  "unit": "car control steps per second (one control step is two physics steps)",
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "logical_cores": 8,
+    "performance_cores": 6,
+    "total_memory_bytes": 17179869184,
+    "os": "macOS 27.0",
+    "arch": "arm64",
+    "python": "3.12.11",
+    "torch": "2.16.0",
+    "numpy": "2.5.5",
+    "stable_baselines3": "2.9.2",
+    "rayon_num_threads": null,
+    "load_average_at_start": [
+      3.60400390625,
+      3.82666015625,
+      5.70849609375
+    ],
+    "mujoco": "4.2.0"
+  },
+  "threads": 1,
+  "seconds_per_repeat": 5.0,
+  "load_average_at_end": [
+    2.4375,
+    3.2548828125,
+    5.16650390625
+  ],
+  "results": {
+    "cpp": [
+      {
+        "cars": 64,
+        "steps_per_second": 56629.67307646923,
+        "peak_memory_bytes": 266649600,
+        "spread": 0.007609245980209561,
+        "agrees": true,
+        "repeats": [
+          {
+            "steps": 281600,
+            "seconds": 5.003680791938677,
+            "steps_per_second": 56278.5700586016,
+            "peak_memory_bytes": 265666560
+          },
+          {
+            "steps": 283520,
+            "seconds": 5.006562542170286,
+            "steps_per_second": 56629.67307646923,
+            "peak_memory_bytes": 266649600
+          },
+          {
+            "steps": 284160,
+            "seconds": 5.010802499949932,
+            "steps_per_second": 56709.47917081931,
+            "peak_memory_bytes": 266076160
+          }
+        ],
+        "threads": 1
+      },
+      {
+        "cars": 512,
+        "steps_per_second": 40726.86888646415,
+        "peak_memory_bytes": 418824192,
+        "spread": 0.006942153365553166,
+        "agrees": true,
+        "repeats": [
+          {
+            "steps": 204800,
+            "seconds": 5.027002374874428,
+            "steps_per_second": 40739.98473197773,
+            "peak_memory_bytes": 418824192
+          },
+          {
+            "steps": 204800,
+            "seconds": 5.062133166007698,
+            "steps_per_second": 40457.25256206912,
+            "peak_memory_bytes": 418594816
+          },
+          {
+            "steps": 204800,
+            "seconds": 5.028621291043237,
+            "steps_per_second": 40726.86888646415,
+            "peak_memory_bytes": 418545664
+          }
+        ],
+        "threads": 1
+      }
+    ],
+    "cpp_with_rules": [
+      {
+        "cars": 64,
+        "steps_per_second": 59342.67585198252,
+        "peak_memory_bytes": 271892480,
+        "spread": 0.0029070793518586415,
+        "agrees": true,
+        "repeats": [
+          {
+            "steps": 296960,
+            "seconds": 5.004155874950811,
+            "steps_per_second": 59342.67585198252,
+            "peak_memory_bytes": 271892480
+          },
+          {
+            "steps": 296960,
+            "seconds": 5.006279832916334,
+            "steps_per_second": 59317.499203197825,
+            "peak_memory_bytes": 271826944
+          },
+          {
+            "steps": 297600,
+            "seconds": 5.002520333044231,
+            "steps_per_second": 59490.013070851164,
+            "peak_memory_bytes": 271745024
+          }
+        ],
+        "threads": 1
+      },
+      {
+        "cars": 512,
+        "steps_per_second": 42483.66938309702,
+        "peak_memory_bytes": 449855488,
+        "spread": 0.0025052250167044853,
+        "agrees": true,
+        "repeats": [
+          {
+            "steps": 215040,
+            "seconds": 5.071226791944355,
+            "steps_per_second": 42403.94066808274,
+            "peak_memory_bytes": 449282048
+          },
+          {
+            "steps": 215040,
+            "seconds": 5.061709666857496,
+            "steps_per_second": 42483.66938309702,
+            "peak_memory_bytes": 449609728
+          },
+          {
+            "steps": 215040,
+            "seconds": 5.05853020795621,
+            "steps_per_second": 42510.371819422675,
+            "peak_memory_bytes": 449855488
+          }
+        ],
+        "threads": 1
+      }
+    ],
+    "mujoco_batch": [
+      {
+        "cars": 64,
+        "steps_per_second": 65333.99128769547,
+        "peak_memory_bytes": 263192576,
+        "spread": 0.008128963720789553,
+        "agrees": true,
+        "repeats": [
+          {
+            "steps": 327040,
+            "seconds": 5.005663875024766,
+            "steps_per_second": 65333.99128769547,
+            "peak_memory_bytes": 262914048
+          },
+          {
+            "steps": 327680,
+            "seconds": 5.0087647079490125,
+            "steps_per_second": 65421.320246879455,
+            "peak_memory_bytes": 262930432
+          },
+          {
+            "steps": 324480,
+            "seconds": 5.000445167068392,
+            "steps_per_second": 64890.2226019674,
+            "peak_memory_bytes": 263192576
+          }
+        ],
+        "threads": 1
+      },
+      {
+        "cars": 512,
+        "steps_per_second": 65715.61135750997,
+        "peak_memory_bytes": 264568832,
+        "spread": 0.005177940425434627,
+        "agrees": true,
+        "repeats": [
+          {
+            "steps": 327680,
+            "seconds": 5.000262166140601,
+            "steps_per_second": 65532.563916126885,
+            "peak_memory_bytes": 263323648
+          },
+          {
+            "steps": 332800,
+            "seconds": 5.064245665911585,
+            "steps_per_second": 65715.61135750997,
+            "peak_memory_bytes": 264568832
+          },
+          {
+            "steps": 332800,
+            "seconds": 5.05215841694735,
+            "steps_per_second": 65872.83543675709,
+            "peak_memory_bytes": 263274496
+          }
+        ],
+        "threads": 1
+      }
+    ],
+    "rapier": [
+      {
+        "cars": 64,
+        "steps_per_second": 119865.6258835364,
+        "peak_memory_bytes": 247578624,
+        "spread": 0.010732014709685926,
+        "agrees": true,
+        "repeats": [
+          {
+            "steps": 599040,
+            "seconds": 5.000640667043626,
+            "steps_per_second": 119792.6505593436,
+            "peak_memory_bytes": 247578624
+          },
+          {
+            "steps": 599680,
+            "seconds": 5.002935542026535,
+            "steps_per_second": 119865.6258835364,
+            "peak_memory_bytes": 247087104
+          },
+          {
+            "steps": 605440,
+            "seconds": 5.000369584187865,
+            "steps_per_second": 121079.05021951142,
+            "peak_memory_bytes": 247382016
+          }
+        ],
+        "threads": 1
+      },
+      {
+        "cars": 512,
+        "steps_per_second": 113387.01441307747,
+        "peak_memory_bytes": 274890752,
+        "spread": 0.018097773551388013,
+        "agrees": true,
+        "repeats": [
+          {
+            "steps": 563200,
+            "seconds": 5.033477875171229,
+            "steps_per_second": 111890.82657502314,
+            "peak_memory_bytes": 274890752
+          },
+          {
+            "steps": 573440,
+            "seconds": 5.032697125105187,
+            "steps_per_second": 113942.87908553898,
+            "peak_memory_bytes": 274350080
+          },
+          {
+            "steps": 568320,
+            "seconds": 5.012214167043567,
+            "steps_per_second": 113387.01441307747,
+            "peak_memory_bytes": 274726912
+          }
+        ],
+        "threads": 1
+      }
+    ]
+  }
+}

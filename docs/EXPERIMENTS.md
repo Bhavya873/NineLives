@@ -647,4 +647,4 @@ A check that PPO runs on the MuJoCo batch, not an attempt at a good policy.
 | With the Rust rules | 512 | 162,489 | 171,639 |
 
 - **Decision:** kept: 3 to 9% for a few lines, with identical results on any number of threads.
-- **Open:** `mujoco.batch` steps the same car at 356,182 at 512 cars (`mj_step` alone, so it does less per car). On one thread the C++ batch falls from about 56,000 at 64 cars to 40,000 at 512, while `mujoco.batch` does not. Arena size (1 MiB or 128 KiB) and one `mjData` per car (`persistent=True`) do not explain it. Untested guess: the batch keeps one `mjModel` per car, because the car's rules write into the model each step.
+- **Open:** `mujoco.batch` steps the same car at 356,182 at 512 cars (`mj_step` alone, so it does less per car). On one thread the C++ batch falls from 56,630 at 64 cars to 40,727 at 512, while `mujoco.batch` does not (65,334 and 65,716; `--cars 64 512 --threads 1`, `results/mujoco_batch_speed_1_thread.json`). Arena size (1 MiB or 128 KiB) and one `mjData` per car (`persistent=True`) do not explain it. Untested guess: the batch keeps one `mjModel` per car, because the car's rules write into the model each step.

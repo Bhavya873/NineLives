@@ -364,21 +364,23 @@ same rules on MuJoCo cars (`adr/004`). The default is `rapier`. Each physics ste
 
 1. Rust (`MujocoEpisodes.begin_physics_step`) applies the thruster interlock and returns the
    throttles and which cars still step (a car whose episode ended sits out).
-2. C++ (`ninelives_mujoco.Batch.step`) steps those cars on a fixed pool of threads, which take them a few at a time, with the GIL
-   released, one `mjModel` and `mjData` per car, allocating nothing, and writes one row of floats
-   per car: pose, velocities (and the velocities the step started from, which impact speed is
+2. C++ (`ninelives_mujoco.Batch.step`) steps those cars on a fixed pool of threads, which take
+   them a few at a time, with the GIL released, one `mjModel` and `mjData` per car, allocating
+   nothing, and writes one row of floats per car: pose, velocities (and the velocities the step started from, which impact speed is
    judged on), wheel contacts, suspension, valves, tank and body contact points.
 3. Rust (`finish_physics_step`) puts each row into that car's `World` and runs the rules that
    follow a Rapier step (`crates/nl-sim/src/world/external.rs`).
 
 Observations, rewards and episode ends are therefore one piece of code, and a test feeds Rapier's
-own state through this path and requires bit-identical results. The `World` is never stepped by
+own state, as rows, through this path and requires bit-identical results. The `World` is never stepped by
 Rapier, but its ground queries (height, terrain probes, landing view) still answer from Rapier.
-Both modules declare the row's layout and Python refuses a mismatch.
+Both modules declare the row's layout and Python refuses a mismatch; tests on each side find every
+field through that declaration, so C++ cannot write and Rust cannot read in another order.
 
-Each car's MuJoCo arena is 1 MiB (the default is about 15 MB). In 3,000 violent drops one car
-used at most 56 KB. An overflow is fatal: MuJoCo prints the reason and ends the process. A car
-whose simulation diverges raises an error naming it, which stops the run.
+Each car's MuJoCo arena is 1 MiB (the default is about 15 MB). In the 3,000 violent drops of
+`cpp/tests/test_batch.cpp` a car used at most 42 KB (41,552 bytes, MuJoCo 4.2.0; the test prints
+it). A car with no room left for contacts or constraints, or whose simulation diverges, raises an
+error naming it, which stops the run. A MuJoCo stack overflow instead ends the process.
 
 Supported: stages A and B, no randomization, the policy, PD or Hybrid in eval, and the policy
 alone in training. Everything else is refused with a message.

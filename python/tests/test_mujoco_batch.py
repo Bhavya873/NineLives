@@ -1,4 +1,4 @@
-"""The MuJoCo batch behind the training interface: the same first observations as Rapier,
+"""The MuJoCo batch behind the training interface: cars placed where the rules say,
 the same results on 1 and 8 threads, a short PPO run chosen by one setting, and clear
 refusals. Skipped without the C++ build (CONTRIBUTING.md); CI runs it in the MuJoCo job."""
 
@@ -14,7 +14,7 @@ from ninelives.eval import evaluate
 from ninelives.sim_config import CONFIGS_DIR, load_sim_config
 from ninelives.train import train
 from ninelives.train_config import load_train_config
-from ninelives_sim import BatchedSim, mujoco_row_fields
+from ninelives_sim import BatchedSim, MujocoEpisodes, mujoco_row_fields
 
 ninelives_mujoco = pytest.importorskip("ninelives_mujoco")
 
@@ -27,7 +27,7 @@ def test_both_modules_lay_out_a_row_the_same_way():
     assert [tuple(field) for field in ninelives_mujoco.ROW_FIELDS] == mujoco_row_fields()
 
 
-def test_the_first_observations_of_the_same_seeds_match_rapier():
+def test_a_reset_gives_the_same_first_observations_as_rapier():
     seeds = np.arange(CARS, dtype=np.uint64)
     config = load_sim_config()
     rapier = BatchedSim(CARS, config, 0)
@@ -36,22 +36,49 @@ def test_the_first_observations_of_the_same_seeds_match_rapier():
     np.testing.assert_array_equal(mujoco.reset(seeds), rapier.reset(seeds))
 
 
+def body_frame(rotation_xyzw: np.ndarray, world: np.ndarray) -> np.ndarray:
+    """`world` vectors (N x 3) in the frames of the unit quaternions (N x 4)."""
+    axis, w = -rotation_xyzw[:, :3], rotation_xyzw[:, 3:4]
+    cross = 2.0 * np.cross(axis, world)
+    return world + w * cross + np.cross(axis, cross)
+
+
+def test_the_cars_start_where_the_first_observations_say():
+    episodes = MujocoEpisodes(CARS, load_sim_config(), 0, 1)
+    episodes.set_stage_and_level("A", episodes.level_count("A") - 1)
+    observations = episodes.reset(np.arange(CARS, dtype=np.uint64))
+
+    mask, placements = episodes.placements()
+
+    assert mask.all()
+    rotation = placements[:, 3:7]
+    down = np.tile([0.0, -1.0, 0.0], (CARS, 1))
+    # Gravity, spin and velocity in the body frame, then the height.
+    np.testing.assert_allclose(observations[:, :3], body_frame(rotation, down), atol=1e-5)
+    np.testing.assert_allclose(
+        observations[:, 3:6], body_frame(rotation, placements[:, 10:13]), atol=1e-4
+    )
+    np.testing.assert_allclose(
+        observations[:, 6:9], body_frame(rotation, placements[:, 7:10]), atol=1e-4
+    )
+    np.testing.assert_allclose(observations[:, 9], placements[:, 1], atol=1e-4)
+    assert np.abs(placements[:, 10:13]).max() > 1.0, "no drop was spinning"
+
+
 def test_a_placed_car_reads_back_as_its_row():
     cars = MujocoCars(1, load_sim_config(), threads=1)
-    placement = np.zeros((1, 14), dtype=np.float32)
-    placement[0, :3] = [1.0, 30.0, -2.0]
-    placement[0, 6] = 1.0
-    placement[0, 13] = 100.0
+    position, linear, angular = [1.0, 30.0, -2.0], [3.0, -1.0, 2.0], [0.3, -0.2, 0.5]
+    rotation = [0.5, 0.5, 0.5, 0.5]
+    placement = np.array([position + rotation + linear + angular + [100.0]], np.float32)
     cars.batch.place(np.array([True]), placement)
 
     cars.batch.step(np.zeros((1, 10), np.float32), np.array([True]), cars.rows)
 
     row = cars.rows[0]
-    # Position, rotation, then six velocities; the air is after the wheels and valves.
-    np.testing.assert_allclose(row[:3], [1.0, 30.0, -2.0], atol=1e-3)
-    # One step under gravity leaves it level, to rounding.
-    np.testing.assert_allclose(row[3:7], [0.0, 0.0, 0.0, 1.0], atol=1e-6)
-    np.testing.assert_array_equal(row[13:19], np.zeros(6))
+    # One step moves the car little; it started with the velocities placed.
+    np.testing.assert_allclose(row[:3], position, atol=0.05)
+    np.testing.assert_allclose(row[3:7], rotation, atol=0.01)
+    np.testing.assert_allclose(row[13:19], linear + angular, atol=1e-5)
     assert row[37] == 100.0
 
 

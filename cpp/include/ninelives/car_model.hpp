@@ -43,8 +43,9 @@ struct CarIds {
 };
 
 // MuJoCo's arena and stack for one car. Its default is about 15 MB, too much for hundreds
-// of cars; the most one car used in 3,000 violent drops was 56 KB. Running out is fatal:
-// MuJoCo prints why and ends the process.
+// of cars; tests/test_batch.cpp measures how little of this violent drops use. No room for
+// contacts or constraints is a MuJoCo warning, which `Simulator` raises as an error; a
+// stack overflow ends the process.
 inline constexpr std::size_t kArenaBytes = 1U << 20U;
 
 class CarModel {

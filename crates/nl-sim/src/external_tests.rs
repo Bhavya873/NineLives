@@ -4,7 +4,9 @@
 
 use super::*;
 use crate::modes::ModesConfig;
-use crate::world::external::{PhysicsSample, ROW_LEN, SampleError};
+use crate::world::external::{
+    ContactPoint, MAX_BODY_CONTACTS, PhysicsSample, ROW_FIELDS, ROW_LEN, SampleError,
+};
 
 const SEEDS: u64 = 300;
 
@@ -50,6 +52,50 @@ fn bits(outcome: &StepOutcome) -> (Vec<u32>, Vec<u32>, bool, bool) {
     )
 }
 
+/// The sample as a row, each value put where `ROW_FIELDS` says its field is.
+fn row_of(sample: &PhysicsSample) -> [f32; ROW_LEN] {
+    let flag = |on: bool| if on { 1.0 } else { 0.0 };
+    let mut row = [0.0; ROW_LEN];
+    let mut put = |name: &str, values: &[f32]| {
+        let index = ROW_FIELDS
+            .iter()
+            .position(|field| field.0 == name)
+            .expect("a declared field");
+        let start: usize = ROW_FIELDS[..index].iter().map(|field| field.1).sum();
+        assert_eq!(values.len(), ROW_FIELDS[index].1, "{name}");
+        row[start..start + values.len()].copy_from_slice(values);
+    };
+    put("position_m", &sample.position_m);
+    put("rotation_xyzw", &sample.rotation_xyzw);
+    put("linear_velocity_m_s", &sample.linear_velocity_m_s);
+    put("angular_velocity_rad_s", &sample.angular_velocity_rad_s);
+    put(
+        "linear_velocity_before_step_m_s",
+        &sample.linear_velocity_before_step_m_s,
+    );
+    put(
+        "angular_velocity_before_step_rad_s",
+        &sample.angular_velocity_before_step_rad_s,
+    );
+    put("wheel_contact", &sample.wheel_contact.map(flag));
+    put("suspension_m", &sample.suspension_m);
+    put("valve_openings", &sample.valve_openings);
+    put("air_kg", &[sample.air_kg]);
+    put("air_used_kg", &[sample.air_used_kg]);
+    put("tank_idle_s", &[sample.tank_idle_s]);
+    put("contact_count", &[sample.contact_count as f32]);
+    let contacts: Vec<f32> = sample
+        .contacts
+        .iter()
+        .flat_map(|contact| {
+            let [x, y, z] = contact.position_m;
+            [x, y, z, contact.distance_m, flag(contact.roof)]
+        })
+        .collect();
+    put("contacts", &contacts);
+    row
+}
+
 /// What the flown episodes showed, so the comparison is known to cover them.
 #[derive(Default)]
 struct Seen {
@@ -59,7 +105,8 @@ struct Seen {
     timeouts: u32,
 }
 
-/// Flies `seed` in Rapier, feeding each physics step's state to a second environment.
+/// Flies `seed` in Rapier, feeding each physics step's state, as a row, to a second
+/// environment.
 fn fly_both(seed: u64, rapier: &mut TrainingEnv, mirror: &mut TrainingEnv, seen: &mut Seen) {
     let first = rapier.reset(seed).expect("reset");
     let mirrored = mirror.reset(seed).expect("reset");
@@ -75,7 +122,8 @@ fn fly_both(seed: u64, rapier: &mut TrainingEnv, mirror: &mut TrainingEnv, seen:
                 .expect("the mirror runs as long as Rapier does");
             let episode = rapier.episode.as_mut().expect("running");
             episode.step(throttles);
-            let sample = episode.world().physics_sample();
+            let row = row_of(&episode.world().physics_sample());
+            let sample = PhysicsSample::from_row(&row).expect("row");
             let done = rapier.after_physics_step();
             assert_eq!(mirror.finish_external_step(&sample), done, "seed {seed}");
             if done {
@@ -129,21 +177,40 @@ fn both_engines_paths_give_identical_observations_and_rewards_from_the_same_stat
 
 #[test]
 fn a_row_is_read_field_by_field() {
-    let mut row = [0.0; ROW_LEN];
-    for (index, value) in row.iter_mut().enumerate() {
-        *value = index as f32;
+    // Every number is its own index, except the flags and the contact count.
+    let mut row: [f32; ROW_LEN] = std::array::from_fn(|index| index as f32);
+    row[19..23].copy_from_slice(&[1.0, 0.0, 0.0, 1.0]);
+    row[40] = 2.0;
+    for contact in 0..MAX_BODY_CONTACTS {
+        row[45 + 5 * contact] = f32::from(contact == 1);
     }
-    // Position 3, rotation 4, velocities 12, wheels 8, valves 10, tank 3: the count is at 40.
-    row[40] = 1.0;
 
     let sample = PhysicsSample::from_row(&row).expect("row");
 
-    assert_eq!(sample.position_m, [0.0, 1.0, 2.0]);
-    assert_eq!(sample.angular_velocity_rad_s, [10.0, 11.0, 12.0]);
-    assert_eq!(sample.suspension_m, [23.0, 24.0, 25.0, 26.0]);
-    assert_eq!((sample.air_kg, sample.tank_idle_s), (37.0, 39.0));
-    assert_eq!(sample.contact_count, 1);
-    assert_eq!(sample.contacts[0].position_m, [41.0, 42.0, 43.0]);
+    let expected = PhysicsSample {
+        position_m: [0.0, 1.0, 2.0],
+        rotation_xyzw: [3.0, 4.0, 5.0, 6.0],
+        linear_velocity_m_s: [7.0, 8.0, 9.0],
+        angular_velocity_rad_s: [10.0, 11.0, 12.0],
+        linear_velocity_before_step_m_s: [13.0, 14.0, 15.0],
+        angular_velocity_before_step_rad_s: [16.0, 17.0, 18.0],
+        wheel_contact: [true, false, false, true],
+        suspension_m: [23.0, 24.0, 25.0, 26.0],
+        valve_openings: std::array::from_fn(|nozzle| (27 + nozzle) as f32),
+        air_kg: 37.0,
+        air_used_kg: 38.0,
+        tank_idle_s: 39.0,
+        contact_count: 2,
+        contacts: std::array::from_fn(|contact| {
+            let start = (41 + 5 * contact) as f32;
+            ContactPoint {
+                position_m: [start, start + 1.0, start + 2.0],
+                distance_m: start + 3.0,
+                roof: contact == 1,
+            }
+        }),
+    };
+    assert_eq!(sample, expected);
 }
 
 #[test]
