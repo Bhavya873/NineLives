@@ -35,7 +35,7 @@ from ninelives.rollout import checkpoint_policy_json
 from ninelives.run_files import RunState
 from ninelives.sim_config import REPO_ROOT
 from ninelives.train import learn_and_save, make_vec_env, new_run
-from ninelives.train_config import MAX_CARS, load_train_config
+from ninelives.train_config import MAX_CARS, TrainConfig, load_train_config
 
 # Not the final test seeds (0–999), the training validation seeds or the block
 # docs/plans/tracked-runs.md reserves.
@@ -100,14 +100,8 @@ class TimeBudgetCallback(BaseCallback):
         return self.scored
 
 
-def train_and_score(
-    config_path: Path, cars: int, seed: int, minutes: float, episodes: int
-) -> dict[str, Any]:
-    """One run: trains `cars` cars from `seed` for `minutes` and scores the policy it had
-    by then. Call it in a fresh process."""
-    config = load_train_config(config_path)
-    config.ppo.n_envs = cars
-    config.seed = seed
+def train_for_minutes(config: TrainConfig, minutes: float) -> dict[str, Any]:
+    """Trains a new model for `minutes` and returns `TimeBudgetCallback.result`."""
     env = make_vec_env(config)
     with tempfile.TemporaryDirectory() as run_dir:
         model, state = new_run(config, env, Path(run_dir))
@@ -116,7 +110,18 @@ def train_and_score(
         train_args = argparse.Namespace(max_minutes=None, resume=False)
         learn_and_save(train_args, config, model, state, Path(run_dir), [budget])
         model.logger.close()
-    scored = budget.result()
+    return budget.result()
+
+
+def train_and_score(
+    config_path: Path, cars: int, seed: int, minutes: float, episodes: int
+) -> dict[str, Any]:
+    """One run: trains `cars` cars from `seed` for `minutes` and scores the policy it had
+    by then. Call it in a fresh process."""
+    config = load_train_config(config_path)
+    config.ppo.n_envs = cars
+    config.seed = seed
+    scored = train_for_minutes(config, minutes)
     report = evaluate(
         "ai",
         config.stages[0],
@@ -163,8 +168,8 @@ def table(results: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def positive_minutes(text: str) -> float:
-    """An argparse type: a finite number of minutes above 0."""
+def positive_number(text: str) -> float:
+    """An argparse type: a finite number above 0."""
     try:
         value = float(text)
     except ValueError:
@@ -181,7 +186,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--cars", type=at_least(1), nargs="+", required=True, help="numbers of cars"
     )
     parser.add_argument(
-        "--minutes", type=positive_minutes, required=True, help="training time per run"
+        "--minutes", type=positive_number, required=True, help="training time per run"
     )
     parser.add_argument("--repeats", type=at_least(3), default=3, help="runs per car count")
     parser.add_argument(

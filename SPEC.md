@@ -129,6 +129,7 @@ ninelives/
 │   │   ├── promote.py         # champion only if the keep rule passes on eval reports
 │   │   ├── mlflow_store.py    # store location and the optional MLflow import
 │   │   ├── keep_rule.py       # whether a change is kept or reverted
+│   │   ├── run_trial.py       # one experiment: change, train, score, log
 │   │   ├── eval.py            # fixed-seed evaluation → results/*.json, *.csv
 │   │   ├── export.py          # SB3 model + VecNormalize → models/policy.json; --onnx
 │   │   ├── onnx_policy.py     # policy JSON → ONNX
