@@ -9,6 +9,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 - `crates/nl-sim` holds the world, vehicle, thrusters, tank, modes, courses, events, obs, reward, scenarios and driver bot.
 - `crates/nl-control` holds the Controller trait, Off, Manual, Pd and thruster allocation.
 - `crates/nl-policy` loads the policy JSON and runs the MLP forward pass.
+- `crates/nl-practice` practises a player's crash moments on their copy of the policy (SPEC §9.14).
 - `crates/nl-py` is the PyO3 module `ninelives_sim` (BatchedSim).
 - `crates/nl-wasm` is the wasm-bindgen `Game` API.
 - `crates/nl-moments` is the optional server that stores shared play moments; `deploy/` holds its image and the nginx setup.
@@ -38,6 +39,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run -p nl-sim --example drive
 cargo run --release -p nl-control --example eval -- --controller pd --stage A --mode realistic --episodes 1000 --seed 0
+cargo run --release -p nl-practice --example practice_gain   # results/practice_gain.json, about 15 min
 
 # Python (venv with Python 3.11 or 3.12)
 pip install -e python[dev]

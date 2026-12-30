@@ -38,18 +38,28 @@ pub fn fly_moment(
     moment: &PlayMoment,
     controller: &mut ControllerKind,
 ) -> Result<MomentFlight, PlaceCarError> {
-    let mut episode = Episode::start_from_moment(vehicle, modes, scenarios, moment)?;
-    controller.reset(moment.seed());
+    let episode = Episode::start_from_moment(vehicle, modes, scenarios, moment)?;
+    Ok(fly_to_end(episode, moment.seed(), controller))
+}
+
+/// Runs `episode` to its end with `controller` (reset for `seed` first), noting whether
+/// the AI ever had the nozzles. Practice uses it for moments and ordinary starts alike.
+pub fn fly_to_end(
+    mut episode: Episode,
+    seed: u64,
+    controller: &mut ControllerKind,
+) -> MomentFlight {
+    controller.reset(seed);
     let mut throttles = [0.0; NOZZLE_COUNT];
     let mut ai_had_nozzles = false;
     loop {
         let status = step_episode(&mut episode, controller, &mut throttles);
         ai_had_nozzles |= ai_has_nozzles(controller);
         if status != EpisodeStatus::Running {
-            return Ok(MomentFlight {
+            return MomentFlight {
                 landed: status == EpisodeStatus::Succeeded,
                 ai_had_nozzles,
-            });
+            };
         }
     }
 }

@@ -5,6 +5,7 @@ members = [
     "crates/nl-sim",
     "crates/nl-control",
     "crates/nl-policy",
+    "crates/nl-practice",
     "crates/nl-py",
     "crates/nl-wasm",
     "crates/nl-moments",
@@ -20,6 +21,7 @@ rust-version = "1.85"
 nl-sim = { path = "crates/nl-sim" }
 nl-control = { path = "crates/nl-control" }
 nl-policy = { path = "crates/nl-policy" }
+nl-practice = { path = "crates/nl-practice" }
 rapier3d = { version = "0.36.1", features = ["enhanced-determinism", "serde-serialize"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
