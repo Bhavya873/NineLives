@@ -56,7 +56,7 @@ The game swaps the policy only while the car is on its wheels, never mid-air. Th
 | `POST /api/moments` | players | body: one moment. 201 stored, 200 already known, 422 with the failed check or "not useful", 413 too large, 429 too many, 507 full |
 | `GET /api/moments` | owner, `Authorization: Bearer $MOMENTS_TOKEN` | every stored moment, one per line |
 
-- The server runs the moment and stores only useful ones, so invented junk costs the sender more than it gains. A request may take a bounded amount of simulation, and few run at once.
+- The server runs the moment and stores only useful ones. That keeps out moments nothing could be learned from, not a sender who makes valid, useful, distinct ones on purpose: one person can fill the store in hours. The limit bounds the disk, and the owner looks at the moments before training on them. A request may take a bounded amount of simulation, and few run at once.
 - Storage is one append-only JSON Lines file on a volume, with a fixed limit on the number of moments. A write is on disk before the reply. A half-written last line after a crash is dropped at start, with a log line.
 - No address is stored or logged by the server. nginx keeps request-rate counters in memory only and does not log `/api/`.
 - Without `MOMENTS_TOKEN` the server refuses to start.
