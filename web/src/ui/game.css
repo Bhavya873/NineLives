@@ -570,12 +570,13 @@ a {
     gap: 24px;
     padding: 12px 20px;
   }
+  /* Wide enough for the title and its key hint on one line. */
   #paused-main {
-    width: 15rem;
+    width: 19rem;
   }
   #learning {
     gap: 8px;
-    width: 26rem;
+    width: 24rem;
     padding: 0 0 0 24px;
     border-top: 0;
     border-left: 1px solid rgb(var(--bone-rgb) / 0.25);
