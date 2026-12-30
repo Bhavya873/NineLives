@@ -162,12 +162,49 @@ jobs:
             -e MOMENTS_UPSTREAM=nothing.invalid:8090 ninelives:ci
           curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8082/healthz
           deploy/smoke.sh http://localhost:8082 down
+      - name: Smoke test, a wrong MOMENTS_UPSTREAM still serves the game
+        run: |
+          docker run -d --name ninelives-bad -p 8083:8080 \
+            -e 'MOMENTS_UPSTREAM=bad;value:1' ninelives:ci
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8083/healthz
+          deploy/smoke.sh http://localhost:8083 off
+          docker logs ninelives-bad 2>&1 | grep -F '/api/ is off'
+      - name: Sharing server started as root on a root-owned volume, as on Railway
+        run: |
+          export MOMENTS_TOKEN="$(openssl rand -hex 32)"
+          volume="$(mktemp -d)"
+          sudo chown root:root "$volume"
+          docker run -d --name moments-root --network sharing -p 8090:8090 --user 0 \
+            -v "$volume:/data" -e MOMENTS_TOKEN ninelives-moments:ci
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8090/api/health
+          # The server dropped root, and the volume and its file are now its own.
+          docker exec moments-root ps -o user,comm | grep -E '^moments +nl-moments'
+          test "$(docker exec moments-root stat -c %U /data /data/moments.jsonl | sort -u)" = moments
+      - name: Smoke test as on Railway, where posts are counted by X-Real-IP
+        run: |
+          docker run -d --name ninelives-railway --network sharing -p 8084:8080 \
+            -e RAILWAY_ENVIRONMENT_ID=ci -e MOMENTS_UPSTREAM=moments-root:8090 ninelives:ci
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8084/api/health
+          deploy/smoke.sh http://localhost:8084 on
+          post() {
+            curl -sS -o /dev/null -w '%{http_code}' -H "X-Real-IP: $1" --data-binary '{}' \
+              http://localhost:8084/api/moments
+          }
+          for attempt in $(seq 1 40); do
+            code="$(post 203.0.113.1)"
+            if [ "$code" = 429 ]; then break; fi
+          done
+          test "$code" = 429
+          # Another visitor has a count of their own.
+          test "$(post 203.0.113.2)" = 422
       - name: Container logs (on failure)
         if: failure()
         run: |
-          for name in ninelives moments ninelives-on ninelives-down; do
+          for name in ninelives moments ninelives-on ninelives-down ninelives-bad moments-root ninelives-railway; do
             docker logs "$name" || true
           done
       - name: Stop the containers
         if: always()
-        run: docker rm -f ninelives moments ninelives-on ninelives-down
+        run: |
+          docker rm -f ninelives moments ninelives-on ninelives-down ninelives-bad \
+            moments-root ninelives-railway
