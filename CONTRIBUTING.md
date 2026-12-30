@@ -11,6 +11,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 - `crates/nl-policy` loads the policy JSON and runs the MLP forward pass.
 - `crates/nl-py` is the PyO3 module `ninelives_sim` (BatchedSim).
 - `crates/nl-wasm` is the wasm-bindgen `Game` API.
+- `cpp/` is the car in MuJoCo: a C++20 library, the `ninelives_mujoco` Python module and their tests (ADR-004).
 - `python/ninelives` holds the Gymnasium/SB3 env, train, eval, export and charts.
 - `assets/car/car.urdf` is the car for MuJoCo and other robot tools, generated from `configs/`; do not edit it by hand.
 - `web/` is the Vite + TypeScript + three.js game.
@@ -20,7 +21,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 
 ## Golden rules
 
-1. **Physics lives only in `crates/nl-sim`.** Thruster forces, the air tank, events, observations and rewards are never re-implemented in Python or TypeScript. Python and the browser call into Rust.
+1. **Physics lives in `crates/nl-sim`.** Thruster forces, the air tank, events, observations and rewards are never re-implemented in Python or TypeScript. Python and the browser call into Rust. The one second copy is `cpp/`, the MuJoCo simulator (ADR-004): a change to a rule it repeats changes both.
 2. **Determinism.** Rapier runs with `enhanced-determinism`. Use only a seeded `ChaCha8Rng`; no system time, `thread_rng` or `HashMap` iteration in sim logic. The golden-trace test must pass on native and wasm.
 3. **Conventions** (SPEC section 4): SI units; world +Y up; car body frame +X forward, +Y up, +Z right; `dt = 1/120`, control at 60 Hz; nozzle order `L_FL L_FR L_RL L_RR S_FL S_RL S_FR S_RR B_L B_R`; wheel order `FL FR RL RR`.
 4. **The observation layout** is defined once in Rust (`ObsSpec`, 41 values in v1). Any change bumps the schema hash. Python, the exporter and the browser all check the hash.
@@ -55,6 +56,19 @@ python -m ninelives.charts
 python -m ninelives.car_urdf      # assets/car/car.urdf, after changing vehicle.toml or car_model.toml
 python -m ninelives.car_picture   # docs/images/car-urdf.png (needs OpenGL)
 
+# MuJoCo simulator (C++; CMake, and the venv's mujoco and pybind11)
+cmake -S cpp -B build/cpp -DPython_EXECUTABLE=$PWD/.venv/bin/python
+cmake --build build/cpp -j
+ctest --test-dir build/cpp --output-on-failure
+# the same tests under AddressSanitizer and UndefinedBehaviorSanitizer
+cmake -S cpp -B build/cpp-sanitize -DPython_EXECUTABLE=$PWD/.venv/bin/python -DNINELIVES_SANITIZE=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/cpp-sanitize -j
+ctest --test-dir build/cpp-sanitize --output-on-failure
+# drop the car, let PD land it, save the video (needs ninelives_sim and OpenGL)
+PYTHONPATH=build/cpp/python python -m ninelives.mujoco_drop --out build/drop.webp
+# after changing a rule both sims share
+UPDATE_ACTUATOR_TRACE=1 cargo test -p nl-sim --test actuator_trace
+
 # Web
 cd web && npm install
 npm run wasm        # builds crates/nl-wasm into web/src/wasm (release: + wasm-opt)
@@ -69,6 +83,7 @@ npx playwright test
 
 - `cargo fmt`, `clippy -D warnings` and `cargo test` are clean.
 - If you touched Python: `ruff` and `pytest` pass, including the export parity test.
+- If you touched `cpp/`, the URDF or a config it reads: `ctest` passes, plain and sanitized.
 - If you touched web or wasm: `npm run lint`, `npm run build`, the wasm golden-trace test and Playwright pass.
 - Log any training run in `docs/EXPERIMENTS.md`: date, config, seed, steps, wall time, results, notes.
 - For RL changes, watch a clip or the browser replay, not just the score. Reward hacking shows up in behaviour first.
@@ -77,6 +92,7 @@ npx playwright test
 
 - **Rust:** stable toolchain, `rustfmt` defaults, no `unwrap()` in library code outside tests (use `Result` with `thiserror`), `f32` in sim code.
 - **Python:** type hints, `ruff`, small modules, no physics code.
+- **C++:** C++20, warnings are errors, `-ffp-contract=off`, RAII for every MuJoCo object, no raw `new`/`delete`, no globals, `const` by default, errors are `ninelives::Error` with a message that names the problem. The core library stays free of Python, threads, file access and platform calls.
 - **TypeScript:** strict mode, ESLint + Prettier, no framework, rendering separated from input and HUD.
 - Keep functions small and named for what they do.
 
@@ -99,6 +115,7 @@ Readable beats clever, everywhere. A new teammate should follow any file without
 - Raycast wheel rays point "down" in the body frame, so on an inverted car they point up. Count wheel contact only when the car is upright enough (SPEC section 7.3).
 - SB3 expects actions in [-1, 1]; the sim maps them to throttles in [0, 1].
 - Export VecNormalize statistics with the policy, or the browser policy will act on unnormalized inputs.
+- Apple clang 15's AddressSanitizer crashes at start-up on macOS 27, before any test runs; run the sanitizer build on Linux (CI does) until the compiler is updated.
 - Wrap all `localStorage` access in try/catch.
 
 ## Branches and pull requests

@@ -1,5 +1,7 @@
 .git
 target
+build
+cpp
 runs
 **/node_modules
 web/dist

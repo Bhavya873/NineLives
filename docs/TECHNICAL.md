@@ -19,7 +19,8 @@ three places:
 | The browser game (`web/`) | wasm-bindgen `Game` (`crates/nl-wasm`) | play, the training viewer |
 
 The design rule that holds this together: physics, thruster forces, the air tank, events,
-observations and rewards exist only in `crates/nl-sim`. Python and TypeScript call into it and
+observations and rewards exist only in `crates/nl-sim` (the MuJoCo simulator in `cpp/` repeats the
+physics rules, ADR-004). Python and TypeScript call into it and
 never re-implement any of it.
 
 ## 2. Workspace layout
@@ -29,12 +30,13 @@ never re-implement any of it.
 | `crates/nl-sim` | world, vehicle, thrusters, tank, modes, courses, events, observation, reward, scenarios, episodes, driver bot |
 | `crates/nl-control` | the `Controller` trait, Off, Manual, PD, thruster allocation, AI, Hybrid, the eval runner |
 | `crates/nl-policy` | policy JSON loader and the MLP forward pass |
-| `crates/nl-py` | `BatchedSim` for training, eval helpers |
+| `crates/nl-py` | `BatchedSim` for training, eval helpers, `PdController` for a car from another simulator |
 | `crates/nl-wasm` | `Game` (one player car) and `Crowd` (the training viewer) |
 | `python/ninelives` | Gymnasium/SB3 adapter, training, curriculum, eval, export, charts |
 | `web/` | Vite + TypeScript + three.js game and training viewer |
 | `configs/` | TOML for vehicle, modes, controllers, reward and scenarios; YAML for PPO runs |
 | `courses/` | course JSON (playground, the Gauntlet (cut from the game, kept for sim and eval), the viewer's obstacle arena) |
+| `cpp/` | the same car in MuJoCo (C++), used from Python as `ninelives_mujoco`; where it differs is in `adr/004-mujoco-simulator-in-cpp.md` |
 
 ## 3. Conventions
 

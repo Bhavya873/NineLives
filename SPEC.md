@@ -100,7 +100,7 @@ On 2026-10-15 Tesla revealed a Roadster with a SpaceX-developed package of 10 co
  └──────────────────────┘   └─────────────────────────────┘
 ```
 
-**Single source of truth** *(req)*: physics, thruster forces, the air tank, events, observations and rewards live only in `nl-sim`. Python and TypeScript never re-implement them. The observation layout is defined once in Rust and exported as a spec with a hash.
+**Single source of truth** *(req)*: physics, thruster forces, the air tank, events, observations and rewards live only in `nl-sim`. Python and TypeScript never re-implement them. The one exception is the MuJoCo simulator in `cpp/`, which repeats the car's physics rules from the same configs (ADR-004). The observation layout is defined once in Rust and exported as a spec with a hash.
 
 ---
 
@@ -118,6 +118,7 @@ ninelives/
 │   ├── nl-policy/             # policy JSON loader + MLP forward pass + obs normalization
 │   ├── nl-py/                 # PyO3 module `ninelives_sim` (BatchedSim, obs spec, eval helpers, minibatch rows)
 │   └── nl-wasm/               # wasm-bindgen `Game` API for the browser
+├── cpp/                       # the car in MuJoCo, C++ core + `ninelives_mujoco` Python module (ADR-004)
 ├── python/
 │   ├── pyproject.toml         # package `ninelives`
 │   ├── ninelives/
@@ -138,6 +139,7 @@ ninelives/
 │   │   ├── car_shape.py       # the URDF car's visual boxes
 │   │   ├── car_urdf.py        # configs → assets/car/car.urdf
 │   │   ├── car_picture.py     # car URDF → docs/images/car-urdf.png
+│   │   ├── mujoco_drop.py     # PD lands a dropped car in MuJoCo → video
 │   │   └── charts.py          # README charts from results/
 │   └── tests/
 ├── web/

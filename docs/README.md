@@ -15,7 +15,7 @@ Rules frozen before the stunts/speed/viewer work. Code comments point at them.
 - `stunt-states.md`: planned stunt states. `g-meter.md`: peak g per stunt. `events-hud.md`: event and HUD fields.
 
 ## Decisions with long reasons (`adr/`)
-- `001-one-deterministic-physics-core.md`, `002-pyo3-batched-sim.md`, `003-resumable-chunked-training.md`.
+- `001-one-deterministic-physics-core.md`, `002-pyo3-batched-sim.md`, `003-resumable-chunked-training.md`, `004-mujoco-simulator-in-cpp.md`.
 
 ## Research (`research/`)
 - `training-profile.md`: the three largest costs in a training round.

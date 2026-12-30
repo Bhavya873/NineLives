@@ -1,6 +1,6 @@
 //! The `ninelives_sim` Python module (SPEC §9.1): `BatchedSim` for training, `run_eval`
 //! and `policy_actions` for evaluation and export checks, `take_rows` for the update's
-//! minibatches, plus the observation layout and its schema hash, so Python never
+//! minibatches, `PdController` to fly a car from another simulator, plus the observation layout and its schema hash, so Python never
 //! re-declares them (CONTRIBUTING.md golden rules 1, 4).
 
 mod batched_sim;
@@ -8,6 +8,7 @@ mod config;
 mod env_slot;
 mod eval;
 mod hybrid_pd;
+mod pd;
 mod rows;
 
 use nl_sim::conventions;
@@ -18,6 +19,7 @@ use pyo3::types::PyDict;
 
 use crate::batched_sim::BatchedSim;
 use crate::eval::{driving_air_kg, policy_actions, run_eval};
+use crate::pd::PdController;
 use crate::rows::take_rows;
 
 /// The nozzle names in their fixed index order.
@@ -90,6 +92,7 @@ fn reward_term_names() -> Vec<&'static str> {
 #[pymodule]
 fn ninelives_sim(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<BatchedSim>()?;
+    module.add_class::<PdController>()?;
     module.add_function(wrap_pyfunction!(run_eval, module)?)?;
     module.add_function(wrap_pyfunction!(take_rows, module)?)?;
     module.add_function(wrap_pyfunction!(driving_air_kg, module)?)?;
