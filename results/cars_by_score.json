@@ -1,0 +1,307 @@
+{
+  "note": "Each run trains for `minutes` of wall time from the start of training, checkpoint evals included. Scored: the policy of the last update finished in that time, on the eval stage at its hardest level without randomization. spread is max - min of the success rates. Another count replaces default_cars only if its median beats the default's by more than the larger spread; chosen_cars is the passing count with the highest median, else default_cars, and null while runs are missing.",
+  "started_utc": "2026-12-30T05:44:51+00:00",
+  "git_sha": "52e42651080670482d446e523dd601337b94139b",
+  "config": "configs/train/base.yaml",
+  "ppo": {
+    "n_steps": 512,
+    "batch_size": 4096,
+    "n_epochs": 10,
+    "learning_rate": 0.0003,
+    "gamma": 0.99,
+    "gae_lambda": 0.95,
+    "clip_range": 0.2,
+    "ent_coef": 0.0,
+    "net_arch": [
+      128,
+      128
+    ],
+    "activation": "tanh",
+    "log_std_init": 0.0,
+    "initial_action_bias": -1.0
+  },
+  "minutes": 2.0,
+  "eval": {
+    "stage": "A",
+    "mode": "realistic",
+    "first_seed": 1500000,
+    "episodes": 1000
+  },
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "logical_cores": 8,
+    "performance_cores": 6,
+    "total_memory_bytes": 17179869184,
+    "os": "macOS 27.0",
+    "arch": "arm64",
+    "python": "3.12.11",
+    "torch": "2.16.0",
+    "numpy": "2.5.5",
+    "stable_baselines3": "2.9.2",
+    "rayon_num_threads": null,
+    "load_average_at_start": [
+      8.798828125,
+      14.60595703125,
+      15.16357421875
+    ]
+  },
+  "default_cars": 64,
+  "chosen_cars": 64,
+  "results": [
+    {
+      "cars": 64,
+      "success_rate": 0.597000002861023,
+      "spread": 0.06099998950958252,
+      "runs": [
+        {
+          "seed": 0,
+          "steps": 3538944,
+          "updates": 108,
+          "seconds": 119.86673779203556,
+          "unlocked_stages": [
+            "A"
+          ],
+          "eval": {
+            "air_left_at_success_median_kg": 228.8778533935547,
+            "air_per_save_kg": 29.418521881103516,
+            "crash_rate": 0.3580000102519989,
+            "episodes": 1000,
+            "hard_landing_rate": 0.003000000026077032,
+            "inversion_rate": 0.24400000274181366,
+            "landing_heading_error_median_deg": 21.79172134399414,
+            "save_rate": 0.6330000162124634,
+            "settle_time_median_s": 0.25833332538604736,
+            "speed_kept_median": null,
+            "success_rate": 0.6380000114440918,
+            "touchdown_fall_median_m_s": 4.293360233306885,
+            "touchdown_fall_p95_m_s": 10.729776382446289,
+            "touchdown_spin_median_rad_s": 2.136127233505249,
+            "touchdown_spin_p95_rad_s": 5.264970302581787
+          }
+        },
+        {
+          "seed": 1,
+          "steps": 3571712,
+          "updates": 109,
+          "seconds": 119.00833295797929,
+          "unlocked_stages": [
+            "A"
+          ],
+          "eval": {
+            "air_left_at_success_median_kg": 232.04702758789062,
+            "air_per_save_kg": 27.843172073364258,
+            "crash_rate": 0.421999990940094,
+            "episodes": 1000,
+            "hard_landing_rate": 0.008999999612569809,
+            "inversion_rate": 0.2639999985694885,
+            "landing_heading_error_median_deg": 32.24211883544922,
+            "save_rate": 0.5709999799728394,
+            "settle_time_median_s": 0.2916666269302368,
+            "speed_kept_median": null,
+            "success_rate": 0.5770000219345093,
+            "touchdown_fall_median_m_s": 4.654583930969238,
+            "touchdown_fall_p95_m_s": 10.151673316955566,
+            "touchdown_spin_median_rad_s": 2.3410074710845947,
+            "touchdown_spin_p95_rad_s": 5.4049577713012695
+          }
+        },
+        {
+          "seed": 2,
+          "steps": 3571712,
+          "updates": 109,
+          "seconds": 119.50145579106174,
+          "unlocked_stages": [
+            "A"
+          ],
+          "eval": {
+            "air_left_at_success_median_kg": 230.63180541992188,
+            "air_per_save_kg": 27.929365158081055,
+            "crash_rate": 0.4020000100135803,
+            "episodes": 1000,
+            "hard_landing_rate": 0.003000000026077032,
+            "inversion_rate": 0.23800000548362732,
+            "landing_heading_error_median_deg": 29.696495056152344,
+            "save_rate": 0.5889999866485596,
+            "settle_time_median_s": 0.25,
+            "speed_kept_median": null,
+            "success_rate": 0.597000002861023,
+            "touchdown_fall_median_m_s": 4.916210174560547,
+            "touchdown_fall_p95_m_s": 11.026716232299805,
+            "touchdown_spin_median_rad_s": 2.354104518890381,
+            "touchdown_spin_p95_rad_s": 5.426438331604004
+          }
+        }
+      ]
+    },
+    {
+      "cars": 512,
+      "success_rate": 0.35600000619888306,
+      "spread": 0.02400001883506775,
+      "runs": [
+        {
+          "seed": 0,
+          "steps": 4194304,
+          "updates": 16,
+          "seconds": 115.79696079087444,
+          "unlocked_stages": [
+            "A"
+          ],
+          "eval": {
+            "air_left_at_success_median_kg": 248.0819854736328,
+            "air_per_save_kg": 11.90368366241455,
+            "crash_rate": 0.6330000162124634,
+            "episodes": 1000,
+            "hard_landing_rate": 0.00800000037997961,
+            "inversion_rate": 0.38499999046325684,
+            "landing_heading_error_median_deg": 20.409772872924805,
+            "save_rate": 0.34700000286102295,
+            "settle_time_median_s": 0.5416666269302368,
+            "speed_kept_median": null,
+            "success_rate": 0.35600000619888306,
+            "touchdown_fall_median_m_s": 5.452394485473633,
+            "touchdown_fall_p95_m_s": 10.627323150634766,
+            "touchdown_spin_median_rad_s": 2.949399471282959,
+            "touchdown_spin_p95_rad_s": 6.55322265625
+          }
+        },
+        {
+          "seed": 1,
+          "steps": 4456448,
+          "updates": 17,
+          "seconds": 117.82502020895481,
+          "unlocked_stages": [
+            "A"
+          ],
+          "eval": {
+            "air_left_at_success_median_kg": 247.10935974121094,
+            "air_per_save_kg": 12.662657737731934,
+            "crash_rate": 0.6299999952316284,
+            "episodes": 1000,
+            "hard_landing_rate": 0.012000000104308128,
+            "inversion_rate": 0.39399999380111694,
+            "landing_heading_error_median_deg": null,
+            "save_rate": 0.3400000035762787,
+            "settle_time_median_s": 0.5666667222976685,
+            "speed_kept_median": null,
+            "success_rate": 0.34599998593330383,
+            "touchdown_fall_median_m_s": 5.226924896240234,
+            "touchdown_fall_p95_m_s": 10.40647029876709,
+            "touchdown_spin_median_rad_s": 3.1318109035491943,
+            "touchdown_spin_p95_rad_s": 6.772593021392822
+          }
+        },
+        {
+          "seed": 2,
+          "steps": 4456448,
+          "updates": 17,
+          "seconds": 117.33273629192263,
+          "unlocked_stages": [
+            "A"
+          ],
+          "eval": {
+            "air_left_at_success_median_kg": 247.09205627441406,
+            "air_per_save_kg": 12.912919044494629,
+            "crash_rate": 0.6119999885559082,
+            "episodes": 1000,
+            "hard_landing_rate": 0.014000000432133675,
+            "inversion_rate": 0.3709999918937683,
+            "landing_heading_error_median_deg": null,
+            "save_rate": 0.3630000054836273,
+            "settle_time_median_s": 0.5416666269302368,
+            "speed_kept_median": null,
+            "success_rate": 0.3700000047683716,
+            "touchdown_fall_median_m_s": 5.199678421020508,
+            "touchdown_fall_p95_m_s": 10.47140121459961,
+            "touchdown_spin_median_rad_s": 3.1183676719665527,
+            "touchdown_spin_p95_rad_s": 6.541699409484863
+          }
+        }
+      ]
+    },
+    {
+      "cars": 4096,
+      "success_rate": 0.21299999952316284,
+      "spread": 0.023000001907348633,
+      "runs": [
+        {
+          "seed": 0,
+          "steps": 4194304,
+          "updates": 2,
+          "seconds": 108.35284724994563,
+          "unlocked_stages": [
+            "A"
+          ],
+          "eval": {
+            "air_left_at_success_median_kg": 257.46240234375,
+            "air_per_save_kg": 2.6088571548461914,
+            "crash_rate": 0.7649999856948853,
+            "episodes": 1000,
+            "hard_landing_rate": 0.003000000026077032,
+            "inversion_rate": 0.49399998784065247,
+            "landing_heading_error_median_deg": null,
+            "save_rate": 0.20399999618530273,
+            "settle_time_median_s": 0.841666579246521,
+            "speed_kept_median": null,
+            "success_rate": 0.21299999952316284,
+            "touchdown_fall_median_m_s": 5.169825553894043,
+            "touchdown_fall_p95_m_s": 10.95443344116211,
+            "touchdown_spin_median_rad_s": 3.9455764293670654,
+            "touchdown_spin_p95_rad_s": 8.269304275512695
+          }
+        },
+        {
+          "seed": 1,
+          "steps": 4194304,
+          "updates": 2,
+          "seconds": 106.13553891610354,
+          "unlocked_stages": [
+            "A"
+          ],
+          "eval": {
+            "air_left_at_success_median_kg": 258.03118896484375,
+            "air_per_save_kg": 2.0792038440704346,
+            "crash_rate": 0.7860000133514404,
+            "episodes": 1000,
+            "hard_landing_rate": 0.003000000026077032,
+            "inversion_rate": 0.5040000081062317,
+            "landing_heading_error_median_deg": null,
+            "save_rate": 0.18400000035762787,
+            "settle_time_median_s": 0.8500000238418579,
+            "speed_kept_median": null,
+            "success_rate": 0.19200000166893005,
+            "touchdown_fall_median_m_s": 5.328099250793457,
+            "touchdown_fall_p95_m_s": 10.991273880004883,
+            "touchdown_spin_median_rad_s": 3.9904985427856445,
+            "touchdown_spin_p95_rad_s": 8.254511833190918
+          }
+        },
+        {
+          "seed": 2,
+          "steps": 4194304,
+          "updates": 2,
+          "seconds": 107.97160124988295,
+          "unlocked_stages": [
+            "A"
+          ],
+          "eval": {
+            "air_left_at_success_median_kg": 257.689453125,
+            "air_per_save_kg": 2.3815035820007324,
+            "crash_rate": 0.7630000114440918,
+            "episodes": 1000,
+            "hard_landing_rate": 0.003000000026077032,
+            "inversion_rate": 0.48500001430511475,
+            "landing_heading_error_median_deg": null,
+            "save_rate": 0.2070000022649765,
+            "settle_time_median_s": 0.8166667222976685,
+            "speed_kept_median": null,
+            "success_rate": 0.2150000035762787,
+            "touchdown_fall_median_m_s": 4.917108058929443,
+            "touchdown_fall_p95_m_s": 10.902029037475586,
+            "touchdown_spin_median_rad_s": 3.9664716720581055,
+            "touchdown_spin_p95_rad_s": 8.30383014678955
+          }
+        }
+      ]
+    }
+  ]
+}
