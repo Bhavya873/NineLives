@@ -606,3 +606,24 @@ No training. `results/eval_hybrid_{A..E}_{realistic,arcade}.{json,csv}` still he
 - **Success, percent (baseline, then change):** Stage A 57.8, 61.1; B 68.3, 89.6; C 99.4, 100.0; D 33.6, 49.5; E 57.2, 66.3.
 - **Decision:** kept by the rule: the mean gained 10.04 points (margin 1) and no stage lost. The config is unchanged.
 - **Limits:** one training seed and one run each, so this is not a confirmed improvement. Other load on the machine was not recorded.
+
+## 2026-12-30 Practice on a player's crashes: no real gain
+`cargo run --release -p nl-practice --example practice_gain` on `270fb77`, policy `5c325d425e7b3f90`. Results: `results/practice_gain.json` (60 runs, seeds not used while writing the learner).
+- **Crashes:** the shipped Hybrid flies the playground, half of the flights as drops from 3 to 20 m in any attitude and half driven into a flip plate, ramp or kicker; 30% in Arcade, 20% in a breeze. A crash after an upset gives its moment, as in the game.
+- **Players:** five, each practising their first 5, 10, 20 and 50 crashes for 4,000 episodes (3,300 on average in some cells, where nothing was left to improve).
+- **Final score:** 500 crashes and 1,000 ordinary starts per stage (seeds 0 to 999, Realistic) that took no part in any decision. The shipped policy saves 161, 830 and 644 of them.
+- **Methods:** noise on the whole last layer (the game's), noise on its ten biases only, and the first with a helpful change repeated.
+- **Gain on the 500 unpractised crashes,** mean over players and sizes, 95% t interval over the five players:
+
+| Method | Gain in saves | 95% interval | Runs that accepted a version | Worst Stage A change, of 1,000 |
+|---|---:|---:|---:|---:|
+| Whole last layer | -0.15 | -0.6 to 0.3 | 2 of 20 | -2 |
+| Biases only | +0.75 | -1.3 to 2.8 | 3 of 20 | -11 |
+| Repeat what worked | +2.3 | -2.8 to 7.4 | 6 of 20 | -10 |
+
+- **Decision:** no method gives a gain that can be told from zero, so practice in the browser ships switched off.
+- **The gate:** it keeps a version that saves more held-out cases, but those cases also picked when to stop, so they overstate the gain. Some accepted versions also lost up to 11 of 1,000 Stage A starts although the 300 guard starts showed no loss.
+- **Why, probably:** a try has to fly every practice case, so 4,000 episodes give about 550 tries with 5 crashes and about 23 with 50; and the policy already had 60M training steps. Neither cause was tested.
+- **Limits:** step sizes and gate settings were not tuned. The interval covers the choice of player only, not the fixed set of 500 crashes. About 11 minutes of runs on a shared 8-core Mac (load average 8 to 55); the saves do not depend on the load.
+- **In the browser:** `npm run wasm:release && node scripts/measure-practice.mjs` (Node, 10 crashes, 400 steps, two runs): a `Practice.step()` (at most 4 episodes) took 7 ms median, 29 to 30 ms at the 95th percentile and 53 ms at most, at load average 27 to 31. The release wasm with practice in it is 1.11 MB gzipped (budget 2.50 MB).
+

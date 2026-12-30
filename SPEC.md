@@ -116,6 +116,7 @@ ninelives/
 │   ├── nl-sim/                # world, vehicle, thrusters, tank, modes, courses, events, obs, reward, scenarios, driver bot
 │   ├── nl-control/            # Controller trait, Off, Manual, Pd, thruster allocation
 │   ├── nl-policy/             # policy JSON loader + MLP forward pass + obs normalization
+│   ├── nl-practice/           # practice on a player's crash moments (§9.14); native and wasm
 │   ├── nl-py/                 # PyO3 module `ninelives_sim` (BatchedSim, obs spec, eval helpers, minibatch rows)
 │   └── nl-wasm/               # wasm-bindgen `Game` API for the browser
 ├── python/
@@ -546,6 +547,7 @@ The same store holds the MLflow Model Registry, with one registered model, `nine
 When a player's car is knocked off balance and then crashes, the game keeps the **moment** of the upset so the AI can practise it. The format, its checks, replay, practice, sharing and training are in [`docs/contracts/play-moments.md`](docs/contracts/play-moments.md).
 - `nl_sim::play_moment` owns the type, its checks and its JSON; the limits are in `configs/play.toml`.
 - `Episode::start_from_moment` replays one hands-off from a seed taken from its id, and `nl_control::moment::fly_moment` flies it with a controller.
+- `nl_practice::Practice` practises moments on a player's copy of the policy, changing only its last layer, a few episodes per `step`. A new version is kept only if it saves more held-out cases and no fewer of 300 fixed ordinary starts. It ships switched off: it gave no real gain (`results/practice_gain.json`, docs/EXPERIMENTS.md 2026-12-30).
 
 ---
 
@@ -589,6 +591,13 @@ class Game {
   take_crash_moment(): string | undefined;  // the play moment of a crash, once (9.14)
 }
 function moment_id(json: string): string;   // checks a play moment and names it (9.14)
+class Practice {                            // practice on crash moments, for a Web Worker (9.14)
+  constructor(shipped_policy_json: string, current_policy_json: string, seed: bigint);
+  add_moment(json: string): void;
+  step(): boolean;                          // a few episodes; false when there is nothing to do
+  progress(): string;                       // JSON: counts, and saves before and now
+  take_policy(): string | undefined;        // a newly accepted policy, once
+}
 ```
 `InputFrame`: throttle (i8), steer (i8), bit flags (hop, boost, chaos, reset, manual nozzle bits).
 
