@@ -4,8 +4,9 @@
     python -m ninelives.promote --report <candidate.json> ... --best <best.json> ... \
         --margin <points> [--mlflow DIR]
 
-Each file is one `ninelives.eval` report, so one cell (stage and mode). The `--report` files
-are of a registered policy. The `--best` files are of the champion, or before the first
+Each file is one `ninelives.eval` report, so one cell (stage and mode). The `play`
+cell is the report of `ninelives.eval_play`. The `--report` files are of a registered
+policy. The `--best` files are of the champion, or before the first
 promotion of the shipped `models/policy.json`. A cell must have been scored the same way on
 both sides. A refused promotion exits non-zero and changes nothing.
 """
@@ -18,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ninelives.eval_play import PLAY_CELL
 from ninelives.keep_rule import Scores, keep_or_revert
 from ninelives.mlflow_store import DEFAULT_STORE_DIR, load_mlflow_module
 from ninelives.run_files import DEFAULT_POLICY_PATH
@@ -38,6 +40,8 @@ SAME_SETTINGS = (
     "physics_hash",
     "controller_config_hash",
 )
+# The same for the `play` cell, which has no seeds: its episodes are the moments file's.
+SAME_PLAY_SETTINGS = ("controller", "physics_hash", "controller_config_hash", "moments_hash")
 
 
 @dataclass(frozen=True)
@@ -47,7 +51,7 @@ class Report:
     path: Path
     cell: str
     policy_hash: str
-    # SAME_SETTINGS and the episode count.
+    # SAME_SETTINGS (SAME_PLAY_SETTINGS for `play`) and the episode count.
     settings: dict[str, Any]
     summary: dict[str, Any]
 
@@ -60,9 +64,11 @@ def read_report(path: Path) -> Report:
         raise SystemExit(f"cannot read the eval report {path}: {error}") from error
     try:
         summary = data["summary"]
-        settings = {name: data[name] for name in SAME_SETTINGS}
+        is_play = data.get("cell") == PLAY_CELL
+        names = SAME_PLAY_SETTINGS if is_play else SAME_SETTINGS
+        settings = {name: data[name] for name in names}
         settings["episodes"] = summary["episodes"]
-        cell = f"{data['stage']}_{data['mode']}"
+        cell = PLAY_CELL if is_play else f"{data['stage']}_{data['mode']}"
         policy_hash = data["policy_hash"]
         summary["success_rate"]  # Must be there; the rule judges its value.
     except (KeyError, TypeError) as error:
