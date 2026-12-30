@@ -90,9 +90,11 @@ export function newlyPressed(previous: readonly boolean[], current: readonly boo
 export function menuHeld(pad: PadSnapshot): boolean[] {
   const down = (button: number) => pad.buttons[button]?.pressed ?? false;
   const [x = 0, y = 0] = pad.axes;
+  // Only the larger axis counts, so a diagonal is one move and not both.
+  const stick = Math.abs(x) > Math.abs(y) ? x : y;
   return [
-    down(PadButton.DpadUp) || down(PadButton.DpadLeft) || Math.min(x, y) < -PAD_MENU_STICK,
-    down(PadButton.DpadDown) || down(PadButton.DpadRight) || Math.max(x, y) > PAD_MENU_STICK,
+    down(PadButton.DpadUp) || down(PadButton.DpadLeft) || stick < -PAD_MENU_STICK,
+    down(PadButton.DpadDown) || down(PadButton.DpadRight) || stick > PAD_MENU_STICK,
     down(PadButton.A),
     down(PadButton.B),
   ];
