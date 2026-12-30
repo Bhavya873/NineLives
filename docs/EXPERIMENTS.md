@@ -629,3 +629,9 @@ No training. `results/eval_hybrid_{A..E}_{realistic,arcade}.{json,csv}` still he
 - **Limits:** step sizes and gate settings were not tuned. The interval covers the choice of player only, not the fixed set of 500 crashes. About 11 minutes of runs on a shared 8-core Mac (load average 8 to 55); the saves do not depend on the load.
 - **In the browser,** measured at commit `48f7c54`, which still had the wasm `Practice` class and `web/scripts/measure-practice.mjs` (both removed since): in Node, with 10 crashes and 400 steps, two runs, a `Practice.step()` (at most 4 episodes) took 7 ms median, 29 to 30 ms at the 95th percentile and 53 ms at most, at load average 27 to 31. The release wasm with practice in it was 1.11 MB gzipped (budget 2.50 MB).
 
+## 2026-12-30 First training run on MuJoCo
+A check that PPO runs on the MuJoCo batch, not an attempt at a good policy.
+- **Config:** `configs/train/base.yaml` with `total_steps: 200000`, `stages: [A]`, `randomize: false`, `checkpoint.every_steps: 100000` and `simulator: mujoco`; the same again with `simulator: rapier`. Seed 0, 64 cars, at `a66a8ee`.
+- **Steps and wall time:** both ran 229,376 steps (whole rollouts). 12.6 s on MuJoCo, 10.1 s on Rapier, including start-up, on a shared 8-core Mac with other load.
+- **Success on the 200 validation seeds, hardest level,** at 100,000 and 200,000 steps: MuJoCo 3.0% and 3.0% (97% crashes); Rapier 18.5% and 17.0% (81% and 82%).
+- **Notes:** each run was scored on the simulator it trained on. One seed and 200,000 steps say nothing about how well either can learn. No clip was watched.

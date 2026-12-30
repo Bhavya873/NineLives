@@ -59,7 +59,7 @@ jobs:
         run: .venv/bin/pytest python/tests
 
   mujoco:
-    # The C++ simulator (cpp/): tests, the same tests under ASan and UBSan, and the drop demo.
+    # The C++ simulator (cpp/): tests, the same tests under the sanitizers, and what uses it.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,10 +88,19 @@ jobs:
             -DNINELIVES_SANITIZE=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=Debug
           cmake --build build/cpp-sanitize -j "$(nproc)"
           ctest --test-dir build/cpp-sanitize --output-on-failure
-      - name: Test the drop demo's flight and the browser bench's scene
+      - name: Test under ThreadSanitizer
+        run: |
+          # TSan cannot map its memory with the runner's default address randomisation.
+          sudo sysctl vm.mmap_rnd_bits=28
+          cmake -S cpp -B build/cpp-tsan -DPython_EXECUTABLE=$PWD/.venv/bin/python \
+            -DNINELIVES_TSAN=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build build/cpp-tsan -j "$(nproc)"
+          ctest --test-dir build/cpp-tsan --output-on-failure
+      - name: Test training on MuJoCo, the drop demo's flight and the browser bench's scene
         run: >
           PYTHONPATH=build/cpp/python .venv/bin/pytest
-          python/tests/test_mujoco_drop.py python/tests/test_mujoco_bench_scene.py
+          python/tests/test_mujoco_batch.py python/tests/test_mujoco_drop.py
+          python/tests/test_mujoco_bench_scene.py
 
   web:
     runs-on: ubuntu-latest

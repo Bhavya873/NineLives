@@ -53,6 +53,8 @@ void write_row(const Simulator& sim, const Pose& before, float* row) {
     }
 }
 
+constexpr std::size_t kChunksPerThread = 8;
+
 std::size_t checked_threads(std::size_t cars, std::size_t threads) {
     if (cars == 0 || threads == 0) {
         throw Error("a batch needs at least one car and one thread");
@@ -64,6 +66,8 @@ std::size_t checked_threads(std::size_t cars, std::size_t threads) {
 
 Batch::Batch(const SimulatorSetup& setup, std::size_t cars, std::size_t threads)
     : pool_(checked_threads(cars, threads)), errors_(pool_.blocks()) {
+    // A few chunks per thread: small enough to even out, large enough to rarely meet.
+    chunk_ = std::max<std::size_t>(1, cars / (pool_.blocks() * kChunksPerThread));
     // The URDF is compiled once; the other cars copy that model.
     cars_.reserve(cars);
     cars_.push_back(std::make_unique<Simulator>(setup));
@@ -89,29 +93,39 @@ void Batch::step(std::span<const float> throttles, std::span<const bool> active,
         throw Error("a batch step needs one throttle set, one flag and one row per car");
     }
     job_ = {throttles, active, rows};
-    std::fill(errors_.begin(), errors_.end(), nullptr);
+    next_car_ = 0;
+    std::fill(errors_.begin(), errors_.end(), Failure{});
     pool_.run(&Batch::step_block, this);
-    for (const std::exception_ptr& error : errors_) {
-        if (error) {
-            std::rethrow_exception(error);
+    const Failure* first = nullptr;
+    for (const Failure& failure : errors_) {
+        if (failure.error && (first == nullptr || failure.car < first->car)) {
+            first = &failure;
         }
+    }
+    if (first != nullptr) {
+        std::rethrow_exception(first->error);
     }
 }
 
-// Block `block`'s cars: contiguous, the sizes differing by at most one.
+// Threads take the next few cars until none are left, so a slow core holds nobody up.
 void Batch::step_block(void* batch, std::size_t block) noexcept {
     Batch& self = *static_cast<Batch*>(batch);
-    const std::size_t size = self.cars() / self.pool_.blocks();
-    const std::size_t extra = self.cars() % self.pool_.blocks();
-    const std::size_t begin = block * size + std::min(block, extra);
-    const std::size_t end = begin + size + (block < extra ? 1 : 0);
-    for (std::size_t car = begin; car < end; ++car) {
-        try {
-            self.step_car(car);
-        } catch (const std::exception& error) {
-            if (!self.errors_[block]) {
-                self.errors_[block] = std::make_exception_ptr(
-                    Error("car " + std::to_string(car) + ": " + error.what()));
+    Failure& failure = self.errors_[block];
+    while (true) {
+        const std::size_t begin = self.next_car_.fetch_add(self.chunk_);
+        if (begin >= self.cars()) {
+            return;
+        }
+        const std::size_t end = std::min(begin + self.chunk_, self.cars());
+        for (std::size_t car = begin; car < end; ++car) {
+            try {
+                self.step_car(car);
+            } catch (const std::exception& error) {
+                // This thread's cars only go up, so its first failure is its lowest.
+                if (!failure.error) {
+                    failure = {car, std::make_exception_ptr(Error(
+                                        "car " + std::to_string(car) + ": " + error.what()))};
+                }
             }
         }
     }

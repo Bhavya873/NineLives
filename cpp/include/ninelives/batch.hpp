@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <exception>
 #include <memory>
@@ -70,13 +71,21 @@ private:
         std::span<float> rows;
     };
 
+    struct Failure {
+        std::size_t car = 0;
+        std::exception_ptr error;
+    };
+
     static void step_block(void* batch, std::size_t block) noexcept;
     void step_car(std::size_t car);
 
     std::vector<std::unique_ptr<Simulator>> cars_;
     ThreadPool pool_;
-    // One slot per block, so threads never share one.
-    std::vector<std::exception_ptr> errors_;
+    // The first car of the next chunk a thread takes.
+    std::atomic<std::size_t> next_car_{0};
+    std::size_t chunk_ = 1;
+    // One slot per thread, so threads never share one: its lowest failed car and why.
+    std::vector<Failure> errors_;
     Job job_{};
     std::mutex mutex_;
 };
