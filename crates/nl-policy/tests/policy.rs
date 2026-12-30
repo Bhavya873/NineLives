@@ -117,3 +117,48 @@ fn a_negative_clip_or_a_zero_scale_is_refused() {
     let error = load(&zero_scale).unwrap_err();
     assert!(error.to_string().contains("value 3"), "{error}");
 }
+
+#[test]
+fn the_shipped_policy_written_back_reads_as_the_same_policy() {
+    let shipped = include_str!("../../../models/policy.json");
+    let policy = Policy::from_json(shipped).unwrap();
+
+    let written = policy.to_json().unwrap();
+
+    assert_eq!(Policy::from_json(&written).unwrap(), policy);
+    let header = |text: &str| {
+        let mut file: Value = serde_json::from_str(text).unwrap();
+        let file = file.as_object_mut().unwrap();
+        file.remove("obs_norm");
+        file.remove("layers");
+        file.clone()
+    };
+    assert_eq!(header(&written), header(shipped));
+}
+
+#[test]
+fn a_new_last_layer_changes_the_actions_and_survives_a_round_trip() {
+    let policy = load(&small_policy(0.0)).unwrap();
+    let mut last = policy.last_layer();
+    last.biases = vec![0.5; 10];
+
+    let changed = policy.with_last_layer(last.clone()).unwrap();
+
+    let observation = [0.0; OBS_DIM];
+    assert_ne!(changed.act(&observation), policy.act(&observation));
+    let read_back = Policy::from_json(&changed.to_json().unwrap()).unwrap();
+    assert_eq!(read_back.last_layer(), last);
+    assert_eq!(read_back.act(&observation), changed.act(&observation));
+}
+
+#[test]
+fn a_last_layer_of_another_size_or_with_a_nan_is_refused() {
+    let policy = load(&small_policy(0.0)).unwrap();
+    let mut short = policy.last_layer();
+    short.biases.pop();
+    let mut not_finite = policy.last_layer();
+    not_finite.weights[0] = f32::NAN;
+
+    assert!(policy.with_last_layer(short).is_err());
+    assert!(policy.with_last_layer(not_finite).is_err());
+}

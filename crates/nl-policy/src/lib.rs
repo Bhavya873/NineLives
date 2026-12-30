@@ -7,7 +7,7 @@
 
 mod policy;
 
-pub use policy::{Policy, PolicyError};
+pub use policy::{LastLayer, Policy, PolicyError};
 
 /// The `format` field every exported policy file must carry (SPEC §9.12).
 pub const POLICY_FORMAT: &str = "ninelives-policy";
