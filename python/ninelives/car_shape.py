@@ -55,13 +55,15 @@ def slab(
 
 
 # The parts below y = 0.06 leave room for the wheels (x ±0.96 to ±1.64, |z| > 0.72).
+# Past x = ±1.5 nothing reaches below y = -0.15, where the underside chamfer starts.
 BODY_BOXES: tuple[Box, ...] = (
-    span("trim", (-1.8, 1.8), (-0.4, 0.06), 0.7),
+    span("trim", (-1.5, 1.5), (-0.4, 0.06), 0.7),
+    *(span("trim", (end - 0.15, end + 0.15), (-0.15, 0.06), 0.7) for end in (-1.65, 1.65)),
     *(span("paint", (-0.9, 0.9), (-0.32, 0.06), 0.1, side * 0.8) for side in (-1, 1)),
     *(span("trim", (-0.9, 0.9), (-0.4, -0.32), 0.1, side * 0.8) for side in (-1, 1)),
-    span("paint", (1.68, 2.1), (-0.16, 0.06), 0.88),
-    span("paint", (-2.1, -1.68), (-0.16, 0.06), 0.88),
-    span("paint", (-2.1, 1.7), (0.06, 0.29), 0.9),
+    span("paint", (1.68, 2.09), (-0.15, 0.06), 0.88),
+    span("paint", (-2.09, -1.68), (-0.15, 0.06), 0.88),
+    span("paint", (-2.09, 1.7), (0.06, 0.29), 0.9),
     slab("paint", (1.7, 0.29), (2.1, 0.06), 0.18, 0.88),
     span("glass", (-0.55, 0.0), (0.29, 0.47), 0.67),
     slab("glass", (0.0, 0.47), (0.8, 0.29), 0.17, 0.66),
@@ -72,6 +74,6 @@ BODY_BOXES: tuple[Box, ...] = (
         slab("headlight", (1.86, 0.208), (1.98, 0.139), 0.025, 0.17, side * 0.58)
         for side in (-1, 1)
     ),
-    span("taillight", (-2.115, -2.085), (0.13, 0.165), 0.8),
-    span("trim", (2.07, 2.11), (-0.12, -0.08), 0.42),
+    span("taillight", (-2.1, -2.07), (0.13, 0.165), 0.8),
+    span("trim", (2.06, 2.1), (-0.12, -0.08), 0.42),
 )

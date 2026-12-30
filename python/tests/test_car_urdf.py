@@ -5,10 +5,12 @@ out again, so a mistake in the generator's own reading or mapping shows up."""
 
 import tomllib
 from pathlib import Path
+from xml.etree import ElementTree
 
 import mujoco
 import numpy as np
 import pytest
+from PIL import Image
 
 from ninelives import car_picture, car_urdf
 from ninelives.car_config import load_car_model, load_vehicle
@@ -184,6 +186,50 @@ def test_chassis_collision_boxes_cover_the_config_body_and_clear_the_chamfer(mod
     np.testing.assert_allclose(boxes, expected, atol=1e-8)
 
 
+def box_points(model, data, geom, per_edge=21):
+    """A grid through a box geom, corners included, in the world frame."""
+    steps = np.linspace(-1.0, 1.0, per_edge)
+    grid = np.stack(np.meshgrid(steps, steps, steps), axis=-1).reshape(-1, 3)
+    rotation = data.geom_xmat[geom].reshape(3, 3)
+    return data.geom_xpos[geom] + (grid * model.geom_size[geom]) @ rotation.T
+
+
+def test_the_body_the_eye_sees_stays_inside_the_collision_boxes(model):
+    """So nothing drawn passes through a surface the chamfered body clears."""
+    data = pose(model)
+    ours = model.geom_bodyid == model.body("chassis").id
+    collision = np.flatnonzero(ours & (model.geom_contype == 1))
+    for geom in np.flatnonzero(ours & (model.geom_contype == 0)):
+        points = box_points(model, data, geom)
+        inside = np.zeros(len(points), dtype=bool)
+        for box in collision:
+            offset = (points - data.geom_xpos[box]) @ data.geom_xmat[box].reshape(3, 3)
+            inside |= np.all(np.abs(offset) <= model.geom_size[box] + 1e-6, axis=1)
+        assert inside.all(), (
+            f"visual box at {model.geom_pos[geom]} (half sizes {model.geom_size[geom]}) "
+            f"sticks out at {points[~inside][0]}"
+        )
+
+
+@pytest.mark.parametrize("wheel", WHEELS)
+def test_joint_effort_and_speed_limits_come_from_the_config(wheel):
+    """MuJoCo does not keep a URDF's velocity limits, so read the file itself."""
+    robot = ElementTree.parse(car_urdf.URDF_PATH).getroot()
+
+    def limit(joint, key):
+        return float(robot.find(f"joint[@name='{joint}']/limit").get(key))
+
+    wheels = VEHICLE["wheels"]
+    force_n = wheels["max_suspension_force_n"]
+    assert limit(f"suspension_{wheel}", "effort") == force_n
+    assert limit(f"suspension_{wheel}", "velocity") == VEHICLE["drive"]["boost_max_speed_m_s"]
+    if wheel not in ("fl", "fr"):
+        return
+    torque_n_m = wheels["friction_slip"] * force_n * wheels["radius_m"]
+    assert limit(f"steering_{wheel}", "effort") == pytest.approx(torque_n_m)
+    assert limit(f"steering_{wheel}", "velocity") == VEHICLE["steering"]["max_rate_rad_s"]
+
+
 def edited(tmp_path: Path, source: Path, old: str, new: str) -> Path:
     """A copy of `source` with the first `old` replaced by `new`."""
     text = source.read_text()
@@ -222,6 +268,11 @@ def test_a_body_without_a_chamfer_is_one_collision_box(tmp_path):
         ('name = "B_R"', 'name = "B_L"', "name of nozzle 9 must be a unique name"),
         ('[[thrusters.nozzles]]\nname = "B_R"', "[spare]", "nozzles must list 10 entries"),
         ("direction = [0.0, 1.0, 0.0]", "direction = [0.0, 2.0, 0.0]", "L_FL must have length 1"),
+        (
+            "position_m = [1.6, -0.3, 0.85]",
+            "position_m = [1.6, -0.3]",
+            r"thrusters.nozzles\[1\].position_m must list 3 numbers",
+        ),
         (
             "[chassis]\n",
             "[chassis]\ncenter_of_mass_offset_m = [0.0, 0.1, 0.0]\n",
@@ -277,3 +328,10 @@ def test_the_picture_of_a_missing_urdf_says_how_to_make_it(tmp_path, capsys):
     with pytest.raises(SystemExit):
         car_picture.main(["--urdf", str(tmp_path / "none.urdf")])
     assert "python -m ninelives.car_urdf" in capsys.readouterr().err
+
+
+def test_the_picture_is_saved_into_a_new_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(car_picture, "render", lambda _: Image.new("RGB", (2, 2)))
+    out = tmp_path / "images" / "car.png"
+    car_picture.main(["--out", str(out)])
+    assert out.is_file()

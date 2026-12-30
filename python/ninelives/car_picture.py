@@ -76,7 +76,9 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if not args.urdf.is_file():
         parser.error(f"no URDF at {args.urdf}; make it with `python -m ninelives.car_urdf`")
-    render(args.urdf).save(args.out)
+    picture = render(args.urdf)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    picture.save(args.out)
 
 
 if __name__ == "__main__":

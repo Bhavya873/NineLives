@@ -77,7 +77,9 @@ class Table:
         value = self.get(key)
         if not isinstance(value, list) or len(value) != count:
             raise self.error(key, f"must list {count} entries")
-        return [Table(self.path, {key: item}, self.prefix).table(key) for item in value]
+        items = {f"{key}[{i}]": item for i, item in enumerate(value)}
+        indexed = Table(self.path, items, self.prefix)
+        return [indexed.table(item_key) for item_key in items]
 
     def number(self, key: str) -> float:
         value = self.get(key)

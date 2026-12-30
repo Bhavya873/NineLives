@@ -34,7 +34,21 @@
     <visual>
       <origin xyz="0 0 -0.17" rpy="0 0 0" />
       <geometry>
-        <box size="3.6 1.4 0.46" />
+        <box size="3 1.4 0.46" />
+      </geometry>
+      <material name="trim" />
+    </visual>
+    <visual>
+      <origin xyz="-1.65 0 -0.045" rpy="0 0 0" />
+      <geometry>
+        <box size="0.3 1.4 0.21" />
+      </geometry>
+      <material name="trim" />
+    </visual>
+    <visual>
+      <origin xyz="1.65 0 -0.045" rpy="0 0 0" />
+      <geometry>
+        <box size="0.3 1.4 0.21" />
       </geometry>
       <material name="trim" />
     </visual>
@@ -67,23 +81,23 @@
       <material name="trim" />
     </visual>
     <visual>
-      <origin xyz="1.89 0 -0.05" rpy="0 0 0" />
+      <origin xyz="1.885 0 -0.045" rpy="0 0 0" />
       <geometry>
-        <box size="0.42 1.76 0.22" />
+        <box size="0.41 1.76 0.21" />
       </geometry>
       <material name="paint" />
     </visual>
     <visual>
-      <origin xyz="-1.89 0 -0.05" rpy="0 0 0" />
+      <origin xyz="-1.885 0 -0.045" rpy="0 0 0" />
       <geometry>
-        <box size="0.42 1.76 0.22" />
+        <box size="0.41 1.76 0.21" />
       </geometry>
       <material name="paint" />
     </visual>
     <visual>
-      <origin xyz="-0.2 0 0.175" rpy="0 0 0" />
+      <origin xyz="-0.195 0 0.175" rpy="0 0 0" />
       <geometry>
-        <box size="3.8 1.8 0.23" />
+        <box size="3.79 1.8 0.23" />
       </geometry>
       <material name="paint" />
     </visual>
@@ -137,14 +151,14 @@
       <material name="headlight" />
     </visual>
     <visual>
-      <origin xyz="-2.1 0 0.1475" rpy="0 0 0" />
+      <origin xyz="-2.085 0 0.1475" rpy="0 0 0" />
       <geometry>
         <box size="0.03 1.6 0.035" />
       </geometry>
       <material name="taillight" />
     </visual>
     <visual>
-      <origin xyz="2.09 0 -0.1" rpy="0 0 0" />
+      <origin xyz="2.08 0 -0.1" rpy="0 0 0" />
       <geometry>
         <box size="0.04 0.84 0.04" />
       </geometry>
