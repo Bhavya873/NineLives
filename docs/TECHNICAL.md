@@ -479,6 +479,66 @@ course per crowd, drawn from `course_shapes()`); a tab, a panel title, the keys 
 `cargo run --release -p nl-wasm --example viewer_rates` flies the same crowds natively and records the
 landing rates (`results/baseline_2026-10/viewer_landing_rates.json`).
 
+### 9.1 MuJoCo in the browser (bench)
+
+`web/bench/` measures whether MuJoCo (`@mujoco/mujoco` 4.2.0, single-thread build) is fast and small
+enough for the game. It is a page of its own, served by the dev server and left out of the production
+build. The game still runs on Rapier.
+
+**No limit was missed** on the machine below, with these results (`results/mujoco_browser.json`,
+2026-12-30, Apple M1 Pro, macOS (darwin 27.0.0), headless Chromium 156.0.8078.4):
+
+| | full speed | 4x CPU slowdown | limit | |
+|---|---|---|---|---|
+| steps/s per car, 1 car | 69,171 | 15,718 | at least 120 | met |
+| steps/s per car, 8 cars | 8,108 | 1,989 | at least 120 | met |
+| steps/s per car, 64 cars | 979 | 219 | at least 120 | met |
+| frames/s, one car drawn | 60 | 60 | at least 59 | met |
+| frame work, p95 | 3.1 ms | 4.3 ms | at most 16.7 ms | met |
+| load to first compiled car | 155 ms | 122 ms | none | |
+| wasm heap, 1 / 8 / 64 cars | 17 / 132 / 968 MB | the same | none | |
+
+| download | raw | gzip |
+|---|---|---|
+| MuJoCo wasm (limit 2.5 MB gzip: **met**) | 5.86 MB | 1.67 MB |
+| MuJoCo JS loader | 0.16 MB | 0.04 MB |
+| both | 6.02 MB | 1.71 MB |
+| the Rapier game's release wasm, for comparison | 3.00 MB | 1.10 MB |
+
+What the numbers mean, and do not:
+
+- **Memory is the problem to solve before many cars run in a browser.** Each car takes about 15 MB,
+  nearly all of it MuJoCo's arena at its default size (the scene sets none), so 64 cars need about
+  1 GB. A phone may refuse that. No smaller arena was tried.
+- **The slowdown did not reach the worker** (measured 1.00x in the worker, 4.07x on the page's main
+  thread). The slowed speeds were therefore timed on the main thread, and the slowed frame test and
+  load time had a full-speed worker.
+- The speeds time `mj_step` alone, on flat ground, with the car rolling on four wheels. They leave out
+  the car's own rules (valves, air, drag, steering), the controller and the tracks.
+- Load time is local serving from the dev server, not a network download, and varied from about
+  100 to 160 ms between runs.
+- The computer was busy (one-minute load average 7.4 at the start, 9.5 at the end).
+- Not tested: any phone, WebKit and Safari (Playwright's WebKit is not installed here), Firefox,
+  the multi-thread build and a custom MuJoCo build.
+
+The scene (`web/bench/car-scene.xml`) is the C++ simulator's, with the config's suspension springs
+(compression damping, no bump stop) and a start pose. Rebuild it after a car or config change, then
+measure again:
+
+```bash
+PYTHONPATH=build/cpp/python python -m ninelives.mujoco_bench_scene   # needs cpp/ built and ninelives_sim
+cd web && node scripts/measure-mujoco-browser.mjs                    # rewrites results/mujoco_browser.json
+```
+
+To read it on a phone on the same network, after `npm ci` and `npm run wasm`:
+
+```bash
+cd web && npx vite --host
+```
+
+Open `http://<this computer's network address>:5173/bench/` on the phone (Vite prints the address as
+`Network:`). While it runs, anyone on that network can reach the dev server.
+
 ## 10. Testing
 
 | Layer | What is tested |

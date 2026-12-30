@@ -88,8 +88,10 @@ jobs:
             -DNINELIVES_SANITIZE=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=Debug
           cmake --build build/cpp-sanitize -j "$(nproc)"
           ctest --test-dir build/cpp-sanitize --output-on-failure
-      - name: Test the drop demo's flight
-        run: PYTHONPATH=build/cpp/python .venv/bin/pytest python/tests/test_mujoco_drop.py
+      - name: Test the drop demo's flight and the browser bench's scene
+        run: >
+          PYTHONPATH=build/cpp/python .venv/bin/pytest
+          python/tests/test_mujoco_drop.py python/tests/test_mujoco_bench_scene.py
 
   web:
     runs-on: ubuntu-latest

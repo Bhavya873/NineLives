@@ -1,0 +1,166 @@
+{
+  "generated_by": "web/scripts/measure-mujoco-browser.mjs",
+  "note": "Times mj_step on flat ground, with @mujoco/mujoco 4.2.0 single-thread. It leaves out the car's own rules (valves, air, drag, steering), the controller and the tracks. Headless browsers on this computer, served locally by the Vite dev server: load time is not a network download. No phone was tested.",
+  "date": "2026-12-30",
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "logical_cores": 8,
+    "os": "darwin 27.0.0",
+    "load_average_1min": {
+      "at_start": 7.4,
+      "at_end": 9.5
+    }
+  },
+  "limits": {
+    "stepsPerSPerCar": 120,
+    "framesPerS": 59,
+    "frameWorkP95Ms": 16.7,
+    "gzipBytes": 2621440
+  },
+  "download": {
+    "wasm": {
+      "raw_bytes": 6143410,
+      "gzip_bytes": 1748866
+    },
+    "loader": {
+      "raw_bytes": 171184,
+      "gzip_bytes": 42281
+    },
+    "total": {
+      "raw_bytes": 6314594,
+      "gzip_bytes": 1791147
+    }
+  },
+  "size_verdict": "met",
+  "rapier_game_wasm": {
+    "raw_bytes": 3140423,
+    "gzip_bytes": 1149307
+  },
+  "runs": [
+    {
+      "browser": "chromium",
+      "version": "156.0.8078.4",
+      "slowdown": 1,
+      "spin_ms": {
+        "main": 798.2000000476837,
+        "worker": 822.0999999046326
+      },
+      "load_ms": 155,
+      "memory_bytes": {
+        "1": 17629184,
+        "8": 138543104,
+        "64": 1014824960
+      },
+      "speed_thread": "worker",
+      "speed": [
+        {
+          "cars": 1,
+          "total_steps_per_s": 69171,
+          "steps_per_s_per_car": 69171
+        },
+        {
+          "cars": 8,
+          "total_steps_per_s": 64860,
+          "steps_per_s_per_car": 8108
+        },
+        {
+          "cars": 64,
+          "total_steps_per_s": 62647,
+          "steps_per_s_per_car": 979
+        }
+      ],
+      "frames": {
+        "frames": 300,
+        "frames_per_s": 60,
+        "work_ms": {
+          "mean": 2.83,
+          "median": 2.9,
+          "p95": 3.1,
+          "max": 3.9
+        },
+        "interval_ms": {
+          "mean": 16.67,
+          "median": 16.7,
+          "p95": 16.7,
+          "max": 16.8
+        },
+        "physics_steps_per_s": 119.97000749812547
+      },
+      "verdicts": {
+        "physics": {
+          "1": "met",
+          "8": "met",
+          "64": "met"
+        },
+        "frames": "met"
+      }
+    },
+    {
+      "browser": "chromium",
+      "version": "156.0.8078.4",
+      "slowdown": 4,
+      "spin_ms": {
+        "main": 3252.2000000476837,
+        "worker": 818.2999999523163
+      },
+      "measured_slowdown": {
+        "main": 4.07,
+        "worker": 1
+      },
+      "frame_test_worker_slowed": false,
+      "load_ms": 122,
+      "memory_bytes": {
+        "1": 17629184,
+        "8": 138543104,
+        "64": 1014824960
+      },
+      "speed_thread": "main",
+      "speed": [
+        {
+          "cars": 1,
+          "total_steps_per_s": 15718,
+          "steps_per_s_per_car": 15718
+        },
+        {
+          "cars": 8,
+          "total_steps_per_s": 15913,
+          "steps_per_s_per_car": 1989
+        },
+        {
+          "cars": 64,
+          "total_steps_per_s": 14025,
+          "steps_per_s_per_car": 219
+        }
+      ],
+      "frames": {
+        "frames": 300,
+        "frames_per_s": 60,
+        "work_ms": {
+          "mean": 3.48,
+          "median": 3.4,
+          "p95": 4.3,
+          "max": 13.5
+        },
+        "interval_ms": {
+          "mean": 16.67,
+          "median": 16.7,
+          "p95": 16.8,
+          "max": 16.8
+        },
+        "physics_steps_per_s": 119.99700007428291
+      },
+      "verdicts": {
+        "physics": {
+          "1": "met",
+          "8": "met",
+          "64": "met"
+        },
+        "frames": "met"
+      }
+    },
+    {
+      "browser": "webkit",
+      "status": "not installed"
+    }
+  ]
+}

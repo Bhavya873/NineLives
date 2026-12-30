@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MuJoCo bench · Nine Lives</title>
+    <style>
+      body {
+        margin: 0;
+        font:
+          14px/1.4 ui-monospace,
+          monospace;
+        background: #10171f;
+        color: #e8eef5;
+      }
+      main {
+        position: relative;
+        padding: 12px;
+        max-width: 46rem;
+        background: rgb(16 23 31 / 85%);
+      }
+      pre {
+        white-space: pre-wrap;
+      }
+      h1,
+      h2 {
+        font-size: 1rem;
+        margin: 0.6em 0 0;
+      }
+      /* The game's scene sizes its canvas to the window, behind the results. */
+      #view {
+        position: fixed;
+        inset: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="view"></div>
+    <main>
+      <h1>MuJoCo 4.2.0 in this browser</h1>
+      <p id="status" role="status">Starting…</p>
+      <pre id="device"></pre>
+      <h2>Load time</h2>
+      <pre id="load"></pre>
+      <h2>Download size</h2>
+      <pre id="size"></pre>
+      <h2>Frames, one car drawn while it steps</h2>
+      <pre id="frames"></pre>
+      <h2>Memory</h2>
+      <pre id="memory"></pre>
+      <h2>Physics speed</h2>
+      <pre id="speed"></pre>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

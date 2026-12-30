@@ -8,21 +8,14 @@ import { cpus, platform, release } from 'node:os';
 import { chromium } from '@playwright/test';
 import { preview } from 'vite';
 
+import { summarizeTimes } from '../src/shared/frame-times.ts';
+
 const FRAMES = 300;
 const PORT = 4319;
 const SCREENS = [
   { name: 'phone', width: 375, height: 812, deviceScaleFactor: 2 },
   { name: 'laptop', width: 1280, height: 800, deviceScaleFactor: 2 },
 ];
-
-const round = (value) => Math.round(value * 100) / 100;
-
-function summary(times) {
-  const sorted = [...times].sort((a, b) => a - b);
-  const at = (share) => sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))];
-  const mean = times.reduce((sum, value) => sum + value, 0) / times.length;
-  return { mean: round(mean), median: round(at(0.5)), p95: round(at(0.95)), max: round(at(1)) };
-}
 
 const server = await preview({ preview: { port: PORT, strictPort: true } });
 const browser = await chromium.launch({
@@ -48,8 +41,8 @@ for (const { name, width, height, deviceScaleFactor } of SCREENS) {
     height,
     device_scale_factor: deviceScaleFactor,
     ...drawn,
-    work_ms: summary(times.work),
-    interval_ms: summary(times.interval),
+    work_ms: summarizeTimes(times.work),
+    interval_ms: summarizeTimes(times.interval),
   });
   await page.close();
 }
