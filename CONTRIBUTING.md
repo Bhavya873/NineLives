@@ -12,6 +12,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 - `crates/nl-py` is the PyO3 module `ninelives_sim` (BatchedSim).
 - `crates/nl-wasm` is the wasm-bindgen `Game` API.
 - `python/ninelives` holds the Gymnasium/SB3 env, train, eval, export and charts.
+- `assets/car/car.urdf` is the car for MuJoCo and other robot tools, generated from `configs/`; do not edit it by hand.
 - `web/` is the Vite + TypeScript + three.js game.
 - `configs/` holds the TOML configs and `configs/train/*.yaml` PPO settings.
 - `courses/` holds the course JSON.
@@ -51,6 +52,8 @@ python -m ninelives.promote --report <candidate.json> --best <best.json> --margi
 python -m ninelives.export --onnx runs/policy.onnx   # the committed policy as ONNX
 python -m ninelives.onnx_parity   # ONNX against Rust, into results/onnx_parity.json
 python -m ninelives.charts
+python -m ninelives.car_urdf      # assets/car/car.urdf, after changing vehicle.toml or car_model.toml
+python -m ninelives.car_picture   # docs/images/car-urdf.png (needs OpenGL)
 
 # Web
 cd web && npm install
