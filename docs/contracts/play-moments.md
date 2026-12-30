@@ -43,7 +43,7 @@ A moment is **useful** if, flown by the shipped Hybrid, it fails and the AI had 
 - One `step` does a bounded amount of work, so a worker can stop at any time.
 - `results/practice_gain.json` records the gain, the ordinary-start change and the time for at least 5 seeds. **If practice does not give a real gain, the feature ships switched off and the docs say why.**
 
-The game swaps the policy only while the car is on its wheels, never mid-air. The player sees how many moments were practised and the held-out saves before and after, can reset to the original, and can delete the saved moments.
+**Result, 2026-12-30: no real gain, so it is not in the game.** `nl-practice` and its experiment stay for a later try. The wasm binding, the stored crashes and the policy controls are left out: a player gets no control that does nothing, and the browser keeps no crash that nobody uses.
 
 ## Sharing
 
