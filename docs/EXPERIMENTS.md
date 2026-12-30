@@ -612,7 +612,7 @@ No training. `results/eval_hybrid_{A..E}_{realistic,arcade}.{json,csv}` still he
 - **Crashes:** the shipped Hybrid flies the playground, half of the flights as drops from 3 to 20 m in any attitude and half driven into a flip plate, ramp or kicker; 30% in Arcade, 20% in a breeze. A crash after an upset gives its moment, as in the game.
 - **Players:** five, each practising their first 5, 10, 20 and 50 crashes for 4,000 episodes (3,300 on average in some cells, where nothing was left to improve).
 - **Final score:** 500 crashes and 1,000 ordinary starts per stage (seeds 0 to 999, Realistic) that took no part in any decision. The shipped policy saves 161, 830 and 644 of them.
-- **Methods:** noise on the whole last layer (the game's), noise on its ten biases only, and the first with a helpful change repeated.
+- **Methods:** noise on the whole last layer (the default method), noise on its ten biases only, and the first with a helpful change repeated.
 - **Gain on the 500 unpractised crashes,** mean over players and sizes, 95% t interval over the five players:
 
 | Method | Gain in saves | 95% interval | Runs that accepted a version | Worst Stage A change, of 1,000 |

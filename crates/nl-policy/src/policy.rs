@@ -1,7 +1,7 @@
 //! The policy file (SPEC §9.12) and the forward pass: normalize the observation with the
 //! training run's VecNormalize statistics, then run each dense layer
 //! (`y = act(W·x + b)`, W row-major `out × in`), then clip the actions to [−1, 1].
-//! Practice in the browser (`nl-practice`) reads and replaces the last layer and writes
+//! Practice (`nl-practice`, not in the game) reads and replaces the last layer and writes
 //! the policy back as the same file format.
 
 use nl_sim::conventions::NOZZLE_COUNT;
