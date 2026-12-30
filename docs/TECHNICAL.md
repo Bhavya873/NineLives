@@ -503,7 +503,7 @@ build. The game still runs on Rapier.
 | MuJoCo wasm (limit 2.5 MB gzip: **met**) | 5.86 MB | 1.67 MB |
 | MuJoCo JS loader | 0.16 MB | 0.04 MB |
 | both | 6.02 MB | 1.71 MB |
-| the Rapier game's release wasm, for comparison | 3.00 MB | 1.10 MB |
+| the Rapier game's release wasm, for comparison | 2.99 MB | 1.10 MB |
 
 What the numbers mean, and do not:
 
