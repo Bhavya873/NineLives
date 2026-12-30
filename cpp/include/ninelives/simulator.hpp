@@ -1,0 +1,126 @@
+// One car on flat ground: MuJoCo does the rigid bodies, this class applies the game's
+// rules each step in the order of crates/nl-sim/src/world.rs `step_car`. Every vector and
+// quaternion here is in the repo's axes (+X forward, +Y up, +Z right).
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "ninelives/actuators.hpp"
+#include "ninelives/car_model.hpp"
+#include "ninelives/config.hpp"
+#include "ninelives/drive.hpp"
+#include "ninelives/frames.hpp"
+#include "ninelives/mujoco_ptr.hpp"
+#include "ninelives/wind.hpp"
+
+namespace ninelives {
+
+// The config files' texts and which of their presets to use.
+struct SimulatorSetup {
+    std::string urdf;
+    std::string vehicle_toml;
+    std::string modes_toml;
+    std::string scenarios_toml;
+    std::string mode = "realistic";
+    std::string wind = "off";
+    // Draws the wind's direction and gusts.
+    std::uint64_t seed = 0;
+};
+
+struct Controls {
+    Throttles throttles{};
+    // -1..1: forward, or brake then reverse.
+    double pedal = 0.0;
+    // -1..1: positive turns left.
+    double steer = 0.0;
+};
+
+struct Pose {
+    Vec3 position_m{};
+    Quat rotation_xyzw{0.0, 0.0, 0.0, 1.0};
+    Vec3 linear_velocity_m_s{};
+    // In the world frame.
+    Vec3 angular_velocity_rad_s{};
+};
+
+// What a controller sees (crates/nl-sim/src/car_state.rs `CarState`).
+struct CarState {
+    Vec3 gravity_dir_body;
+    Vec3 angular_velocity_body_rad_s;
+    Vec3 linear_velocity_body_m_s;
+    double height_m;
+    std::array<bool, kWheelCount> wheel_contact;
+    float mode_thrust_scale;
+    float tank_gate;
+};
+
+// The sensors' readings. They describe the car just before the latest step, as the
+// game's wheel rays do.
+struct Sensors {
+    // Body frame; reads +g upward at rest.
+    Vec3 accelerometer_m_s2;
+    Vec3 gyro_rad_s;
+    Quat orientation_xyzw;
+    std::array<bool, kWheelCount> wheel_contact;
+    // Positive is compression.
+    std::array<double, kWheelCount> suspension_m;
+    std::array<double, kWheelCount> suspension_m_s;
+};
+
+class Simulator {
+public:
+    // The car starts level, wheels just touching the ground, at rest, with a full tank.
+    explicit Simulator(const SimulatorSetup& setup);
+
+    // Back to the start, or to `pose`, with valves shut and a full tank.
+    void reset();
+    void reset(const Pose& pose);
+    // One physics step of 1/120 s. Throws if the simulation diverges.
+    void step(const Controls& controls);
+
+    Pose pose() const;
+    CarState car_state() const;
+    Sensors sensors() const;
+    double time_s() const { return data_->time; }
+    float steering_angle_rad() const { return steering_angle_rad_; }
+    const Valves& valves() const { return valves_; }
+    const AirTank& tank() const { return tank_; }
+    void set_air_kg(float air_kg) { tank_.set_air_kg(air_kg); }
+    void set_wind_direction(float yaw_rad) { wind_.set_direction(yaw_rad); }
+    // MuJoCo's generalised positions and the scene they belong to, for renderers.
+    std::vector<double> qpos() const;
+    const std::string& scene_xml() const { return model_.scene_xml(); }
+    // For tests and tools that need MuJoCo's own quantities.
+    const CarModel& model() const { return model_; }
+    const mjData& mujoco_data() const { return *data_; }
+
+private:
+    void drive(double pedal, double steer);
+    void apply_body_forces();
+    Vec3 tyre_roll_correction() const;
+    Vec3 sideways_force(int contact_index, const WheelIds& wheel, double sign) const;
+    float apply_thrust(const Throttles& commanded);
+    void set_suspension(std::size_t wheel);
+    void set_wheel_drive(std::size_t wheel, const WheelCommand& command, bool touching);
+    void check_health() const;
+
+    bool is_upright() const;
+    std::array<bool, kWheelCount> wheels_touching() const;
+    Vec3 to_body(const Vec3& world_mujoco) const;
+
+    VehicleConfig vehicle_;
+    ModeConfig mode_;
+    CarModel model_;
+    DataPtr data_;
+    Wind wind_;
+    Valves valves_;
+    AirTank tank_;
+    float steering_angle_rad_ = 0.0F;
+    // Torque for the next step, from the tyre forces of the last one (MuJoCo axes).
+    Vec3 roll_correction_n_m_{};
+};
+
+}  // namespace ninelives

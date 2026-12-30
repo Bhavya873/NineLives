@@ -1,0 +1,49 @@
+# ADR-004: A second simulator of the car, in MuJoCo and C++
+
+**Status:** Accepted
+**Date:** 2026-12-30
+**Deciders:** Bhavya Modi (owner)
+**Amends:** ADR-001 (Rapier is no longer the only physics)
+
+## Context
+The project's goal is now a full simulator of the car, built the way humanoid robots are trained: a URDF, MuJoCo physics, many cars trained at once, and a check in a second physics engine. ADR-001 gave the project one Rust core on Rapier, which the game and the shipped policy still use.
+
+## Decision
+Build the MuJoCo simulator in C++20 in `cpp/`, on MuJoCo's C API, and use it from Python through a thin pybind11 module (`ninelives_mujoco`). It loads `assets/car/car.urdf`, adds a free joint, ground, thruster actuators and sensors, and applies the game's rules (valve lag, air, drag, wind, tyre grip, bump stop, drive, brake, steering) in the order of `nl-sim`. Every number comes from the existing configs.
+
+- **Why MuJoCo:** it is what robot-learning work trains in. It reads the URDF, has actuators and sensors built in, and models the wheels as real bodies, so agreeing with it is evidence a policy does not depend on Rapier's shortcuts.
+- **Why C++:** MuJoCo's native interface is C, so C++ reaches all of it with no binding layer in between, and owns its objects safely with RAII. The core has no Python, threads or file access, so the browser game could move to it later.
+- **Why Rapier stays for the game:** the game, its golden trace and the shipped policy are built on it, it is bit-identical natively and in wasm (ADR-001), and nothing has measured MuJoCo in the browser. Moving is a later decision.
+
+## Cost
+- **Two engines.** The thruster, tank, drag and driving rules now exist twice. A change to one must be made in both. CI compares only the valve lag and air use (`crates/nl-sim/tests/actuator_trace.rs` writes the trace, `cpp/tests/test_trace.cpp` replays it); the other rules are tested against hand-worked values.
+- **A third language.** C++, CMake, pybind11 and one more CI job, next to Rust and Python/TypeScript.
+- **MuJoCo version.** The car depends on the discrete integrator of the installed MuJoCo 4.2. The implicit integrators computed tyre contacts without the suspension damping, and the parked car bounced forever.
+
+## Where the two differ
+Measured on 2026-12-30 on flat ground, realistic mode, from rest:
+
+| | Rapier | MuJoCo |
+|---|---|---|
+| Rest height of the centre of mass | 0.591 m | 0.594 m |
+| Speed after 2 s of full throttle | 28.0 m/s | 22.5 m/s |
+| Braking from that speed | 10.7 m/s² | 9.8 m/s² |
+| Sliding sideways at 8 m/s | 6.8 m/s² | 7.8 m/s² |
+| The same three with `friction_slip = 0.5`: speed | 29.2 m/s | 13.3 m/s |
+| braking | 8.3 m/s² | 5.1 m/s² |
+| sideways | 5.0 m/s² | 5.0 m/s² |
+
+- **Lengthwise grip.** Rapier halves the forward impulse in its grip check, so a tyre holds twice `friction_slip` when driving and braking. MuJoCo's tyre holds `friction_slip` in every direction. It was not copied: the friction cone has one coefficient per tyre contact here.
+- **Rolling over.** Rapier applies a tyre's sideways force close to the height of the centre of mass (`roll_influence` 0.1). The C++ simulator takes the same share of the roll moment back, one step late; without it the car rolled over at full lock from 11 m/s.
+- **Wheels** have mass and spin in MuJoCo; Rapier's are rays. The springs carry only the chassis, hence the rest height.
+- **Body contacts** use MuJoCo's default friction (1), Rapier's average of 0.5 and 1. The underside chamfer is two boxes in the URDF, a hull in Rapier.
+- **Wind gusts** come from a different random generator, so a seed gives other gusts.
+
+## Not built
+Hop, Boost, Chaos, the thruster interlock (SPEC §7.4), events, crashes, courses, observations, rewards and training. A policy trained here must not rely on firing while parked, which the game would cut. PD flies here without the landing forecast and valve state, so it uses its plain allocation.
+
+## Consequences
+- Easier: training at scale can build on the C++ core, and scores can be compared across engines.
+- Harder: physics changes happen twice until one engine goes.
+- MuJoCo writes its own warnings to `MUJOCO_LOG.TXT` in the working directory. The library leaves that process-wide setting to the program using it.
+- Revisit: when the game could run on the C++ core, or if the two engines' scores disagree.

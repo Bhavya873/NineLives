@@ -37,6 +37,8 @@ dev = [
     "onnx>=1.22",
     "onnxruntime>=1.27",
     "pillow>=13",
+    # Builds the Python module of the C++ simulator (cpp/).
+    "pybind11>=3.1,<4",
     "pytest>=9",
     "ruff>=0.17",
 ]
