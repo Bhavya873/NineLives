@@ -99,7 +99,9 @@ test('the switch is described by the consent sentence and the choice is kept', a
   await openGame(page);
   await page.keyboard.press('Escape');
   await expect(shareSwitch(page)).toHaveAttribute('aria-checked', 'false');
-  await expect(shareSwitch(page)).toHaveAccessibleDescription(/^Sends each new crash: /);
+  await expect(shareSwitch(page)).toHaveAccessibleDescription(
+    /^Sends each new crash to help train the AI: /,
+  );
 
   // Space presses it: the driving keys do not swallow it.
   await shareSwitch(page).focus();
