@@ -13,12 +13,17 @@ pub const DEFAULT_APPROACH_TOML: &str = include_str!("../../../configs/approach.
 /// A short fingerprint (16 hex digits) of `parts`, in order. Each part is hashed with its
 /// length first, so moving text from one part to the next changes the value.
 pub fn text_hash(parts: &[&str]) -> String {
+    format!("{:016x}", text_hash_value(parts))
+}
+
+/// The number `text_hash` writes in hex.
+pub fn text_hash_value(parts: &[&str]) -> u64 {
     let mut hash = FNV_OFFSET_BASIS;
     for part in parts {
         hash = fnv1a_add_bytes(hash, &(part.len() as u64).to_le_bytes());
         hash = fnv1a_add_bytes(hash, part.as_bytes());
     }
-    format!("{hash:016x}")
+    hash
 }
 
 /// The fingerprint of everything that decides how the car and the world behave: the vehicle,

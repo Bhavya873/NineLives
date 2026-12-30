@@ -542,6 +542,11 @@ The same store holds the MLflow Model Registry, with one registered model, `nine
 - **Promoting:** `python -m ninelives.promote --report FILE... --best FILE... --margin POINTS [--mlflow DIR]` sets the alias `champion` on the registered policy of the `--report` files only if `keep_rule.py` says `kept`. Each file is one eval report (one cell). `--best` must be reports of the champion, or with no champion yet of the shipped `models/policy.json`. A cell's two reports must have the same `controller`, `first_seed`, episode count, `randomized`, `widened`, `physics_hash` and `controller_config_hash`. A refusal exits non-zero and changes nothing.
 - Promoting writes no trial record and does not change `models/policy.json`.
 
+### 9.14 Play moments
+When a player's car is knocked off balance and then crashes, the game keeps the **moment** of the upset so the AI can practise it. The format, its checks, replay, practice, sharing and training are in [`docs/contracts/play-moments.md`](docs/contracts/play-moments.md).
+- `nl_sim::play_moment` owns the type, its checks and its JSON; the limits are in `configs/play.toml`.
+- `Episode::start_from_moment` replays one hands-off from a seed taken from its id, and `nl_control::moment::fly_moment` flies it with a controller.
+
 ---
 
 ## 10. Evaluation
@@ -581,7 +586,9 @@ class Game {
   is_crashed(): boolean;
   set_checkpoint(): void;                   // the car's pose and motion now become the respawn point
   snapshot(): Uint8Array; restore(s: Uint8Array): void;
+  take_crash_moment(): string | undefined;  // the play moment of a crash, once (9.14)
 }
+function moment_id(json: string): string;   // checks a play moment and names it (9.14)
 ```
 `InputFrame`: throttle (i8), steer (i8), bit flags (hop, boost, chaos, reset, manual nozzle bits).
 

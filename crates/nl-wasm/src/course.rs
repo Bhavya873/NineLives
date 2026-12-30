@@ -5,10 +5,11 @@
 use nl_control::Controller;
 use nl_sim::course::CourseSpec;
 use nl_sim::course_build::build_course_shapes;
+use nl_sim::play_moment::MomentCourse;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 use wasm_bindgen::prelude::*;
 
-use crate::Game;
+use crate::{Game, moment};
 
 #[wasm_bindgen]
 impl Game {
@@ -27,6 +28,7 @@ impl Game {
             self.seed,
         );
         self.start_fresh(world);
+        self.moments.set_course(moment::course_of(&course));
         Ok(serde_json::to_string(&build_course_shapes(&course))?)
     }
 
@@ -39,6 +41,7 @@ impl Game {
             self.seed,
         );
         self.start_fresh(world);
+        self.moments.set_course(Some(MomentCourse::Flat));
     }
 }
 

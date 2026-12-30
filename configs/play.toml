@@ -1,0 +1,15 @@
+# Limits a play moment must pass (docs/contracts/play-moments.md). They refuse junk, not
+# rare play, so each is well above what the game produces.
+
+# Largest moment text accepted, in bytes (the contract's 1 KB).
+max_bytes = 1024
+# Largest speed and spin size, in m/s and rad/s.
+max_speed_m_s = 120.0
+max_spin_rad_s = 40.0
+# Largest air in the tank, in kg: a full tank in modes.toml.
+max_air_kg = 260.0
+
+# The box a moment on flat ground must lie in, in m (a course has its own `bounds`).
+[flat_bounds]
+min = [-2000.0, -20.0, -2000.0]
+max = [2000.0, 300.0, 2000.0]

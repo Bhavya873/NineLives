@@ -16,7 +16,8 @@ use crate::scenarios::draw;
 const WIND_RNG_STREAM: u64 = 9;
 
 /// The game's wind setting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum WindLevel {
     /// No wind.
     Off,
@@ -142,6 +143,11 @@ impl Wind {
         self.level = level;
         self.direction_yaw_rad = direction_yaw_rad;
         self.gust_m_s = [0.0; 2];
+    }
+
+    /// Where the wind blows towards, in rad (see `set`).
+    pub fn direction_yaw_rad(&self) -> f32 {
+        self.direction_yaw_rad
     }
 
     /// Sets `level` blowing in a direction drawn from this wind's seed (the game's

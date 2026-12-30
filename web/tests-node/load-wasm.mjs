@@ -20,6 +20,7 @@ export const {
   eval_episodes: evalEpisodes,
   Crowd,
   CrowdOutcome,
+  moment_id: momentId,
 } = wasm;
 
 /** The text of the repo's configs/controllers.toml. */
