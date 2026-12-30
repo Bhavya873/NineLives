@@ -5,6 +5,9 @@
     ... --max-minutes 60   # save and stop after an hour of wall time
     ... --mlflow [DIR]     # also track the run in a local MLflow store (run_tracking.py)
 
+A config with `play_moments` starts a share of its episodes from shared play moments; the
+run records that file's hash and count in runs/<name>/play_moments.jsonl, as does a run
+warm-started from one that did. `ninelives.promote` then requires the `play` eval cell.
 Everything lands in runs/<name>/ (see run_files.py). A run always saves `latest/` when
 it stops, even on Ctrl-C, so `--resume` loses at most the last rollout.
 """
@@ -35,6 +38,12 @@ from ninelives.curriculum import Curriculum
 from ninelives.env import NineLivesVecEnv
 from ninelives.eval import evaluate
 from ninelives.mlflow_store import DEFAULT_STORE_DIR, load_mlflow_module
+from ninelives.play_moments import (
+    MomentFile,
+    as_jsonl,
+    read_moments,
+    record_training_start,
+)
 from ninelives.rollout_buffer import RustRolloutBuffer
 from ninelives.run_files import RUNS_DIR, RunState, load_checkpoint, save_checkpoint
 from ninelives.sim_config import CONFIGS_DIR
@@ -195,6 +204,7 @@ def new_run(
         best_eval_success=-1.0,
         wall_seconds=0.0,
     )
+    record_training_start(run_dir, state.steps, env.play_record, init_from)
     return model, state
 
 
@@ -209,6 +219,7 @@ def resume_run(config: TrainConfig, env: NineLivesVecEnv, run_dir: Path) -> tupl
             f"{config.total_steps}; the learning rate schedule will jump"
         )
     state.total_steps = config.total_steps
+    record_training_start(run_dir, state.steps, env.play_record, None)
     return model, state
 
 
@@ -226,9 +237,33 @@ def load_config_for_run(args: argparse.Namespace) -> TrainConfig:
     return config
 
 
-def make_vec_env(config: TrainConfig) -> NineLivesVecEnv:
-    """The batched training environment, starting on the first stage of the config."""
-    return NineLivesVecEnv(
+def load_play_moments(config: TrainConfig) -> MomentFile | None:
+    """The config's moments file (None without one); exits if it cannot be trained from."""
+    if config.play_moments is None:
+        return None
+    try:
+        moments = read_moments(config.play_moments.path())
+    except (OSError, ValueError) as error:
+        raise SystemExit(str(error)) from error
+    if not moments.training():
+        raise SystemExit(
+            f"{moments.path} has no moment to train on (of {len(moments.moments)}, all held out)"
+        )
+    return moments
+
+
+def make_vec_env(config: TrainConfig, moments: MomentFile | None = None) -> NineLivesVecEnv:
+    """The batched training environment, starting on the first stage of the config.
+    `moments` is the already read `play_moments` file; without it, it is read here."""
+    moments = moments or load_play_moments(config)
+    play = None
+    if moments is not None and config.play_moments is not None:
+        play = (as_jsonl(moments.training()), config.play_moments.share)
+        log.info(
+            f"play moments: training on {len(moments.training())} of "
+            f"{len(moments.moments)}, {len(moments.held_out())} held out"
+        )
+    env = NineLivesVecEnv(
         config.ppo.n_envs,
         config.seed,
         config.mode,
@@ -240,7 +275,10 @@ def make_vec_env(config: TrainConfig) -> NineLivesVecEnv:
         controller_json(config),
         randomize_share=config.randomize_share,
         survival_bonus=config.survival_bonus,
+        play_moments=play,
     )
+    env.play_record = None if play is None else moments.record()
+    return env
 
 
 def start_model(
@@ -302,11 +340,12 @@ def train(argv: list[str] | None = None) -> RunState:
     run_dir = args.runs_dir / args.run_id
     if not args.resume and (run_dir / "latest").exists():
         raise SystemExit(f"{run_dir} already has a run; pass --resume or pick a new --run-id")
+    moments = load_play_moments(config)
     tracking = contextlib.nullcontext()
     if args.mlflow is not None:
-        tracking = load_mlflow_module("run_tracking").RunTracker(args, config, run_dir)
+        tracking = load_mlflow_module("run_tracking").RunTracker(args, config, run_dir, moments)
     with tracking as tracker:
-        env = make_vec_env(config)
+        env = make_vec_env(config, moments)
         model, state = start_model(args, config, env, run_dir)
         # Before learn(): it resets every env, and those first episodes must already run
         # the curriculum's stages and levels.

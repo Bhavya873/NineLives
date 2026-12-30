@@ -539,8 +539,8 @@ For the training viewer (§11.6), training also exports up to 8 evenly spaced ch
 
 #### 9.13.1 Model registry and champion
 The same store holds the MLflow Model Registry, with one registered model, `ninelives-policy`. With tracking off, nothing is registered.
-- **Registering:** at the end of `train --mlflow`, and by `export --run ... --mlflow [DIR]`. Viewer checkpoints and `--onnx` without `--run` are not registered. Each version has its own `DIR/models/<policy_hash>/` (`policy.json`, `policy.onnx`) as its source, and the tags `policy_hash`, `obs_schema_hash`, `git_sha`, `run_id` and `steps`. It links to the run's MLflow run if it was tracked. A policy that is already registered keeps its version.
-- **Promoting:** `python -m ninelives.promote --report FILE... --best FILE... --margin POINTS [--mlflow DIR]` sets the alias `champion` on the registered policy of the `--report` files only if `keep_rule.py` says `kept`. Each file is one eval report (one cell). `--best` must be reports of the champion, or with no champion yet of the shipped `models/policy.json`. A cell's two reports must have the same `controller`, `first_seed`, episode count, `randomized`, `widened`, `physics_hash` and `controller_config_hash`. A refusal exits non-zero and changes nothing.
+- **Registering:** at the end of `train --mlflow`, and by `export --run ... --mlflow [DIR]`. Viewer checkpoints and `--onnx` without `--run` are not registered. Each version has its own `DIR/models/<policy_hash>/` (`policy.json`, `policy.onnx`) as its source, and the tags `policy_hash`, `obs_schema_hash`, `git_sha`, `run_id`, `steps` and `trained_on_play_moments`. It links to the run's MLflow run if it was tracked. A policy that is already registered keeps its version.
+- **Promoting:** `python -m ninelives.promote --report FILE... --best FILE... --margin POINTS [--mlflow DIR]` sets the alias `champion` on the registered policy of the `--report` files only if `keep_rule.py` says `kept`. Each file is one eval report (one cell). `--best` must be reports of the champion, or with no champion yet of the shipped `models/policy.json`. A cell's two reports must have the same `controller`, `first_seed`, episode count, `randomized`, `widened`, `physics_hash` and `controller_config_hash`. A version whose `trained_on_play_moments` is `true` also needs the `play` cell (9.14); one without the tag (not known, for example after a warm start from a checkpoint copied out of its run folder) needs it unless `--no-play` is given. A refusal exits non-zero and changes nothing.
 - Promoting writes no trial record and does not change `models/policy.json`.
 
 ### 9.14 Play moments
@@ -548,6 +548,7 @@ When a player's car is knocked off balance and then crashes, the game keeps the 
 - `nl-moments` is the sharing server (`/api/health`, `/api/moments`): its own container (`deploy/moments.Dockerfile`), reached through nginx only when `MOMENTS_UPSTREAM` is set. Setup is in [`docs/DEPLOY-MOMENTS.md`](docs/DEPLOY-MOMENTS.md).
 - `nl_sim::play_moment` owns the type, its checks and its JSON; the limits are in `configs/play.toml`.
 - `Episode::start_from_moment` replays one hands-off from a seed taken from its id, and `nl_control::moment::fly_moment` flies it with a controller.
+- Training: a config's `play_moments` (file, share) starts that share of sim episodes from shared moments (`nl_sim::play_starts`), chosen by each episode's seed; under the Hybrid gate the policy gets only those where the gate hands over. One moment in five, by id, is held out and makes the extra eval cell `play` (`ninelives.eval_play`), which `ninelives.promote` compares only across the same moments file. The routine is in [`docs/TRAINING.md`](docs/TRAINING.md) "Train on shared moments".
 
 ---
 

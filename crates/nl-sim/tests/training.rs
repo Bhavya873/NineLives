@@ -9,6 +9,10 @@ mod common;
 
 use common::{realistic, reward, scenarios, vehicle};
 use nl_sim::episode::{Episode, EpisodeStatus};
+use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_sim::play_moment::PlayMoment;
+use nl_sim::play_starts::{PlayStarts, PlayStartsError};
+use nl_sim::provenance::default_physics_hash;
 use nl_sim::randomization::EpisodeVariation;
 use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 use nl_sim::training::{
@@ -315,4 +319,104 @@ fn whether_an_episode_is_randomized_depends_only_on_its_seed() {
             randomizes_episode(true, 0.5, seed)
         );
     }
+}
+
+fn modes() -> ModesConfig {
+    ModesConfig::from_toml_str(DEFAULT_MODES_TOML).unwrap()
+}
+
+/// A made-up moment (not from any player): on its side `height_m` above flat ground.
+fn made_up_moment(height_m: f32) -> PlayMoment {
+    let text = format!(
+        r#"{{"v":1,"physics_hash":"{}","course":"flat","mode":"arcade",
+        "wind":{{"level":"off","yaw_rad":0.0}},"position_m":[0,{height_m},0],
+        "rotation_xyzw":[0.707106781,0,0,0.707106781],"velocity_m_s":[0,0,0],
+        "spin_rad_s":[1,0,0],"air_kg":200}}"#,
+        default_physics_hash()
+    );
+    PlayMoment::from_json(&text).unwrap()
+}
+
+/// An environment starting `share` of its episodes from two made-up moments.
+fn env_with_moments(share: f32) -> TrainingEnv {
+    let moments = vec![made_up_moment(6.0), made_up_moment(9.0)];
+    let mut env = TrainingEnv::new(config(), Stage::A);
+    env.set_play_starts(PlayStarts::new(moments, share, modes()).unwrap());
+    env
+}
+
+/// The whole episode `env` runs from `seed` with every valve shut.
+fn episode_of(env: &mut TrainingEnv, seed: u64) -> ([f32; 43], Vec<StepOutcome>) {
+    let first = env.reset(seed).unwrap();
+    (first, run_to_end(env, VALVES_SHUT))
+}
+
+#[test]
+fn a_moment_share_of_zero_changes_no_bit_of_any_episode() {
+    let mut plain = TrainingEnv::new(config(), Stage::A);
+    let mut with_moments = env_with_moments(0.0);
+
+    for seed in 0..10 {
+        assert_eq!(
+            episode_of(&mut plain, seed),
+            episode_of(&mut with_moments, seed)
+        );
+    }
+}
+
+#[test]
+fn an_episode_from_a_moment_is_its_replay_under_its_id() {
+    let moment = made_up_moment(6.0);
+    let mut env = TrainingEnv::new(config(), Stage::A);
+    env.set_play_starts(PlayStarts::new(vec![moment.clone()], 1.0, modes()).unwrap());
+    let mut replay =
+        Episode::start_from_moment(&vehicle(), &modes(), &scenarios(), &moment).unwrap();
+
+    let (_, outcomes) = episode_of(&mut env, 3);
+    while replay.status() == EpisodeStatus::Running {
+        replay.step([0.0; 10]);
+    }
+
+    let finished = outcomes.last().unwrap().finished.as_ref().unwrap();
+    assert_eq!(finished.result, replay.result());
+    assert_eq!(finished.play_moment, Some(moment.id()));
+    assert_eq!((finished.stage, finished.level), (Stage::A, 0));
+}
+
+#[test]
+fn each_seed_decides_for_itself_whether_to_start_from_a_moment_and_which() {
+    let mut plain = TrainingEnv::new(config(), Stage::A);
+    let mut mixed = env_with_moments(0.5);
+    let mut ids = Vec::new();
+    let mut ordinary = 0;
+
+    for seed in 0..40 {
+        let episode = episode_of(&mut mixed, seed);
+        assert_eq!(episode, episode_of(&mut mixed, seed), "seed {seed} repeats");
+        let finished = episode.1.last().unwrap().finished.as_ref().unwrap();
+        match &finished.play_moment {
+            Some(id) => ids.push(id.clone()),
+            None => {
+                assert_eq!(episode, episode_of(&mut plain, seed));
+                ordinary += 1;
+            }
+        }
+    }
+
+    assert!(
+        ordinary > 5 && ids.len() > 5,
+        "{ordinary} ordinary, {ids:?}"
+    );
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), 2, "both moments come up");
+}
+
+#[test]
+fn an_empty_list_or_a_share_outside_0_to_1_is_refused() {
+    let empty = PlayStarts::new(Vec::new(), 0.5, modes());
+    let too_much = PlayStarts::new(vec![made_up_moment(6.0)], 1.5, modes());
+
+    assert_eq!(empty.unwrap_err(), PlayStartsError::NoMoments);
+    assert_eq!(too_much.unwrap_err(), PlayStartsError::BadShare(1.5));
 }

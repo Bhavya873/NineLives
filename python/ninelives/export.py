@@ -38,6 +38,7 @@ from stable_baselines3.common.vec_env import VecNormalize
 from torch import nn
 
 from ninelives.mlflow_store import DEFAULT_STORE_DIR, load_mlflow_module
+from ninelives.play_moments import trained_on_moments
 from ninelives.provenance import git_sha
 from ninelives.run_files import DEFAULT_POLICY_PATH, load_model_and_normalizer
 from ninelives.sim_config import REPO_ROOT
@@ -315,7 +316,13 @@ def registration(store: Path, run_dir: Path) -> Callable[[str], None]:
     tracking = load_mlflow_module("run_tracking")
     client, _ = tracking.open_store(store)
     run_id = tracking.linked_run_id(client, run_dir)
-    return partial(tracking.register_export, client, store, run_id=run_id)
+    return partial(
+        tracking.register_export,
+        client,
+        store,
+        run_id=run_id,
+        trained_on_play_moments=trained_on_moments(run_dir),
+    )
 
 
 def convert_to_onnx(policy_path: Path, onnx_path: Path) -> None:

@@ -17,22 +17,37 @@ log = logging.getLogger(__name__)
 
 MODEL_NAME = "ninelives-policy"
 CHAMPION_ALIAS = "champion"
+# Version tag, "true" or "false": whether the policy trained on shared play moments. A
+# version without it has no known answer: it was registered before runs recorded this, or
+# its run warm-started from a checkpoint outside a run folder.
+PLAY_TAG = "trained_on_play_moments"
 
 
 def register_policy(
-    client: MlflowClient, store: Path, policy_json: str, run_id: str | None
+    client: MlflowClient,
+    store: Path,
+    policy_json: str,
+    run_id: str | None,
+    trained_on_play_moments: bool | None = None,
 ) -> ModelVersion:
     """Registers the policy file text `policy_json`, tagged with its provenance and linked
     to the MLflow run `run_id` if there is one. A policy that is already registered keeps
-    its version."""
+    its version. `trained_on_play_moments` (None: not known) sets `PLAY_TAG`, which never
+    goes back from "true"."""
     tags = policy_metadata(json.loads(policy_json), policy_json)
     existing = find_version(client, tags["policy_hash"])
     if existing is not None:
         log.info(f"{MODEL_NAME} version {existing.version} already holds this policy")
+        if trained_on_play_moments is not None and existing.tags.get(PLAY_TAG) != "true":
+            value = str(trained_on_play_moments).lower()
+            client.set_model_version_tag(MODEL_NAME, existing.version, PLAY_TAG, value)
+            return client.get_model_version(MODEL_NAME, existing.version)
         return existing
     folder = store / "models" / tags["policy_hash"]
     write_onnx(policy_json, folder / "policy.onnx")
     (folder / "policy.json").write_text(policy_json)
+    if trained_on_play_moments is not None:
+        tags[PLAY_TAG] = str(trained_on_play_moments).lower()
     create_model(client)
     version = client.create_model_version(MODEL_NAME, folder.as_uri(), run_id=run_id, tags=tags)
     log.info(f"registered {MODEL_NAME} version {version.version}")

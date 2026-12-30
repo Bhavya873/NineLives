@@ -142,6 +142,16 @@ pub enum PlayMomentError {
     Course(#[from] CourseError),
 }
 
+/// Why a JSON Lines list of moments was refused: the first bad line and its problem.
+#[derive(Debug, thiserror::Error)]
+#[error("line {line}: {problem}")]
+pub struct PlayMomentLineError {
+    /// The line number, from 1.
+    pub line: usize,
+    /// What is wrong with that line.
+    pub problem: PlayMomentError,
+}
+
 /// The top level as raw values, so that each one is read, and refused, under its name.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -178,6 +188,23 @@ impl PlayMoment {
             });
         }
         PlayMoment::parse(text)?.checked(&config)
+    }
+
+    /// Reads a JSON Lines text, one moment per line (blank lines are skipped), each checked
+    /// as `from_json` does. The error names the first bad line.
+    pub fn from_json_lines(text: &str) -> Result<Vec<PlayMoment>, PlayMomentLineError> {
+        let mut moments = Vec::new();
+        for (index, line) in text.lines().enumerate() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let moment = PlayMoment::from_json(line).map_err(|problem| PlayMomentLineError {
+                line: index + 1,
+                problem,
+            })?;
+            moments.push(moment);
+        }
+        Ok(moments)
     }
 
     /// The moment of `world`'s car now. `course`, `mode` and `wind_level` say what the
@@ -372,6 +399,20 @@ mod tests {
         PlayMoment::from_json(&moment.to_string())
             .unwrap_err()
             .to_string()
+    }
+
+    #[test]
+    fn a_bad_line_in_a_list_is_named_and_blank_lines_are_skipped() {
+        let good = good().to_string();
+
+        let moments = PlayMoment::from_json_lines(&format!("{good}\n\n{good}\n")).unwrap();
+        let error = PlayMoment::from_json_lines(&format!("{good}\n\n{{}}\n")).unwrap_err();
+
+        assert_eq!(moments.len(), 2);
+        assert!(
+            error.to_string().starts_with("line 3: play moment:"),
+            "{error}"
+        );
     }
 
     #[test]
