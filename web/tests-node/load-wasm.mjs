@@ -20,7 +20,6 @@ export const {
   eval_episodes: evalEpisodes,
   Crowd,
   CrowdOutcome,
-  Practice,
   moment_id: momentId,
 } = wasm;
 
@@ -48,25 +47,6 @@ export const policyJson = readFileSync(
 /** A game with the repo's configs and the given seed. */
 export function newGame(seed = 0n) {
   return new Game(vehicleToml, modesToml, controllersToml, seed);
-}
-
-/** Runs drop tests with the thrusters off until one ends in a crash with a play moment,
- * and returns its JSON. Seeds are tried from `firstSeed`. */
-export function crashFromADrop(game, firstSeed = 0n) {
-  const noInput = new Uint8Array(4);
-  game.set_controller('off');
-  for (let seed = firstSeed; seed < firstSeed + 20n; seed += 1n) {
-    game.drop_test(seed);
-    for (let tick = 0; tick < 600; tick += 1) {
-      game.tick(noInput);
-      if (game.is_crashed()) {
-        const moment = game.take_crash_moment();
-        if (moment !== undefined) return moment;
-        break;
-      }
-    }
-  }
-  throw new Error('no drop test ended in a crash');
 }
 
 /** Runs `count` ticks of the same packed input frame. */

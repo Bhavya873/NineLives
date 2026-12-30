@@ -1,7 +1,7 @@
 //! The learner. Candidates are chosen on the practice cases only. Now and then the best
 //! one is tried on the held-out cases and then the ordinary starts, and it replaces the
 //! current version only if it saves more of the first and no fewer of the second. All of
-//! this is done a few episodes at a time, so a worker can stop between steps.
+//! this is done a few episodes at a time, so a caller can stop between steps.
 
 use std::sync::Arc;
 
@@ -173,8 +173,8 @@ impl Practice {
         })
     }
 
-    /// Searches by `method` from now on. The game keeps the default; the experiment
-    /// compares the others.
+    /// Searches by `method` from now on. The experiment compares the others with the
+    /// default.
     pub fn set_method(&mut self, method: Method) {
         self.search = Search::new(method, &self.shipped.last_layer());
     }

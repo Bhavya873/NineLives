@@ -1,6 +1,6 @@
 [package]
 name = "nl-practice"
-description = "Practice in the browser: improves a player's copy of the policy on their crashes."
+description = "Practises a player's crashes on their copy of the policy. Measured, not in the game."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

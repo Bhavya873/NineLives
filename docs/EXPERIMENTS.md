@@ -621,9 +621,10 @@ No training. `results/eval_hybrid_{A..E}_{realistic,arcade}.{json,csv}` still he
 | Biases only | +0.75 | -1.3 to 2.8 | 3 of 20 | -11 |
 | Repeat what worked | +2.3 | -2.8 to 7.4 | 6 of 20 | -10 |
 
-- **Decision:** no method gives a gain that can be told from zero, so practice in the browser ships switched off.
+- **Decision:** no method gives a gain that can be told from zero, so practice in the browser is not in the game.
 - **The gate:** it keeps a version that saves more held-out cases, but those cases also picked when to stop, so they overstate the gain. Some accepted versions also lost up to 11 of 1,000 Stage A starts although the 300 guard starts showed no loss.
+- **To fix before any retry:** the guard is too weak. 300 ordinary starts let through versions that lose up to 11 of 1,000 Stage A starts.
 - **Why, probably:** a try has to fly every practice case, so 4,000 episodes give about 550 tries with 5 crashes and about 23 with 50; and the policy already had 60M training steps. Neither cause was tested.
 - **Limits:** step sizes and gate settings were not tuned. The interval covers the choice of player only, not the fixed set of 500 crashes. About 11 minutes of runs on a shared 8-core Mac (load average 8 to 55); the saves do not depend on the load.
-- **In the browser:** `npm run wasm:release && node scripts/measure-practice.mjs` (Node, 10 crashes, 400 steps, two runs): a `Practice.step()` (at most 4 episodes) took 7 ms median, 29 to 30 ms at the 95th percentile and 53 ms at most, at load average 27 to 31. The release wasm with practice in it is 1.11 MB gzipped (budget 2.50 MB).
+- **In the browser,** measured at commit `48f7c54`, which still had the wasm `Practice` class and `web/scripts/measure-practice.mjs` (both removed since): in Node, with 10 crashes and 400 steps, two runs, a `Practice.step()` (at most 4 episodes) took 7 ms median, 29 to 30 ms at the 95th percentile and 53 ms at most, at load average 27 to 31. The release wasm with practice in it was 1.11 MB gzipped (budget 2.50 MB).
 

@@ -38,7 +38,7 @@ use serde::Serialize;
 use crate::crashes::CrashSource;
 
 const SHIPPED: &str = include_str!("../../../../models/policy.json");
-/// The search methods compared, the game's own first.
+/// The search methods compared, the default first.
 const METHODS: [Method; 3] = [Method::LastLayer, Method::Biases, Method::RepeatWhatWorked];
 /// Crashes no player practises on, and ordinary starts per stage, for the final score.
 const UNSEEN_MOMENTS: usize = 500;
