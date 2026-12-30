@@ -204,7 +204,28 @@ The observations are recorded, not made up: 50 simulated cars flown for 200 cont
 
 ## Experiment records
 
-`ninelives.trial_log` keeps one record per experiment in a JSON Lines file (one JSON object per line). It needs only the standard library. The caller chooses the path; nothing writes this file yet.
+`ninelives.trial_log` keeps one record per experiment in a JSON Lines file (one JSON object per line). It needs only the standard library. The caller chooses the path; `ninelives.run_trial` writes `results/trials.jsonl`.
+
+### Running one experiment
+
+```bash
+python -m ninelives.run_trial --baseline --minutes 2
+python -m ninelives.run_trial --set ppo.learning_rate=1.0e-4 --minutes 2 --margin 1
+```
+
+`--set section.key=value` (the value is read as YAML) changes one setting in a copy of the config; the file itself is only read. The copy trains for `--minutes` of wall time, the policy of the last update finished in time is scored on every stage of the config, with its controller, on seeds from 1,500,000 (`--episodes`, default 1,000 per stage), and `keep_rule.py` compares the scores with the best so far using `--margin` points. The best is the latest `kept` record whose `config` and `seeds` equal those of the unchanged config run with the same options. `--baseline` trains the unchanged config and logs it as `kept`, so there is a first best; `--set` refuses to start without one. `--config` defaults to `configs/train/base.yaml` and `--log` to `results/trials.jsonl`.
+
+The record's `config` holds the changed YAML (`train`), `minutes`, `episodes`, `controller`, `physics_hash` and `controller_config_hash`; `seeds` holds `train` and `eval_first_seed`. A kept change is not written to the config: its scores become the best only once the config contains the change.
+
+Refused before training: a change that alters no setting (such as a misspelled name), a change of `seed`, `mode` or `stages`, residual or non-`tanh` configs, and a log that cannot be read or appended to. Broken log lines are skipped with a warning. A run that ends early or finishes no update in time exits non-zero and adds no record.
+
+Limits:
+
+- One training seed is noisy (the 64-car runs in `results/cars_by_score.json` differ by 6.1 points on Stage A), so `kept` is not a confirmed improvement.
+- Training is limited by wall time, so other load on the machine changes the scores.
+- The hashes do not cover `scenarios.toml` or `reward.toml`: run a new baseline after changing either.
+
+### The record
 
 | Field | Meaning |
 |---|---|
