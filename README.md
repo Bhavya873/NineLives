@@ -34,9 +34,11 @@ You have nine lives. The "watch the AI train" link opens the training viewer, an
 
 ## Deploy
 
-Railway builds the root `Dockerfile` from this repo (`railway.json`): a Rust and Node stage builds the wasm and `web/dist`, and nginx serves it. The health check path is `/healthz`. nginx listens on the `PORT` variable, which Railway sets (the image defaults to 8080). There is no server or database.
+Railway builds the root `Dockerfile` from this repo: a Rust and Node stage builds the wasm and `web/dist`, and nginx serves it. The settings live in the Railway dashboard, not in the repo: Dockerfile path `Dockerfile` (found on its own), health check path `/healthz`, restart policy On Failure. A service that was set up while the repo still had `railway.json` needs those entered first ([the steps](docs/DEPLOY-MOMENTS.md#first-move-the-game-service-off-railwayjson)). nginx listens on the `PORT` variable, which Railway sets (the image defaults to 8080). The game needs no server or database.
 
-CI builds the same image and smoke-tests it. To check a running deploy yourself:
+Sharing play moments is optional and off by default: a second service (`deploy/moments.Dockerfile`, the `nl-moments` server with a volume) and `MOMENTS_UPSTREAM` on the game service, which makes nginx forward `/api/` to it. The steps are in [docs/DEPLOY-MOMENTS.md](docs/DEPLOY-MOMENTS.md).
+
+CI builds both images and smoke-tests them. To check a running deploy yourself:
 `deploy/smoke.sh https://<your-app>.up.railway.app`
 
 ## Limited air and Unlimited air
