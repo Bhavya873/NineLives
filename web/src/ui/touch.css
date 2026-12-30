@@ -177,6 +177,9 @@
   gap: 8px;
   margin-top: 12px;
 }
+:root[data-touch='on'] #learning button {
+  min-height: 44px;
+}
 /* The look is shared with the card buttons (game.css); these add the finger-sized parts. */
 #paused-touch button {
   min-height: 48px;

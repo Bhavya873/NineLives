@@ -18,7 +18,18 @@ export const PadButton = {
   LeftTrigger: 6,
   RightTrigger: 7,
   Start: 9,
+  DpadUp: 12,
+  DpadDown: 13,
+  DpadLeft: 14,
+  DpadRight: 15,
 } as const;
+
+/** The left stick moves through a menu once it is pushed this far (0 to 1). */
+export const PAD_MENU_STICK = 0.5;
+
+/** What a pad does in a menu; `menuHeld` lists them in this order. */
+export const MENU_MOVES = ['previous', 'next', 'choose', 'back'] as const;
+export type MenuMove = (typeof MENU_MOVES)[number];
 
 /** The stunt each button asks for (edge-detected, so holding it asks once). */
 export const PAD_STUNT_BUTTONS: Record<number, StuntCodeValue> = {
@@ -73,4 +84,16 @@ export function newlyPressed(previous: readonly boolean[], current: readonly boo
     }
   }
   return pressed;
+}
+
+/** Which menu moves are held: d-pad or left stick to move, A to choose, B to go back. */
+export function menuHeld(pad: PadSnapshot): boolean[] {
+  const down = (button: number) => pad.buttons[button]?.pressed ?? false;
+  const [x = 0, y = 0] = pad.axes;
+  return [
+    down(PadButton.DpadUp) || down(PadButton.DpadLeft) || Math.min(x, y) < -PAD_MENU_STICK,
+    down(PadButton.DpadDown) || down(PadButton.DpadRight) || Math.max(x, y) > PAD_MENU_STICK,
+    down(PadButton.A),
+    down(PadButton.B),
+  ];
 }
