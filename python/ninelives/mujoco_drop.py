@@ -8,7 +8,7 @@ Rust controller from `ninelives_sim`. The video is an animated WebP. Needs OpenG
 
 import argparse
 import math
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from pathlib import Path
 
 import mujoco
@@ -57,6 +57,8 @@ def read_config(name: str) -> str:
 
 def fly(drop: Drop) -> tuple[ninelives_mujoco.Simulator, list[list[float]]]:
     """Runs the drop; returns the simulator at its end and MuJoCo's qpos per video frame."""
+    if not all(math.isfinite(value) for value in astuple(drop)):
+        raise ValueError(f"every value of the drop must be a finite number: {drop}")
     if drop.height_m <= 0 or drop.duration_s <= 0:
         raise ValueError("height and duration must be above zero")
     vehicle_toml, modes_toml = read_config("vehicle.toml"), read_config("modes.toml")

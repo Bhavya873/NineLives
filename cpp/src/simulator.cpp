@@ -5,7 +5,6 @@
 #include <cmath>
 #include <string>
 
-#include "ninelives/drive.hpp"
 #include "ninelives/error.hpp"
 
 namespace ninelives {
@@ -104,6 +103,7 @@ void Simulator::reset(const Pose& pose) {
     const Vec3 angular = to_body(to_mujoco(pose.angular_velocity_rad_s));
     std::copy(angular.begin(), angular.end(), qvel + 3);
 
+    wind_.restart();
     valves_.close_all();
     tank_ = AirTank(mode_);
     steering_angle_rad_ = 0.0F;
@@ -206,8 +206,8 @@ void Simulator::set_wheel_drive(std::size_t wheel, const WheelCommand& command,
         static_cast<double>(command.brake_impulse_n_s) * kPhysicsHz * radius_m;
 }
 
-// Air drag, plus the tyre roll correction. SPEC §7.2: F_i = -0.5 * rho * CdA_i * |v| * v_i along each body axis, v the car's
-// velocity through the air, applied at the centre of pressure.
+// Air drag, plus the tyre roll correction. SPEC §7.2: F_i = -0.5 * rho * CdA_i * |v| * v_i
+// along each body axis, v the car's velocity through the air, at the centre of pressure.
 void Simulator::apply_body_forces() {
     const CarIds& ids = model_.ids();
     const std::array<double, 9> rotation = rotation_matrix(data_->qpos + ids.root_qpos + 3);

@@ -28,6 +28,13 @@ def test_an_impossible_drop_is_refused() -> None:
         fly(Drop(height_m=-1))
 
 
+@pytest.mark.parametrize("field", ["height_m", "roll_deg", "pitch_deg", "duration_s"])
+@pytest.mark.parametrize("value", [float("inf"), float("nan")])
+def test_a_drop_that_is_not_finite_is_refused(field: str, value: float) -> None:
+    with pytest.raises(ValueError, match="finite"):
+        fly(Drop(**{field: value}))
+
+
 def test_the_video_keeps_every_frame(tmp_path: Path) -> None:
     pictures = [Image.new("RGB", (8, 8), colour) for colour in ("red", "green", "blue")]
 

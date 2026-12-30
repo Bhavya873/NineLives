@@ -75,7 +75,8 @@ public:
     // The car starts level, wheels just touching the ground, at rest, with a full tank.
     explicit Simulator(const SimulatorSetup& setup);
 
-    // Back to the start, or to `pose`, with valves shut and a full tank.
+    // Back to the start, or to `pose`, with valves shut, a full tank and the seed's gusts
+    // from the beginning. A wind direction set by the caller stays.
     void reset();
     void reset(const Pose& pose);
     // One physics step of 1/120 s. Throws if the simulation diverges.

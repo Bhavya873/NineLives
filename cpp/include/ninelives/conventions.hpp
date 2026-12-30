@@ -1,5 +1,6 @@
 // Fixed project conventions (SPEC §4), mirrored from crates/nl-sim/src/conventions.rs.
-// The trace test (tests/test_trace.cpp) fails if the two drift apart.
+// The trace test (tests/test_trace.cpp) checks the time step, gravity, tyre roll influence
+// and nozzle order against Rust; keep the rest in step by hand.
 #pragma once
 
 #include <array>

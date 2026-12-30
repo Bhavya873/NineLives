@@ -8,8 +8,15 @@
 
 namespace ninelives {
 
-Wind::Wind(const WindLevelConfig& level, std::uint64_t seed) : level_(level), rng_(seed) {
+Wind::Wind(const WindLevelConfig& level, std::uint64_t seed)
+    : level_(level), seed_(seed), rng_(seed) {
     direction_yaw_rad_ = uniform() * 2.0F * std::numbers::pi_v<float>;
+}
+
+void Wind::restart() {
+    const float direction_yaw_rad = direction_yaw_rad_;
+    *this = Wind(level_, seed_);
+    direction_yaw_rad_ = direction_yaw_rad;
 }
 
 void Wind::set_direction(float yaw_rad) {

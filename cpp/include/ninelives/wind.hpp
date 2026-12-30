@@ -15,6 +15,9 @@ class Wind {
 public:
     Wind(const WindLevelConfig& level, std::uint64_t seed);
 
+    // Gusts start again from the seed; the direction stays.
+    void restart();
+
     // Blows towards this heading about +Y: 0 along +X, positive turning left.
     void set_direction(float yaw_rad);
     // Moves the gust on by `dt_s`.
@@ -26,6 +29,7 @@ private:
     float gaussian();
 
     WindLevelConfig level_;
+    std::uint64_t seed_;
     float direction_yaw_rad_ = 0.0F;
     std::array<float, 2> gust_m_s_{};
     std::mt19937_64 rng_;

@@ -21,7 +21,7 @@ Build the MuJoCo simulator in C++20 in `cpp/`, on MuJoCo's C API, and use it fro
 - **MuJoCo version.** The car depends on the discrete integrator of the installed MuJoCo 4.2. The implicit integrators computed tyre contacts without the suspension damping, and the parked car bounced forever.
 
 ## Where the two differ
-Measured on 2026-12-30 on flat ground, realistic mode, from rest:
+Measured on 2026-12-30 on flat ground, realistic mode, from rest, with one-off scripts that are not in the repo:
 
 | | Rapier | MuJoCo |
 |---|---|---|

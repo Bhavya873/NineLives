@@ -25,7 +25,6 @@ SimulatorSetup no_air(const std::string& repo) {
     return setup;
 }
 
-
 Controls lift(float throttle) {
     Controls controls;
     for (std::size_t i = 0; i < 4; ++i) {
@@ -248,6 +247,21 @@ void a_side_slip_yaws_and_rolls_through_the_centre_of_pressure(const std::string
     check::that(spin[0] < 0.0 && spin[1] < 0.0, "rolls and yaws with the force behind and above");
 }
 
+// The same controls after a reset give the same flight, gusts and all.
+void reset_replays_the_gusts(const std::string& repo) {
+    auto setup = check::repo_setup(repo);
+    setup.wind = "storm";
+    Simulator sim(setup);
+    const auto fly = [&sim] {
+        sim.reset({.position_m = {0.0, 100.0, 0.0}});
+        step_for(sim, 120);
+        return sim.qpos();
+    };
+    sim.set_wind_direction(0.0F);
+    const std::vector<double> first = fly();
+    check::that(fly() == first, "a second flight differs");
+}
+
 void wind_pushes_a_resting_car_downwind(const std::string& repo) {
     auto setup = check::repo_setup(repo);
     setup.wind = "breeze";
@@ -303,6 +317,7 @@ int main(int argc, char** argv) {
          {"drag depends on the body axis", drag_depends_on_the_body_axis},
          {"a side slip yaws and rolls",
           a_side_slip_yaws_and_rolls_through_the_centre_of_pressure},
+         {"reset replays the gusts", reset_replays_the_gusts},
          {"wind pushes downwind", wind_pushes_a_resting_car_downwind},
          {"refills while parked", refills_while_parked},
          {"refuses bad states and reports divergence", refuses_bad_states_and_reports_divergence}});

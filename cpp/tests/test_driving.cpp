@@ -13,7 +13,6 @@ using ninelives::Simulator;
 
 constexpr double kGravity = 9.81;
 
-
 double speed_x(const Simulator& sim) { return sim.pose().linear_velocity_m_s[0]; }
 
 // Average deceleration of a forward roll over half a second.
@@ -115,6 +114,34 @@ void the_engine_does_nothing_in_the_air(const std::string& repo) {
     }
 }
 
+// Upside down with the wheels pushed into the ground: the tyres touch, but as in the game
+// that contact gives no drive and no refill.
+void wheels_do_not_count_upside_down(const std::string& repo) {
+    auto setup = check::repo_setup(repo);
+    // No wait before a refill, so one step on counted wheels would add air.
+    setup.modes_toml =
+        check::replaced(setup.modes_toml, "refill_delay_s = 0.5", "refill_delay_s = 0.0");
+    Simulator sim(setup);
+    sim.reset({.position_m = {0.0, -0.5, 0.0}, .rotation_xyzw = {1.0, 0.0, 0.0, 0.0}});
+    sim.set_air_kg(100.0F);
+    for (const auto& wheel : sim.model().ids().wheels) {
+        check::that(sim.mujoco_data().sensordata[wheel.contact_sensor] > 0.0, "tyre touches");
+    }
+    for (const bool touching : sim.car_state().wheel_contact) {
+        check::that(!touching, "car state reports no wheel contact");
+    }
+    for (const bool touching : sim.sensors().wheel_contact) {
+        check::that(!touching, "sensors report no wheel contact");
+    }
+
+    sim.step({.pedal = 1.0});
+    for (const auto& wheel : sim.model().ids().wheels) {
+        check::near(sim.mujoco_data().qfrc_applied[wheel.spin_dof], 0.0, 0.0, "drive torque");
+    }
+
+    check::near(sim.tank().air_kg(), 100.0, 0.0, "air after a step upside down");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -125,5 +152,6 @@ int main(int argc, char** argv) {
          {"steers left for positive steer", steers_left_for_positive_steer},
          {"tyres grip up to friction_slip", tyres_grip_up_to_friction_slip},
          {"stays on its wheels in a full-lock turn", stays_on_its_wheels_in_a_full_lock_turn},
-         {"the engine does nothing in the air", the_engine_does_nothing_in_the_air}});
+         {"the engine does nothing in the air", the_engine_does_nothing_in_the_air},
+         {"wheels do not count upside down", wheels_do_not_count_upside_down}});
 }
