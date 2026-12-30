@@ -40,6 +40,8 @@ def assert_tags_describe_the_stored_policy(tmp_path: Path, version) -> None:
         "git_sha": policy["trained"]["git_sha"],
         "run_id": policy["trained"]["run_id"],
         "steps": str(policy["trained"]["steps"]),
+        # A run that never trained on play moments says so.
+        "trained_on_play_moments": "false",
     }
 
 

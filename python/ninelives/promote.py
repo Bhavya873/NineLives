@@ -2,13 +2,15 @@
 (`keep_rule.py`, SPEC §9.13).
 
     python -m ninelives.promote --report <candidate.json> ... --best <best.json> ... \
-        --margin <points> [--mlflow DIR]
+        --margin <points> [--mlflow DIR] [--no-play]
 
 Each file is one `ninelives.eval` report, so one cell (stage and mode). The `play`
 cell is the report of `ninelives.eval_play`. The `--report` files are of a registered
 policy. The `--best` files are of the champion, or before the first
 promotion of the shipped `models/policy.json`. A cell must have been scored the same way on
-both sides. A refused promotion exits non-zero and changes nothing.
+both sides. A candidate whose registry record says it trained on play moments needs the `play` cell.
+One without a record needs the cell too, unless `--no-play` states that it did not train on
+moments. A refused promotion exits non-zero and changes nothing.
 """
 
 import argparse
@@ -111,7 +113,35 @@ def scores(reports: dict[str, Report]) -> Scores:
     return {cell: report.summary for cell, report in reports.items()}
 
 
-def promote(store: Path, report_paths: list[Path], best_paths: list[Path], margin: float) -> str:
+def check_play_cell(
+    recorded: str | None, candidate: dict[str, Report], policy_hash: str, no_play: bool
+) -> None:
+    """Exits unless the `play` cell is there when it must be. `recorded` is the version's
+    `PLAY_TAG`: "true", "false" or None (not recorded)."""
+    if recorded == "true" and no_play:
+        raise SystemExit(
+            f"--no-play cannot be used: policy {policy_hash} was trained on play moments"
+        )
+    if PLAY_CELL in candidate or recorded == "false" or no_play:
+        return
+    if recorded == "true":
+        raise SystemExit(
+            f"not promoted: policy {policy_hash} was trained on play moments, so it needs the "
+            "play cell; score both sides with python -m ninelives.eval_play"
+        )
+    raise SystemExit(
+        f"not promoted: whether policy {policy_hash} was trained on play moments is not "
+        "recorded; add the play reports of both sides, or pass --no-play if it was not"
+    )
+
+
+def promote(
+    store: Path,
+    report_paths: list[Path],
+    best_paths: list[Path],
+    margin: float,
+    no_play: bool = False,
+) -> str:
     """Sets the champion alias if the candidate passes the rule; returns what was done.
     Exits with the reason otherwise."""
     candidate = read_side(report_paths)
@@ -139,6 +169,8 @@ def promote(store: Path, report_paths: list[Path], best_paths: list[Path], margi
                 "register it with: python -m ninelives.export --run runs/<name> --mlflow"
             )
         check_best_policy(registry.champion_version(client), best_hash)
+        recorded = version.tags.get(registry.PLAY_TAG)
+        check_play_cell(recorded, candidate, candidate_hash, no_play)
         if verdict.decision != "kept":
             raise SystemExit(f"not promoted: {verdict.reason}")
         registry.set_champion(client, version)
@@ -185,10 +217,16 @@ def main(argv: list[str] | None = None) -> None:
         metavar="DIR",
         help="the MLflow store the policy is registered in (default: mlruns/ in the repo)",
     )
+    parser.add_argument(
+        "--no-play",
+        action="store_true",
+        help="the candidate, with no record either way, was not trained on play moments",
+    )
     args = parser.parse_args(argv)
     # progress messages go to the console
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    log.info(promote(args.mlflow.resolve(), args.report, args.best, args.margin))
+    store = args.mlflow.resolve()
+    log.info(promote(store, args.report, args.best, args.margin, args.no_play))
 
 
 if __name__ == "__main__":

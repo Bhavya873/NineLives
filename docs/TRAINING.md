@@ -101,6 +101,8 @@ PYTHONPATH=python .venv/bin/python -m ninelives.promote \
     --report runs/<name>/eval/*.json --best runs/<name>/eval-best/*.json --margin 1
 ```
 
+A run that trains on [shared moments](#train-on-shared-moments), or warm-starts from one that did, is recorded as such on the registered version. `promote` then requires the `play` cell on both sides. A version registered before this was recorded needs either the `play` cell or `--no-play`, which states that it did not train on moments.
+
 The `1` is an example: `--margin` has no default. The rule keeps a candidate whose mean success rate over the cells is at least that many points higher and which loses no more than 1 point in any cell. If it passes, the version gets the alias `champion`; otherwise the command says why, exits non-zero and changes nothing. Use `--mlflow <dir>` on both commands for another store.
 
 The eval reports saved with a training run are on the validation seeds, under its `eval/` artifacts; they can be used if the other side is scored with the same settings. Reports made under other physics or controller settings are refused, so score both sides again after such a change.
@@ -141,25 +143,26 @@ The share is a starting guess, not a measured value.
 
 ### 3. Evaluate
 
-Score the candidate and the policy to beat in the same way: every stage and mode, then `play`. Seeds from 2,000,000 are validation seeds that training did not use to pick its checkpoint.
+Score the candidate and the policy to beat in the same way: every stage and mode, then `play`. Seeds from 2,000,000 are validation seeds that training did not use to pick its checkpoint. The `play` cell needs at least 20 held-out moments (about 100 shared ones); with fewer, `eval_play` says how many there are and the routine stops here, because a candidate trained on moments cannot be promoted without that cell.
 
 ```bash
 PYTHONPATH=python .venv/bin/python -m ninelives.export --run runs/play-001 \
     --out runs/play-001/policy.json --mlflow
 
-score() {   # score <policy file> <folder>
+score() {   # score <policy file> <folder>; stops at the first eval that fails
+    # play first: it is quick, and refuses at once if there are too few held-out moments.
+    PYTHONPATH=python .venv/bin/python -m ninelives.eval_play --controller hybrid \
+        --policy "$1" --out "$2" || return 1
     for stage in A B C D E F; do
         for mode in realistic arcade; do
             PYTHONPATH=python .venv/bin/python -m ninelives.eval --controller hybrid \
                 --stage $stage --mode $mode --episodes 1000 --seed 2000000 \
-                --policy "$1" --out "$2"
+                --policy "$1" --out "$2" || return 1
         done
     done
-    PYTHONPATH=python .venv/bin/python -m ninelives.eval_play --controller hybrid \
-        --policy "$1" --out "$2"
 }
-score runs/play-001/policy.json runs/play-001/eval
-score models/policy.json        runs/play-001/eval-best
+score runs/play-001/policy.json runs/play-001/eval &&
+    score models/policy.json runs/play-001/eval-best
 ```
 
 Before the first promotion the policy to beat is `models/policy.json`; after it, the champion's (see "Register and promote a champion"). Do not pull between the two `score` calls: both sides must fly the same moments file.
@@ -171,7 +174,7 @@ PYTHONPATH=python .venv/bin/python -m ninelives.promote \
     --report runs/play-001/eval/*.json --best runs/play-001/eval-best/*.json --margin 1
 ```
 
-`promote` refuses cells that were not scored the same way, including a `play` cell from another moments file. It keeps the candidate only if the mean over all cells, `play` among them, gains the margin and no cell loses more than 1 point. The `play` cell has few episodes at first: with 20 held-out moments, one moment is 5 points. Check `episodes` in `eval_hybrid_play.json` before trusting a change there.
+`promote` refuses cells that were not scored the same way, including a `play` cell from another moments file. It keeps the candidate only if the mean over all cells, `play` among them, gains the margin and no cell loses more than 1 point. The `play` cell has few episodes: at the minimum of 20 held-out moments, one moment is 5 points. Check `episodes` in `eval_hybrid_play.json` before trusting a change there.
 
 A replay starts where the player was knocked off balance, with the valves closed and no driver input. It is not a copy of the player's crash, and a gain on `play` does not show that players crash less.
 

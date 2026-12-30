@@ -6,7 +6,8 @@
     ... --mlflow [DIR]     # also track the run in a local MLflow store (run_tracking.py)
 
 A config with `play_moments` starts a share of its episodes from shared play moments; the
-run records that file's hash and count in runs/<name>/play_moments.jsonl.
+run records that file's hash and count in runs/<name>/play_moments.jsonl, as does a run
+warm-started from one that did. `ninelives.promote` then requires the `play` eval cell.
 Everything lands in runs/<name>/ (see run_files.py). A run always saves `latest/` when
 it stops, even on Ctrl-C, so `--resume` loses at most the last rollout.
 """
@@ -37,7 +38,12 @@ from ninelives.curriculum import Curriculum
 from ninelives.env import NineLivesVecEnv
 from ninelives.eval import evaluate
 from ninelives.mlflow_store import DEFAULT_STORE_DIR, load_mlflow_module
-from ninelives.play_moments import MomentFile, as_jsonl, read_moments
+from ninelives.play_moments import (
+    MomentFile,
+    as_jsonl,
+    read_moments,
+    record_training_start,
+)
 from ninelives.rollout_buffer import RustRolloutBuffer
 from ninelives.run_files import RUNS_DIR, RunState, load_checkpoint, save_checkpoint
 from ninelives.sim_config import CONFIGS_DIR
@@ -198,6 +204,7 @@ def new_run(
         best_eval_success=-1.0,
         wall_seconds=0.0,
     )
+    record_training_start(run_dir, state.steps, env.play_record, init_from)
     return model, state
 
 
@@ -212,6 +219,7 @@ def resume_run(config: TrainConfig, env: NineLivesVecEnv, run_dir: Path) -> tupl
             f"{config.total_steps}; the learning rate schedule will jump"
         )
     state.total_steps = config.total_steps
+    record_training_start(run_dir, state.steps, env.play_record, None)
     return model, state
 
 
@@ -251,7 +259,11 @@ def make_vec_env(config: TrainConfig, moments: MomentFile | None = None) -> Nine
     play = None
     if moments is not None and config.play_moments is not None:
         play = (as_jsonl(moments.training()), config.play_moments.share)
-    return NineLivesVecEnv(
+        log.info(
+            f"play moments: training on {len(moments.training())} of "
+            f"{len(moments.moments)}, {len(moments.held_out())} held out"
+        )
+    env = NineLivesVecEnv(
         config.ppo.n_envs,
         config.seed,
         config.mode,
@@ -265,6 +277,8 @@ def make_vec_env(config: TrainConfig, moments: MomentFile | None = None) -> Nine
         survival_bonus=config.survival_bonus,
         play_moments=play,
     )
+    env.play_record = None if play is None else moments.record()
+    return env
 
 
 def start_model(
@@ -278,17 +292,6 @@ def start_model(
     # The TOML configs too: the reward and scenarios are part of what was trained.
     shutil.copytree(CONFIGS_DIR, run_dir / "configs", ignore=shutil.ignore_patterns("train"))
     return new_run(config, env, run_dir, args.init_from, args.keep_curriculum)
-
-
-def record_play_moments(run_dir: Path, state: RunState, moments: MomentFile) -> None:
-    """Adds this start's moments file (hash and count only) to the run's record."""
-    record = {"steps": state.steps, **moments.record()}
-    with (run_dir / "play_moments.jsonl").open("a") as file:
-        file.write(json.dumps(record) + "\n")
-    log.info(
-        f"play moments: training on {len(moments.training())} of {len(moments.moments)}, "
-        f"{len(moments.held_out())} held out"
-    )
 
 
 def learn_and_save(
@@ -344,8 +347,6 @@ def train(argv: list[str] | None = None) -> RunState:
     with tracking as tracker:
         env = make_vec_env(config, moments)
         model, state = start_model(args, config, env, run_dir)
-        if moments is not None:
-            record_play_moments(run_dir, state, moments)
         # Before learn(): it resets every env, and those first episodes must already run
         # the curriculum's stages and levels.
         env.set_stage_mix(state.curriculum.mix())

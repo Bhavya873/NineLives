@@ -83,6 +83,8 @@ def test_a_tiny_run_logs_its_settings_scores_and_files(tmp_path):
     client = store_client(tmp_path)
     history = client.get_metric_history(run.info.run_id, "eval/success_rate")
     assert history[-1].step == state.steps
+    [version] = client.search_model_versions(f"run_id='{run.info.run_id}'")
+    assert version.tags["trained_on_play_moments"] == "false"
 
     files = Path(client.download_artifacts(run.info.run_id, "", str(tmp_path)))
     [first_start] = start_folders(tmp_path, run.info.run_id)

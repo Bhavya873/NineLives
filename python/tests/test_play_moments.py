@@ -10,9 +10,11 @@ from play_helpers import made_up_file, made_up_jsonl, made_up_line
 
 from ninelives import eval_play
 from ninelives.callbacks import CurriculumCallback
+from ninelives.model_registry import PLAY_TAG
 from ninelives.play_moments import as_jsonl, parse_moments, read_moments
 from ninelives.promote import check_comparable, read_side
 from ninelives.run_files import DEFAULT_POLICY_PATH
+from ninelives.run_tracking import open_store
 from ninelives.sim_config import CONFIGS_DIR, load_sim_config
 from ninelives.train import train
 from ninelives.train_config import load_train_config
@@ -161,11 +163,16 @@ def test_a_tiny_run_trains_with_moments_and_records_only_their_hash_and_count(tm
     moments = made_up_file(tmp_path)
     config = train_config(tmp_path, {"file": str(moments), "share": 0.5})
 
-    state = train(["--config", str(config), "--run-id", "tiny", "--runs-dir", str(tmp_path)])
+    store = str(tmp_path / "store")
+    args = ["--config", str(config), "--run-id", "tiny", "--runs-dir", str(tmp_path)]
+
+    state = train([*args, "--mlflow", store])
 
     assert state.steps >= 2048
     lines = (tmp_path / "tiny" / "play_moments.jsonl").read_text().splitlines()
     assert [json.loads(line) for line in lines] == [{"steps": 0, **read_moments(moments).record()}]
+    [version] = open_store(tmp_path / "store")[0].search_model_versions("")
+    assert version.tags[PLAY_TAG] == "true"
 
 
 def play_report(moments, out) -> object:

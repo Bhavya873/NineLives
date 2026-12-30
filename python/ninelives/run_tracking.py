@@ -29,7 +29,7 @@ from ninelives.eval import evaluate, write_report
 from ninelives.export import export_policy
 from ninelives.model_registry import register_policy
 from ninelives.onnx_policy import write_onnx
-from ninelives.play_moments import MomentFile
+from ninelives.play_moments import MomentFile, trained_on_moments
 from ninelives.provenance import provenance
 from ninelives.run_files import RunState, load_model_and_normalizer
 from ninelives.sim_config import CONFIGS_DIR, load_sim_config
@@ -178,7 +178,8 @@ class RunTracker:
                 write_report(report, results / "eval")
             self.client.log_artifacts(self.run_id, folder)
         self.client.set_tag(self.run_id, "exported_checkpoint", checkpoint.name)
-        register_policy(self.client, self.store, policy_json, self.run_id)
+        trained_on_play = trained_on_moments(self.run_dir)
+        register_policy(self.client, self.store, policy_json, self.run_id, trained_on_play)
 
     def close_run(self, status: str) -> None:
         """Logs the run's total wall time and sets its final status."""
@@ -304,11 +305,15 @@ def linked_run_id(client: MlflowClient, run_dir: Path) -> str | None:
 
 
 def register_export(
-    client: MlflowClient, store: Path, policy_json: str, run_id: str | None
+    client: MlflowClient,
+    store: Path,
+    policy_json: str,
+    run_id: str | None,
+    trained_on_play_moments: bool,
 ) -> None:
     """`register_policy` for the export command: exits with a message if it fails."""
     try:
-        register_policy(client, store, policy_json, run_id)
+        register_policy(client, store, policy_json, run_id, trained_on_play_moments)
     except (MlflowException, OSError, ValueError) as error:
         raise SystemExit(f"the policy was exported but not registered: {error}") from error
 

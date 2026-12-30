@@ -99,6 +99,9 @@ class NineLivesVecEnv(VecEnv):
             randomize_share=randomize_share,
         )
         self.sim = BatchedSim(n_envs, config, seed, threads=min(performance_cores(), n_envs))
+        # What a run keeps about the moments file it trains on (hash and count); None
+        # without one.
+        self.play_record: dict[str, str | int] | None = None
         if play_moments is not None:
             # (moments as JSON Lines, the share of episodes that start from one).
             self.sim.set_play_moments(*play_moments)

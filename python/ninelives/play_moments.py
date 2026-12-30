@@ -3,6 +3,7 @@ JSON Lines file of them and splits it, by id, into the moments training starts f
 ones only the `play` eval cell flies. Rust checks every line and gives the ids.
 """
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,6 +16,9 @@ DEFAULT_MOMENTS_PATH = REPO_ROOT / "data" / "play_moments.jsonl"
 # however many others the file gains or loses. Changing this moves moments that training
 # has already seen into the held-out set.
 HELD_OUT_EVERY = 5
+# The file in a run folder that says its policy has trained on moments. A run that never
+# did has no such file.
+RECORD_FILE = "play_moments.jsonl"
 
 
 @dataclass(frozen=True)
@@ -76,3 +80,30 @@ def read_moments(path: Path) -> MomentFile:
 def as_jsonl(moments: list[Moment]) -> str:
     """Moments as the JSON Lines text Rust takes."""
     return "".join(f"{moment.json_line}\n" for moment in moments)
+
+
+def trained_on_moments(run_dir: Path) -> bool:
+    """True if the run in `run_dir` trained on moments, itself or through its warm start."""
+    return (run_dir / RECORD_FILE).is_file()
+
+
+def record_training_start(
+    run_dir: Path,
+    steps: int,
+    moments_record: dict[str, str | int] | None,
+    init_from: Path | None,
+) -> None:
+    """Adds one start of a run to its record: the moments file it trains on (hash and count
+    only), and whether the checkpoint it warm-starts from had trained on moments. A start
+    with neither writes nothing."""
+    entries: list[dict[str, str | int]] = []
+    # `init_from` is runs/<id>/<name> or runs/<id>/checkpoints/<steps>.
+    if init_from is not None and any(map(trained_on_moments, list(init_from.parents)[:2])):
+        entries.append({"steps": steps, "inherited_from": str(init_from)})
+    if moments_record is not None:
+        entries.append({"steps": steps, **moments_record})
+    if not entries:
+        return
+    run_dir.mkdir(parents=True, exist_ok=True)
+    with (run_dir / RECORD_FILE).open("a") as file:
+        file.writelines(f"{json.dumps(entry)}\n" for entry in entries)
