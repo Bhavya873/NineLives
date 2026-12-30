@@ -93,7 +93,7 @@ fn keep_if_useful(app: &App, moment: &PlayMoment, _permits: [OwnedSemaphorePermi
     match app.store.add(moment) {
         Ok(result) => {
             if result == Added::Stored {
-                println!("moments: stored {}", moment.id());
+                println!("moments: stored one moment");
             }
             added(result)
         }
