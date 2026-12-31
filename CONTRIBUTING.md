@@ -110,7 +110,7 @@ npx playwright test
 
 ## GitHub's tests
 
-`.github/workflows/ci.yml` runs on pull requests and on pushes to `main` and `nightly`. A newer commit cancels the older run of its branch, except on `main`. The `mujoco` job runs all of `python/tests` with `NINELIVES_REQUIRE_MODULES=1`: pytest then stops if `ninelives_mujoco`, `mcap_protobuf` or `mlflow` cannot be imported, where without it their tests skip.
+`.github/workflows/ci.yml` runs on pull requests and on pushes to `main` and `nightly`. A newer commit cancels the older run of a pull request. On `nightly` the run in progress finishes and only the newest commit waits; on `main` every commit is run. The `mujoco` job runs all of `python/tests` with `NINELIVES_REQUIRE_MODULES=1`: pytest then stops if `ninelives_mujoco`, `mcap_protobuf` or `mlflow` cannot be imported, where without it their tests skip.
 
 ### The flight check
 
@@ -134,6 +134,14 @@ The same job runs `python -m ninelives.flight_check`: PD and the shipped AI on M
 
 The smallest cut tried that fails is 10%; smaller cuts were not tried. PD reads the same config, so it knows the nozzles are weaker, which the AI does not.
 
+## The Rust version
+
+`rust-toolchain.toml` pins one exact version, so this machine, GitHub and the Docker images lint and build with the same compiler. To update it:
+
+1. Set the new version in `rust-toolchain.toml`, in every `toolchain:` of `.github/workflows/ci.yml`, and in the `FROM rust:` lines of `Dockerfile` and `deploy/moments.Dockerfile`. `pytest python/tests/test_rust_version.py` names any that differ.
+2. Run `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo test --workspace --locked`, and fix what the new version reports.
+3. Build both Docker images (the commands are at the top of each Dockerfile).
+
 ## Checks before you call something done
 
 - `cargo fmt`, `clippy -D warnings` and `cargo test` are clean.
@@ -145,7 +153,7 @@ The smallest cut tried that fails is 10%; smaller cuts were not tried. PD reads 
 
 ## Style
 
-- **Rust:** stable toolchain, `rustfmt` defaults, no `unwrap()` in library code outside tests (use `Result` with `thiserror`), `f32` in sim code.
+- **Rust:** the pinned toolchain, `rustfmt` defaults, no `unwrap()` in library code outside tests (use `Result` with `thiserror`), `f32` in sim code.
 - **Python:** type hints, `ruff`, small modules, no physics code.
 - **C++:** C++20, warnings are errors, `-ffp-contract=off`, RAII for every MuJoCo object, no raw `new`/`delete`, no globals, `const` by default, errors are `ninelives::Error` with a message that names the problem. The core library stays free of Python, threads, file access and platform calls.
 - **TypeScript:** strict mode, ESLint + Prettier, no framework, rendering separated from input and HUD.

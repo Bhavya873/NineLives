@@ -108,7 +108,7 @@ fn footprints_overlap(a: &[Vector], b: &[Vector]) -> bool {
                 points.iter().filter_map(|q| {
                     let (dx, dz) = (q[0] - p[0], q[1] - p[1]);
                     let length = (dx * dx + dz * dz).sqrt();
-                    (length > 1e-3).then(|| [-dz / length, dx / length])
+                    (length > 1e-3).then_some([-dz / length, dx / length])
                 })
             })
         })

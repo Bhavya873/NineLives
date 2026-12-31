@@ -207,7 +207,7 @@ pub fn summarise(results: &[EpisodeResult]) -> EvalSummary {
         save_rate: rate(saved),
         crash_rate: rate(crashed),
         inversion_rate: rate(inverted),
-        air_per_save_kg: (total_saves > 0).then(|| total_air_kg / total_saves as f32),
+        air_per_save_kg: (total_saves > 0).then_some(total_air_kg / total_saves as f32),
         touchdown_spin_median_rad_s: percentile(&mut spins, 0.5),
         touchdown_spin_p95_rad_s: percentile(&mut spins, 0.95),
         touchdown_fall_median_m_s: percentile(&mut falls, 0.5),
