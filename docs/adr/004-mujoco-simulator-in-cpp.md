@@ -55,7 +55,7 @@ Added 2026-12-30: a C++ batch steps many cars, and the Rust rules judge them fro
 - **Starting drops** are Rapier's: the same pose and velocity. A car that starts moving does so with its wheels not spinning.
 
 ## Not built
-Hop, Boost, Chaos, courses, wind in the batch, domain randomization, stages C to F, residual control, Hybrid training and play moments. The single-car `Simulator` still has no interlock, events or observations, and PD flying it (`mujoco_drop`) uses its plain allocation.
+Hop, Boost, Chaos, courses, wind in the batch, stages C to F, residual control, Hybrid training and play moments. The single-car `Simulator` still has no interlock, events or observations, and PD flying it (`mujoco_drop`) uses its plain allocation.
 
 ## Consequences
 - Easier: training at scale can build on the C++ core.

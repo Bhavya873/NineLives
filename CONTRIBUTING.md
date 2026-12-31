@@ -76,6 +76,8 @@ ctest --test-dir build/cpp-tsan --output-on-failure
 # training and eval on MuJoCo (also `simulator: mujoco` in a training YAML)
 PYTHONPATH=build/cpp/python pytest python/tests/test_mujoco_batch.py
 PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --stage A --simulator mujoco
+# where each controller starts to fail as delay, mass, grip or a nozzle changes
+PYTHONPATH=build/cpp/python python -m ninelives.robustness_sweep        # results/robustness_sweep.json
 # record runs as MCAP files and fly one again (docs/recording.md)
 PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --simulator mujoco --record failed
 PYTHONPATH=build/cpp/python python -m ninelives.replay_recording runs/recordings/pd_A_realistic/seed_8.mcap

@@ -386,8 +386,15 @@ Each car's MuJoCo arena is 1 MiB (the default is about 15 MB). In the 3,000 viol
 it). A car with no room left for contacts or constraints, or whose simulation diverges, raises an
 error naming it, which stops the run. A MuJoCo stack overflow instead ends the process.
 
-Supported: stages A and B, no randomization, the policy, PD or Hybrid in eval, and the policy
-alone in training. Everything else is refused with a message.
+Supported: stages A and B, domain randomization with calm wind (§7.5), the policy, PD or Hybrid
+in eval, and the policy alone in training. Everything else is refused with a message.
+
+With randomization, Rust draws the car and hands it to C++ with the car's placement, one row per
+car (`CAR_FIELDS`, checked like the state row). `Batch.place` applies it before the reset: the
+model is copied back from the untouched compiled one, the chassis link's inertial frame and the
+geoms' friction are set, and `mj_setConst` recomputes what MuJoCo derives from them. A plain car
+that follows a plain car is left alone, so results without randomization are unchanged. Rows'
+velocities are the centre of mass's, which a drawn car has away from the chassis origin.
 
 An eval can record its runs as MCAP files (`--record`, [recording.md](recording.md)).
 
@@ -448,8 +455,11 @@ survival bonus. Paying for being alive teaches a policy to hover, which the
 
 Drawn per episode from its own seed: mass and inertia ×0.9–1.1, centre-of-mass offset ±0.1 m,
 per-nozzle force ×0.85–1.15, valve τ 0.02–0.06 s, latency 0–2 control steps, observation noise,
-ground friction 0.6–1.2, wind up to Storm, thrust scale 1–2, and unlimited air with probability
-0.4 (otherwise a 150–350 kg tank). Eval leaves it off unless `--dr` is given.
+ground friction 0.6–1.2, wind up to Storm, thrust scale 1–2, unlimited air with probability
+0.4 (otherwise a 150–350 kg tank), tyre grip ×0.6–1.2, and one nozzle stuck shut with
+probability 0.1. `[randomization.vary]` switches each part off. Eval leaves it all off unless
+`--dr` is given. `python -m ninelives.robustness_sweep` instead changes one thing at a time
+(`configs/robustness.toml`) and finds where each controller starts to fail.
 
 ### 7.6 Training
 

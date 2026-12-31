@@ -733,3 +733,40 @@ Copied from branch `night/compare-the-car-in-both-physics-engines` (`8cd8c05`, e
 
 ## 2026-12-31 Hard hits on obstacles
 `build/cpp/hard_hits .` (`results/hard_hits.json`): the car thrown at eight obstacles at 10 to 100 m/s. Speculative contacts, now on, take the hits that pass from 67 to 100 of 108 and nothing passes through. PD on Stage A, seeds 0 to 999, goes from 72.8% to 72.9% and the shipped Hybrid from 72.0% to 71.9%. What was tried, the failures and the trusted speeds: `research/hard-hits.md`.
+
+## 2026-12-31 Where PD, the AI and the Hybrid start to fail
+
+`python -m ninelives.robustness_sweep` (`results/robustness_sweep.json`): one thing about the car changed at a time on MuJoCo, everything else plain, 1,000 episodes per point on seeds 1,600,000 to 1,600,999, Realistic mode, the shipped `models/policy.json`. The values and the rule are in `configs/robustness.toml`, committed before the first run: a controller starts to fail at the first value, moving away from the plain car, where its success is at least 10 points below its own on the plain car. No training. The policy was trained on Rapier.
+
+![Success by delay, mass, grip and stuck nozzle](images/robustness-sweep.svg)
+
+Success on the plain car, then where each starts to fail ("none": not within the values tried):
+
+| Stage A | PD | AI | Hybrid |
+|---|---|---|---|
+| Plain car | 78.1% | 73.0% | 76.7% |
+| Control delay (tried to 6 steps) | 3 steps (66.0%) | 3 steps (60.3%) | 4 steps (64.2%) |
+| Heavier (to ×1.5) | ×1.5 (61.6%) | ×1.2 (61.2%) | ×1.5 (59.0%) |
+| Lighter (to ×0.6) | none | none | none |
+| Tyre grip (×0.2 to ×1.5) | none | none | none |
+| One lift nozzle stuck (L_FL, L_FR, L_RL, L_RR) | all four (16 to 21%) | all four (13 to 22%) | all four (18 to 21%) |
+| One side or rear nozzle stuck | none | none | none |
+
+| Stage B | PD | AI | Hybrid |
+|---|---|---|---|
+| Plain car | 100.0% | 38.5% | 100.0% |
+| Control delay (tried to 6 steps) | none | 4 steps (27.6%) | none |
+| Heavier (to ×1.5) | ×1.5 (65.5%) | ×1.2 (26.1%) | ×1.5 (65.5%) |
+| Lighter (to ×0.6) | none | none (it gains: 100% at ×0.6) | none |
+| Tyre grip (×0.2 to ×1.5) | none | none (less grip helps it, more hurts) | none |
+| One nozzle stuck | none | L_FL (24.4%), L_RL (18.1%) | none |
+
+What it says:
+- **One stuck lift nozzle is the largest failure:** on Stage A all three controllers go from about 75% to under 22%. None of them is told, and PD does not work it out.
+- **The AI alone is the most fragile** to extra mass, and is weak on Stage B even on the plain car (38.5% against PD's 100%).
+- **The Hybrid is PD on Stage B:** its numbers there equal PD's at every point, so its line hides PD's in the chart.
+- **Grip barely matters for PD here.** Stages A and B have no pedal, so grip only acts through the sideways forces of a landing. This says nothing about driving.
+- **The first delay step mixes two effects:** with any delay PD gets no valve state and falls back to its plain allocation.
+- **Heavier cars keep the plain car's springs**, so part of the mass effect is a car that sits lower.
+
+Cost of a drawn car: placing one takes 33.5 µs against 12.3 µs for the plain car (512 cars, one thread, median of 7, M-series Mac), paid at each episode's start. `measure_mujoco_batch` flies plain cars, and showed no slowdown there.
