@@ -1,6 +1,6 @@
 # Continuous integration: one job per language (SPEC §12), a docker job that builds and
-# smoke-tests the deploy image, and a secret scan. scripts/check.sh holds the check commands, so this
-# machine runs the same ones, and the table of which changed paths need which job.
+# smoke-tests the deploy image, and a secret scan. scripts/check.sh holds the check commands,
+# so this machine runs the same ones, and the table of which changed paths need which job.
 # Training never runs in CI. rust-toolchain.toml picks the Rust version, components and
 # targets; python/tests/test_rust_version.py keeps the versions here equal to it.
 name: CI

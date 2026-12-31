@@ -130,6 +130,8 @@ Every run first scans for secrets, even when no part is affected. The `python` p
 
 A change under `cpp/`, `configs/` or `assets/` also runs the C++ tests plain and sanitized, and again with GCC in Ubuntu (`cpp/linux.Dockerfile`), where GitHub's compiler reports errors Apple clang does not. That needs Docker (`colima start`); if Docker does not answer within 30 seconds, the script prints `NOT RUN` and goes on. On an Apple-silicon Mac the container is arm64 and GitHub's runner is x86-64, so it says nothing about floating-point results.
 
+Browser tests, wasm size, TSan, the flight check, the speed sweep and the Docker images are left to GitHub. Run one by its step name (`--steps` lists them) when your change is likely to break it.
+
 ### Types
 
 `scripts/check.sh --step python-types` runs basedpyright on `python/ninelives` as Python 3.12 on Linux (`[tool.basedpyright]` in `python/pyproject.toml`). The errors that were there when the check was added are in `python/.basedpyright/baseline.json` and pass; a new one fails, and no run rewrites that file. The baseline matches by file, rule and column, not by line, so fixing an old error and adding one of the same rule at the same column of the same file would pass. The compiled modules are typed by the stubs in `python/typings/`, so the result does not depend on whether they are built.
@@ -146,8 +148,6 @@ node=$(scripts/check.sh --tool-folder node)/nodejs_wheel/bin/node
 `scripts/check.sh --step secrets` runs gitleaks on the change's commits (since the merge base of `nightly` here; on GitHub, since what `changes` compares with) and on what is staged, changed or untracked. Ignored files are not scanned. Findings are redacted. With nothing to compare with, as on `main`, the whole history of `HEAD` is scanned.
 
 If it finds a real key, revoke the key first: removing the commit does not take the key back. For a false positive, put `gitleaks:allow` in a comment on that line, or, for a commit already made, add the finding's `Fingerprint` to `.gitleaksignore`.
-
-Browser tests, wasm size, TSan, the flight check, the speed sweep and the Docker images are left to GitHub. Run one by its step name (`--steps` lists them) when your change is likely to break it.
 
 ### Adding a check, a job or a path
 

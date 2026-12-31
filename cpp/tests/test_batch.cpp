@@ -595,7 +595,7 @@ Pose violent_drop(std::int64_t seed, int index) {
             .rotation_xyzw = {std::sin(turn) * std::cos(axis), 0.0,
                               std::sin(turn) * std::sin(axis), std::cos(turn)},
             .linear_velocity_m_s = {static_cast<double>(number % 50),
-                                    -static_cast<double>(number % 31),
+                                    static_cast<double>(-(number % 31)),
                                     static_cast<double>(number % 21) - 10.0},
             .angular_velocity_rad_s = {static_cast<double>(number % 13) - 6.0,
                                        static_cast<double>(number % 7) - 3.0,

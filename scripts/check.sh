@@ -332,20 +332,28 @@ local_base() {
 # A commit of the index, and on it a commit of the working tree with its untracked files, so one
 # scan of commits also covers what is not committed. Both go into a throwaway index and object
 # folder in $1: the repository's own are only read. Prints the second commit.
+# Its caller captures that, and bash drops `set -e` there, so every git call checks itself.
 snapshot_commit() {
-  local scratch=$1 index staged tree
-  index=$(git rev-parse --git-path index)
+  local scratch=$1 index staged tree warnings
+  local failed="could not take a copy of the change, so it was not scanned; see above"
+  index=$(git rev-parse --git-path index) || die "$failed"
   if [ -f "$index" ]; then
-    cp -p "$index" "$scratch/index" # Git trusts file times against the index time.
+    # Git trusts file times against the index time.
+    cp -p "$index" "$scratch/index" || die "$failed"
   fi
   export GIT_INDEX_FILE="$scratch/index"
   export GIT_AUTHOR_NAME=check GIT_AUTHOR_EMAIL=check@localhost
   export GIT_COMMITTER_NAME=check GIT_COMMITTER_EMAIL=check@localhost
-  tree=$(git write-tree)
-  staged=$(git commit-tree "$tree" -p HEAD -m staged)
-  git add -A
-  tree=$(git write-tree)
-  git commit-tree "$tree" -p "$staged" -m uncommitted
+  tree=$(git write-tree) || die "$failed"
+  staged=$(git commit-tree "$tree" -p HEAD -m staged) || die "$failed"
+  # Git only warns about a folder it cannot open, and leaves its files out.
+  warnings=$(LC_ALL=C git add -A 2>&1) || die "$warnings"$'\n'"$failed"
+  echo "$warnings" >&2
+  case $warnings in
+    *"could not open directory"*) die "$failed" ;;
+  esac
+  tree=$(git write-tree) || die "$failed"
+  git commit-tree "$tree" -p "$staged" -m uncommitted || die "$failed"
 }
 
 # Scans the change for keys and passwords: its commits, and what is staged, changed or

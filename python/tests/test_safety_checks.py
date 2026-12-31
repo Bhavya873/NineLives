@@ -120,6 +120,31 @@ def test_a_clean_change_passes(project: Repository) -> None:
     passes(run_step(project, "secrets"))
 
 
+@pytest.mark.parametrize("obstacle", ["unreadable file", "unreadable folder", "empty repository"])
+def test_uncommitted_files_that_cannot_be_read_fail_the_scan(
+    project: Repository, obstacle: str
+) -> None:
+    project.write("new.py", f"token = '{fake_key()}'\n")
+    locked = None
+    if obstacle == "empty repository":
+        project.git("init", "-q", "nested")
+    else:
+        project.write("locked/notes.txt", "")
+        locked = project.root / "locked"
+        if obstacle == "unreadable file":
+            locked = locked / "notes.txt"
+        locked.chmod(0)
+
+    try:
+        done = run_step(project, "secrets")
+    finally:
+        if locked:
+            locked.chmod(0o700)
+
+    assert done.returncode != 0, done.stdout + done.stderr
+    assert "not scanned" in done.stderr
+
+
 def test_a_full_run_shows_no_key_in_its_output_or_logs(project: Repository) -> None:
     key = fake_key()
     project.write("docs/notes.md", f"token = '{key}'\n")
