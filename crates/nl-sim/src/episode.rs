@@ -172,6 +172,8 @@ pub struct Episode {
     /// Sensor noise on what controllers see (all zero: none), and its generator.
     obs_noise: ObsNoise,
     noise_rng: ChaCha8Rng,
+    /// The events of the latest step, for a recording.
+    step_events: Vec<SimEvent>,
 }
 
 /// The course `Episode::start` would run `stage` on from `seed`, as a spec the web can
@@ -323,6 +325,7 @@ impl Episode {
             limit_steps: (limit_s * PHYSICS_HZ as f32).round() as u64,
             steps: 0,
             tally: Tally::default(),
+            step_events: Vec::new(),
             stage: stage_start,
             delayed_throttles: VecDeque::from(delayed_throttles),
             commanded_throttles: [0.0; NOZZLE_COUNT],
@@ -371,6 +374,11 @@ impl Episode {
     /// The world, for controllers (`is_control_step`) and rendering.
     pub fn world(&self) -> &World {
         &self.world
+    }
+
+    /// What happened on the latest step, in order.
+    pub fn step_events(&self) -> &[SimEvent] {
+        &self.step_events
     }
 
     /// The car on the latest step: what a controller sees.
@@ -480,8 +488,9 @@ impl Episode {
         self.track_settled();
         self.track_quiet_throttles();
         self.track_hop_and_obstacles();
-        for event in self.world.drain_events() {
-            self.record(event);
+        self.step_events = self.world.drain_events();
+        for index in 0..self.step_events.len() {
+            self.record(self.step_events[index]);
         }
         self.status()
     }

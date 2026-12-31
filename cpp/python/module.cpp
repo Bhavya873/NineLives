@@ -2,12 +2,14 @@
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
+#include <pybind11/stl/filesystem.h>
 
 #include <initializer_list>
 #include <string>
 
 #include "ninelives/batch.hpp"
 #include "ninelives/error.hpp"
+#include "ninelives/recorder.hpp"
 #include "ninelives/simulator.hpp"
 
 namespace py = pybind11;
@@ -58,7 +60,8 @@ void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
 }
 
 void step_batch(ninelives::Batch& batch, const Table<float>& throttles,
-                const Table<bool>& active, Table<float>& rows) {
+                const Table<bool>& active, Table<float>& rows,
+                ninelives::Recorder* recorder) {
     const auto cars = static_cast<py::ssize_t>(batch.cars());
     require_shape(throttles, {cars, ninelives::kNozzleCount}, "throttles");
     require_shape(active, {cars}, "active");
@@ -68,8 +71,10 @@ void step_batch(ninelives::Batch& batch, const Table<float>& throttles,
     const std::span<const bool> flags(active.data(), static_cast<std::size_t>(active.size()));
     // Refuses a read-only array.
     const std::span<float> output(rows.mutable_data(), static_cast<std::size_t>(rows.size()));
+    const std::span<ninelives::RunSample> samples =
+        recorder == nullptr ? std::span<ninelives::RunSample>{} : recorder->samples();
     const py::gil_scoped_release release;
-    batch.step(commands, flags, output);
+    batch.step(commands, flags, output, samples);
 }
 
 void add_batch(py::module_& module) {
@@ -91,8 +96,66 @@ void add_batch(py::module_& module) {
         .def("place", &place_cars, "mask"_a.noconvert(), "placements"_a.noconvert(),
              "Resets the marked cars at their placements.")
         .def("step", &step_batch, "throttles"_a.noconvert(), "active"_a.noconvert(),
-             "rows"_a.noconvert(),
-             "One physics step of the active cars, written into rows; releases the GIL.");
+             "rows"_a.noconvert(), "recorder"_a = nullptr,
+             "One physics step of the active cars, written into rows (and sampled for "
+             "`recorder`); releases the GIL.");
+}
+
+void push_step(ninelives::Recorder& recorder, const Table<bool>& active,
+               const Table<float>& control,
+               const std::vector<std::pair<std::size_t, std::string>>& events) {
+    const auto cars = static_cast<py::ssize_t>(recorder.samples().size());
+    require_shape(active, {cars}, "active");
+    require_shape(control, {cars, ninelives::kControlLength}, "control");
+    std::vector<ninelives::StepEvent> step_events;
+    step_events.reserve(events.size());
+    for (const auto& [car, json] : events) {
+        step_events.push_back({car, json});
+    }
+    const std::span<const bool> flags(active.data(), static_cast<std::size_t>(active.size()));
+    const std::span<const float> states(control.data(),
+                                        static_cast<std::size_t>(control.size()));
+    const py::gil_scoped_release release;
+    recorder.push(flags, states, step_events);
+}
+
+void add_run_sample(py::module_& module) {
+    using ninelives::GroundContact;
+    using ninelives::RunSample;
+    py::class_<GroundContact>(module, "GroundContact")
+        .def_property_readonly(
+            "part", [](const GroundContact& self) { return static_cast<int>(self.part); })
+        .def_readonly("position_m", &GroundContact::position_m)
+        .def_readonly("force_n", &GroundContact::force_n)
+        .def_readonly("distance_m", &GroundContact::distance_m);
+    py::class_<RunSample>(module, "RunSample")
+        .def_readonly("thrust_n", &RunSample::thrust_n)
+        .def_readonly("thrust_gate", &RunSample::thrust_gate)
+        .def_readonly("wheel_spin_rad_s", &RunSample::wheel_spin_rad_s)
+        .def_property_readonly("contacts", [](const RunSample& self) {
+            return std::vector<GroundContact>(
+                self.contacts.begin(),
+                self.contacts.begin() + static_cast<std::ptrdiff_t>(self.contact_count));
+        });
+}
+
+void add_recorder(py::module_& module) {
+    using ninelives::Recorder;
+    module.attr("CONTROL_FIELDS") = ninelives::kControlFields;
+    py::class_<Recorder>(module, "Recorder")
+        .def(py::init([](const ninelives::Batch& batch, const std::filesystem::path& directory,
+                         const std::vector<std::pair<std::size_t, std::uint64_t>>& runs) {
+                 return std::make_unique<Recorder>(Recorder::Options{
+                     directory, batch.cars(), runs, batch.car(0).obstacles()});
+             }),
+             "batch"_a, "directory"_a, "runs"_a,
+             "Records the (car, seed) pairs in `runs` into `directory`.")
+        .def("push", &push_step, "active"_a.noconvert(), "control"_a.noconvert(), "events"_a,
+             "Queues the step the batch just took; releases the GIL while it waits.")
+        .def("finish", &Recorder::finish, "keep"_a, py::call_guard<py::gil_scoped_release>(),
+             "Completes the files of the seeds in `keep` with their metadata and deletes "
+             "the rest.")
+        .def_property_readonly("waits", &Recorder::waits);
 }
 
 }  // namespace
@@ -104,6 +167,8 @@ PYBIND11_MODULE(ninelives_mujoco, module) {
     module.attr("PHYSICS_DT_S") = kPhysicsDtS;
 
     add_batch(module);
+    add_recorder(module);
+    add_run_sample(module);
 
     py::class_<CarState>(module, "CarState")
         .def_readonly("gravity_dir_body", &CarState::gravity_dir_body)
@@ -157,6 +222,14 @@ PYBIND11_MODULE(ninelives_mujoco, module) {
         .def("pose", &Simulator::pose)
         .def("car_state", &Simulator::car_state)
         .def("sensors", &Simulator::sensors)
+        .def(
+            "sample",
+            [](const Simulator& self) {
+                RunSample out;
+                self.sample(out);
+                return out;
+            },
+            "What a recording keeps of the car; the valve command is left zero.")
         .def("qpos", &Simulator::qpos)
         .def("scene_xml", &Simulator::scene_xml)
         .def_property_readonly("time_s", &Simulator::time_s)

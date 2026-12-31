@@ -1,0 +1,152 @@
+"""Flies a recorded run again and compares it, message by message (docs/recording.md).
+
+    python -m ninelives.replay_recording runs/recordings/pd_A_realistic/seed_3.mcap
+    ... --policy <file>   # the policy an ai or hybrid run was flown with
+
+Exits 0 when every message of every step is the same, and non-zero on the first difference
+or when the run cannot be flown as it was: a config, the car, the policy or MuJoCo changed.
+A different git commit alone is reported and the run is compared anyway.
+"""
+
+import argparse
+import logging
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from mcap.exceptions import McapError
+from mcap.reader import make_reader
+from mcap_protobuf.decoder import DecoderFactory
+
+from ninelives.eval import evaluate
+from ninelives.recording import SCHEMA_VERSION, RecordRequest
+from ninelives.run_files import DEFAULT_POLICY_PATH
+
+log = logging.getLogger(__name__)
+
+# Metadata that must match for the flight to be the same one.
+MUST_MATCH = (
+    "schema_version",
+    "policy_hash",
+    "controller_config_hash",
+    "generator_config_hash",
+    "physics_hash",
+    "car_model_hash",
+    "mujoco_version",
+)
+# Everything a replay reads from a file's metadata.
+NEEDED = (*MUST_MATCH, "seed", "controller", "stage", "mode", "widened", "git_sha", "result")
+
+
+@dataclass(frozen=True)
+class Message:
+    topic: str
+    step: int
+    data: bytes
+    decoded: object
+
+
+@dataclass(frozen=True)
+class Run:
+    metadata: dict[str, str]
+    messages: list[Message]
+
+
+def read_run(path: Path) -> Run:
+    """A recorded run, its messages in the order they were written."""
+    try:
+        with path.open("rb") as file:
+            reader = make_reader(file, decoder_factories=[DecoderFactory()])
+            metadata = {r.name: r.metadata for r in reader.iter_metadata()}["run"]
+            messages = [
+                Message(channel.topic, message.sequence, message.data, decoded)
+                for _, channel, message, decoded in reader.iter_decoded_messages(
+                    log_time_order=False
+                )
+            ]
+    except (McapError, KeyError) as error:
+        raise ValueError(f"{path} is not a complete recording: {error!r}") from error
+    missing = [key for key in NEEDED if key not in metadata]
+    if missing:
+        raise ValueError(
+            f"{path} is not a complete recording: its metadata lacks {', '.join(missing)}"
+        )
+    return Run(metadata, messages)
+
+
+def first_difference(recorded: list[Message], flown: list[Message]) -> str | None:
+    """Where the two runs first differ, or None if they are the same."""
+    for old, new in zip(recorded, flown, strict=False):
+        if (old.step, old.topic) != (new.step, new.topic):
+            return (
+                f"step {old.step}: the recording has {old.topic} where the new flight has "
+                f"{new.topic} at step {new.step}"
+            )
+        if old.data != new.data:
+            return (
+                f"step {old.step}, {old.topic} differs.\nrecorded:\n{old.decoded}\n"
+                f"flown again:\n{new.decoded}"
+            )
+    if len(recorded) != len(flown):
+        return f"the recording has {len(recorded)} messages, the new flight {len(flown)}"
+    return None
+
+
+def fly_again(metadata: dict[str, str], policy: Path) -> Run:
+    """The recorded seed flown and recorded with today's code and configs."""
+    seed = int(metadata["seed"])
+    with tempfile.TemporaryDirectory() as folder:
+        evaluate(
+            metadata["controller"],
+            metadata["stage"],
+            metadata["mode"],
+            episodes=1,
+            first_seed=seed,
+            policy=policy,
+            widened=metadata["widened"] == "true",
+            simulator="mujoco",
+            record=RecordRequest((seed,), Path(folder)),
+        )
+        return read_run(Path(folder) / f"seed_{seed}.mcap")
+
+
+def replay(path: Path, policy: Path = DEFAULT_POLICY_PATH) -> str | None:
+    """Flies the run in `path` again; the first difference, or None. Raises ValueError if
+    it cannot be flown as it was."""
+    recorded = read_run(path)
+    version = recorded.metadata["schema_version"]
+    if version != SCHEMA_VERSION:
+        raise ValueError(f"{path} has schema {version}; this reads {SCHEMA_VERSION}")
+    flown = fly_again(recorded.metadata, policy)
+    changed = [key for key in MUST_MATCH if recorded.metadata[key] != flown.metadata[key]]
+    if changed:
+        raise ValueError(f"cannot fly this run as it was: {', '.join(changed)} changed")
+    if recorded.metadata["git_sha"] != flown.metadata["git_sha"]:
+        log.info(
+            f"recorded at commit {recorded.metadata['git_sha']}, "
+            f"flying at {flown.metadata['git_sha']}"
+        )
+    difference = first_difference(recorded.messages, flown.messages)
+    if difference is None and recorded.metadata["result"] != flown.metadata["result"]:
+        return "every message is the same, but the result in the metadata differs"
+    return difference
+
+
+def main(argv: list[str] | None = None) -> None:
+    """The command line (see the module docstring)."""
+    parser = argparse.ArgumentParser(description="Fly a recorded run again and compare.")
+    parser.add_argument("file", type=Path)
+    parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY_PATH)
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    try:
+        difference = replay(args.file, args.policy)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    if difference is not None:
+        raise SystemExit(difference)
+    log.info(f"{args.file}: every step is the same")
+
+
+if __name__ == "__main__":
+    main()

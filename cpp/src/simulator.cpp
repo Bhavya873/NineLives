@@ -319,16 +319,25 @@ Vec3 Simulator::sideways_force(int contact_index, const WheelIds& wheel, double 
         return {};  // the wheel lies flat, so it has no sideways direction on the ground
     }
     const Vec3 axle = {axes[1] / length, axes[4] / length, 0.0};
+    const Vec3 force_n = contact_force(contact_index);
+    double along_n = 0.0;
+    for (std::size_t k = 0; k < 3; ++k) {
+        along_n += sign * force_n[k] * axle[k];
+    }
+    return {axle[0] * along_n, axle[1] * along_n, 0.0};
+}
+
+// MuJoCo reports it in the contact's own frame.
+Vec3 Simulator::contact_force(int contact_index) const {
     const mjContact& contact = data_->contact[contact_index];
     std::array<mjtNum, 6> local{};
     mj_contactForce(&model_.mujoco(), data_.get(), contact_index, local.data());
-    double along_n = 0.0;
+    Vec3 world{};
     for (std::size_t k = 0; k < 3; ++k) {
-        const double world = contact.frame[k] * local[0] + contact.frame[3 + k] * local[1] +
-                             contact.frame[6 + k] * local[2];
-        along_n += sign * world * axle[k];
+        world[k] = contact.frame[k] * local[0] + contact.frame[3 + k] * local[1] +
+                   contact.frame[6 + k] * local[2];
     }
-    return {axle[0] * along_n, axle[1] * along_n, 0.0};
+    return world;
 }
 
 // Moves the valves and sets each thruster's push; returns the total for the air tank.
@@ -438,6 +447,94 @@ std::size_t Simulator::body_contacts(
         ++count;
     }
     return count;
+}
+
+CarPart Simulator::car_part(int geom) const {
+    const CarIds& ids = model_.ids();
+    constexpr std::array<CarPart, kWheelCount> kTyres{CarPart::tyre_fl, CarPart::tyre_fr,
+                                                      CarPart::tyre_rl, CarPart::tyre_rr};
+    for (std::size_t wheel = 0; wheel < kWheelCount; ++wheel) {
+        if (geom == ids.wheels[wheel].tyre_geom) {
+            return kTyres[wheel];
+        }
+    }
+    return geom == ids.roof_geom ? CarPart::roof : CarPart::body;
+}
+
+void Simulator::sample(RunSample& out) const {
+    const CarIds& ids = model_.ids();
+    const mjModel& model = model_.mujoco();
+    const Pose at = pose();
+    out.position_m = at.position_m;
+    out.rotation_xyzw = at.rotation_xyzw;
+    out.linear_velocity_m_s = at.linear_velocity_m_s;
+    out.angular_velocity_rad_s = at.angular_velocity_rad_s;
+    out.valve_opening = valves_.effective();
+    for (std::size_t i = 0; i < kNozzleCount; ++i) {
+        out.thrust_n[i] = data_->ctrl[model.actuator_ctrladr[ids.thruster_actuator[i]]];
+    }
+    out.air_kg = tank_.air_kg();
+    out.air_used_kg = tank_.air_used_kg();
+    out.tank_idle_s = tank_.idle_s();
+    out.thrust_gate = tank_.thrust_gate();
+    out.steering_angle_rad = steering_angle_rad_;
+    const Sensors reading = sensors();
+    out.wheel_contact = reading.wheel_contact;
+    out.suspension_m = reading.suspension_m;
+    out.suspension_m_s = reading.suspension_m_s;
+    for (std::size_t wheel = 0; wheel < kWheelCount; ++wheel) {
+        out.wheel_spin_rad_s[wheel] = data_->qvel[ids.wheels[wheel].spin_dof];
+    }
+    out.accelerometer_m_s2 = reading.accelerometer_m_s2;
+    out.gyro_rad_s = reading.gyro_rad_s;
+    out.orientation_xyzw = reading.orientation_xyzw;
+
+    out.contact_count = 0;
+    for (int i = 0; i < data_->ncon; ++i) {
+        const mjContact& contact = data_->contact[i];
+        const bool ground_first = contact.geom[0] == ids.ground_geom;
+        if (!ground_first && contact.geom[1] != ids.ground_geom) {
+            continue;
+        }
+        if (out.contact_count == out.contacts.size()) {
+            throw Error("the car touches the ground at more than " +
+                        std::to_string(out.contacts.size()) + " points");
+        }
+        const int other = ground_first ? contact.geom[1] : contact.geom[0];
+        // The force is on the second geom, so the car's is the opposite when it is first.
+        const double sign = ground_first ? 1.0 : -1.0;
+        const Vec3 force = contact_force(i);
+        out.contacts[out.contact_count] = {
+            car_part(other), to_repo(read3(contact.pos)),
+            to_repo({sign * force[0], sign * force[1], sign * force[2]}), contact.dist};
+        ++out.contact_count;
+    }
+}
+
+std::vector<Obstacle> Simulator::obstacles() const {
+    const mjModel& model = model_.mujoco();
+    std::vector<Obstacle> fixed;
+    for (int geom = 0; geom < model.ngeom; ++geom) {
+        if (model.geom_bodyid[geom] != 0) {
+            continue;
+        }
+        const char* name = mj_id2name(&model, mjOBJ_GEOM, geom);
+        const int type = model.geom_type[geom];
+        if (type != mjGEOM_PLANE && type != mjGEOM_BOX) {
+            throw Error("a recording cannot describe the shape of world geom " +
+                        std::to_string(geom));
+        }
+        const mjtNum* size = model.geom_size + 3 * geom;
+        Obstacle obstacle{name == nullptr ? "" : name, Shape::plane,
+                          to_repo(read3(model.geom_pos + 3 * geom)),
+                          to_repo_quat(model.geom_quat + 4 * geom), {}};
+        if (type == mjGEOM_BOX) {
+            obstacle.shape = Shape::box;
+            obstacle.half_size_m = {size[0], size[2], size[1]};
+        }
+        fixed.push_back(obstacle);
+    }
+    return fixed;
 }
 
 std::vector<double> Simulator::qpos() const {

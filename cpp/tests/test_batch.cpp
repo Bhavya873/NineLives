@@ -317,9 +317,13 @@ void stepping_allocates_nothing(const std::string& repo) {
         Batch batch(check::repo_setup(repo), kCars, 4);
         place_all(batch);
         Flight flight;
+        // Sampling for a recording must allocate nothing either.
+        std::vector<ninelives::RunSample> samples(kCars);
+        flight.active.fill(true);
         counting = true;
         for (int step = 0; step < kSteps; ++step) {
             flight.step(batch, step);
+            batch.step(flight.throttles, flight.active, flight.rows, samples);
         }
         counting = false;
     }

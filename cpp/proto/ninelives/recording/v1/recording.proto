@@ -1,0 +1,121 @@
+// The messages of a recorded run (docs/recording.md). Vectors are in the repo's axes
+// (+X forward, +Y up, +Z right), in SI units. A field may be added to v1; changing what
+// one means takes a new package, v2.
+syntax = "proto3";
+
+package ninelives.recording.v1;
+
+import "foxglove/Quaternion.proto";
+import "foxglove/Vector3.proto";
+
+// The car's velocity at the end of the step, in the world frame.
+message Velocity {
+  foxglove.Vector3 linear_m_s = 1;
+  foxglove.Vector3 angular_rad_s = 2;
+}
+
+// One value per nozzle: L_FL L_FR L_RL L_RR S_FL S_RL S_FR S_RR B_L B_R.
+message Thrusters {
+  // What the controller asked for, 0..1.
+  repeated float commanded = 1;
+  // What the rules passed on to the valves, 0..1.
+  repeated float valve_command = 2;
+  // How far each valve is open, 0..1.
+  repeated float valve_opening = 3;
+  repeated double thrust_n = 4;
+}
+
+message Tank {
+  float air_kg = 1;
+  float air_used_kg = 2;
+  // Seconds since air was last used.
+  float idle_s = 3;
+  // Multiplier on all thrust: 1, fading to 0 as the tank empties.
+  float thrust_gate = 4;
+}
+
+message Wheel {
+  bool contact = 1;
+  // Spring compression from rest; positive is compression.
+  double suspension_m = 2;
+  double suspension_m_s = 3;
+  double spin_rad_s = 4;
+}
+
+message Wheels {
+  // FL, FR, RL, RR.
+  repeated Wheel wheels = 1;
+  // Positive turns left.
+  float steering_angle_rad = 2;
+}
+
+enum CarPart {
+  CAR_PART_BODY = 0;
+  CAR_PART_ROOF = 1;
+  CAR_PART_TYRE_FL = 2;
+  CAR_PART_TYRE_FR = 3;
+  CAR_PART_TYRE_RL = 4;
+  CAR_PART_TYRE_RR = 5;
+}
+
+message Contact {
+  CarPart part = 1;
+  foxglove.Vector3 position_m = 2;
+  // The force on the car, in the world frame.
+  foxglove.Vector3 force_n = 3;
+  // Gap between the surfaces; negative when they overlap.
+  double distance_m = 4;
+}
+
+message Contacts {
+  repeated Contact contacts = 1;
+}
+
+// The modelled sensors' readings (no noise).
+message Sensors {
+  // Body frame; reads +g upward at rest.
+  foxglove.Vector3 accelerometer_m_s2 = 1;
+  foxglove.Vector3 gyro_rad_s = 2;
+  foxglove.Quaternion orientation = 3;
+}
+
+message Controller {
+  // Hybrid only: the AI has the nozzles.
+  bool ai_in_control = 1;
+  // Hybrid only: the car is outside the speeds the policy was validated at.
+  bool policy_out_of_envelope = 2;
+  // PD's actuator-aware allocation solved something; the fields below are empty without it.
+  bool has_allocation = 3;
+  // Body frame: force in N, then torque in N·m.
+  repeated float requested_wrench = 4;
+  repeated float predicted_wrench = 5;
+  // One per nozzle.
+  repeated bool saturated = 6;
+  uint32 iterations = 7;
+  bool thrusters_locked = 8;
+}
+
+message Event {
+  // The rules' event as JSON, e.g. {"Crash":{"cause":"hard_impact"}} or "AirborneStart".
+  string json = 1;
+}
+
+enum Shape {
+  // An endless plane through `position_m`, facing its local +Y.
+  SHAPE_PLANE = 0;
+  SHAPE_BOX = 1;
+}
+
+message Obstacle {
+  string name = 1;
+  Shape shape = 2;
+  foxglove.Vector3 position_m = 3;
+  foxglove.Quaternion orientation = 4;
+  // Box only: half its size along its local axes.
+  foxglove.Vector3 half_size_m = 5;
+}
+
+// The fixed obstacles, written once at the start of a run.
+message Obstacles {
+  repeated Obstacle obstacles = 1;
+}

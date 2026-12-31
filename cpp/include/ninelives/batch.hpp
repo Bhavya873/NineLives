@@ -59,9 +59,10 @@ public:
     void place(std::size_t car, const Pose& pose, float air_kg);
     // One physics step of the cars marked in `active`, with `throttles` (cars x nozzles).
     // Writes `rows` (cars x kRowLength); the others' rows are zero. If a car fails, the
-    // rest still step and the first failure by car number is thrown.
+    // rest still step and the first failure by car number is thrown. `samples` is empty,
+    // or one per car to fill with what a recording keeps of the active ones.
     void step(std::span<const float> throttles, std::span<const bool> active,
-              std::span<float> rows);
+              std::span<float> rows, std::span<RunSample> samples = {});
     const Simulator& car(std::size_t index) const { return *cars_.at(index); }
 
 private:
@@ -69,6 +70,7 @@ private:
         std::span<const float> throttles;
         std::span<const bool> active;
         std::span<float> rows;
+        std::span<RunSample> samples;
     };
 
     struct Failure {

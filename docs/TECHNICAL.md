@@ -389,6 +389,8 @@ error naming it, which stops the run. A MuJoCo stack overflow instead ends the p
 Supported: stages A and B, no randomization, the policy, PD or Hybrid in eval, and the policy
 alone in training. Everything else is refused with a message.
 
+An eval can record its runs as MCAP files (`--record`, [recording.md](recording.md)).
+
 Speeds are in `results/mujoco_batch_speed.json` (`python -m ninelives.measure_mujoco_batch`).
 
 ### 7.2 Observation

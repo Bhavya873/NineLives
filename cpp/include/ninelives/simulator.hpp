@@ -14,6 +14,7 @@
 #include "ninelives/drive.hpp"
 #include "ninelives/frames.hpp"
 #include "ninelives/mujoco_ptr.hpp"
+#include "ninelives/sample.hpp"
 #include "ninelives/wind.hpp"
 
 namespace ninelives {
@@ -105,6 +106,11 @@ public:
     // Fills `contacts` from the start and returns how many there are; the rest are zeroed.
     // Throws if there are more than fit.
     std::size_t body_contacts(std::array<BodyContact, kMaxBodyContacts>& contacts) const;
+    // Everything a recording keeps of the car, except the command it was given. Throws if
+    // there are more ground contacts than fit.
+    void sample(RunSample& out) const;
+    // The world's fixed geoms. Throws on a shape a recording cannot describe.
+    std::vector<Obstacle> obstacles() const;
     double time_s() const { return data_->time; }
     float steering_angle_rad() const { return steering_angle_rad_; }
     const Valves& valves() const { return valves_; }
@@ -125,6 +131,9 @@ private:
     void apply_body_forces();
     Vec3 tyre_roll_correction() const;
     Vec3 sideways_force(int contact_index, const WheelIds& wheel, double sign) const;
+    // The force of a contact on its second geom, in the world frame (MuJoCo axes).
+    Vec3 contact_force(int contact_index) const;
+    CarPart car_part(int geom) const;
     float apply_thrust(const Throttles& commanded, float dt_s);
     void set_suspension(std::size_t wheel);
     void set_wheel_drive(std::size_t wheel, const WheelCommand& command, bool touching);

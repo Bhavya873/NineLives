@@ -9,6 +9,7 @@ use nl_sim::vehicle_config::VehicleConfig;
 
 use nl_sim::obs::Observation;
 
+use crate::allocation::AllocationDiagnostics;
 use crate::envelope::PolicyEnvelope;
 use crate::{Ai, ControlCtx, Controller, Pd};
 
@@ -230,6 +231,12 @@ impl Hybrid {
     /// True when the last control step found the car outside the policy envelope.
     pub fn policy_out_of_envelope(&self) -> bool {
         self.switch.policy_out_of_envelope()
+    }
+
+    /// What PD's allocation asked for and expects on the last control step, whether or
+    /// not its throttles went out (`Pd::last_allocation`).
+    pub fn pd_allocation(&self) -> Option<&AllocationDiagnostics> {
+        self.switch.pd.last_allocation()
     }
 }
 

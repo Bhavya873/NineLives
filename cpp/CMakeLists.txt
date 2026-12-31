@@ -1,5 +1,7 @@
 # The MuJoCo simulator of the car (docs/adr/004). MuJoCo and pybind11 come from the chosen
-# Python's installed packages; nothing is downloaded.
+# Python's installed packages; protobuf and zstd from the system (Homebrew, or apt's
+# libprotobuf-dev, protobuf-compiler and libzstd-dev). The only download is the pinned MCAP
+# headers, on the first configure.
 #
 #   cmake -S cpp -B build/cpp -DPython_EXECUTABLE=$PWD/.venv/bin/python
 #   cmake --build build/cpp -j && ctest --test-dir build/cpp --output-on-failure
@@ -80,11 +82,65 @@ find_package(Threads REQUIRED)
 add_library(ninelives_batch STATIC src/batch.cpp src/thread_pool.cpp)
 target_link_libraries(ninelives_batch PUBLIC ninelives_core Threads::Threads)
 
+# The recorder (docs/recording.md) adds protobuf, zstd, MCAP and file writing.
+include(FetchContent)
+FetchContent_Declare(mcap
+  URL https://github.com/foxglove/mcap/archive/9b4d3e36c7f7742541df33e0cff35c95de6af2a1.tar.gz
+  URL_HASH SHA256=8143569e8a641200b8ff64a90ababbcd53cbc1e0f49d910c1aae32808847acda
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  # Headers only: the archive's root has no CMakeLists.txt to add.
+  SOURCE_SUBDIR cpp/mcap/include)
+FetchContent_MakeAvailable(mcap)
+
+# Newer protobuf ships a CMake config that names its own dependencies; older ones do not.
+find_package(Protobuf CONFIG QUIET)
+if(NOT Protobuf_FOUND)
+  find_package(Protobuf REQUIRED)
+endif()
+find_library(ZSTD_LIBRARY zstd REQUIRED)
+find_path(ZSTD_INCLUDE_DIR zstd.h REQUIRED)
+
+set(PROTO_DIR "${CMAKE_CURRENT_SOURCE_DIR}/proto")
+set(PROTO_OUT "${CMAKE_CURRENT_BINARY_DIR}/proto")
+set(PROTO_NAMES
+  foxglove/Vector3 foxglove/Quaternion foxglove/FrameTransform
+  ninelives/recording/v1/recording)
+set(PROTO_SOURCES)
+foreach(name IN LISTS PROTO_NAMES)
+  add_custom_command(
+    OUTPUT "${PROTO_OUT}/${name}.pb.cc" "${PROTO_OUT}/${name}.pb.h"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${PROTO_OUT}"
+    COMMAND protobuf::protoc "--proto_path=${PROTO_DIR}" "--cpp_out=${PROTO_OUT}"
+            "${PROTO_DIR}/${name}.proto"
+    DEPENDS "${PROTO_DIR}/${name}.proto"
+    VERBATIM)
+  list(APPEND PROTO_SOURCES "${PROTO_OUT}/${name}.pb.cc")
+endforeach()
+add_library(ninelives_proto STATIC ${PROTO_SOURCES})
+# Generated code is not held to this project's warnings.
+target_compile_options(ninelives_proto PRIVATE -w)
+target_include_directories(ninelives_proto SYSTEM PUBLIC "${PROTO_OUT}")
+target_link_libraries(ninelives_proto PUBLIC protobuf::libprotobuf)
+if(NINELIVES_SANITIZE)
+  # Under ASan protobuf's headers lay messages out differently from the system library,
+  # which is built without it; this is protobuf's switch back to the library's layout.
+  target_compile_definitions(ninelives_proto PUBLIC PROTOBUF_MESSAGE_GLOBALS_TEMPORARY_OPTOUT)
+endif()
+
+add_library(ninelives_recorder STATIC src/recorder.cpp)
+target_include_directories(ninelives_recorder SYSTEM PRIVATE
+  "${mcap_SOURCE_DIR}/cpp/mcap/include" "${ZSTD_INCLUDE_DIR}")
+target_compile_definitions(ninelives_recorder PRIVATE MCAP_COMPRESSION_NO_LZ4)
+target_include_directories(ninelives_recorder PUBLIC include)
+target_link_libraries(ninelives_recorder
+  PUBLIC ninelives_proto Threads::Threads
+  PRIVATE "${ZSTD_LIBRARY}")
+
 enable_testing()
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
-foreach(name IN ITEMS config actuators trace physics conservation driving batch)
+foreach(name IN ITEMS config actuators trace physics conservation driving batch recorder)
   add_executable(test_${name} tests/test_${name}.cpp)
-  target_link_libraries(test_${name} PRIVATE ninelives_batch)
+  target_link_libraries(test_${name} PRIVATE ninelives_batch ninelives_recorder)
   set_target_properties(test_${name} PROPERTIES BUILD_RPATH "${MUJOCO_RPATH}")
   add_test(NAME ${name} COMMAND test_${name} "${REPO_ROOT}")
 endforeach()
@@ -96,7 +152,7 @@ if(NINELIVES_PYTHON)
     OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
   find_package(pybind11 CONFIG REQUIRED)
   pybind11_add_module(ninelives_mujoco python/module.cpp)
-  target_link_libraries(ninelives_mujoco PRIVATE ninelives_batch)
+  target_link_libraries(ninelives_mujoco PRIVATE ninelives_batch ninelives_recorder)
   set_target_properties(ninelives_mujoco PROPERTIES
     BUILD_RPATH "${MUJOCO_RPATH}"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/python")

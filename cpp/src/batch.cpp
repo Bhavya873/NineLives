@@ -86,13 +86,16 @@ void Batch::place(std::size_t car, const Pose& pose, float air_kg) {
 }
 
 void Batch::step(std::span<const float> throttles, std::span<const bool> active,
-                 std::span<float> rows) {
+                 std::span<float> rows, std::span<RunSample> samples) {
     const std::lock_guard lock(mutex_);
     if (throttles.size() != cars() * kNozzleCount || active.size() != cars() ||
         rows.size() != cars() * kRowLength) {
         throw Error("a batch step needs one throttle set, one flag and one row per car");
     }
-    job_ = {throttles, active, rows};
+    if (!samples.empty() && samples.size() != cars()) {
+        throw Error("a batch step needs one sample per car, or none");
+    }
+    job_ = {throttles, active, rows, samples};
     next_car_ = 0;
     std::fill(errors_.begin(), errors_.end(), Failure{});
     pool_.run(&Batch::step_block, this);
@@ -144,6 +147,11 @@ void Batch::step_car(std::size_t car) {
     const Pose before = sim.pose();
     sim.step(controls);
     write_row(sim, before, row);
+    if (!job_.samples.empty()) {
+        RunSample& sample = job_.samples[car];
+        sim.sample(sample);
+        sample.valve_command = controls.throttles;
+    }
 }
 
 }  // namespace ninelives

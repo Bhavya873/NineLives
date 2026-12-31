@@ -30,6 +30,9 @@ dev = [
     "ninelives[tracking]",
     "cma>=4",
     "maturin>=1.15,<2",
+    # Reads recorded runs (docs/recording.md): replay_recording and its tests.
+    "mcap>=1.7",
+    "mcap-protobuf-support>=0.6",
     # The car's URDF tests and picture (assets/car/). The URDF importer and MjSpec used
     # there are as in 4.2.
     "mujoco>=4.2,<4.3",

@@ -59,7 +59,9 @@ python -m ninelives.charts
 python -m ninelives.car_urdf      # assets/car/car.urdf, after changing vehicle.toml or car_model.toml
 python -m ninelives.car_picture   # docs/images/car-urdf.png (needs OpenGL)
 
-# MuJoCo simulator (C++; CMake, and the venv's mujoco and pybind11)
+# MuJoCo simulator (C++; CMake, the venv's mujoco and pybind11, and the system's protobuf and zstd:
+# `brew install protobuf zstd`, or `apt-get install libprotobuf-dev protobuf-compiler libzstd-dev`;
+# the first configure downloads the pinned MCAP headers)
 cmake -S cpp -B build/cpp -DPython_EXECUTABLE=$PWD/.venv/bin/python
 cmake --build build/cpp -j
 ctest --test-dir build/cpp --output-on-failure
@@ -74,6 +76,9 @@ ctest --test-dir build/cpp-tsan --output-on-failure
 # training and eval on MuJoCo (also `simulator: mujoco` in a training YAML)
 PYTHONPATH=build/cpp/python pytest python/tests/test_mujoco_batch.py
 PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --stage A --simulator mujoco
+# record runs as MCAP files and fly one again (docs/recording.md)
+PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --simulator mujoco --record failed
+PYTHONPATH=build/cpp/python python -m ninelives.replay_recording runs/recordings/pd_A_realistic/seed_8.mcap
 PYTHONPATH=build/cpp/python python -m ninelives.measure_mujoco_batch   # results/mujoco_batch_speed.json
 # drop the car, let PD land it, save the video (needs ninelives_sim and OpenGL)
 PYTHONPATH=build/cpp/python python -m ninelives.mujoco_drop --out build/drop.webp
