@@ -141,7 +141,7 @@ ninelives/
 │   │   ├── onnx_parity.py     # ONNX vs Rust → results/onnx_parity.json
 │   │   ├── car_config.py      # reads and checks what the car URDF is built from
 │   │   ├── car_shape.py       # the URDF car's visual boxes
-│   │   ├── car_urdf.py        # configs → assets/car/car.urdf
+│   │   ├── car_urdf.py        # configs → assets/car/car*.urdf
 │   │   ├── car_picture.py     # car URDF → docs/images/car-urdf.png
 │   │   ├── mujoco_drop.py     # PD lands a dropped car in MuJoCo → video
 │   │   └── charts.py          # README charts from results/
@@ -158,6 +158,7 @@ ninelives/
 │   ├── scenarios.toml         # stage spawn distributions, domain randomization
 │   └── train/*.yaml           # PPO hyperparameters per run
 ├── assets/car/car.urdf        # generated car description for MuJoCo (never edited by hand)
+├── assets/car/car_reported.urdf  # the second car (docs/reported-car.md), generated too
 ├── courses/
 │   ├── gauntlet.json          # the demo course
 │   └── pieces.json            # piece catalogue for procedural training courses

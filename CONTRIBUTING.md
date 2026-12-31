@@ -15,7 +15,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 - `crates/nl-moments` is the optional server that stores shared play moments; `deploy/` holds its image and the nginx setup.
 - `cpp/` is the car in MuJoCo: a C++20 library, the `ninelives_mujoco` Python module and their tests (ADR-004).
 - `python/ninelives` holds the Gymnasium/SB3 env, train, eval, export and charts.
-- `assets/car/car.urdf` is the car for MuJoCo and other robot tools, generated from `configs/`; do not edit it by hand.
+- `assets/car/car.urdf` is the car for MuJoCo and other robot tools, and `car_reported.urdf` the second car (`docs/reported-car.md`). Both are generated from `configs/`; do not edit them by hand.
 - `web/` is the Vite + TypeScript + three.js game.
 - `configs/` holds the TOML configs and `configs/train/*.yaml` PPO settings.
 - `courses/` holds the course JSON.
@@ -57,6 +57,7 @@ python -m ninelives.export --onnx runs/policy.onnx   # the committed policy as O
 python -m ninelives.onnx_parity   # ONNX against Rust, into results/onnx_parity.json
 python -m ninelives.charts
 python -m ninelives.car_urdf      # assets/car/car.urdf, after changing vehicle.toml or car_model.toml
+python -m ninelives.car_urdf --car reported   # assets/car/car_reported.urdf, after changing vehicle_reported.toml or car_model.toml
 python -m ninelives.car_picture   # docs/images/car-urdf.png (needs OpenGL)
 
 # MuJoCo simulator (C++; CMake, the venv's mujoco and pybind11, and the system's protobuf and zstd:
@@ -76,6 +77,7 @@ ctest --test-dir build/cpp-tsan --output-on-failure
 # training and eval on MuJoCo (also `simulator: mujoco` in a training YAML)
 PYTHONPATH=build/cpp/python pytest python/tests/test_mujoco_batch.py
 PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --stage A --simulator mujoco
+PYTHONPATH=build/cpp/python python -m ninelives.measure_reported_car   # results/reported_car.json (docs/reported-car.md)
 # where each controller starts to fail as delay, mass, grip or a nozzle changes
 PYTHONPATH=build/cpp/python python -m ninelives.robustness_sweep        # results/robustness_sweep.json
 # does the car still fly: PD and the shipped AI against results/flight_check/ (see below)

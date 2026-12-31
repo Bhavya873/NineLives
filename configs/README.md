@@ -7,6 +7,7 @@ Tunable numbers live here, not in code (CONTRIBUTING.md, golden rule 6).
 | `vehicle.toml` | M1 | chassis, wheels, suspension, drive |
 | `car_model.toml` | after v1 | wheel and hub mass and size, for the URDF only |
 | `modes.toml` | M3 | Realistic and Arcade parameters |
+| `vehicle_reported.toml`, `modes_reported.toml` | after v1 | the second car, `--car reported` (`docs/reported-car.md`) |
 | `controllers.toml` | M4 | PD gains, thruster allocation weights |
 | `scenarios.toml` | M4 | training stage spawn ranges (A–E), driver bot, domain randomization |
 | `pieces.json` | M7 | procedural course pieces and their safe ranges (Stage D) |
