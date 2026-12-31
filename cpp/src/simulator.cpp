@@ -55,12 +55,21 @@ void require_finite(const std::array<double, N>& values, const char* name) {
     }
 }
 
+int checked_steps_per_tick(int steps) {
+    if (steps < 1) {
+        throw Error("mujoco_steps_per_tick must be at least 1, not " + std::to_string(steps));
+    }
+    return steps;
+}
+
 }  // namespace
 
 Simulator::Simulator(const SimulatorSetup& setup)
     : vehicle_(parse_vehicle_config(setup.vehicle_toml)),
       mode_(parse_mode_config(setup.modes_toml, setup.mode)),
-      model_(setup.urdf, vehicle_),
+      steps_per_tick_(checked_steps_per_tick(setup.mujoco_steps_per_tick)),
+      model_(setup.urdf, vehicle_,
+             static_cast<double>(kPhysicsDtS) / static_cast<double>(steps_per_tick_)),
       data_(mj_makeData(&model_.mujoco())),
       wind_(parse_wind_config(setup.scenarios_toml, setup.wind), setup.seed),
       tank_(mode_) {
@@ -73,6 +82,7 @@ Simulator::Simulator(const SimulatorSetup& setup)
 Simulator::Simulator(const Simulator& other)
     : vehicle_(other.vehicle_),
       mode_(other.mode_),
+      steps_per_tick_(other.steps_per_tick_),
       model_(other.model_),
       data_(mj_makeData(&model_.mujoco())),
       wind_(other.wind_),
@@ -136,10 +146,17 @@ void Simulator::reset(const Pose& pose) {
 void Simulator::step(const Controls& controls) {
     const double pedal = clamped_input(controls.pedal, "pedal");
     const double steer = clamped_input(controls.steer, "steer");
-    drive(pedal, steer);
     wind_.step(kPhysicsDtS);
+    const float dt_s = kPhysicsDtS / static_cast<float>(steps_per_tick_);
+    for (int i = 0; i < steps_per_tick_; ++i) {
+        advance(controls.throttles, pedal, steer, dt_s);
+    }
+}
+
+void Simulator::advance(const Throttles& throttles, double pedal, double steer, float dt_s) {
+    drive(pedal, steer, dt_s);
     apply_body_forces();
-    const float thrust_n = apply_thrust(controls.throttles);
+    const float thrust_n = apply_thrust(throttles, dt_s);
     mj_step(&model_.mujoco(), data_.get());
     check_health();
     roll_correction_n_m_ = tyre_roll_correction();
@@ -148,11 +165,11 @@ void Simulator::step(const Controls& controls) {
     for (const bool touching : wheels_touching()) {
         wheels_down += touching ? 1 : 0;
     }
-    tank_.use_air(thrust_n, vehicle_.thrusters.exhaust_speed_m_s, kPhysicsDtS);
-    tank_.refill(wheels_down, kPhysicsDtS);
+    tank_.use_air(thrust_n, vehicle_.thrusters.exhaust_speed_m_s, dt_s);
+    tank_.refill(wheels_down, dt_s);
 }
 
-void Simulator::drive(double pedal, double steer) {
+void Simulator::drive(double pedal, double steer, float dt_s) {
     const std::array<double, 9> rotation =
         rotation_matrix(data_->qpos + model_.ids().root_qpos + 3);
     const Vec3 velocity = read3(data_->qvel + model_.ids().root_dof);
@@ -160,7 +177,7 @@ void Simulator::drive(double pedal, double steer) {
 
     steering_angle_rad_ =
         next_steering_angle(vehicle_.steering, steering_angle_rad_, static_cast<float>(steer),
-                            forward_speed_m_s, kPhysicsDtS);
+                            forward_speed_m_s, dt_s);
     for (const int equality : model_.ids().steering_equality) {
         model_.mujoco().eq_data[equality * mjNEQDATA] = static_cast<double>(steering_angle_rad_);
     }
@@ -315,9 +332,9 @@ Vec3 Simulator::sideways_force(int contact_index, const WheelIds& wheel, double 
 }
 
 // Moves the valves and sets each thruster's push; returns the total for the air tank.
-float Simulator::apply_thrust(const Throttles& commanded) {
+float Simulator::apply_thrust(const Throttles& commanded, float dt_s) {
     const float multiplier = mode_.thrust_scale * tank_.thrust_gate();
-    valves_.update(commanded, kPhysicsDtS, vehicle_.thrusters.valve_time_constant_s);
+    valves_.update(commanded, dt_s, vehicle_.thrusters.valve_time_constant_s);
     const mjModel& model = model_.mujoco();
     float total_n = 0.0F;
     for (std::size_t i = 0; i < kNozzleCount; ++i) {

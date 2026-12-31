@@ -586,7 +586,7 @@ Open `http://<this computer's network address>:5173/bench/` on the phone (Vite p
 |---|---|
 | Rust (`cargo test --workspace`) | sign tests for every nozzle force and torque, valve step response, tank flow, driving (acceleration, power limit, Boost limit, grip, braking), events, courses, observation layout and hash, reward terms, episode rules, PD and Hybrid on flip plates and courses, determinism, the golden trace, snapshot round trips |
 | Python (`pytest python/tests`) | the environment against Gymnasium's checker, config overrides, the curriculum, export parity |
-| C++ (`ctest --test-dir build/cpp`, `python/tests/test_mujoco_batch.py`) | the MuJoCo car against hand-worked values; the batch: identical results on any number of threads, no allocation while stepping, contacts, errors; also run under AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer (which does not see inside the prebuilt MuJoCo library) |
+| C++ (`ctest --test-dir build/cpp`, `python/tests/test_mujoco_batch.py`) | the MuJoCo car against hand-worked values, including angular momentum, thruster impulse, energy through drops and slides, and smaller steps (`test_conservation.cpp`); the batch: identical results on any number of threads, no allocation while stepping, contacts, errors; also run under AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer (which does not see inside the prebuilt MuJoCo library) |
 | Web (`npm run test:wasm`, Playwright) | the wasm golden trace, the Game API, HUD text and toasts; in a real browser: driving, the Hybrid by default and the `?controller=pd` switch, drop tests, pause, hearts, the training viewer in both arenas |
 
 The lints are clippy with `-D warnings`, ruff, ESLint and Prettier.

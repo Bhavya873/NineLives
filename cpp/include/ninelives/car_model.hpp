@@ -51,7 +51,8 @@ inline constexpr std::size_t kArenaBytes = 1U << 20U;
 class CarModel {
 public:
     // `urdf` is the text of assets/car/car.urdf, generated from the same vehicle config.
-    CarModel(const std::string& urdf, const VehicleConfig& vehicle);
+    // `timestep_s` is the length of one MuJoCo step.
+    CarModel(const std::string& urdf, const VehicleConfig& vehicle, double timestep_s);
     // A separate copy of the compiled model, for another car.
     CarModel(const CarModel& other);
     CarModel& operator=(const CarModel&) = delete;
