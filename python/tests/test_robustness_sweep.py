@@ -97,6 +97,16 @@ def test_each_side_is_judged_from_the_plain_car_outwards():
     assert len(report["points"]) == 3 * (1 + 1 + 2 + 1 + 2)
 
 
+def test_the_provenance_is_that_of_the_code_the_run_started_with(monkeypatch):
+    order = []
+    monkeypatch.setattr(sweep, "provenance", lambda *_: order.append("provenance") or {})
+    fly = made_up_fly({})
+
+    sweep.sweep_report(small_config(), "{}", lambda *point: order.append("fly") or fly(*point))
+
+    assert order[0] == "provenance"
+
+
 def test_the_chart_is_an_svg_with_a_line_per_controller_and_axis():
     report = sweep.sweep_report(small_config(), "{}", made_up_fly({}))
 

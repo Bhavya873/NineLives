@@ -351,3 +351,20 @@ def test_the_speed_report_covers_every_path_and_counts_car_steps(tmp_path):
         assert results[0]["cars"] == 2
         assert run["steps"] % 2 == 0
         assert run["steps_per_second"] == run["steps"] / run["seconds"]
+
+
+def test_a_car_row_the_simulator_cannot_build_is_refused_by_car():
+    config = load_sim_config(randomize=True)
+    flights = MujocoEval("off", config, 2, 0)
+    cars = MujocoCars(2, config, threads=1)
+    mask, placements, drawn, rows = flights.placements()
+    rows[1, 0] = 1.0  # mass_kg: less than the wheels and hubs
+
+    with pytest.raises(ValueError, match="car 1: drawn car"):
+        cars.batch.place(mask, placements, drawn, rows)
+    with pytest.raises(ValueError, match="both"):
+        cars.batch.place(mask, placements, drawn)
+    with pytest.raises(ValueError, match="cars must have shape"):
+        cars.batch.place(mask, placements, drawn, rows[:1])
+    with pytest.raises(ValueError, match="no car"):
+        cars.batch.car(2)

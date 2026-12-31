@@ -242,10 +242,11 @@ def run_sweep(config: SweepConfig, fly: Fly) -> list[dict[str, Any]]:
 
 def sweep_report(config: SweepConfig, policy_json: str, fly: Fly) -> dict[str, Any]:
     """The results file: settings, provenance, every point and where each starts to fail."""
+    # Read before flying: the run takes minutes, and the files may change under it.
+    header = {**provenance(load_sim_config(config.mode), policy_json), **mujoco_provenance()}
     points = run_sweep(config, fly)
     return {
-        **provenance(load_sim_config(config.mode), policy_json),
-        **mujoco_provenance(),
+        **header,
         "config": asdict(config),
         "points": points,
         "failures": failures(config, points),
