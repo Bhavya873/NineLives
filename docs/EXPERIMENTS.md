@@ -718,3 +718,15 @@ Copied from branch `night/compare-the-car-in-both-physics-engines` (`8cd8c05`, e
 - **The extra hard-impact crashes are real ones Rapier missed.** On Stage A, PD succeeds in 82.6% on Rapier and 72.8% on MuJoCo, with 126 and 261 hard impacts (AI 82.3% and 68.9%, 129 and 293; Hybrid 83.0% and 72.0%, 119 and 261). Rapier solves a contact while a gap remains and only counts points within 5 mm, so a fast corner can be stopped without counting. In one case (PD, seed 18) a Rapier step took the fall from 10.0 to 1.3 m/s with no contact reported. With Rapier counting points within 5 cm, its scores were 73.7%, 71.0% and 72.6%. Rapier's Stage A scores are therefore too high, and the shipped policy was trained under that lenient rule.
 - **Solid tyres have width, and the shipped AI alone never learned it.** It lands 36.5% of Stage B on MuJoCo and 82.5% on Rapier, whose wheels are rays. A tyre's outer lower edge reaches past the body's, so the car rolls up over it. With MuJoCo's tyres thinned to 1 cm the AI lands 82.4%. The wheels are real parts, so they stay. PD and the Hybrid are unaffected (100% on Stage B).
 - **Not explained there:** the drift after contact between the two engines (0.5 m and 16° after 0.5 s from Stage A starts).
+
+## 2026-12-30 The full browser suite with 2 local workers
+`npm run test:e2e` in `web/`, after `npm ci`, `npm run wasm` (debug) and `npm run build`, at `10e4899` with the local worker count set to 2. MacBook Pro (M1 Pro, 8 cores, 16 GB), macOS 27.0, Node 26.13.0, preview server on its own port. Load was read with `sysctl -n vm.loadavg` every 5 s (102 samples).
+
+| Workers | Wall time | Passed | Failed | Flaky | Skipped | 1-min load at start | Peak | Mean |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2 | 513 s | 89 | 0 | 0 | 0 | 2.93 | 28.84 | 17.4 |
+
+- **Failures:** none, so no test was rerun alone and 2 stays. CI stays at 1.
+- **The Mac is still busy:** the peak is 3.6 times the core count. The load average covers every program on the Mac, not only the tests.
+- **Before:** the task card records a full run the same day at the default 4 workers that pushed the load past 100, with 6 tests failed before it finished. It was not repeated here, and overload is the likely cause of those failures, not a proven one.
+- **Limits:** one run. It was started after the build's load and Spotlight's indexing of the new files had died down (the 5-minute load was still 5.67).
