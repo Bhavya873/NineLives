@@ -481,7 +481,14 @@ identical rows. Results go to `results/eval_<controller>_<stage>_<mode>.json`, o
 episode: success, saves, crash cause, air used, peak tilt, touchdown spin and fall speed, hard
 landings, heading error, speed kept, settle time and air left. Each file also carries
 `physics_hash`, `controller_config_hash`, `policy_hash` and `git_sha` (`nl_sim::provenance`, FNV-1a),
-so a result can be matched to the settings it ran on; `--out <dir>` picks the folder. Seeds are split into blocks:
+so a result can be matched to the settings it ran on; `--out <dir>` picks the folder.
+
+The row's touchdown spin and fall speed are those just before the landing. A car that starts in
+the air lands at its first contact; one that starts with a driver lands at the end of its first
+flight longer than `events.upset_airborne_s`, and reports null if it has none (SPEC §10). Settle
+time counts from the first contact in both cases.
+
+Seeds are split into blocks:
 0–999 (the spent M7 tests), 1,000,000–2,999,999 for validation and tuning, and
 3,000,000–3,000,999 for the one-time final test. Controllers are compared on identical seeds.
 

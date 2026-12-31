@@ -172,6 +172,41 @@ fn stage_d_succeeds_only_at_the_finish_line() {
     assert_eq!(status, EpisodeStatus::Succeeded);
     assert!(episode.world().is_finished());
     assert!(episode.world().chassis_pose().position_m[0] >= 60.0);
+    // The car drove all the way: the drop it started with is not a landing.
+    assert_eq!(episode.result().touchdown_fall_m_s, None);
+    assert_eq!(episode.result().touchdown_spin_rad_s, None);
+}
+
+#[test]
+fn a_car_that_starts_on_its_wheels_reports_the_landing_after_its_launch() {
+    // A plate that throws the car straight up at 5 m/s.
+    let dry_mass_kg = vehicle().chassis.dry_mass_kg;
+    let plate = PieceSpec::KickPlate {
+        pos: [20.0, 0.0, 0.0],
+        yaw: 0.0,
+        impulse: [0.0, 5.0 * dry_mass_kg, 0.0],
+        angular: [0.0; 3],
+    };
+    let mut episode = start_on(&straight(vec![plate]), Stage::D, 0);
+    let height_m = |episode: &Episode| episode.world().chassis_pose().position_m[1];
+
+    let mut peak_m = 0.0_f32;
+    let mut flew = false;
+    let mut status = EpisodeStatus::Running;
+    while status == EpisodeStatus::Running && !(flew && episode.anything_touching()) {
+        status = episode.step(NO_THRUST);
+        peak_m = peak_m.max(height_m(&episode));
+        flew |= peak_m > 1.5 && !episode.anything_touching();
+    }
+
+    assert!(flew, "the plate did not launch the car");
+    let fall_m_s = episode.result().touchdown_fall_m_s.unwrap();
+    let free_fall_m_s = (2.0 * 9.81 * (peak_m - height_m(&episode))).sqrt();
+    assert!(
+        (fall_m_s - free_fall_m_s).abs() < 0.1 * free_fall_m_s,
+        "{fall_m_s} m/s after falling from {peak_m} m ({free_fall_m_s} m/s)"
+    );
+    assert!(episode.result().touchdown_spin_rad_s.is_some());
 }
 
 #[test]

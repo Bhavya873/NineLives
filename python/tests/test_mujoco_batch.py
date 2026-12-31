@@ -14,7 +14,7 @@ from ninelives.eval import evaluate
 from ninelives.sim_config import CONFIGS_DIR, load_sim_config
 from ninelives.train import train
 from ninelives.train_config import load_train_config
-from ninelives_sim import BatchedSim, MujocoEpisodes, mujoco_row_fields
+from ninelives_sim import BatchedSim, MujocoEpisodes, MujocoEval, mujoco_row_fields
 
 ninelives_mujoco = pytest.importorskip("ninelives_mujoco")
 
@@ -112,6 +112,41 @@ def test_an_eval_on_mujoco_names_the_simulator_and_repeats_exactly():
     assert first["simulator"] == "mujoco"
     assert [row["seed"] for row in first["episodes"]] == list(range(12))
     assert "simulator" not in evaluate("pd", "A", "realistic", 1, 0)
+
+
+def test_a_drop_on_mujoco_reports_how_it_moved_just_before_its_first_contact():
+    config = load_sim_config()
+    flights = MujocoEval("off", config, CARS, 0)
+    cars = MujocoCars(CARS, config, threads=2)
+    cars.place(flights)
+    widths = dict(mujoco_row_fields())
+    names = list(widths)
+    ends = dict(zip(names, np.cumsum(list(widths.values())), strict=True))
+
+    def field(row: np.ndarray, name: str) -> np.ndarray:
+        return row[ends[name] - widths[name] : ends[name]]
+
+    def touches(row: np.ndarray) -> bool:
+        contacts = field(row, "contacts").reshape(-1, 5)[: int(field(row, "contact_count")[0])]
+        # The rules count a body point as touching within 5 mm (contacts.rs).
+        return bool(field(row, "wheel_contact").any() or (contacts[:, 3] <= 0.005).any())
+
+    first_contact: list[np.ndarray | None] = [None] * CARS
+    while flights.stepping():
+        throttles, active = flights.begin_physics_step()
+        cars.batch.step(throttles, active, cars.rows)
+        flights.finish_physics_step(cars.rows)
+        for car in np.flatnonzero(active):
+            if first_contact[car] is None and touches(cars.rows[car]):
+                first_contact[car] = cars.rows[car].copy()
+
+    episodes = json.loads(flights.report())["episodes"]
+    for episode, row in zip(episodes, first_contact, strict=True):
+        assert row is not None
+        falling = -field(row, "linear_velocity_before_step_m_s")[1]
+        spin = np.linalg.norm(field(row, "angular_velocity_before_step_rad_s"))
+        assert episode["touchdown_fall_m_s"] == pytest.approx(falling, abs=1e-4)
+        assert episode["touchdown_spin_rad_s"] == pytest.approx(spin, abs=1e-4)
 
 
 def small_config(tmp_path: Path, **changes: object) -> Path:

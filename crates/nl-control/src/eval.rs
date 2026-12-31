@@ -30,13 +30,13 @@ pub struct EvalSummary {
     pub inversion_rate: f32,
     /// Air used during saved upsets, per save (SPEC §10), in kg; None if nothing was saved.
     pub air_per_save_kg: Option<f32>,
-    /// Median spin size at first touchdown, in rad/s.
+    /// Median spin size just before the landing (`EpisodeResult`), in rad/s.
     pub touchdown_spin_median_rad_s: Option<f32>,
-    /// 95th-percentile spin size at first touchdown, in rad/s.
+    /// 95th-percentile spin size just before the landing, in rad/s.
     pub touchdown_spin_p95_rad_s: Option<f32>,
-    /// Median fall speed at first touchdown, in m/s.
+    /// Median fall speed just before the landing, in m/s.
     pub touchdown_fall_median_m_s: Option<f32>,
-    /// 95th-percentile fall speed at first touchdown, in m/s.
+    /// 95th-percentile fall speed just before the landing, in m/s.
     pub touchdown_fall_p95_m_s: Option<f32>,
     /// Episodes with at least one hard landing (PLAN §3.3).
     pub hard_landing_rate: f32,

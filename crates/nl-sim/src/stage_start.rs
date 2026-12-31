@@ -67,6 +67,9 @@ pub(crate) struct StageStart {
     pub(crate) hold_after_knocks: bool,
     /// The driver (none on Stages A and B).
     pub(crate) driver: Option<DriverBot>,
+    /// The car starts in the air, so its first contact is its landing. A driven car
+    /// starts on or just above its wheels instead.
+    pub(crate) starts_in_air: bool,
     /// Physics steps (from the start) on which Chaos knocks, sorted.
     pub(crate) knock_steps: Vec<u64>,
     /// Car rows the car must not touch (Stage C).
@@ -394,6 +397,7 @@ pub(crate) fn no_driver(goal: Goal) -> StageStart {
         goal,
         hold_after_knocks: false,
         driver: None,
+        starts_in_air: true,
         knock_steps: Vec::new(),
         obstacles: Vec::new(),
         tag: ScenarioTag::default(),
@@ -404,6 +408,7 @@ pub(crate) fn no_driver(goal: Goal) -> StageStart {
 fn with_driver(goal: Goal, bot: DriverBot) -> StageStart {
     StageStart {
         driver: Some(bot),
+        starts_in_air: false,
         ..no_driver(goal)
     }
 }

@@ -3,6 +3,7 @@
 //! and end flags.
 
 use super::*;
+use crate::conventions::WHEEL_COUNT;
 use crate::modes::ModesConfig;
 use crate::world::external::{
     ContactPoint, MAX_BODY_CONTACTS, PhysicsSample, ROW_FIELDS, ROW_LEN, SampleError,
@@ -238,4 +239,64 @@ fn a_bad_row_is_refused() {
         PhysicsSample::from_row(&row),
         Err(SampleError::BadContactCount)
     );
+}
+
+/// A Stage D car, which starts on its wheels, moved by hand-made physics states: each
+/// entry of `steps` is (wheels down, fall speed in m/s, spin in rad/s, physics steps).
+fn driven_car_after(steps: &[(bool, f32, f32, u32)]) -> EpisodeResult {
+    let config = config();
+    let variation = EpisodeVariation::none(&config.vehicle, config.mode);
+    let start_episode =
+        || Episode::start(&variation, &config.scenarios, Stage::D, 0).expect("start");
+    // A sample can only be read from a world that has stepped.
+    let mut stepped = start_episode();
+    stepped.step([0.0; NOZZLE_COUNT]);
+    let start = stepped.world().physics_sample();
+    let mut episode = start_episode();
+    for &(wheels_down, fall_m_s, spin_rad_s, count) in steps {
+        let sample = PhysicsSample {
+            linear_velocity_m_s: [0.0, -fall_m_s, 0.0],
+            angular_velocity_rad_s: [0.0, spin_rad_s, 0.0],
+            wheel_contact: [wheels_down; WHEEL_COUNT],
+            contact_count: 0,
+            ..start
+        };
+        for _ in 0..count {
+            episode
+                .begin_external_step([0.0; NOZZLE_COUNT])
+                .expect("still running");
+            episode.finish_external_step(&sample);
+        }
+    }
+    episode.result()
+}
+
+#[test]
+fn a_driven_cars_landing_is_the_contact_that_ends_its_first_real_flight() {
+    let on_wheels = (true, 0.0, 0.0, 10);
+
+    let result = driven_car_after(&[
+        on_wheels,
+        // A 0.1 s rebound, too short to be a take-off.
+        (false, 1.0, 1.0, 12),
+        on_wheels,
+        (false, 4.0, 2.0, 60),
+        on_wheels,
+        // A second flight does not replace the first landing.
+        (false, 6.0, 3.0, 60),
+        on_wheels,
+    ]);
+
+    assert_eq!(result.touchdown_fall_m_s, Some(4.0));
+    assert_eq!(result.touchdown_spin_rad_s, Some(2.0));
+}
+
+#[test]
+fn a_driven_car_that_never_really_leaves_the_ground_reports_no_landing() {
+    let on_wheels = (true, 0.0, 0.0, 10);
+
+    let result = driven_car_after(&[on_wheels, (false, 1.0, 1.0, 12), on_wheels]);
+
+    assert_eq!(result.touchdown_fall_m_s, None);
+    assert_eq!(result.touchdown_spin_rad_s, None);
 }

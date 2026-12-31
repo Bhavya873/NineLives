@@ -89,6 +89,20 @@ fn a_car_resting_on_its_wheels_succeeds_after_the_hold_without_any_save() {
 }
 
 #[test]
+fn a_car_that_starts_in_the_air_reports_its_first_contact() {
+    let mut episode = level_drop(3.0);
+    let mut fall_before_m_s = 0.0;
+
+    while !episode.anything_touching() {
+        fall_before_m_s = episode.car_state().falling_speed_m_s();
+        episode.step(NO_THRUST);
+    }
+
+    assert!(fall_before_m_s > 5.0, "{fall_before_m_s}");
+    assert_eq!(episode.result().touchdown_fall_m_s, Some(fall_before_m_s));
+}
+
+#[test]
 fn a_level_drop_from_3_m_bottoms_out_the_springs_a_hard_landing_but_no_crash() {
     // 3.1 m: the roof's air drag slows the fall a little, so 3.0 m now stops just short
     // of the hard-landing compression.
