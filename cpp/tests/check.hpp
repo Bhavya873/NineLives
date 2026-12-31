@@ -107,4 +107,21 @@ inline std::string replaced(std::string text, const std::string& from, const std
     return text;
 }
 
+// The repo's car with no air, so nothing outside it pushes but gravity.
+inline ninelives::SimulatorSetup no_air(const std::string& repo) {
+    auto setup = repo_setup(repo);
+    setup.vehicle_toml =
+        replaced(setup.vehicle_toml, "air_density_kg_m3 = 1.2", "air_density_kg_m3 = 0.0");
+    return setup;
+}
+
+// The four lift nozzles at one throttle.
+inline ninelives::Controls lift(float throttle) {
+    ninelives::Controls controls;
+    for (std::size_t i = 0; i < 4; ++i) {
+        controls.throttles[i] = throttle;
+    }
+    return controls;
+}
+
 }  // namespace check

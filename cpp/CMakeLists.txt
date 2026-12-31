@@ -82,7 +82,7 @@ target_link_libraries(ninelives_batch PUBLIC ninelives_core Threads::Threads)
 
 enable_testing()
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
-foreach(name IN ITEMS config actuators trace physics driving batch)
+foreach(name IN ITEMS config actuators trace physics conservation driving batch)
   add_executable(test_${name} tests/test_${name}.cpp)
   target_link_libraries(test_${name} PRIVATE ninelives_batch)
   set_target_properties(test_${name} PROPERTIES BUILD_RPATH "${MUJOCO_RPATH}")

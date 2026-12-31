@@ -48,8 +48,8 @@ std::string wheel_part(std::string_view part, std::size_t wheel) {
     return std::string(part) + "_" + std::string(kWheelNames[wheel]);
 }
 
-void set_options(mjSpec& spec) {
-    spec.option.timestep = static_cast<double>(kPhysicsDtS);
+void set_options(mjSpec& spec, double timestep_s) {
+    spec.option.timestep = timestep_s;
     spec.option.gravity[0] = 0.0;
     spec.option.gravity[1] = 0.0;
     spec.option.gravity[2] = -static_cast<double>(kGravityMS2);
@@ -148,7 +148,8 @@ void add_steering_hold(mjSpec& spec, std::size_t wheel) {
     set_name(hold->element, joint);
     hold->type = mjEQ_JOINT;
     hold->objtype = mjOBJ_JOINT;
-    // As stiff as MuJoCo keeps stable: a time constant of two steps.
+    // A time constant of two 1/120 s ticks, the stiffest MuJoCo keeps stable at that step.
+    // Smaller steps keep it, so the hold does not change with the step.
     hold->solref[0] = 2.0 * static_cast<double>(kPhysicsDtS);
     mjs_setString(hold->name1, joint.c_str());
     for (double& coefficient : hold->data) {
@@ -278,9 +279,9 @@ CarIds find_ids(const mjModel& model) {
 
 }  // namespace
 
-CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle) {
+CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double timestep_s) {
     const SpecPtr spec = parse_urdf(urdf);
-    set_options(*spec);
+    set_options(*spec, timestep_s);
     spec->memory = static_cast<mjtSize>(kArenaBytes);
     set_collisions(*spec);
     add_ground(*spec);
