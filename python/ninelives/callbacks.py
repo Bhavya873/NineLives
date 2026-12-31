@@ -168,6 +168,7 @@ class RunCheckpointCallback(BaseCallback):
                 first_seed=self.config.eval_seed if first_seed is None else first_seed,
                 mode=self.config.mode,
                 stage=stage,
+                inputs=self.config.inputs,
             )
         return evaluate_fixed_seeds(
             self.model,
@@ -179,6 +180,7 @@ class RunCheckpointCallback(BaseCallback):
             level=level,
             residual=residual_json(self.config),
             simulator=self.config.simulator,
+            inputs=self.config.inputs,
         )
 
     def evaluate(self, normalizer: VecNormalize, stages: list[str]) -> float:

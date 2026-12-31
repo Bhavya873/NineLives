@@ -17,7 +17,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 - `python/ninelives` holds the Gymnasium/SB3 env, train, eval, export and charts.
 - `assets/car/car.urdf` is the car for MuJoCo and other robot tools, and `car_reported.urdf` the second car (`docs/reported-car.md`). Both are generated from `configs/`; do not edit them by hand.
 - `web/` is the Vite + TypeScript + three.js game.
-- `configs/` holds the TOML configs and `configs/train/*.yaml` PPO settings.
+- `configs/` holds the TOML configs, `configs/train/*.yaml` training setups and `configs/parts/<part>/*.yaml` their presets (`docs/training-setup.md`).
 - `courses/` holds the course JSON.
 - `sql/` holds the queries over the tables of recorded runs.
 - `docs/` holds the decision log, experiment log and design notes.
@@ -31,7 +31,8 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 5. **Write the sign test first.** When you add or change a force, torque or frame transform, write the unit test that pins its sign before the code.
 6. **Configs, not constants.** Tunable numbers go in `configs/*.toml` (vehicle, modes, reward, scenarios). Code holds no magic numbers that the spec marks *(start)*.
 7. **No branding.** Do not use real car-maker or space-company names, logos or car shapes in code, assets or UI.
-8. **Do not commit** training checkpoints (`runs/`), large binaries or secrets. `models/policy.json` and `results/*.json|csv|svg` are committed. Training runs locally, so checkpoints stay in `runs/` on the training machine (ADR-003); the only committed checkpoints are the 8 or fewer viewer exports under `web/public/checkpoints/` (SPEC section 9.12).
+8. **Offer only what works.** Every training setting belongs to one part in `python/ninelives/setup_parts.py`, and one that training cannot run is refused with the reason. A change that makes something new work (wind, a stage, a controller) adds it to its part there, and its presets under `configs/parts/`.
+9. **Do not commit** training checkpoints (`runs/`), large binaries or secrets. `models/policy.json` and `results/*.json|csv|svg` are committed. Training runs locally, so checkpoints stay in `runs/` on the training machine (ADR-003); the only committed checkpoints are the 8 or fewer viewer exports under `web/public/checkpoints/` (SPEC section 9.12).
 
 ## Commands
 
@@ -50,6 +51,7 @@ maturin develop --release -m crates/nl-py/Cargo.toml
 ruff check python && pytest python/tests
 python -m ninelives.train --config configs/train/base.yaml --run-id <name>
 python -m ninelives.train --config configs/train/base.yaml --run-id <name> --mlflow   # tracked in mlruns/
+python -m ninelives.training_setup show configs/train/example.yaml   # also list, check, diff
 python -m ninelives.eval --controller ai --stage A --mode realistic --episodes 1000 --seed 0
 python -m ninelives.export --run runs/<name> --out models/policy.json
 python -m ninelives.export --run runs/<name> --out runs/<name>/policy.json --mlflow   # register it

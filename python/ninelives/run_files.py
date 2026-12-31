@@ -4,7 +4,9 @@
       latest/            model.zip, vecnormalize.pkl, state.json (resume from here)
       best/              the same, for the best eval success so far
       checkpoints/<n>/   model.zip, vecnormalize.pkl every `every_steps` steps
+      config.yaml        the `--config` file of the run's first start
       configs/           the configs/*.toml the run started with
+      settings.yaml      every setting the run trains with, and their hash (saved_settings.py)
       tb/                TensorBoard logs
 
 `runs/` is gitignored and stays on the training machine (ADR-003). state.json holds

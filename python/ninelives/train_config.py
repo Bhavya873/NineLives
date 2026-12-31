@@ -1,12 +1,10 @@
 """Training run settings, read from `configs/train/*.yaml` (SPEC §9.10)."""
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-from ninelives.sim_config import REPO_ROOT, SIMULATORS
+from ninelives.sim_config import REPO_ROOT, SIMULATORS, SimInputs
 
 # Activation names `ppo.activation` may use (train.py maps them to torch layers).
 ACTIVATION_NAMES = ("tanh", "relu")
@@ -130,6 +128,72 @@ class TrainConfig:
     play_moments: PlayMomentsSettings | None = None
     # The physics the cars train and are scored on: "rapier" (the game's) or "mujoco".
     simulator: str = "rapier"
+    # The car and simulator texts the run flies; not a YAML key.
+    inputs: SimInputs = field(default_factory=SimInputs.read)
+
+
+# Where each TrainConfig field sits in a training YAML.
+YAML_PATHS = {
+    "seed": "seed",
+    "mode": "mode",
+    "stages": "stages",
+    "stage_weights": "curriculum.stage_weights",
+    "randomize": "randomize",
+    "randomize_mode": "randomize_mode",
+    "randomize_share": "randomize_share",
+    "total_steps": "total_steps",
+    "ppo": "ppo",
+    "clip_obs": "normalize.clip_obs",
+    "curriculum_window": "curriculum.window",
+    "curriculum_advance_at": "curriculum.advance_at",
+    "curriculum_unlock_on_pd": "curriculum.unlock.beat_pd",
+    "curriculum_unlock_every_steps": "curriculum.unlock.every_steps",
+    "curriculum_promote_on": "curriculum.promote_on",
+    "curriculum_start_at_hardest": "curriculum.start_at_hardest",
+    "reward_overrides": "reward_overrides",
+    "checkpoint_every_steps": "checkpoint.every_steps",
+    "eval_episodes": "checkpoint.eval_episodes",
+    "eval_seed": "checkpoint.eval_seed",
+    "residual": "residual",
+    "controller": "controller",
+    "survival_bonus": "survival_bonus",
+    "play_moments": "play_moments",
+    "simulator": "simulator",
+}
+# The fields `train_values` splits into one value per key. reward_overrides stays whole:
+# its `shape.<name>` keys hold dots.
+SPLIT_FIELDS = ("ppo", "stage_weights")
+
+
+def config_fields(config: TrainConfig) -> dict[str, Any]:
+    """The settings a YAML can give, by field name (without the simulator texts)."""
+    return {
+        item.name: asdict(config)[item.name] for item in fields(config) if item.name != "inputs"
+    }
+
+
+def train_values(config: TrainConfig) -> dict[str, Any]:
+    """Every YAML setting of `config` by dotted path, defaults included."""
+    values: dict[str, Any] = {}
+    for name, value in config_fields(config).items():
+        path = YAML_PATHS[name]
+        if name in SPLIT_FIELDS:
+            values.update({f"{path}.{key}": item for key, item in value.items()})
+        else:
+            values[path] = value
+    return values
+
+
+def nested(values: dict[str, Any]) -> dict[str, Any]:
+    """The YAML mapping that holds `values`, the opposite of `train_values`."""
+    raw: dict[str, Any] = {}
+    for path, value in values.items():
+        *sections, key = path.split(".")
+        section = raw
+        for name in sections:
+            section = section.setdefault(name, {})
+        section[key] = value
+    return raw
 
 
 def read_curriculum_settings(raw: dict[str, Any]) -> dict[str, Any]:
@@ -154,11 +218,22 @@ def read_curriculum_settings(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_train_config(path: Path) -> TrainConfig:
-    """Reads a training YAML; a missing key (or an unknown key under `ppo`) raises an
-    error naming it."""
-    raw: dict[str, Any] = yaml.safe_load(path.read_text())
+    """Reads a training YAML of any kind: one that names every value, a setup made of
+    parts or a run's saved settings (docs/training-setup.md)."""
+    # setup_loader builds on this module, so it is imported when first needed.
+    from ninelives.setup_loader import load_setup
+
+    return load_setup(path).config
+
+
+def read_train_config(
+    raw: dict[str, Any], path: Path, inputs: SimInputs | None = None
+) -> TrainConfig:
+    """The settings of `raw`, a YAML that names every value, read from `path`; a missing
+    key (or an unknown key under `ppo`) raises an error naming it."""
     try:
         config = TrainConfig(
+            inputs=inputs or SimInputs.read(),
             seed=int(raw["seed"]),
             mode=str(raw["mode"]),
             stages=[str(stage) for stage in raw["stages"]],

@@ -15,11 +15,13 @@ Tunable numbers live here, not in code (CONTRIBUTING.md, golden rule 6).
 | `approach.toml` | G2 | when an entry onto a piece counts as clean and when a body touch is a Scrape (`docs/contracts/traversal.md`, `crash-scrape.md`) |
 | `run_storage.toml` | run tables | where recorded runs and their tables are kept, and the space limit |
 | `play.toml` | play moments | the limits a play moment must pass (`docs/contracts/play-moments.md`) |
-| `train/*.yaml` | M5 | PPO settings per run (see below) |
+| `train/*.yaml` | M5 | training setups, one per run (see below) |
+| `parts/<part>/*.yaml` | setups | presets a setup names: only what differs from `base.yaml` and the TOML files (`docs/training-setup.md`) |
 
 ## Training runs (`train/`)
 
-- `base.yaml`: the default settings every other file starts from.
+- `base.yaml`: the default settings. It names every value, and a setup made of parts starts from it.
+- `example.yaml`: a setup made of parts, on MuJoCo.
 - `flight-r5.yaml`: the run behind the shipped `models/policy.json` and the viewer checkpoints (the R4 policy retrained on the widened draws, 60M-step best checkpoint). `flight-r6.yaml` is the rejected retry (DECISIONS 2026-11-09). `flight-r4.yaml` is the run before, and `flight.yaml`, `flight-r3.yaml`, `flight-r3b.yaml` are its earlier rounds.
 - `residual.yaml`, `residual-r1.yaml`, `residual-r2.yaml`: the residual (PD plus AI nudge) rounds from before the flight stage.
 - `hover-broken.yaml`, `hover-fixed.yaml`: the two runs of the hover-hack experiment.
