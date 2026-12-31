@@ -6,6 +6,10 @@ inputs:
   save:
     description: Whether this job writes the cache, `true` or `false`. One job does.
     default: 'false'
+outputs:
+  python-version:
+    description: The full version of the Python that was set up.
+    value: ${{ steps.python.outputs.python-version }}
 runs:
   using: composite
   steps:

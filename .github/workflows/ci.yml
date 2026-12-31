@@ -156,31 +156,35 @@ jobs:
       NINELIVES_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
     steps:
       - uses: actions/checkout@v4
-      - name: Restore the Rust module, if nothing it is built from changed
-        uses: actions/cache/restore@v4
-        id: rust-module
-        with:
-          path: target/pymod/mod
-          key: rust-module-${{ runner.os }}-${{ hashFiles('crates/**', 'configs/**', 'courses/**', 'models/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'python/requirements-dev.lock', 'scripts/check.sh') }}
-      - uses: ./.github/actions/setup-rust
-        if: steps.rust-module.outputs.cache-hit != 'true'
-        with:
-          cache: python-module
       - uses: ./.github/actions/setup-python
+        id: python
       - name: Install protobuf and zstd (the recorder, docs/recording.md)
         uses: ./.github/actions/install-debs
-        id: debs
         with:
           key: protobuf-zstd
           install: |
             sudo apt-get update
             sudo apt-get install -y libprotobuf-dev protobuf-compiler libzstd-dev
+      - uses: ./.github/actions/module-cache-keys
+        id: keys
+        with:
+          python-version: ${{ steps.python.outputs.python-version }}
+      - name: Restore the Rust module, if nothing it is built from changed
+        uses: actions/cache/restore@v4
+        id: rust-module
+        with:
+          path: target/pymod/mod
+          key: ${{ steps.keys.outputs.rust }}
+      - uses: ./.github/actions/setup-rust
+        if: steps.rust-module.outputs.cache-hit != 'true'
+        with:
+          cache: python-module
       - name: Restore the C++ module, if nothing it is built from changed
         uses: actions/cache/restore@v4
         id: cpp-module
         with:
           path: build/cpp/python
-          key: cpp-module-${{ steps.debs.outputs.image }}-${{ hashFiles('cpp/**', 'python/requirements-dev.lock', 'scripts/check.sh') }}
+          key: ${{ steps.keys.outputs.cpp }}
       - name: Build the Rust module
         if: steps.rust-module.outputs.cache-hit != 'true'
         run: scripts/check.sh --step python-module
@@ -219,15 +223,19 @@ jobs:
           cache: python-module
           save: ${{ env.SAVE_CACHES }}
       - uses: ./.github/actions/setup-python
+        id: python
       - name: Install protobuf and zstd (the recorder, docs/recording.md)
         uses: ./.github/actions/install-debs
-        id: debs
         with:
           key: protobuf-zstd
           install: |
             sudo apt-get update
             sudo apt-get install -y libprotobuf-dev protobuf-compiler libzstd-dev
           save: ${{ env.SAVE_CACHES }}
+      - uses: ./.github/actions/module-cache-keys
+        id: keys
+        with:
+          python-version: ${{ steps.python.outputs.python-version }}
       - name: Build the Rust module (the flight check's PD)
         run: scripts/check.sh --step python-module
       - name: Build
@@ -239,13 +247,13 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: target/pymod/mod
-          key: rust-module-${{ runner.os }}-${{ hashFiles('crates/**', 'configs/**', 'courses/**', 'models/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'python/requirements-dev.lock', 'scripts/check.sh') }}
+          key: ${{ steps.keys.outputs.rust }}
       - name: Save the C++ module
         if: env.SAVE_CACHES == 'true'
         uses: actions/cache/save@v4
         with:
           path: build/cpp/python
-          key: cpp-module-${{ steps.debs.outputs.image }}-${{ hashFiles('cpp/**', 'python/requirements-dev.lock', 'scripts/check.sh') }}
+          key: ${{ steps.keys.outputs.cpp }}
       - name: Test
         run: scripts/check.sh --step cpp-test
       # Runs whenever the build worked, so one failure hides no other. The job still fails if

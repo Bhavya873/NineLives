@@ -22,6 +22,9 @@ from shards import SECONDS, TESTS_DIR, deal, seconds
 WORKFLOW = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())
 DAILY = yaml.safe_load((REPO / ".github" / "workflows" / "daily.yml").read_text())
 IMAGES = yaml.safe_load((REPO / ".github" / "workflows" / "docker.yml").read_text())
+MODULE_KEYS = yaml.safe_load(
+    (REPO / ".github" / "actions" / "module-cache-keys" / "action.yml").read_text()
+)
 JOBS = ["rust", "python", "web", "mujoco", "docker"]
 EVERYTHING = ("rust python web cpp", "rust python web mujoco docker")
 
@@ -724,8 +727,12 @@ def test_a_cached_module_is_the_one_a_build_would_make() -> None:
     assert {"configs/**", "courses/**", "models/**"} <= included
     sources["target/pymod/mod"] += sorted(included)
     for path, key in read.items():
+        output = {"target/pymod/mod": "rust", "build/cpp/python": "cpp"}[path]
+        assert key == f"${{{{ steps.keys.outputs.{output} }}}}"
+        (script,) = MODULE_KEYS["runs"]["steps"]
+        hashed = script["env"][output.upper()]
         for source in [*sources[path], "python/requirements-dev.lock", "scripts/check.sh"]:
-            assert f"'{source}'" in key, f"{path} {source}"
+            assert f"'{source}'" in hashed, f"{path} {source}"
     assert "restore-keys" not in str(WORKFLOW["jobs"]["pytest"])
 
     skipped = {
@@ -743,6 +750,53 @@ def test_a_cached_module_is_the_one_a_build_would_make() -> None:
         for step in WORKFLOW["jobs"]["cpp-test"]["steps"]
         if "if" in step and re.search("python-module|cpp-build", step.get("run", ""))
     ]
+
+
+def test_a_cached_module_is_keyed_by_what_can_import_it(tmp_path: Path) -> None:
+    """A key that exists is never overwritten: without the Python version and the Ubuntu release
+    in it, a shard would go on restoring a module it cannot import."""
+    (step,) = MODULE_KEYS["runs"]["steps"]
+    dpkg = tmp_path / "dpkg-query"
+    dpkg.write_text('#!/bin/sh\necho "$STUB_PACKAGES"\n')
+    dpkg.chmod(0o755)
+
+    def keys(python: str = "3.12.1", release: str = "ubuntu24", packages: str = "a_1-") -> dict:
+        output = tmp_path / "output"
+        output.write_text("")
+        subprocess.run(
+            ["bash", "-eo", "pipefail", "-c", step["run"]],
+            check=True,
+            env={
+                "PATH": f"{tmp_path}:{os.environ['PATH']}",
+                "PYTHON": python,
+                "ImageOS": release,
+                "STUB_PACKAGES": packages,
+                "RUST": "rust-files",
+                "CPP": "cpp-files",
+                "GITHUB_OUTPUT": str(output),
+            },
+        )
+        return dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+    first = keys()
+    for other in [keys(python="3.13.0"), keys(release="ubuntu26")]:
+        assert all(first[name] != other[name] for name in ["rust", "cpp"])
+    upgraded = keys(packages="a_2-")
+    assert upgraded["cpp"] != first["cpp"] and upgraded["rust"] == first["rust"]
+    assert keys(python="3.12.2") == first
+
+    # Both jobs ask the one action, for the Python they set up.
+    for job in ["pytest", "cpp-test"]:
+        steps = WORKFLOW["jobs"][job]["steps"]
+        uses = [step.get("uses", "") for step in steps]
+        python = steps[uses.index("./.github/actions/setup-python")]
+        asked = steps[uses.index("./.github/actions/module-cache-keys")]
+        assert asked["id"] == "keys" and python["id"] == "python"
+        assert asked["with"] == {"python-version": "${{ steps.python.outputs.python-version }}"}
+        assert uses.index("./.github/actions/install-debs") < steps.index(asked)
+    # A restored Rust module needs no Rust, so it is looked for first.
+    names = [step.get("id") or step.get("uses") for step in WORKFLOW["jobs"]["pytest"]["steps"]]
+    assert names.index("rust-module") < names.index("./.github/actions/setup-rust")
 
 
 def test_the_images_are_built_in_two_jobs_from_the_files_railway_builds() -> None:

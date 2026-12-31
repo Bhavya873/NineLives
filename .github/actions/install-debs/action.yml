@@ -12,10 +12,6 @@ inputs:
   save:
     description: Whether this job writes the cache, `true` or `false`. One job per key does.
     default: 'false'
-outputs:
-  image:
-    description: The runner's image and its version, for the keys of what is built with the packages.
-    value: ${{ steps.image.outputs.name }}
 runs:
   using: composite
   steps:
