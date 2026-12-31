@@ -7,9 +7,15 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from policy_helpers import OBS_DIM, PARITY_TOLERANCE
+from policy_helpers import OBS_DIM
 
-from ninelives.onnx_parity import action_differences, collect_observations, main, sim_config
+from ninelives.onnx_parity import (
+    PARITY_TOLERANCE,
+    action_differences,
+    collect_observations,
+    main,
+    sim_config,
+)
 from ninelives.run_files import DEFAULT_POLICY_PATH
 from ninelives_sim import text_hash
 

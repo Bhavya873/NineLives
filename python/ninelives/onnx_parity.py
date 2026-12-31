@@ -19,13 +19,14 @@ from typing import Any
 import numpy as np
 import onnxruntime
 
+from ninelives.env import batched_sim
 from ninelives.measure_speed import machine_details
 from ninelives.onnx_policy import INPUT_NAME, OUTPUT_NAME, onnx_model
 from ninelives.provenance import provenance
 from ninelives.run_files import DEFAULT_POLICY_PATH
 from ninelives.sim_config import REPO_ROOT, load_sim_config
 from ninelives.train_config import STAGE_NAMES
-from ninelives_sim import BatchedSim, policy_actions
+from ninelives_sim import policy_actions
 
 DEFAULT_OUT = REPO_ROOT / "results" / "onnx_parity.json"
 MODE = "realistic"
@@ -34,6 +35,8 @@ STEPS_PER_CAR = 200
 FIRST_SEED = 0
 BATCH_SIZE = 100
 PROVIDER = "CPUExecutionProvider"
+# The largest difference from the Rust forward pass an exported policy may have (SPEC §9.12).
+PARITY_TOLERANCE = 1e-4
 HOW = (
     f"Recorded from {CARS} simulated cars over {STEPS_PER_CAR} control steps each, flown by "
     "the policy's Rust forward pass alone (no PD, no Hybrid gate), on a mix of all stages at "
@@ -47,11 +50,18 @@ def sim_config() -> str:
     return load_sim_config(MODE, STAGE_NAMES[0], randomize=True)
 
 
-def collect_observations(config: str, policy_json: str) -> np.ndarray:
-    """The `CARS × STEPS_PER_CAR` observations the policy acted on, in step order."""
-    sim = BatchedSim(CARS, config, FIRST_SEED)
+def collect_observations(
+    config: str,
+    policy_json: str,
+    simulator: str = "rapier",
+    first_seed: int = FIRST_SEED,
+    urdf: str | None = None,
+) -> np.ndarray:
+    """The `CARS × STEPS_PER_CAR` observations the policy acted on, in step order, from cars
+    with the seeds `first_seed` onwards. `urdf` is MuJoCo's car model."""
+    sim = batched_sim(simulator, CARS, config, first_seed, urdf=urdf)
     sim.set_stage_mix([(stage, 1.0, sim.level_count(stage) - 1) for stage in STAGE_NAMES])
-    observations = sim.reset(np.arange(FIRST_SEED, FIRST_SEED + CARS, dtype=np.uint64))
+    observations = sim.reset(np.arange(first_seed, first_seed + CARS, dtype=np.uint64))
     seen = []
     for _ in range(STEPS_PER_CAR):
         seen.append(observations)

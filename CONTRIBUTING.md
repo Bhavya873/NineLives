@@ -85,6 +85,8 @@ PYTHONPATH=build/cpp/python python -m ninelives.measure_reported_car   # results
 PYTHONPATH=build/cpp/python python -m ninelives.robustness_sweep        # results/robustness_sweep.json
 # does the car still fly: PD and the shipped AI against results/flight_check/ (see below)
 PYTHONPATH=build/cpp/python python -m ninelives.flight_check
+# training to replay as one run (see "The whole chain" below)
+PYTHONPATH=build/cpp/python python -m ninelives.whole_chain
 # record runs as MCAP files and fly one again (docs/recording.md)
 PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --simulator mujoco --record failed
 PYTHONPATH=build/cpp/python python -m ninelives.replay_recording runs/recordings/pd_A_realistic/seed_8.mcap
@@ -109,6 +111,35 @@ npm run dev         # local game
 npm run lint && npm run build
 npx playwright test
 ```
+
+## The whole chain
+
+Each tool has its own tests; `python -m ninelives.whole_chain` checks that they still work together. In a new folder under `runs/whole_chain/` it trains a tiny policy (`configs/train/whole-chain.yaml`, Stage A on MuJoCo), exports it and compares the ONNX file with the JSON, scores it beside PD on seeds 28,630,000 to 28,630,099, records a few runs, builds their tables, flies one recording again and writes a Runs page folder. It stops at the first step that fails and names it. `--config` and `--car` choose another setup or car, and `--out` another new folder. It needs `ninelives_sim`, `ninelives_mujoco` and the dev extra.
+
+**The policy is only a test of the tools and flies badly.** It never goes to `models/` or the model registry, and these runs are not logged in `docs/EXPERIMENTS.md`.
+
+A change to a format (policy file, ONNX graph, eval report, recording, run tables or Runs page data) must keep this command passing. `python/tests/test_whole_chain.py` runs it, so `pytest python/tests` does too, here and in GitHub's `mujoco` job.
+
+What it printed on an 8-core Mac (Apple M1 Pro) with a 1-minute load average of 24 (progress messages left out, the folder shortened):
+
+```text
+This policy is only a test of the tools and flies badly. Never ship or promote it.
+writing to <repo>/runs/whole_chain/20261231T200353Z-355c7a
+This policy is only a test of the tools and flies badly. Never ship or promote it.
+train: 2.8 s
+export and ONNX parity: 1.0 s
+score: 0.6 s
+record: 0.2 s
+run tables: 0.7 s
+replay: 0.1 s
+Runs page: 0.7 s
+total: 6.1 s
+PD: 72% landed, 28% crashed, of 100 seeds
+test policy: 4% landed, 96% crashed, of 100 seeds
+wrote <repo>/runs/whole_chain/20261231T200353Z-355c7a/summary.json
+```
+
+Starting Python and its libraries adds a few seconds: the whole command took 8.7 s. `summary.json` in that folder holds these times, both scores, the replay's result and the commit, settings, physics, controller, scenarios, car, policy and MuJoCo hashes.
 
 ## Checking before you push
 

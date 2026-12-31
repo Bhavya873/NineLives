@@ -10,8 +10,6 @@ from ninelives_sim import obs_spec
 
 OBS_DIM = len(obs_spec())
 
-PARITY_TOLERANCE = 1e-4
-
 
 def random_policy() -> tuple[PPO, VecNormalize]:
     """An untrained SB3 policy with large random weights and made-up normalizer stats,

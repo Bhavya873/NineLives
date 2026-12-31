@@ -7,10 +7,11 @@ import sys
 import numpy as np
 import onnxruntime
 import pytest
-from policy_helpers import OBS_DIM, PARITY_TOLERANCE, random_observations, random_policy
+from policy_helpers import OBS_DIM, random_observations, random_policy
 
 from ninelives.export import export_policy
 from ninelives.export import main as export_main
+from ninelives.onnx_parity import PARITY_TOLERANCE
 from ninelives.onnx_policy import onnx_model
 from ninelives.run_files import DEFAULT_POLICY_PATH, save_checkpoint
 from ninelives_sim import policy_actions, text_hash

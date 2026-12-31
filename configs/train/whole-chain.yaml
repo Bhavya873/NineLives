@@ -1,0 +1,16 @@
+# The tiny training run of `python -m ninelives.whole_chain`. It only tests that the tools
+# work together: its policy flies badly and must never ship. Stage A on MuJoCo, plain car.
+parts:
+  random_car: none
+set:
+  stages.list: [A]
+  # Otherwise training first flies PD for a bar this run never reaches.
+  stages.curriculum.unlock.beat_pd: false
+  ppo.n_envs: 16
+  ppo.n_steps: 128
+  ppo.batch_size: 512
+  ppo.n_epochs: 4
+  ppo.net_arch: [32, 32]
+  run.total_steps: 20_480
+  # Above the total, so no checkpoint eval runs.
+  run.checkpoint.every_steps: 1_000_000
