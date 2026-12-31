@@ -212,7 +212,8 @@ ENDINGS = (
         "A",
         "success_needs_four_wheels",
         "scripted",
-        (Phase(END_S, {"wheels": 3, "roll_deg": 8, "throttle_nozzle": "L_FL"}),),
+        # Rolled past the interlock's 25 degrees, or the thrust is cut.
+        (Phase(END_S, {"wheels": 3, "roll_deg": 30, "throttle_nozzle": "L_FL"}),),
         "timed_out",
     ),
     Ending(
