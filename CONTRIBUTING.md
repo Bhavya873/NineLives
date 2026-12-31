@@ -110,9 +110,58 @@ npm run lint && npm run build
 npx playwright test
 ```
 
+## Checking before you push
+
+`scripts/check.sh` holds the check commands, for this machine and for GitHub, so the two cannot drift. Run it before you push:
+
+```bash
+scripts/check.sh                       # the parts a change since nightly can break
+scripts/check.sh --all                 # every part
+scripts/check.sh --step cpp-sanitize   # one step, with its output as it comes
+scripts/check.sh --affected web/bench  # which parts and jobs a file or folder can break
+```
+
+It compares the working tree, uncommitted and untracked files included, with the merge base of `nightly`, and runs at most two parts at once. `NINELIVES_BUILD_DIR` moves the C++ builds and logs (default `build/`). `NINELIVES_VENV` names the venv (default `.venv`); it is only read, and the Rust module is built into `target/pymod`. Set up first: the venv, and `cd web && npm ci`. A failed run ends with each failed step, how to repeat it and its last lines; full logs are in `build/check/`.
+
+A change under `cpp/`, `configs/` or `assets/` also runs the C++ tests plain and sanitized, and again with GCC in Ubuntu (`cpp/linux.Dockerfile`), where GitHub's compiler reports errors Apple clang does not. That needs Docker (`colima start`); if Docker does not answer within 30 seconds, the script prints `NOT RUN` and goes on. On an Apple-silicon Mac the container is arm64 and GitHub's runner is x86-64, so it says nothing about floating-point results.
+
+Browser tests, wasm size, TSan, the flight check, the speed sweep and the Docker images are left to GitHub. Run one by its step name (`--steps` lists them) when your change is likely to break it.
+
+### Adding a check, a job or a path
+
+- **A check:** write `step_<name>` in `scripts/check.sh`, add the name to `step_names`, and call it in `run_part` if it runs locally. In `ci.yml`, call `scripts/check.sh --step <name>`; setup (installs, `sysctl`) stays in `ci.yml`. In `python/tests/test_check_script.py`, add the command's signature to `SIGNATURES`, and the name to its job in `JOB_STEPS`, or to `LOCAL_ONLY_STEPS` if GitHub does not run it. A C++ step that the container should run too goes into the `CMD` of `cpp/linux.Dockerfile`.
+- **A job:** add it to `JOBS` and `ALL_TARGETS` in `check.sh` and to the lines of `targets_for_path` that can break it. In `ci.yml`, give it `needs: changes`, the same `if:` as the other jobs, and an output of `changes`. Add it to `JOBS` in the test.
+- **A path:** add a line to `targets_for_path`, above any wider line that would match first, and a case to the test. Narrow it only after finding every reader of the folder: tests, `include_str!`, web imports and Dockerfile `COPY` lines. A path that is not listed runs everything.
+
+### Check times
+
+Seconds of wall time on the 8-core Mac, warm (every build already done once), one run each. "Old" is the commands used before `check.sh`; "load" is the 1-minute load average when the run started. The Mac was **not idle**: another training run held about three cores.
+
+| Part | Old | Load | New | Load | New runs |
+|---|---|---|---|---|---|
+| rust | 142 | 27 | 137 | 36 | format, clippy, cargo test |
+| web | 22 | 16 | 24 | 15 | lint, wasm, wasm tests, build |
+| cpp | 22 | 16 | 173 | 14 | build, ctest, sanitizers, GCC in Ubuntu |
+| python | 483 | 11 | 512 | 16 | ruff, module, pytest (with the C++ build) |
+| `--all` | 669 (sum of the four) | 11 to 27 | 652 | 19 | two parts at once |
+
+The aims on a warm, idle Mac are 3 minutes for web, 8 for python or cpp and 12 for `--all`. Under this load web, cpp and `--all` were within them and **python was over** (8.5 minutes, nearly all of it pytest). clippy, cargo test, pytest and ctest stay local whatever they take.
+
+On GitHub, in minutes. Jobs now skip when a change cannot break them.
+
+| Job | Before | After |
+|---|---|---|
+| rust | not known yet | not known yet |
+| python | 5 to 7 | not known yet |
+| mujoco | not known yet | not known yet |
+| web | 19 to 35 | not known yet |
+| docker | 10 to 12 | not known yet |
+
 ## GitHub's tests
 
-`.github/workflows/ci.yml` runs on pull requests and on pushes to `main` and `nightly`. A newer commit cancels the older run of a pull request. On `nightly` the run in progress finishes and only the newest commit waits; on `main` every commit is run. The `mujoco` job runs all of `python/tests` with `NINELIVES_REQUIRE_MODULES=1`: pytest then stops if `ninelives_mujoco`, `mcap_protobuf` or `mlflow` cannot be imported, where without it their tests skip.
+`.github/workflows/ci.yml` runs on pull requests and on pushes to `main` and `nightly`. A newer commit cancels the older run of a pull request. On `nightly` the run in progress finishes and only the newest commit waits; on `main` every commit is run.
+
+A first job, `changes`, reads the table in `scripts/check.sh` and each other job runs only if the change can break it. `main` runs every job. A pull request is compared with its merge base, and `nightly` with its last commit whose CI passed. A job skips only on an exact `false` from a `changes` job that passed, and a skipped job counts as passed. The `mujoco` job runs all of `python/tests` with `NINELIVES_REQUIRE_MODULES=1`: pytest then stops if `ninelives_mujoco`, `mcap_protobuf` or `mlflow` cannot be imported, where without it their tests skip.
 
 ### The flight check
 
@@ -146,12 +195,20 @@ The smallest cut tried that fails is 10%; smaller cuts were not tried. PD reads 
 
 ## Checks before you call something done
 
-- `cargo fmt`, `clippy -D warnings` and `cargo test` are clean.
-- If you touched Python: `ruff` and `pytest` pass, including the export parity test.
-- If you touched `cpp/`, the URDF or a config it reads: `ctest` passes, plain, sanitized and under ThreadSanitizer, and `test_mujoco_batch.py` passes.
-- If you touched web or wasm: `npm run lint`, `npm run build`, the wasm golden-trace test and Playwright pass.
+`scripts/check.sh` is clean. Beyond what it runs:
+
+- If you touched `cpp/`, the URDF or a config it reads: the tests pass under ThreadSanitizer (`scripts/check.sh --step cpp-tsan`).
+- If you touched web or wasm: Playwright passes (`scripts/check.sh --step web-e2e`).
 - Log any training run in `docs/EXPERIMENTS.md`: date, config, seed, steps, wall time, results, notes.
 - For RL changes, watch a clip or the browser replay, not just the score. Reward hacking shows up in behaviour first.
+
+## Review rules
+
+A reviewer fails a change that breaks one of these:
+
+- **The same seed gives the same result.** Nothing in a simulation, a training run or an exam depends on time, unseeded randomness, thread timing or iteration order of an unordered map.
+- **Exam seeds and held-out obstacles never reach training.** Training, tuning and the experiment loop must not sample them, directly or through a generator that can produce them.
+- **No test, limit or baseline is weakened to pass.** That covers skips, wider tolerances, fewer seeds, lower bars, disabled lints and a regenerated golden trace or baseline without a stated reason.
 
 ## Style
 
@@ -180,7 +237,8 @@ Readable beats clever, everywhere. A new teammate should follow any file without
 - Raycast wheel rays point "down" in the body frame, so on an inverted car they point up. Count wheel contact only when the car is upright enough (SPEC section 7.3).
 - SB3 expects actions in [-1, 1]; the sim maps them to throttles in [0, 1].
 - Export VecNormalize statistics with the policy, or the browser policy will act on unnormalized inputs.
-- Apple clang 15's AddressSanitizer crashes at start-up on macOS 27, before any test runs; run the sanitizer build on Linux (CI does) until the compiler is updated.
+- Apple clang 15's AddressSanitizer crashed at start-up on macOS 27. Apple clang 21 works: the sanitizer build runs on the Mac.
+- The sanitizer and TSan builds also turn on the standard library's own checks (`_GLIBCXX_ASSERTIONS`, `_LIBCPP_HARDENING_MODE`), so a read past the end of a span stops the test. Do not use `_GLIBCXX_DEBUG`: it breaks linking with protobuf.
 - Wrap all `localStorage` access in try/catch.
 
 ## Branches and pull requests
