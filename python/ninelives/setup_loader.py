@@ -215,7 +215,11 @@ def load_parts(path: Path, raw: dict[str, Any], assignments: Sequence[str]) -> S
     known = catalog(base, inputs)
     values, sources = apply_layers(path, known, layers)
     changes = {name: value for name, value in values.items() if value != known[name][1]}
-    check_freeze(path, [name for name in changes if known[name][0].world])
+    world = [name for name in changes if known[name][0].world]
+    if car != DEFAULT_CAR:
+        # `known` already holds the chosen car's values, so the swap is not in `changes`.
+        world.insert(0, "car.name")
+    check_freeze(path, world)
     listed = changes.get("stages.list", base["stages"])
     weights = {
         stage: changes.get(f"stages.weights.{stage}", known[f"stages.weights.{stage}"][1])
@@ -233,7 +237,9 @@ def load_parts(path: Path, raw: dict[str, Any], assignments: Sequence[str]) -> S
 
 
 def mapping_of(path: Path, raw: dict[str, Any], key: str) -> dict[str, Any]:
-    value = raw.get(key) or {}
+    value = raw.get(key)
+    if value is None:
+        return {}
     if not isinstance(value, dict):
         raise ValueError(f"{path}: {key} must be a mapping of names to values, not {value!r}")
     return value

@@ -132,7 +132,7 @@ ppo.gamma: 0.99 -> 0.995
 
 A setting is **world** when it changes what an eval episode is: the car, the physics, the start ranges, the success rules, the stage list, PD's gains. It is **learning** when it only changes training: PPO, the reward, the curriculum, the random draws, the noise. `show` marks each one (the table is `python/ninelives/setup_parts.py`).
 
-There is no freeze yet. Once `configs/freeze.json` exists, `show` marks world settings `locked` and a setup with parts that changes one is refused.
+There is no freeze yet. Once `configs/freeze.json` exists, `show` marks world settings `locked` and a setup with parts that changes one, the car included, is refused. A value no setup with parts can set is marked `fixed`; the others are `free`.
 
 ## Saved settings
 

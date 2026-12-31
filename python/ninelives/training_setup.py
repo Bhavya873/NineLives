@@ -42,8 +42,15 @@ def base_source(setup: Setup, setting: Setting) -> str:
     return f"{setting.source}.toml"
 
 
+def change_label(setting: Setting, frozen: bool) -> str:
+    if setting.refused:
+        return "fixed"
+    return "locked" if frozen and setting.world else "free"
+
+
 def show_table(setup: Setup) -> list[str]:
-    """One line per setting: name, value, source, world or learning, locked or free."""
+    """One line per setting: name, value, source, world or learning, and whether it
+    is fixed (no setup with parts can set it), locked or free."""
     frozen = setup_loader.FREEZE_PATH.exists()
     rows = [("setting", "value", "source", "kind", "change")]
     for name, (setting, value) in sorted(effective_values(setup).items()):
@@ -53,7 +60,7 @@ def show_table(setup: Setup) -> list[str]:
                 json.dumps(value),
                 setup.sources.get(name) or base_source(setup, setting),
                 "world" if setting.world else "learning",
-                "locked" if frozen and setting.world else "free",
+                change_label(setting, frozen),
             )
         )
     widths = [max(len(row[column]) for row in rows) for column in range(len(rows[0]))]

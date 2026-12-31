@@ -15,7 +15,7 @@ from typing import Any
 
 from ninelives.sim_config import SimInputs
 from ninelives.toml_edit import toml_leaves
-from ninelives.train_config import STAGE_NAMES
+from ninelives.train_config import MUJOCO_STAGES, STAGE_NAMES
 
 PARTS = (
     "car",
@@ -123,7 +123,16 @@ TRAIN_RULES = [
     train_rule("random_car", "randomize", LEARNING),
     train_rule("random_car", "randomize_share", LEARNING),
     train_rule("stages", "stages", WORLD, key="list"),
-    train_rule("stages", "curriculum.stage_weights", LEARNING, key="weights"),
+    *[
+        train_rule(
+            "stages",
+            f"curriculum.stage_weights.{stage}",
+            LEARNING,
+            key=f"weights.{stage}",
+            refused=None if stage in MUJOCO_STAGES else STAGE_C_OR_E,
+        )
+        for stage in STAGE_NAMES
+    ],
     train_rule("stages", "curriculum.window", LEARNING),
     train_rule("stages", "curriculum.advance_at", LEARNING),
     train_rule("stages", "curriculum.unlock.beat_pd", LEARNING),

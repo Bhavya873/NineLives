@@ -1,6 +1,6 @@
 """Training run settings, read from `configs/train/*.yaml` (SPEC §9.10)."""
 
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -167,9 +167,9 @@ SPLIT_FIELDS = ("ppo", "stage_weights")
 
 def config_fields(config: TrainConfig) -> dict[str, Any]:
     """The settings a YAML can give, by field name (without the simulator texts)."""
-    return {
-        item.name: asdict(config)[item.name] for item in fields(config) if item.name != "inputs"
-    }
+    values = asdict(config)
+    del values["inputs"]
+    return values
 
 
 def train_values(config: TrainConfig) -> dict[str, Any]:

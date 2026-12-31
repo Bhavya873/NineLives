@@ -152,6 +152,13 @@ def test_a_saved_file_is_refused_once_approach_toml_differs(tmp_path, monkeypatc
         load_setup(path)
 
 
+@pytest.mark.parametrize("steps", ["0", "-1"])
+def test_a_total_steps_override_out_of_range_is_refused(tmp_path, steps):
+    with pytest.raises(ValueError, match="run.total_steps must be at least 1"):
+        train_in(tmp_path, tiny_setup(tmp_path), "no", "--total-steps", steps)
+    assert not (tmp_path / "no").exists()
+
+
 def test_a_restart_starts_from_the_same_checkpoint(tmp_path):
     first = train_in(tmp_path, tiny_setup(tmp_path), "first")
     checkpoint = first / "latest"
@@ -193,6 +200,16 @@ def test_a_resume_keeps_the_saved_file_and_names_what_differs(tmp_path, caplog):
     assert (run_dir / "settings.yaml").read_bytes() == before
 
 
+def test_a_resume_names_what_differs_after_the_first_checkpoint_changed(tmp_path, caplog):
+    checkpoint = train_in(tmp_path, tiny_setup(tmp_path), "first") / "latest"
+    warm = tiny_setup(tmp_path)
+    train_in(tmp_path, warm, "warm", "--init-from", str(checkpoint))
+    shutil.rmtree(checkpoint)
+    with caplog.at_level(logging.WARNING):
+        train_in(tmp_path, warm, "warm", "--resume", "--set", "ppo.gamma=0.9")
+    assert "these differ from what the run started with: ppo.gamma" in caplog.text
+
+
 # run_trial
 
 
@@ -227,14 +244,16 @@ def test_a_trial_on_a_setup_keeps_its_full_settings(tmp_path, scored):
     assert "tilt = 0.1" in scored[-1].inputs.reward_toml
 
 
-@pytest.mark.parametrize("preset", ["preset", "toml"])
-def test_a_changed_preset_or_toml_value_needs_a_new_baseline(tmp_path, scored, monkeypatch, preset):
+@pytest.mark.parametrize("changed_file", ["preset", "toml"])
+def test_a_changed_preset_or_toml_value_needs_a_new_baseline(
+    tmp_path, scored, monkeypatch, changed_file
+):
     shutil.copytree(sim_config.CONFIGS_DIR, tmp_path / "configs")
     monkeypatch.setattr(sim_config, "CONFIGS_DIR", tmp_path / "configs")
     monkeypatch.setattr("ninelives.setup_loader.PARTS_DIR", tmp_path / "configs/parts")
     config = tiny_setup(tmp_path, {"ppo": "refine"})
     trial(tmp_path, config, "--baseline")
-    if preset == "preset":
+    if changed_file == "preset":
         replaced(tmp_path / "configs/parts/ppo/refine.yaml", "1.0e-4", "2.0e-4")
     else:
         replaced(

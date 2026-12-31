@@ -57,11 +57,12 @@ from ninelives.saved_settings import (
     StartRecord,
     copy_toml_configs,
     differing_settings,
-    load_saved,
+    read_saved,
     saved_text,
     start_record,
 )
 from ninelives.setup_loader import Setup, load_setup
+from ninelives.setup_values import check_range
 from ninelives.train_config import TrainConfig
 
 log = logging.getLogger(__name__)
@@ -261,6 +262,7 @@ def load_config_for_run(args: argparse.Namespace) -> TrainConfig:
     apply_saved_start(args, setup)
     config = setup.config
     if args.total_steps is not None:
+        check_range("run.total_steps", args.total_steps)
         config.total_steps = args.total_steps
     if args.keep_curriculum and config.controller == "hybrid":
         raise SystemExit(
@@ -356,7 +358,7 @@ def warn_of_changed_settings(config: TrainConfig, run_dir: Path) -> None:
     if not path.is_file():
         return
     try:
-        saved, _ = load_saved(path, yaml.safe_load(path.read_text()))
+        saved, _ = read_saved(path, yaml.safe_load(path.read_text()))
     except (OSError, ValueError, yaml.YAMLError) as error:
         log.warning(f"cannot compare with the run's saved settings: {error}")
         return

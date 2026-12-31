@@ -109,9 +109,9 @@ def saved_text(config: TrainConfig, start: StartRecord) -> str:
     return yaml.dump(content, Dumper=BlockDumper, sort_keys=False, allow_unicode=True)
 
 
-def load_saved(path: Path, raw: dict[str, Any]) -> tuple[TrainConfig, StartRecord]:
+def read_saved(path: Path, raw: dict[str, Any]) -> tuple[TrainConfig, StartRecord]:
     """The settings and start of the saved file `raw`, read from `path`; refused if it
-    was edited, or if what it needs has changed since."""
+    was edited."""
     try:
         inputs = SimInputs(car=raw["car"], **raw["texts"])
         start = StartRecord(**raw["start"])
@@ -124,6 +124,12 @@ def load_saved(path: Path, raw: dict[str, Any]) -> tuple[TrainConfig, StartRecor
             f"{path}: its hash does not match its settings, so it was edited or comes from "
             "other code; change a setup file, not a saved one"
         )
+    return config, start
+
+
+def load_saved(path: Path, raw: dict[str, Any]) -> tuple[TrainConfig, StartRecord]:
+    """`read_saved` to start a run from: also refused if a file it needs has changed."""
+    config, start = read_saved(path, raw)
     check_start_files(path, config, start)
     return config, start
 

@@ -255,6 +255,9 @@ def refused(tmp_path, content, message, assignments=()):
         ({"parts": {}, "stes": {}}, "unknown key 'stes'; did you mean set"),
         ({"parts": {}, "set": 3}, "set must be a mapping"),
         ({"parts": "ppo"}, "parts must be a mapping"),
+        ({"parts": []}, "parts must be a mapping"),
+        ({"parts": {}, "set": 0}, "set must be a mapping"),
+        ({"parts": {}, "set": False}, "set must be a mapping"),
     ],
 )
 def test_a_wrong_part_preset_or_key_is_refused(tmp_path, content, message):
@@ -287,6 +290,8 @@ WRONG_VALUES = [
     ("wind.wind.storm.mean_speed_m_s", "9.0", "MuJoCo has no wind"),
     ("stages.stage_c.time_limit_s", "9.0", "stages C and E are not on MuJoCo"),
     ("car.name", "reported", "needs random_car: none"),
+    ("stages.weights.C", "0.5", "stages C and E are not on MuJoCo"),
+    ("stages.weights.E", "0.3", "stages C and E are not on MuJoCo"),
 ]
 
 
@@ -353,7 +358,9 @@ def test_show_gives_value_source_and_kind_for_every_setting(tmp_path, capsys, mo
     assert header.split() == ["setting", "value", "source", "kind", "change"]
     rows = {line.split()[0]: line for line in lines}
     assert set(rows) == set(values_of(path, ["run.seed=3"]))
-    assert all(re.search(r"\s(world|learning)\s+free$", line) for line in lines)
+    assert all(re.search(r"\s(world|learning)\s+(free|fixed)$", line) for line in lines)
+    assert rows["ppo.gamma"].endswith("free")
+    assert rows["car.chassis.dry_mass_kg"].endswith("fixed")
     assert re.search(r"0\.0001\s+preset ppo/refine\s+learning", rows["ppo.learning_rate"])
     assert re.search(r"0\.1\s+setup\.yaml\s+learning", rows["reward.weights.tilt"])
     assert re.search(r"3\s+command line\s+learning", rows["run.seed"])
@@ -375,6 +382,20 @@ def test_a_freeze_locks_world_settings(tmp_path, capsys, monkeypatch):
     assert (
         training_setup.main(["check", str(setup_file(tmp_path, {"parts": {"ppo": "refine"}}))]) == 0
     )
+
+
+@pytest.mark.parametrize(
+    ("content", "assignments"),
+    [
+        ({"parts": {"car": "reported", "random_car": "none"}}, []),
+        ({"parts": {"random_car": "none"}}, ["car.name=reported"]),
+    ],
+)
+def test_a_freeze_locks_the_car(tmp_path, monkeypatch, content, assignments):
+    freeze = tmp_path / "freeze.json"
+    freeze.write_text("{}")
+    monkeypatch.setattr(setup_loader, "FREEZE_PATH", freeze)
+    refused(tmp_path, content, "freeze.json locks.*car.name", assignments)
 
 
 def test_list_and_check(tmp_path, capsys):
