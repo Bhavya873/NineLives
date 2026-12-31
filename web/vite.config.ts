@@ -1,4 +1,4 @@
-// Vite settings for the Nine Lives web game: three pages: the game, the training viewer and its crowd view.
+// Vite settings for the Nine Lives web game: four pages: the game, the training viewer, its crowd view and the run triage.
 import { fileURLToPath } from 'node:url';
 
 import { defineConfig } from 'vite';
@@ -13,6 +13,7 @@ export default defineConfig({
         game: fileURLToPath(new URL('./index.html', import.meta.url)),
         viewer: fileURLToPath(new URL('./viewer.html', import.meta.url)),
         crowd: fileURLToPath(new URL('./crowd.html', import.meta.url)),
+        runs: fileURLToPath(new URL('./runs.html', import.meta.url)),
       },
     },
   },
