@@ -9,7 +9,6 @@ import os
 import numpy as np
 import pytest
 
-from ninelives.recording import RecordRequest, parse_choice
 from ninelives.sim_config import load_sim_config
 from ninelives_sim import (
     MujocoEval,
@@ -427,17 +426,6 @@ def test_a_piece_mujoco_cannot_take_is_refused_by_name(piece, kind):
 def test_a_course_that_cannot_be_read_is_refused():
     with pytest.raises(ValueError, match="course_json"):
         MujocoEval("off", load_sim_config(), 1, 0, course_json="{}")
-
-
-def test_runs_on_a_course_with_solids_are_not_recorded(tmp_path):
-    config = load_sim_config(stage="F", widened=False)
-    flights = MujocoEval("off", config, 1, 0, course_json=course_json(RAMP_AND_BOXES))
-    cars = MujocoCars(1, config, threads=1)
-    cars.place(flights)
-    request = RecordRequest(parse_choice("all"), tmp_path, None)
-
-    with pytest.raises(ValueError, match="cannot be recorded"):
-        cars.module.Recorder(cars.batch, request.directory, [(0, 0)])
 
 
 def test_the_course_speed_report_times_every_stage_and_reset(tmp_path):

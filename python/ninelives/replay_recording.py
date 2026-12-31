@@ -5,10 +5,12 @@
 
 Exits 0 when every message of every step is the same, and non-zero on the first difference
 or when the run cannot be flown as it was: a config, the car, the policy or MuJoCo changed.
-A different git commit alone is reported and the run is compared anyway.
+A different git commit alone is reported and the run is compared anyway. A randomized run
+must first draw the values its file holds; each one that differs is named.
 """
 
 import argparse
+import json
 import logging
 import struct
 import tempfile
@@ -20,7 +22,7 @@ from mcap.reader import make_reader
 from mcap_protobuf.decoder import DecoderFactory
 
 from ninelives.eval import evaluate
-from ninelives.recording import SCHEMA_VERSION, RecordRequest
+from ninelives.recording import EARLIER_DEFAULTS, SCHEMA_VERSION, RecordRequest
 from ninelives.run_files import DEFAULT_POLICY_PATH
 
 log = logging.getLogger(__name__)
@@ -37,6 +39,8 @@ MUST_MATCH = (
 )
 # Everything a replay reads from a file's metadata.
 NEEDED = (*MUST_MATCH, "seed", "controller", "stage", "mode", "widened", "git_sha", "result")
+# A file written before drawn cars were recorded has no message on this topic.
+COURSE_TOPIC = "/world/course"
 
 
 @dataclass(frozen=True)
@@ -68,7 +72,8 @@ def read_run(path: Path) -> Run:
     # struct.error: the reader's own for a file cut off within its first bytes.
     except (McapError, KeyError, struct.error) as error:
         raise ValueError(f"{path} is not a complete recording: {error!r}") from error
-    missing = [key for key in NEEDED if key not in metadata]
+    needed = (*NEEDED, "drawn") if metadata.get("randomized") == "true" else NEEDED
+    missing = [key for key in needed if key not in metadata]
     if missing:
         raise ValueError(
             f"{path} is not a complete recording: its metadata lacks {', '.join(missing)}"
@@ -94,6 +99,33 @@ def first_difference(recorded: list[Message], flown: list[Message]) -> str | Non
     return None
 
 
+def named_values(drawn: str) -> dict[str, object]:
+    """A file's drawn values by name; one of a group is named `<group>.<name>`."""
+    values = json.loads(drawn)
+    if not isinstance(values, dict):
+        raise ValueError(f"the drawn values are not a JSON object: {drawn}")
+    named: dict[str, object] = {}
+    for name, value in values.items():
+        if isinstance(value, dict):
+            named.update({f"{name}.{part}": inner for part, inner in value.items()})
+        else:
+            named[name] = value
+    return named
+
+
+def drawn_difference(recorded: str, again: str) -> str | None:
+    """Every drawn value that the file and the new draw disagree on, or None."""
+    old, new = named_values(recorded), named_values(again)
+    differing = [
+        f"{name}: the file has {old.get(name, 'no value')}, drawn again {new.get(name, 'no value')}"
+        for name in sorted(old.keys() | new.keys())
+        if name not in old or name not in new or old[name] != new[name]
+    ]
+    if not differing:
+        return None
+    return "drawn values differ.\n" + "\n".join(differing)
+
+
 def fly_again(metadata: dict[str, str], policy: Path) -> Run:
     """The recorded seed flown and recorded with today's code and configs."""
     seed = int(metadata["seed"])
@@ -105,6 +137,9 @@ def fly_again(metadata: dict[str, str], policy: Path) -> Run:
             episodes=1,
             first_seed=seed,
             policy=policy,
+            randomize=metadata["randomized"] == "true",
+            randomize_mode=metadata["randomize_mode"] == "true",
+            car=metadata["car"],
             widened=metadata["widened"] == "true",
             simulator="mujoco",
             record=RecordRequest((seed,), Path(folder)),
@@ -119,7 +154,8 @@ def replay(path: Path, policy: Path = DEFAULT_POLICY_PATH) -> str | None:
     version = recorded.metadata["schema_version"]
     if version != SCHEMA_VERSION:
         raise ValueError(f"{path} has schema {version}; this reads {SCHEMA_VERSION}")
-    flown = fly_again(recorded.metadata, policy)
+    settings = {**EARLIER_DEFAULTS, **recorded.metadata}
+    flown = fly_again(settings, policy)
     changed = [key for key in MUST_MATCH if recorded.metadata[key] != flown.metadata[key]]
     if changed:
         raise ValueError(f"cannot fly this run as it was: {', '.join(changed)} changed")
@@ -128,7 +164,14 @@ def replay(path: Path, policy: Path = DEFAULT_POLICY_PATH) -> str | None:
             f"recorded at commit {recorded.metadata['git_sha']}, "
             f"flying at {flown.metadata['git_sha']}"
         )
-    difference = first_difference(recorded.messages, flown.messages)
+    if settings["randomized"] == "true":
+        difference = drawn_difference(recorded.metadata["drawn"], flown.metadata["drawn"])
+        if difference is not None:
+            return difference
+    messages = flown.messages
+    if "randomized" not in recorded.metadata:
+        messages = [message for message in messages if message.topic != COURSE_TOPIC]
+    difference = first_difference(recorded.messages, messages)
     if difference is None and recorded.metadata["result"] != flown.metadata["result"]:
         return "every message is the same, but the result in the metadata differs"
     return difference

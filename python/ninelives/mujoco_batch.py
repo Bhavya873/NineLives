@@ -156,7 +156,7 @@ def run_mujoco_eval(
     flights = MujocoEval(controller, config_json, episodes, first_seed, policy_json)
     cars = MujocoCars(episodes, config_json, threads, car)
     cars.place(flights)
-    recorder = None if recording is None else recording.open(cars.module, cars.batch)
+    recorder = None if recording is None else recording.open(cars.module, cars.batch, flights)
     cars.fly(flights, recorder)
     report = flights.report()
     if recording is not None:

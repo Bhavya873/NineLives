@@ -2,6 +2,7 @@
 // obstacles and the forces.
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 import { buildCar, contactArrows, type Car } from './car.ts';
 import type { Obstacle, Run } from './data.ts';
@@ -34,11 +35,21 @@ interface Flight {
 /** How far the ground's grid of one metre squares reaches. */
 const GRID_M = 80;
 
+/** The smallest convex solid around a hull's corners. */
+function hullGeometry(corners: number[]): T.BufferGeometry {
+  const points = Array.from({ length: corners.length / 3 }, (_, i) =>
+    new T.Vector3().fromArray(corners, i * 3),
+  );
+  return new ConvexGeometry(points);
+}
+
 function obstacleMesh(obstacle: Obstacle, material: T.Material): T.Object3D {
   let object: T.Object3D;
   if (obstacle.shape === 'box') {
     const [x = 0, y = 0, z = 0] = obstacle.half_size_m;
     object = new T.Mesh(new T.BoxGeometry(2 * x, 2 * y, 2 * z), material);
+  } else if (obstacle.shape === 'hull') {
+    object = new T.Mesh(hullGeometry(obstacle.points_m!), material);
   } else {
     // A plane faces its local +Y, as the grid does. It has no end, so the grid follows the car.
     object = new T.GridHelper(GRID_M, GRID_M);

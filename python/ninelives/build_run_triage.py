@@ -4,11 +4,12 @@
         --out web/public/runs
 
 Each `--eval` is `<label>=<controller>[:<policy file>]`; give two or more. Every eval flies
-the same seeds. The command then records, for every eval, each seed whose `success` or
-`crash_cause` differs between any two of them, plus the first `--shared-failures` seeds
-that failed in all of them, and writes the page's files (docs/recording.md). The output
-folder is written whole or not at all, and an earlier data set is replaced only with
-`--replace`.
+the same seeds, each on the same car: with `--dr` the randomized car its seed draws (with
+`--keep-mode` in the mode's preset), with `--car` another car. The command then records,
+for every eval, each seed whose `success` or `crash_cause` differs between any two of them,
+plus the first `--shared-failures` seeds that failed in all of them, and writes the page's
+files (docs/recording.md). The output folder is written whole or not at all, and an earlier
+data set is replaced only with `--replace`.
 """
 
 import argparse
@@ -28,6 +29,7 @@ from ninelives.mujoco_batch import car_urdf
 from ninelives.recording import OUTCOME_FIELDS, RecordRequest
 from ninelives.replay_recording import Run, read_run
 from ninelives.run_files import DEFAULT_POLICY_PATH
+from ninelives.sim_config import CARS, DEFAULT_CAR
 from ninelives.train_config import STAGE_NAMES
 from ninelives_sim import text_hash
 
@@ -35,6 +37,8 @@ log = logging.getLogger(__name__)
 
 FORMAT = "ninelives.run_triage.v1"
 INDEX_FILE = "index.json"
+# The recording's `Shape` values, in order, as the page names them.
+SHAPE_NAMES = ("plane", "box", "hull")
 CONTROLLERS = ("off", "pd", "ai", "hybrid")
 # Settings every report of one data set must share, or their seeds are not the same drops.
 SHARED_SETTINGS = (
@@ -48,6 +52,15 @@ SHARED_SETTINGS = (
     "car_model_hash",
     "mujoco_version",
 )
+
+
+@dataclass(frozen=True)
+class Cars:
+    """Which cars every eval of one data set flies."""
+
+    randomize: bool = False
+    randomize_mode: bool = True
+    car: str = DEFAULT_CAR
 
 
 @dataclass(frozen=True)
@@ -165,17 +178,22 @@ def pack_run(run: Run) -> dict[str, Any]:
             for step in topics["/car/contacts"][1:]
         ],
         "events": events,
-        "obstacles": [
-            {
-                "name": o.name,
-                "shape": "box" if o.shape else "plane",
-                "position_m": xyz(o.position_m),
-                "orientation_xyzw": xyzw(o.orientation),
-                "half_size_m": xyz(o.half_size_m),
-            }
-            for o in topics["/world/obstacles"][0].obstacles
-        ],
+        "obstacles": [pack_obstacle(o) for o in topics["/world/obstacles"][0].obstacles],
     }
+
+
+def pack_obstacle(obstacle: Any) -> dict[str, Any]:  # noqa: ANN401 - a protobuf message
+    """A fixed obstacle as the page reads it; only a hull has points."""
+    packed = {
+        "name": obstacle.name,
+        "shape": SHAPE_NAMES[obstacle.shape],
+        "position_m": xyz(obstacle.position_m),
+        "orientation_xyzw": xyzw(obstacle.orientation),
+        "half_size_m": xyz(obstacle.half_size_m),
+    }
+    if obstacle.points_m:
+        packed["points_m"] = [v for point in obstacle.points_m for v in xyz(point)]
+    return packed
 
 
 def dump(value: object) -> str:
@@ -188,6 +206,7 @@ def fly(
     mode: str,
     first_seed: int,
     episodes: int,
+    cars: Cars,
     record: RecordRequest | None = None,
 ) -> dict[str, Any]:
     return evaluate(
@@ -197,8 +216,11 @@ def fly(
         episodes,
         first_seed,
         spec.policy,
+        randomize=cars.randomize,
+        randomize_mode=cars.randomize_mode,
         simulator="mujoco",
         record=record,
+        car=cars.car,
     )
 
 
@@ -211,12 +233,13 @@ def record_runs(
     mode: str,
     first_seed: int,
     episodes: int,
+    cars: Cars,
 ) -> None:
     """Flies `spec` again, recording `seeds`, and writes their packed runs into `folder`."""
     with tempfile.TemporaryDirectory() as recordings:
         recorded = Path(recordings) / spec.id
         request = RecordRequest(tuple(seeds), recorded)
-        again = fly(spec, stage, mode, first_seed, episodes, request)
+        again = fly(spec, stage, mode, first_seed, episodes, cars, request)
         require_comparable({spec.id: report, f"the recording of {spec.id}": again})
         if again["episodes"] != report["episodes"]:
             raise ValueError(f"{spec.id} did not fly the same way twice")
@@ -233,15 +256,16 @@ def write_data(
     first_seed: int,
     episodes: int,
     shared_failures: int,
+    cars: Cars,
 ) -> list[int]:
     """Writes the page's files into the empty `folder`; returns the recorded seeds."""
-    reports = {spec.id: fly(spec, stage, mode, first_seed, episodes) for spec in specs}
+    reports = {spec.id: fly(spec, stage, mode, first_seed, episodes, cars) for spec in specs}
     require_comparable(reports)
     seeds = choose_seeds(reports.values(), shared_failures)
-    urdf = car_urdf()
+    urdf = car_urdf(cars.car)
     car_hash = text_hash([urdf])
     if any(report["car_model_hash"] != car_hash for report in reports.values()):
-        raise ValueError("assets/car/car.urdf changed while the evals flew")
+        raise ValueError("the car's URDF changed while the evals flew")
     car_file = f"car-{car_hash}.urdf"
     (folder / car_file).write_text(urdf, encoding="utf-8")
     (folder / "evals").mkdir()
@@ -250,7 +274,9 @@ def write_data(
         runs = folder / "runs" / spec.id
         runs.mkdir(parents=True)
         if seeds:
-            record_runs(runs, spec, reports[spec.id], seeds, stage, mode, first_seed, episodes)
+            record_runs(
+                runs, spec, reports[spec.id], seeds, stage, mode, first_seed, episodes, cars
+            )
     first = next(iter(reports.values()))
     index = {
         "format": FORMAT,
@@ -293,6 +319,7 @@ def build(
     episodes: int = 1000,
     shared_failures: int = 10,
     replace: bool = False,
+    cars: Cars = Cars(),
 ) -> list[int]:
     """Builds the data set in `out`; returns the recorded seeds. On any failure `out` is
     left as it was."""
@@ -305,7 +332,7 @@ def build(
     with tempfile.TemporaryDirectory(dir=out.parent, prefix=f".{out.name}-") as work:
         fresh = Path(work) / "new"
         fresh.mkdir()
-        seeds = write_data(fresh, specs, stage, mode, first_seed, episodes, shared_failures)
+        seeds = write_data(fresh, specs, stage, mode, first_seed, episodes, shared_failures, cars)
         previous = Path(work) / "previous"
         if out.exists():
             out.rename(previous)
@@ -331,6 +358,11 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--stage", choices=STAGE_NAMES, default="A")
     parser.add_argument("--mode", choices=["realistic", "arcade"], default="realistic")
+    parser.add_argument("--dr", action="store_true", help="domain randomization (SPEC §9.8)")
+    parser.add_argument(
+        "--keep-mode", action="store_true", help="with --dr, keep the mode's preset"
+    )
+    parser.add_argument("--car", choices=tuple(CARS), default=DEFAULT_CAR, help="which car")
     parser.add_argument("--seed", type=int, default=0, help="first episode seed")
     parser.add_argument("--episodes", type=positive_int, default=1000)
     parser.add_argument(
@@ -355,6 +387,7 @@ def main(argv: list[str] | None = None) -> None:
             args.episodes,
             args.shared_failures,
             args.replace,
+            Cars(args.dr, not args.keep_mode, args.car),
         )
     except (OSError, ValueError, ImportError) as error:
         parser.error(str(error))

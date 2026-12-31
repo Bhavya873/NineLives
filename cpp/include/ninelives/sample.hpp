@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "ninelives/conventions.hpp"
 #include "ninelives/frames.hpp"
@@ -55,7 +56,7 @@ struct RunSample {
     std::array<GroundContact, kMaxGroundContacts> contacts{};
 };
 
-enum class Shape : std::uint8_t { plane, box };
+enum class Shape : std::uint8_t { plane, box, hull };
 
 // A fixed part of the world the car can hit.
 struct Obstacle {
@@ -65,6 +66,8 @@ struct Obstacle {
     Quat rotation_xyzw{};
     // Box only, along its own axes.
     Vec3 half_size_m{};
+    // Hull only: its corners, in its own axes.
+    std::vector<Vec3> points_m{};
 };
 
 }  // namespace ninelives

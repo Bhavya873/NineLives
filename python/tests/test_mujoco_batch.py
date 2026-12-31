@@ -11,7 +11,6 @@ import yaml
 
 from ninelives.env import NineLivesVecEnv, batched_sim
 from ninelives.eval import evaluate
-from ninelives.recording import RecordRequest, parse_choice
 from ninelives.sim_config import CONFIGS_DIR, load_sim_config
 from ninelives.train import train
 from ninelives.train_config import load_train_config
@@ -327,13 +326,6 @@ def test_only_a_mujoco_eval_takes_a_fixed_change():
     ):
         with pytest.raises(ValueError, match="MuJoCo eval"):
             run()
-
-
-def test_a_randomized_run_is_not_recorded(tmp_path):
-    request = RecordRequest(parse_choice("all"), tmp_path / "runs", None)
-
-    with pytest.raises(ValueError, match="randomized"):
-        evaluate("pd", "A", "realistic", 1, 0, randomize=True, simulator="mujoco", record=request)
 
 
 def test_bad_arrays_and_calls_out_of_order_are_refused():

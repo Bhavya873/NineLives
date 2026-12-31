@@ -403,8 +403,7 @@ An eval can record its runs as MCAP files (`--record`, [recording.md](recording.
 when it is placed. For a course with solid pieces the car's model is compiled again with them;
 every other car copies the one compiled at the start. Each physics step takes one command row per car
 (`COMMAND_FIELDS`: the ten throttles, pedal, steer, and a push from a flip plate as an impulse and
-an angular impulse). Unsupported pieces are refused by name, and runs on a course with solids
-cannot be recorded. Stage D's generated courses leave out the pieces whose hits cannot be trusted
+an angular impulse). Unsupported pieces are refused by name. Stage D's generated courses leave out the pieces whose hits cannot be trusted
 ([research/hard-hits.md](research/hard-hits.md#course-pieces)). What a reset costs and the speeds
 of Stages A, D and F are in `results/mujoco_stage_d_speed.json`
 (`python -m ninelives.measure_course_speed`).

@@ -65,7 +65,9 @@ struct Recording {
 
     Recording(const std::string& repo, const Folder& folder, std::size_t queue_records)
         : batch(check::repo_setup(repo), kCars, 2),
-          recorder({folder.path(), kCars, {{0, 10}, {2, 12}}, batch.car(0).obstacles(),
+          recorder({folder.path(), kCars,
+                    {{0, 10, batch.car(0).obstacles(), ""},
+                     {2, 12, batch.car(2).obstacles(), ""}},
                     queue_records}) {}
 
     void step(const std::vector<ninelives::StepEvent>& events = {}) {
@@ -198,10 +200,10 @@ void bad_calls_are_refused(const std::string& repo) {
         check::throws([&] { recording.step(); }, "already finished");
     }
     check::throws(
-        [&] { Recorder recorder({folder.path(), 1, {{1, 0}}, {}}); }, "cars of the batch");
+        [&] { Recorder recorder({folder.path(), 1, {{1, 0, {}, ""}}}); }, "cars of the batch");
     check::throws(
         [&] {
-            Recorder recorder({folder.path(), 2, {{0, 7}, {1, 7}}, {}});
+            Recorder recorder({folder.path(), 2, {{0, 7, {}, ""}, {1, 7, {}, ""}}});
         },
         "seed once");
     check::that(folder.files().empty(), "a refused recording left files");

@@ -51,6 +51,15 @@ struct StepEvent {
     std::string json;
 };
 
+// One run to record: which car of the batch flies it, and the world that car flies in.
+struct RecordedRun {
+    std::size_t car = 0;
+    std::uint64_t seed = 0;
+    std::vector<Obstacle> obstacles;
+    // The car's course as course-file JSON; empty without one.
+    std::string course_json;
+};
+
 class Recorder {
 public:
     using Metadata = std::map<std::string, std::string>;
@@ -59,9 +68,7 @@ public:
         std::filesystem::path directory;
         // Cars in the batch being recorded.
         std::size_t cars = 0;
-        // Which of them to record, and each one's seed.
-        std::vector<std::pair<std::size_t, std::uint64_t>> runs;
-        std::vector<Obstacle> obstacles;
+        std::vector<RecordedRun> runs;
         std::size_t queue_records = 4096;
     };
 

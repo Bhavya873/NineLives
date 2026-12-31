@@ -225,7 +225,17 @@ def test_eval_records_under_the_storage_root_by_default(tmp_path, monkeypatch):
     storage = RunStorage(tmp_path, limit_bytes=1)
     monkeypatch.setattr(eval_module, "load_storage", lambda: storage)
     args = argparse.Namespace(
-        record="all", record_dir=None, baseline=None, controller="pd", stage="A", mode="arcade"
+        record="all",
+        record_dir=None,
+        baseline=None,
+        controller="pd",
+        stage="A",
+        mode="arcade",
+        dr=False,
+        car="current",
     )
 
     assert eval_module.record_request(args).directory == storage.recordings / "pd_A_arcade"
+    args.dr, args.car = True, "reported"
+    named = storage.recordings / "pd_A_arcade_dr_reported"
+    assert eval_module.record_request(args).directory == named

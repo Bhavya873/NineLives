@@ -1,50 +1,60 @@
 """Recorded runs (docs/recording.md): the official MCAP reader gives back the values that
 were flown, recording changes no result, a run flown again matches step for step and
-records to the same bytes, and a failed write leaves nothing that looks complete.
+records to the same bytes, on randomized cars and their own courses too, a file from
+before that still replays, and a failed write leaves nothing that looks complete.
 Skipped without the C++ build (CONTRIBUTING.md); CI runs it in the MuJoCo job."""
 
 import json
+import os
+import platform
 import signal
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from ninelives import eval as eval_module
+from ninelives import measure_recording
 from ninelives.eval import evaluate
 from ninelives.measure_recording import summarize
 from ninelives.recording import RecordRequest, parse_choice
 from ninelives.sim_config import load_sim_config
-from ninelives_sim import MujocoEval, mujoco_control_fields, mujoco_row_fields
+from ninelives_sim import MujocoEval, mujoco_control_fields, mujoco_row_fields, nozzle_names
 
 ninelives_mujoco = pytest.importorskip("ninelives_mujoco")
 pytest.importorskip("mcap_protobuf")
 
 from mcap.reader import make_reader  # noqa: E402
 from mcap.writer import Writer  # noqa: E402
+from test_mujoco_courses import RAMP_AND_BOXES, course_json  # noqa: E402
 
+from ninelives.build_run_triage import pack_obstacle  # noqa: E402
 from ninelives.mujoco_batch import MujocoCars, car_urdf  # noqa: E402
+from ninelives.replay_recording import NEEDED, read_run, replay  # noqa: E402
 from ninelives.replay_recording import main as replay_main  # noqa: E402
-from ninelives.replay_recording import read_run, replay  # noqa: E402
 
 EPISODES = 4
+EARLIER_RECORDING = Path(__file__).parent / "data" / "recording_v1_before_drawn_cars.mcap"
 SAMPLED = ("thrusters", "sensors", "wheels", "tank", "contacts")
 
 
 def record(directory: Path, choice="all", controller="pd", episodes=EPISODES, **options):
-    """A recorded eval on stage A; the report."""
+    """A recorded eval, on stage A unless `stage` says otherwise; the report. Other options
+    are `evaluate`'s."""
     request = RecordRequest(choice, directory, options.pop("baseline", None))
     return evaluate(
         controller,
-        "A",
+        options.pop("stage", "A"),
         "realistic",
         episodes,
         options.pop("first_seed", 0),
         simulator="mujoco",
         record=request,
+        **options,
     )
 
 
@@ -336,8 +346,9 @@ def test_a_folder_that_holds_recordings_is_refused_and_left_alone(tmp_path):
     assert (tmp_path / "seed_0.mcap").read_bytes() == before
 
 
-def rewrite(source: Path, target: Path, alter) -> None:
-    """A copy of a recording with `alter(topic, step, data)` as each message's data."""
+def rewrite(source: Path, target: Path, alter=lambda _, __, data: data, metadata=None) -> None:
+    """A copy of a recording with `alter(topic, step, data)` as each message's data and,
+    if given, `metadata(values)` as its metadata."""
     with source.open("rb") as file, target.open("wb") as out:
         reader = make_reader(file)
         writer = Writer(out)
@@ -358,8 +369,9 @@ def rewrite(source: Path, target: Path, alter) -> None:
                 message.publish_time,
                 message.sequence,
             )
-        for metadata in reader.iter_metadata():
-            writer.add_metadata(metadata.name, metadata.metadata)
+        for entry in reader.iter_metadata():
+            values = entry.metadata if metadata is None else metadata(dict(entry.metadata))
+            writer.add_metadata(entry.name, values)
         writer.finish()
 
 
@@ -474,3 +486,281 @@ def test_the_measurement_says_whether_the_target_was_met(recorded_s, meets):
 
     assert summary["slowdown"] == pytest.approx(recorded_s / 10.0 - 1)
     assert summary["meets_target"] is meets
+
+
+# The first of the seeds set aside for recording (28,620,000 to 28,620,999).
+DRAWN_SEED = 28_620_000
+
+
+def drawn_of(path: Path) -> dict:
+    return json.loads(read_run(path).metadata["drawn"])
+
+
+def flights_of(stage: str, episodes: int, first_seed: int, randomize: bool = True) -> MujocoEval:
+    config = load_sim_config(stage=stage, randomize=randomize)
+    return MujocoEval("pd", config, episodes, first_seed)
+
+
+def stuck_nozzle_seed() -> int:
+    """The first of the recording seeds whose car has a nozzle stuck shut."""
+    drawn = flights_of("A", 200, DRAWN_SEED).drawn_values_jsons()
+    return next(
+        DRAWN_SEED + index
+        for index, values in enumerate(drawn)
+        if json.loads(values)["stuck_nozzle"] is not None
+    )
+
+
+def course_of(path: Path) -> dict:
+    (course,) = by_topic(path)["/world/course"]
+    return json.loads(course.json)
+
+
+def test_a_stage_f_recording_holds_its_own_course_and_flies_again(tmp_path):
+    record(tmp_path, stage="F", randomize=True, episodes=2, first_seed=DRAWN_SEED)
+
+    courses = flights_of("F", 2, DRAWN_SEED).course_jsons()
+    paths = [tmp_path / f"seed_{DRAWN_SEED + index}.mcap" for index in range(2)]
+    for path, course in zip(paths, courses, strict=True):
+        assert course_of(path) == json.loads(course)
+        assert [piece["type"] for piece in course_of(path)["pieces"]] == ["kick_plate"]
+        assert replay(path) is None
+    assert course_of(paths[0]) != course_of(paths[1])
+
+
+def test_a_stage_a_recording_has_no_course(tmp_path):
+    record(tmp_path, choice=(0,), episodes=1)
+
+    assert "/world/course" not in by_topic(tmp_path / "seed_0.mcap")
+
+
+def rotated(quaternion: list[float], vector: list[float]) -> np.ndarray:
+    xyz_part, w = np.array(quaternion[:3]), quaternion[3]
+    cross = 2 * np.cross(xyz_part, vector)
+    return np.array(vector) + w * cross + np.cross(xyz_part, cross)
+
+
+def same_points(actual: np.ndarray, expected: np.ndarray) -> None:
+    """The same corners, in whatever order."""
+    gaps = np.linalg.norm(actual[:, None] - expected[None], axis=2)
+    assert gaps.min(axis=0).max() < 1e-4 and gaps.min(axis=1).max() < 1e-4
+
+
+def test_a_courses_boxes_and_hulls_are_recorded_where_the_car_hits_them(tmp_path):
+    config = load_sim_config(stage="F", widened=False)
+    course = course_json(RAMP_AND_BOXES)
+    flights = MujocoEval("off", config, 1, 0, course_json=course)
+    cars = MujocoCars(1, config, threads=1)
+    cars.place(flights)
+    ((_, boxes, hulls),) = flights.placements()[4]
+    recorder = cars.module.Recorder(cars.batch, tmp_path, [(0, 0, course)])
+    cars.fly(flights, recorder)
+    recorder.finish({0: dict.fromkeys(NEEDED, "")})
+
+    topics = by_topic(tmp_path / "seed_0.mcap")
+    obstacles = topics["/world/obstacles"][0].obstacles
+    recorded_boxes = [o for o in obstacles if o.shape == 1]
+    recorded_hulls = [o for o in obstacles if o.shape == 2]
+
+    assert hulls and boxes
+    assert (len(recorded_boxes), len(recorded_hulls)) == (len(boxes), len(hulls))
+    for obstacle, box in zip(recorded_boxes, boxes, strict=True):
+        np.testing.assert_allclose(xyz(obstacle.position_m), box[:3], atol=1e-5)
+        np.testing.assert_allclose(xyz(obstacle.half_size_m), box[3:6], atol=1e-5)
+    for obstacle, corners in zip(recorded_hulls, hulls, strict=True):
+        in_world = [
+            rotated(xyzw(obstacle.orientation), xyz(point)) + xyz(obstacle.position_m)
+            for point in obstacle.points_m
+        ]
+        same_points(np.array(in_world), np.array(corners))
+        packed = pack_obstacle(obstacle)
+        assert packed["shape"] == "hull"
+        assert len(packed["points_m"]) == 3 * len(obstacle.points_m)
+    assert json.loads(topics["/world/course"][0].json) == json.loads(course)
+
+
+@pytest.mark.parametrize("keep_mode", [False, True])
+def test_a_random_car_with_a_stuck_nozzle_holds_its_values_and_flies_again(tmp_path, keep_mode):
+    seed = stuck_nozzle_seed()
+    options = {"randomize": True, "randomize_mode": not keep_mode}
+    record(tmp_path, choice=(seed,), episodes=1, first_seed=seed, **options)
+    path = tmp_path / f"seed_{seed}.mcap"
+    drawn = drawn_of(path)
+    name, healthy_n = drawn["stuck_nozzle"]
+    nozzle = nozzle_names().index(name)
+
+    # The car as cpp/ built it, which is not read from the metadata's source.
+    config = load_sim_config(randomize=True, randomize_mode=not keep_mode)
+    cars = MujocoCars(1, config, threads=1)
+    cars.place(MujocoEval("pd", config, 1, seed))
+    car = cars.batch.car(0)
+    assert healthy_n > 0
+    assert drawn["max_force_n"][name] == car["max_force_n"][nozzle] == 0
+    for recorded, built in [
+        ("mass_kg", "mass_kg"),
+        ("tyre_friction_slip", "friction_slip"),
+        ("ground_friction", "ground_friction"),
+        ("thrust_scale", "thrust_scale"),
+        ("tank_capacity_kg", "tank_capacity_kg"),
+        ("valve_time_constant_s", "valve_time_constant_s"),
+        ("unlimited_air", "unlimited_air"),
+    ]:
+        assert np.float32(drawn[recorded]) == np.float32(car[built]), recorded
+    assert drawn["wind_strength"] == 0
+    if keep_mode:
+        plain = json.loads(load_sim_config())
+        mode = tomllib.loads(plain["modes_toml"])["realistic"]
+        assert np.float32(drawn["thrust_scale"]) == np.float32(mode["thrust_scale"])
+    thrusts = [message.thrust_n[nozzle] for message in by_topic(path)["/car/thrusters"]]
+    assert thrusts and not any(thrusts)
+    metadata = read_run(path).metadata
+    assert (metadata["randomized"], metadata["randomize_mode"], metadata["car"]) == (
+        "true",
+        json.dumps(not keep_mode),
+        "current",
+    )
+    assert replay(path) is None
+
+
+@pytest.mark.parametrize("stage", ["D", "F"])
+def test_a_batch_records_the_same_files_on_1_and_8_threads(tmp_path, monkeypatch, stage):
+    for threads in (1, 8):
+        monkeypatch.setattr(eval_module, "performance_cores", lambda threads=threads: threads)
+        options = {"stage": stage, "randomize": True, "first_seed": DRAWN_SEED}
+        record(tmp_path / str(threads), episodes=8, **options)
+
+    assert len(files(tmp_path / "1")) == 8
+    for name in files(tmp_path / "1"):
+        assert (tmp_path / "1" / name).read_bytes() == (tmp_path / "8" / name).read_bytes()
+
+
+def change_mass(values: dict) -> None:
+    values["mass_kg"] += 1
+
+
+def change_one_nozzle(values: dict) -> None:
+    values["max_force_n"]["B_L"] += 1
+
+
+def drop_the_delay(values: dict) -> None:
+    del values["latency_control_steps"]
+
+
+@pytest.mark.parametrize(
+    ("change", "name"),
+    [
+        (change_mass, "mass_kg"),
+        (change_one_nozzle, "max_force_n.B_L"),
+        (drop_the_delay, "latency_control_steps"),
+    ],
+)
+def test_a_changed_drawn_value_fails_the_replay_and_is_named(tmp_path, change, name):
+    record(tmp_path, choice=(DRAWN_SEED,), episodes=1, first_seed=DRAWN_SEED, randomize=True)
+
+    def alter(metadata: dict) -> dict:
+        values = json.loads(metadata["drawn"])
+        change(values)
+        return {**metadata, "drawn": json.dumps(values)}
+
+    rewrite(tmp_path / f"seed_{DRAWN_SEED}.mcap", tmp_path / "altered.mcap", metadata=alter)
+
+    with pytest.raises(SystemExit, match=rf"drawn values differ.\n{name}: the file has"):
+        replay_main([str(tmp_path / "altered.mcap")])
+
+
+def test_a_randomized_recording_without_its_values_is_refused(tmp_path):
+    record(tmp_path, choice=(0,), episodes=1, randomize=True)
+    rewrite(
+        tmp_path / "seed_0.mcap",
+        tmp_path / "altered.mcap",
+        metadata=lambda values: {k: v for k, v in values.items() if k != "drawn"},
+    )
+
+    with pytest.raises(ValueError, match="lacks drawn"):
+        read_run(tmp_path / "altered.mcap")
+
+
+def test_the_reported_cars_recording_flies_again(tmp_path):
+    record(tmp_path, choice=(0,), episodes=1, car="reported")
+
+    path = tmp_path / "seed_0.mcap"
+    assert read_run(path).metadata["car"] == "reported"
+    assert replay(path) is None
+
+
+def test_a_recording_made_before_drawn_cars_opens_and_flies_again():
+    run = read_run(EARLIER_RECORDING)
+
+    assert "randomized" not in run.metadata
+    assert {message.topic for message in run.messages} >= {"/tf", "/world/obstacles"}
+    try:
+        difference = replay(EARLIER_RECORDING)
+    except ValueError as error:
+        if "cannot fly this run as it was" not in str(error):
+            raise
+        pytest.skip(str(error))
+    if difference is not None and platform.system() != "Darwin":
+        pytest.skip("replay is only the same on the machine and build that recorded")
+    assert difference is None
+
+
+def test_an_earlier_stage_f_recording_is_not_asked_for_a_course(tmp_path):
+    record(tmp_path, choice=(0,), episodes=1, stage="F")
+    path = tmp_path / "seed_0.mcap"
+    run = read_run(path)
+    earlier = tmp_path / "earlier.mcap"
+    with path.open("rb") as file, earlier.open("wb") as out:
+        reader = make_reader(file)
+        writer = Writer(out)
+        writer.start()
+        channels = {}
+        for schema, channel, message in reader.iter_messages(log_time_order=False):
+            if channel.topic == "/world/course":
+                continue
+            if channel.topic not in channels:
+                schema_id = writer.register_schema(schema.name, schema.encoding, schema.data)
+                channels[channel.topic] = writer.register_channel(
+                    channel.topic, channel.message_encoding, schema_id
+                )
+            writer.add_message(
+                channels[channel.topic],
+                message.log_time,
+                message.data,
+                message.publish_time,
+                message.sequence,
+            )
+        new_keys = ("randomized", "randomize_mode", "car")
+        writer.add_metadata("run", {k: v for k, v in run.metadata.items() if k not in new_keys})
+        writer.finish()
+
+    assert replay(earlier) is None
+
+
+@pytest.mark.parametrize("stage", ["A", "F"])
+def test_random_cars_give_the_same_report_with_and_without_recording(tmp_path, stage):
+    plain = evaluate("pd", stage, "realistic", 8, DRAWN_SEED, randomize=True, simulator="mujoco")
+
+    options = {"stage": stage, "randomize": True, "first_seed": DRAWN_SEED}
+
+    assert record(tmp_path, episodes=8, **options) == plain
+
+
+def test_the_recording_measurement_times_all_three_cases(tmp_path):
+    out = tmp_path / "speed.json"
+    arguments = ["--before", os.environ["PYTHONPATH"], "--episodes", "2", "--repeats", "1"]
+
+    try:
+        measure_recording.main([*arguments, "--out", str(out)])
+    except SystemExit as missed:  # two episodes are too few to meet the speed goal
+        assert "missed" in str(missed)
+
+    report = json.loads(out.read_text())
+    assert report["first_seed"] == DRAWN_SEED
+    assert list(report["cases"]) == [
+        "stage_a_before",
+        "stage_a_after",
+        "stage_f_random_cars_after",
+    ]
+    for case in report["cases"].values():
+        assert case["git_sha"] and case["seconds_with"] > 0 and case["seconds_without"] > 0
+        assert case["without"][0]["load_average"] and case["with"][0]["bytes_per_run"] > 0

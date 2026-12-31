@@ -102,8 +102,6 @@ public:
     void place(std::size_t car, const Pose& pose, float air_kg,
                const std::optional<DrawnCar>& drawn = std::nullopt,
                std::span<const Solid> course = {});
-    // True if any car's world holds a course's solids.
-    bool has_course() const;
     // One physics step of the cars marked in `active`, with `commands` (cars x
     // kCommandLength).
     // Writes `rows` (cars x kRowLength); the others' rows are zero. If a car fails, the

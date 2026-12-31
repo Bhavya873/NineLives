@@ -8,10 +8,12 @@
 //! `cpp/` with its placement, so both sides use the same car. The wind stays calm: `cpp/`
 //! does not blow it yet.
 
+use std::collections::BTreeMap;
+
 use nl_control::eval::summarise;
 use nl_control::{ControlCtx, Controller, ControllerKind, build_controller};
 use nl_sim::car_state::WRENCH_SIZE;
-use nl_sim::conventions::NOZZLE_COUNT;
+use nl_sim::conventions::{NOZZLE_COUNT, NOZZLE_NAMES};
 use nl_sim::course::CourseSpec;
 use nl_sim::course_solids::{CourseSolids, course_solids};
 use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus};
@@ -28,6 +30,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rayon::prelude::*;
 use rayon::{ThreadPool, ThreadPoolBuilder};
+use serde::Serialize;
 
 use crate::batched_sim::{StepReturn, observations_array, seeds_for_reset, step_return, table};
 use crate::config::{SimConfig, parse_sim_config, parse_stage};
@@ -452,6 +455,31 @@ impl MujocoEval {
         placements_arrays(py, &placements)
     }
 
+    /// Each car's course as course-file JSON, for a recording; empty without a course.
+    fn course_jsons(&self) -> PyResult<Vec<String>> {
+        self.flights
+            .iter()
+            .map(|flight| {
+                flight
+                    .episode
+                    .course()
+                    .map_or(Ok(String::new()), CourseSpec::to_json)
+                    .map_err(|error| refuse(&error.to_string()))
+            })
+            .collect()
+    }
+
+    /// Each car's drawn values as a JSON object, by name, for a recording.
+    fn drawn_values_jsons(&self) -> PyResult<Vec<String>> {
+        self.flights
+            .iter()
+            .map(|flight| {
+                serde_json::to_string(&DrawnValues::of(flight.episode.variation()))
+                    .map_err(|error| refuse(&error.to_string()))
+            })
+            .collect()
+    }
+
     /// The controllers act (at 60 Hz) and each running episode starts a physics step;
     /// the cars marked false have finished.
     fn begin_physics_step<'py>(&mut self, py: Python<'py>) -> PyResult<Commands<'py>> {
@@ -540,6 +568,71 @@ impl MujocoEval {
             .map(|flight| flight.episode.result())
             .collect();
         Ok(serde_json::json!({ "summary": summarise(&results), "episodes": results }).to_string())
+    }
+}
+
+/// Everything an episode drew, by the names a recording keeps it under.
+#[derive(Serialize)]
+struct DrawnValues {
+    mass_kg: f32,
+    center_of_mass_m: [f32; 3],
+    inertia_kg_m2: [f32; 3],
+    /// By nozzle name; a stuck nozzle's is 0.
+    max_force_n: BTreeMap<&'static str, f32>,
+    valve_time_constant_s: f32,
+    tyre_friction_slip: f32,
+    ground_friction: f32,
+    thrust_scale: f32,
+    unlimited_air: bool,
+    tank_capacity_kg: f32,
+    latency_control_steps: usize,
+    noise_gravity_dir: f32,
+    noise_spin_rad_s: f32,
+    noise_speed_m_s: f32,
+    noise_height_m: f32,
+    wind_strength: f32,
+    wind_direction_yaw_rad: f32,
+    /// The stuck nozzle's name and what it could push while healthy.
+    stuck_nozzle: Option<(&'static str, f32)>,
+}
+
+impl DrawnValues {
+    fn of(variation: &EpisodeVariation) -> DrawnValues {
+        let EpisodeVariation {
+            vehicle,
+            mode,
+            ground_friction,
+            latency_control_steps,
+            obs_noise,
+            wind,
+            stuck_nozzle,
+        } = variation;
+        let chassis = &vehicle.chassis;
+        DrawnValues {
+            mass_kg: chassis.dry_mass_kg,
+            center_of_mass_m: chassis.center_of_mass_offset_m,
+            inertia_kg_m2: chassis.inertia_kg_m2,
+            max_force_n: NOZZLE_NAMES
+                .into_iter()
+                .zip(vehicle.thrusters.nozzles.iter().map(|n| n.max_force_n))
+                .collect(),
+            valve_time_constant_s: vehicle.thrusters.valve_time_constant_s,
+            tyre_friction_slip: vehicle.wheels.friction_slip,
+            ground_friction: *ground_friction,
+            thrust_scale: mode.thrust_scale,
+            unlimited_air: mode.unlimited_air,
+            tank_capacity_kg: mode.tank_capacity_kg,
+            latency_control_steps: *latency_control_steps,
+            noise_gravity_dir: obs_noise.gravity_dir,
+            noise_spin_rad_s: obs_noise.spin_rad_s,
+            noise_speed_m_s: obs_noise.speed_m_s,
+            noise_height_m: obs_noise.height_m,
+            wind_strength: wind.strength,
+            wind_direction_yaw_rad: wind.direction_yaw_rad,
+            stuck_nozzle: stuck_nozzle
+                .as_ref()
+                .map(|stuck| (NOZZLE_NAMES[stuck.index], stuck.healthy.max_force_n)),
+        }
     }
 }
 

@@ -39,6 +39,18 @@ Quat to_repo_quat(const mjtNum* wxyz) {
     return {axis[0], axis[1], axis[2], wxyz[0]};
 }
 
+// A mesh's vertices in its geom's own frame: the compiler moves them to the mesh's centre
+// and folds that move into the geom's pose.
+std::vector<Vec3> mesh_points(const mjModel& model, int mesh) {
+    const float* vertex = model.mesh_vert + 3 * model.mesh_vertadr[mesh];
+    std::vector<Vec3> points(static_cast<std::size_t>(model.mesh_vertnum[mesh]));
+    for (Vec3& point : points) {
+        point = to_repo({vertex[0], vertex[1], vertex[2]});
+        vertex += 3;
+    }
+    return points;
+}
+
 double clamped_input(double value, const char* name) {
     if (!std::isfinite(value)) {
         throw Error(std::string(name) + " must be a finite number");
@@ -698,20 +710,26 @@ std::vector<Obstacle> Simulator::obstacles() const {
             continue;
         }
         const char* name = mj_id2name(&model, mjOBJ_GEOM, geom);
-        const int type = model.geom_type[geom];
-        if (type != mjGEOM_PLANE && type != mjGEOM_BOX) {
-            throw Error("a recording cannot describe the shape of world geom " +
-                        std::to_string(geom));
-        }
         const mjtNum* size = model.geom_size + 3 * geom;
         Obstacle obstacle{name == nullptr ? "" : name, Shape::plane,
                           to_repo(read3(model.geom_pos + 3 * geom)),
-                          to_repo_quat(model.geom_quat + 4 * geom), {}};
-        if (type == mjGEOM_BOX) {
-            obstacle.shape = Shape::box;
-            obstacle.half_size_m = {size[0], size[2], size[1]};
+                          to_repo_quat(model.geom_quat + 4 * geom)};
+        switch (model.geom_type[geom]) {
+            case mjGEOM_PLANE:
+                break;
+            case mjGEOM_BOX:
+                obstacle.shape = Shape::box;
+                obstacle.half_size_m = {size[0], size[2], size[1]};
+                break;
+            case mjGEOM_MESH:
+                obstacle.shape = Shape::hull;
+                obstacle.points_m = mesh_points(model, model.geom_dataid[geom]);
+                break;
+            default:
+                throw Error("a recording cannot describe the shape of world geom " +
+                            std::to_string(geom));
         }
-        fixed.push_back(obstacle);
+        fixed.push_back(std::move(obstacle));
     }
     return fixed;
 }

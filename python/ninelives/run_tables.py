@@ -25,7 +25,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from ninelives.recording import SCHEMA_VERSION
+from ninelives.recording import EARLIER_DEFAULTS, SCHEMA_VERSION
 from ninelives.replay_recording import Run, read_run
 from ninelives.run_samples import sample_rows
 from ninelives.run_schema import HEADER_COLUMNS, RESULT_COLUMNS, arrow_schema
@@ -81,8 +81,6 @@ def recording_files(folder: Path, report: dict[str, Any]) -> dict[int, Path]:
     outside = sorted(set(files) - {row["seed"] for row in report["episodes"]})
     if outside:
         raise ValueError(f"{folder} has seeds {outside[:5]} that the report does not")
-    if report["randomized"]:
-        raise ValueError("randomized runs are not recorded, so these are not this report's")
     return dict(sorted(files.items()))
 
 
@@ -93,6 +91,8 @@ def checked_run(path: Path, report: dict[str, Any], row: dict[str, Any]) -> Run:
         "schema_version": SCHEMA_VERSION,
         "seed": str(row["seed"]),
         "widened": json.dumps(report["widened"]),
+        "randomized": json.dumps(report["randomized"]),
+        "car": report["car"],
         "policy_hash": report["policy_hash"] or "none",
         **{
             key: report[key]
@@ -108,7 +108,8 @@ def checked_run(path: Path, report: dict[str, Any], row: dict[str, Any]) -> Run:
             )
         },
     }
-    differing = [key for key, value in expected.items() if run.metadata[key] != value]
+    metadata = {**EARLIER_DEFAULTS, **run.metadata}
+    differing = [key for key, value in expected.items() if metadata[key] != value]
     if json.loads(run.metadata["result"]) != row:
         differing.append("result")
     if differing:

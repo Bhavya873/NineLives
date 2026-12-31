@@ -106,6 +106,8 @@ enum Shape {
   // An endless plane through `position_m`, facing its local +Y.
   SHAPE_PLANE = 0;
   SHAPE_BOX = 1;
+  // The smallest convex solid around `points_m`.
+  SHAPE_HULL = 2;
 }
 
 message Obstacle {
@@ -115,9 +117,18 @@ message Obstacle {
   foxglove.Quaternion orientation = 4;
   // Box only: half its size along its local axes.
   foxglove.Vector3 half_size_m = 5;
+  // Hull only: its corners, in the obstacle's own frame.
+  repeated foxglove.Vector3 points_m = 6;
 }
 
 // The fixed obstacles, written once at the start of a run.
 message Obstacles {
   repeated Obstacle obstacles = 1;
+}
+
+// The course the run was flown on, written once at its start: its pieces (including those
+// that are not solid, such as kick plates), start and bounds. Absent without a course.
+message Course {
+  // A course file (SPEC §7.11).
+  string json = 1;
 }

@@ -91,11 +91,6 @@ void Batch::place(std::size_t car, const Pose& pose, float air_kg,
     cars_[car]->set_air_kg(air_kg);
 }
 
-bool Batch::has_course() const {
-    return std::any_of(cars_.begin(), cars_.end(),
-                       [](const auto& car) { return car->has_course(); });
-}
-
 void Batch::step(std::span<const float> commands, std::span<const bool> active,
                  std::span<float> rows, std::span<RunSample> samples) {
     const std::lock_guard lock(mutex_);

@@ -91,10 +91,14 @@ ninelives::DrawnCar read_car(const float* next) {
     return car;
 }
 
-py::dict car_dict(const ninelives::Batch& batch, std::size_t index) {
+void require_car(const ninelives::Batch& batch, std::size_t index) {
     if (index >= batch.cars()) {
         throw ninelives::Error("there is no car " + std::to_string(index));
     }
+}
+
+py::dict car_dict(const ninelives::Batch& batch, std::size_t index) {
+    require_car(batch, index);
     const ninelives::DrawnCar car = batch.car(index).current_car();
     return py::dict(
         "mass_kg"_a = car.mass_kg, "center_of_mass_m"_a = car.center_of_mass_m,
@@ -185,9 +189,7 @@ void add_batch(py::module_& module) {
         .def(
             "scene_xml",
             [](const Batch& self, std::size_t index) {
-                if (index >= self.cars()) {
-                    throw ninelives::Error("there is no car " + std::to_string(index));
-                }
+                require_car(self, index);
                 return self.car(index).scene_xml();
             },
             "index"_a, "One car's world as MJCF text.")
@@ -236,21 +238,26 @@ void add_run_sample(py::module_& module) {
         });
 }
 
+std::unique_ptr<ninelives::Recorder> make_recorder(
+    const ninelives::Batch& batch, const std::filesystem::path& directory,
+    const std::vector<std::tuple<std::size_t, std::uint64_t, std::string>>& runs) {
+    std::vector<ninelives::RecordedRun> recorded;
+    recorded.reserve(runs.size());
+    for (const auto& [car, seed, course_json] : runs) {
+        require_car(batch, car);
+        recorded.push_back({car, seed, batch.car(car).obstacles(), course_json});
+    }
+    return std::make_unique<ninelives::Recorder>(
+        ninelives::Recorder::Options{directory, batch.cars(), std::move(recorded)});
+}
+
 void add_recorder(py::module_& module) {
     using ninelives::Recorder;
     module.attr("CONTROL_FIELDS") = ninelives::kControlFields;
     py::class_<Recorder>(module, "Recorder")
-        .def(py::init([](const ninelives::Batch& batch, const std::filesystem::path& directory,
-                         const std::vector<std::pair<std::size_t, std::uint64_t>>& runs) {
-                 if (batch.has_course()) {
-                     throw ninelives::Error(
-                         "runs on a course with solids cannot be recorded yet");
-                 }
-                 return std::make_unique<Recorder>(Recorder::Options{
-                     directory, batch.cars(), runs, batch.car(0).obstacles()});
-             }),
-             "batch"_a, "directory"_a, "runs"_a,
-             "Records the (car, seed) pairs in `runs` into `directory`.")
+        .def(py::init(&make_recorder), "batch"_a, "directory"_a, "runs"_a,
+             "Records the (car, seed, course JSON) runs into `directory`, each with the "
+             "obstacles of its car's world now; a run without a course has empty JSON.")
         .def("push", &push_step, "active"_a.noconvert(), "control"_a.noconvert(), "events"_a,
              "Queues the step the batch just took; releases the GIL while it waits.")
         .def("finish", &Recorder::finish, "keep"_a, py::call_guard<py::gil_scoped_release>(),

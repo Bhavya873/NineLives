@@ -338,7 +338,7 @@ std::array<std::vector<float>, 3> drive_three(const std::string& repo,
             car == 1 ? std::span<const Solid>(course) : std::span<const Solid>{};
         batch.place(car, {.position_m = {0.0, 2.0, 0.0}}, 260.0F, std::nullopt, solids);
     }
-    check::that(batch.has_course() == !course.empty(), "has_course");
+    check::that(batch.car(1).obstacles().size() == 1 + course.size(), "the car's obstacles");
     std::vector<float> commands(3 * kCommandLength);
     std::vector<float> rows(3 * kRowLength);
     const std::array<bool, 3> active{true, true, true};
@@ -408,7 +408,7 @@ void a_course_is_gone_at_the_next_placement(const std::string& repo) {
     }
 
     check::that(identical(record(used), expected), "something of the course stayed");
-    check::that(!used.has_course(), "has_course after the reset");
+    check::that(used.car(0).obstacles().size() == 1, "solids after the reset");
 }
 
 // A wall in front of a car is touched with a level normal pointing into the wall.

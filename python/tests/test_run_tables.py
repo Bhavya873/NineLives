@@ -165,6 +165,28 @@ def test_a_run_row_names_its_recording_only_if_it_has_one(evaluated, tmp_path):
         assert len(row["generator_config_hash"]) == len(row["physics_hash"])
 
 
+def test_randomized_runs_and_their_recordings_are_tabled(tmp_path):
+    root = tmp_path.resolve()
+    recordings = root / "recordings" / "random"
+    report = evaluate(
+        "pd",
+        "F",
+        "realistic",
+        2,
+        28_620_000,
+        randomize=True,
+        simulator="mujoco",
+        record=RecordRequest("all", recordings),
+    )
+    path = write_report(report, root / "report")
+
+    runs_path, samples_path = build_tables(path, recordings, RunStorage(root, limit_bytes=10**9))
+
+    rows = pq.read_table(runs_path).to_pylist()
+    assert [(row["randomized"], bool(row["mcap_path"])) for row in rows] == [(True, True)] * 2
+    assert set(pq.read_table(samples_path)["seed"].to_pylist()) == {28_620_000, 28_620_001}
+
+
 def test_building_a_recorded_batch_again_gives_the_same_rows(evaluated, tmp_path):
     first = build(evaluated, tmp_path / "one")
     second = build(evaluated, tmp_path / "two")
@@ -197,7 +219,7 @@ def randomized(report: Path, recordings: Path) -> None:
     [
         (other_result, "differs from the report in result"),
         (other_commit, "differs from the report in git_sha"),
-        (randomized, "randomized runs are not recorded"),
+        (randomized, "differs from the report in randomized"),
         (lambda _, folder: (folder / "seed_9.mcap").touch(), "that the report does not"),
         (lambda _, folder: (folder / "seed_1.mcap.partial").touch(), "unfinished"),
         (lambda _, folder: (folder / "extra.mcap").touch(), "not named"),
