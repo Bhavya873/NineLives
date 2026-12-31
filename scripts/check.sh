@@ -10,9 +10,10 @@ Usage: scripts/check.sh                  run the parts a change since nightly ca
        scripts/check.sh --all            run every part
        scripts/check.sh --step NAME      run one step
        scripts/check.sh --steps          list the step names
-       scripts/check.sh --affected PATH  list the parts and jobs these paths can break
+       scripts/check.sh --affected PATH  list the parts and jobs these files or folders can break
        scripts/check.sh --github-jobs    tell GitHub which jobs to run
-NINELIVES_VENV names the Python venv (default: .venv).
+NINELIVES_VENV names the Python venv (default: .venv), NINELIVES_BUILD_DIR the folder for
+C++ builds and logs (default: build).
 EOF
 }
 
@@ -24,11 +25,17 @@ case $VENV in
   /*) ;;
   *) VENV="$REPO/$VENV" ;;
 esac
-LOG_DIR="build/check"
+BUILD_DIR=${NINELIVES_BUILD_DIR:-build}
+case $BUILD_DIR in
+  /*) ;;
+  *) BUILD_DIR="$REPO/$BUILD_DIR" ;;
+esac
+LOG_DIR="$BUILD_DIR/check"
 MODULE_DIR="target/pymod"
-PYTHON_PATH="$REPO/$MODULE_DIR/mod:$REPO/build/cpp/python:$REPO/python"
+PYTHON_PATH="$REPO/$MODULE_DIR/mod:$BUILD_DIR/cpp/python:$REPO/python"
 LINUX_IMAGE="ninelives-cpp-linux"
 SUMMARY_LIMIT=6000
+DOCKER_WAIT_S=${NINELIVES_DOCKER_WAIT_S:-30}
 
 PARTS="rust python web cpp"
 JOBS="rust python mujoco web docker"
@@ -104,6 +111,36 @@ targets_since() {
     return 0
   fi
   targets_for_paths "${paths[@]}"
+}
+
+# The given paths one per line, with each folder replaced by the files in it: a folder can hold
+# files that break more than the folder's own line of the table says.
+expand_folders() {
+  local path files
+  for path in "$@"; do
+    if [ ! -d "$path" ]; then
+      echo "$path"
+      continue
+    fi
+    files=$(git -c core.quotePath=false ls-files --cached --others --exclude-standard -- "$path") ||
+      die "git ls-files $path failed"
+    [ -n "$files" ] || die "no files in folder $path"
+    echo "$files"
+  done
+}
+
+print_affected() {
+  local listed path targets
+  local paths
+  paths=()
+  # Bash drops `set -e` inside a command substitution.
+  listed=$(expand_folders "$@") || exit
+  while IFS= read -r path; do
+    paths[${#paths[@]}]=$path
+  done <<<"$listed"
+  targets=$(targets_for_paths "${paths[@]}")
+  echo "parts: $(only "$PARTS" "$targets")"
+  echo "jobs: $(only "$JOBS" "$targets")"
 }
 
 # ---- What GitHub compares with ----------------------------------------------------------
@@ -259,7 +296,7 @@ step_mujoco_pytest() {
 step_flight_check() {
   require_venv
   PYTHONPATH="$PYTHON_PATH" "$VENV/bin/python" -m ninelives.flight_check \
-    --out build/flight_check/linux.json
+    --out "$BUILD_DIR/flight_check/linux.json"
 }
 
 # Configures and builds one C++ tree: cpp_tree FOLDER [CMAKE ARGUMENTS].
@@ -272,28 +309,46 @@ cpp_tree() {
 }
 
 step_cpp_build() {
-  cpp_tree build/cpp
+  cpp_tree "$BUILD_DIR/cpp"
 }
 
 step_cpp_test() {
-  ctest --test-dir build/cpp --output-on-failure
+  ctest --test-dir "$BUILD_DIR/cpp" --output-on-failure
 }
 
 step_cpp_sanitize() {
-  cpp_tree build/cpp-sanitize -DNINELIVES_SANITIZE=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=Debug
-  ctest --test-dir build/cpp-sanitize --output-on-failure
+  cpp_tree "$BUILD_DIR/cpp-sanitize" -DNINELIVES_SANITIZE=ON -DNINELIVES_PYTHON=OFF \
+    -DCMAKE_BUILD_TYPE=Debug
+  ctest --test-dir "$BUILD_DIR/cpp-sanitize" --output-on-failure
 }
 
 step_cpp_tsan() {
-  cpp_tree build/cpp-tsan -DNINELIVES_TSAN=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo
-  ctest --test-dir build/cpp-tsan --output-on-failure
+  cpp_tree "$BUILD_DIR/cpp-tsan" -DNINELIVES_TSAN=ON -DNINELIVES_PYTHON=OFF \
+    -DCMAKE_BUILD_TYPE=RelWithDebInfo
+  ctest --test-dir "$BUILD_DIR/cpp-tsan" --output-on-failure
+}
+
+# Whether the Docker daemon answers within DOCKER_WAIT_S; a hung one would otherwise hang the
+# run. macOS has no `timeout`.
+docker_answers() {
+  docker info >/dev/null 2>&1 &
+  local pid=$! waited=0
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$waited" -ge "$DOCKER_WAIT_S" ]; then
+      kill "$pid"
+      return 1
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  wait "$pid"
 }
 
 # The C++ tests, plain and sanitized, with GCC in GitHub's Ubuntu (cpp/linux.Dockerfile).
 # The source is mounted read-only and each container builds from nothing, as GitHub does, so
 # no checkout can reuse another's objects and this machine's build/ is never touched.
 step_cpp_linux() {
-  if ! docker info >/dev/null 2>&1; then
+  if ! docker_answers; then
     echo "NOT RUN cpp-linux (C++ with GCC): Docker does not answer. Start it with \`colima start\`." \
       >"$LOG_DIR/cpp-linux.notrun"
     return 0
@@ -362,7 +417,7 @@ logged_step() {
     touch "$LOG_DIR/$name.ok"
     echo "   $name passed in $((SECONDS - started)) s"
   else
-    echo "$name" >>"$LOG_DIR/failed"
+    echo "$name ${3:-}" >>"$LOG_DIR/failed"
     echo "   $name FAILED after $((SECONDS - started)) s"
   fi
 }
@@ -401,7 +456,7 @@ log_tail() {
 
 # Everything after the steps have run. The whole of it stays within SUMMARY_LIMIT.
 summary() {
-  local ending name repeat count=0 room
+  local ending name needed step command repeat count=0 room
   ending=$(
     cat "$LOG_DIR"/*.notrun 2>/dev/null || true
     if [ -s "$LOG_DIR/skipped" ]; then
@@ -420,12 +475,17 @@ summary() {
   fi
   count=$(wc -l <"$LOG_DIR/failed")
   # Each failure gets an equal share of what the fixed lines leave, less its own headings.
-  room=$(((SUMMARY_LIMIT - ${#ending} - 200) / count - 2 * ${#repeat} - 120))
+  room=$(((SUMMARY_LIMIT - ${#ending} - 200) / count - 4 * ${#repeat} - 160))
   if [ "$room" -lt 0 ]; then
     room=0
   fi
-  while read -r name; do
-    printf 'FAILED %s\n  repeat: %s %s\n' "$name" "$repeat" "$name"
+  while read -r name needed; do
+    # What the step needs is run again first, so that it does not test an old build.
+    command=""
+    for step in $needed $name; do
+      command="$command${command:+ && }$repeat $step"
+    done
+    printf 'FAILED %s\n  repeat: %s\n' "$name" "$command"
     log_tail "$LOG_DIR/$name.log" "$room"
     echo
   done <"$LOG_DIR/failed"
@@ -493,10 +553,7 @@ main() {
     --affected)
       shift
       [ $# -gt 0 ] || die "--affected takes at least one path"
-      local targets
-      targets=$(targets_for_paths "$@")
-      echo "parts: $(only "$PARTS" "$targets")"
-      echo "jobs: $(only "$JOBS" "$targets")"
+      print_affected "$@"
       ;;
     --github-jobs) github_jobs ;;
     -h | --help) usage ;;

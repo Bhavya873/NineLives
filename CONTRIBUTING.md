@@ -116,18 +116,18 @@ npx playwright test
 scripts/check.sh                       # the parts a change since nightly can break
 scripts/check.sh --all                 # every part
 scripts/check.sh --step cpp-sanitize   # one step, with its output as it comes
-scripts/check.sh --affected web/bench  # which parts and jobs a path can break
+scripts/check.sh --affected web/bench  # which parts and jobs a file or folder can break
 ```
 
-It compares the working tree, uncommitted and untracked files included, with the merge base of `nightly`, and runs at most two parts at once. `NINELIVES_VENV` names the venv (default `.venv`); it is only read, and the Rust module is built into `target/pymod`. Set up first: the venv, and `cd web && npm ci`. A failed run ends with each failed step, how to repeat it and its last lines; full logs are in `build/check/`.
+It compares the working tree, uncommitted and untracked files included, with the merge base of `nightly`, and runs at most two parts at once. `NINELIVES_BUILD_DIR` moves the C++ builds and logs (default `build/`). `NINELIVES_VENV` names the venv (default `.venv`); it is only read, and the Rust module is built into `target/pymod`. Set up first: the venv, and `cd web && npm ci`. A failed run ends with each failed step, how to repeat it and its last lines; full logs are in `build/check/`.
 
-A change under `cpp/`, `configs/` or `assets/` also runs the C++ tests plain and sanitized, and again with GCC in Ubuntu (`cpp/linux.Dockerfile`), where GitHub's compiler reports errors Apple clang does not. That needs Docker (`colima start`); without it the script prints `NOT RUN` and goes on. On an Apple-silicon Mac the container is arm64 and GitHub's runner is x86-64, so it says nothing about floating-point results.
+A change under `cpp/`, `configs/` or `assets/` also runs the C++ tests plain and sanitized, and again with GCC in Ubuntu (`cpp/linux.Dockerfile`), where GitHub's compiler reports errors Apple clang does not. That needs Docker (`colima start`); if Docker does not answer within 30 seconds, the script prints `NOT RUN` and goes on. On an Apple-silicon Mac the container is arm64 and GitHub's runner is x86-64, so it says nothing about floating-point results.
 
 Browser tests, wasm size, TSan, the flight check, the speed sweep and the Docker images are left to GitHub. Run one by its step name (`--steps` lists them) when your change is likely to break it.
 
 ### Adding a check, a job or a path
 
-- **A check:** write `step_<name>` in `scripts/check.sh`, add the name to `step_names`, and call it in `run_part` if it runs locally. In `ci.yml`, call `scripts/check.sh --step <name>`; setup (installs, `sysctl`) stays in `ci.yml`. In `python/tests/test_check_script.py`, add the command's signature to `SIGNATURES`, and the name to `LOCAL_ONLY_STEPS` if GitHub does not run it.
+- **A check:** write `step_<name>` in `scripts/check.sh`, add the name to `step_names`, and call it in `run_part` if it runs locally. In `ci.yml`, call `scripts/check.sh --step <name>`; setup (installs, `sysctl`) stays in `ci.yml`. In `python/tests/test_check_script.py`, add the command's signature to `SIGNATURES`, and the name to its job in `JOB_STEPS`, or to `LOCAL_ONLY_STEPS` if GitHub does not run it. A C++ step that the container should run too goes into the `CMD` of `cpp/linux.Dockerfile`.
 - **A job:** add it to `JOBS` and `ALL_TARGETS` in `check.sh` and to the lines of `targets_for_path` that can break it. In `ci.yml`, give it `needs: changes`, the same `if:` as the other jobs, and an output of `changes`. Add it to `JOBS` in the test.
 - **A path:** add a line to `targets_for_path`, above any wider line that would match first, and a case to the test. Narrow it only after finding every reader of the folder: tests, `include_str!`, web imports and Dockerfile `COPY` lines. A path that is not listed runs everything.
 
@@ -195,10 +195,8 @@ The smallest cut tried that fails is 10%; smaller cuts were not tried. PD reads 
 
 `scripts/check.sh` is clean. Beyond what it runs:
 
-- `cargo fmt`, `clippy -D warnings` and `cargo test` are clean.
-- If you touched Python: `ruff` and `pytest` pass, including the export parity test.
-- If you touched `cpp/`, the URDF or a config it reads: `ctest` passes, plain, sanitized and under ThreadSanitizer, and `test_mujoco_batch.py` passes.
-- If you touched web or wasm: `npm run lint`, `npm run build`, the wasm golden-trace test and Playwright pass.
+- If you touched `cpp/`, the URDF or a config it reads: the tests pass under ThreadSanitizer (`scripts/check.sh --step cpp-tsan`).
+- If you touched web or wasm: Playwright passes (`scripts/check.sh --step web-e2e`).
 - Log any training run in `docs/EXPERIMENTS.md`: date, config, seed, steps, wall time, results, notes.
 - For RL changes, watch a clip or the browser replay, not just the score. Reward hacking shows up in behaviour first.
 

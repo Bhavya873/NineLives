@@ -42,6 +42,22 @@ SIGNATURES = {
     "web-wasm-size": ["wasm:release", "npm run size"],
 }
 LOCAL_ONLY_STEPS = {"cpp-linux"}
+JOB_STEPS = {
+    "changes": set(),
+    "rust": {"rust-format", "rust-clippy", "rust-test", "rust-speed-sweep"},
+    "python": {"python-module", "python-ruff", "python-pytest"},
+    "mujoco": {
+        "python-module",
+        "cpp-build",
+        "cpp-test",
+        "cpp-sanitize",
+        "cpp-tsan",
+        "mujoco-pytest",
+        "flight-check",
+    },
+    "web": {"web-lint", "web-wasm", "web-test-wasm", "web-build", "web-e2e", "web-wasm-size"},
+    "docker": set(),
+}
 
 # One stand-in for every tool: it logs the call, and fails with a long log if asked to.
 STUB = """#!/usr/bin/env bash
@@ -50,7 +66,9 @@ echo "$name $*" >>"$STUB_CALLS"
 case "$name $*" in
   "node --version") echo "${STUB_NODE:-v22.18.0}"; exit 0 ;;
   "gh run list"*) printf '%s\\n' ${STUB_GREEN:-}; exit "${STUB_GH_STATUS:-0}" ;;
-  "docker info") exit "${STUB_DOCKER_STATUS:-0}" ;;
+  "docker info")
+    if [ -n "${STUB_DOCKER_HANGS:-}" ]; then exec sleep 60; fi
+    exit "${STUB_DOCKER_STATUS:-0}" ;;
 esac
 if [ -n "${STUB_FAIL:-}" ] && grep -qE -- "$STUB_FAIL" <<<"$name $*"; then
   for line in $(seq 1 400); do echo "error line $line of $name, padded to be long enough"; done
@@ -197,6 +215,35 @@ def test_several_paths_run_each_part_once() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "folder", ["web/bench", "web/public/runs", "cpp/tests/data", "web", "cpp", "deploy"]
+)
+def test_a_folder_stands_for_every_file_in_it(folder: str) -> None:
+    files = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", folder],
+        cwd=REPO,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.splitlines()
+
+    assert affected(folder) == affected(f"{folder}/") == affected(*files)
+
+
+def test_a_folder_reports_what_its_narrower_lines_add() -> None:
+    assert affected("web/bench") == ("python web", "python web mujoco docker")
+    assert affected("web") == ("python web", "python web mujoco docker")
+
+
+def test_an_empty_folder_is_refused(sandbox: Sandbox) -> None:
+    (sandbox.root / "empty").mkdir()
+
+    done = sandbox.check("--affected", "empty")
+
+    assert done.returncode == 2
+    assert "no files in folder empty" in done.stderr
+
+
 def test_an_uncommitted_change_runs_only_its_part(sandbox: Sandbox) -> None:
     sandbox.write("python/module.py", "value = 2\n")
 
@@ -261,19 +308,23 @@ def test_failures_are_listed_with_how_to_repeat_them_within_the_limit(sandbox: S
     ending = done.stdout[done.stdout.index("FAILED ") :]
     assert done.returncode == 1
     assert len(ending) <= 6000
-    for step in ["rust-format", "rust-clippy", "rust-test", "python-ruff", "web-lint", "cpp-test"]:
+    for step in ["rust-format", "rust-clippy", "rust-test", "python-ruff", "web-lint"]:
         assert f"FAILED {step}\n  repeat: scripts/check.sh --step {step}\n" in ending
+    assert (
+        "FAILED cpp-test\n  repeat: scripts/check.sh --step cpp-build"
+        " && scripts/check.sh --step cpp-test\n"
+    ) in ending
     assert "last line of cargo test" in ending
     assert "Left to GitHub" in ending
 
 
 def test_a_step_that_needs_a_failed_build_is_reported_as_not_run(sandbox: Sandbox) -> None:
-    done = sandbox.check("--all", STUB_FAIL="^cmake -S cpp -B build/cpp ")
+    done = sandbox.check("--all", STUB_FAIL="^cmake -S cpp -B .*/build/cpp ")
 
     assert done.returncode == 1
     assert "cpp-test (needs cpp-build)" in done.stdout
     assert "mujoco-pytest (needs cpp-build)" in done.stdout
-    assert "ctest --test-dir build/cpp " not in sandbox.called()
+    assert not re.search(r"ctest --test-dir \S*/build/cpp ", sandbox.called())
 
 
 def test_without_docker_the_linux_check_is_not_run_and_nothing_fails(sandbox: Sandbox) -> None:
@@ -283,6 +334,24 @@ def test_without_docker_the_linux_check_is_not_run_and_nothing_fails(sandbox: Sa
     assert "NOT RUN cpp-linux" in done.stdout
     assert "colima start" in done.stdout
     assert "docker build" not in sandbox.called()
+
+
+def test_a_docker_daemon_that_hangs_counts_as_not_answering(sandbox: Sandbox) -> None:
+    done = sandbox.check("--step", "cpp-linux", STUB_DOCKER_HANGS="1", NINELIVES_DOCKER_WAIT_S="1")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "NOT RUN cpp-linux" in done.stdout
+    assert "docker build" not in sandbox.called()
+
+
+def test_the_build_folder_can_be_moved_out_of_the_repository(sandbox: Sandbox) -> None:
+    build = sandbox.root.parent / "elsewhere"
+
+    done = sandbox.check("--step", "cpp-build", NINELIVES_BUILD_DIR=str(build))
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"cmake --build {build}/cpp " in sandbox.called()
+    assert not (sandbox.root / "build").exists()
 
 
 @pytest.mark.parametrize(
@@ -385,11 +454,14 @@ def test_the_workflow_writes_no_check_command_of_its_own() -> None:
     assert not written, "; ".join(written)
 
 
-def test_the_workflow_calls_every_step_but_the_local_ones() -> None:
-    commands = "\n".join(run_commands(job) for job in WORKFLOW["jobs"].values())
-    called = set(re.findall(r"scripts/check\.sh --step ([\w-]+)", commands))
+def test_each_job_calls_its_steps() -> None:
+    called = {
+        name: set(re.findall(r"scripts/check\.sh --step ([\w-]+)", run_commands(job)))
+        for name, job in WORKFLOW["jobs"].items()
+    }
 
-    assert called == set(SIGNATURES) - LOCAL_ONLY_STEPS
+    assert {name: called[name] for name in JOB_STEPS} == JOB_STEPS
+    assert set().union(*called.values()) == set(SIGNATURES) - LOCAL_ONLY_STEPS
 
 
 def test_the_workflow_keeps_its_job_names_and_has_no_paths_filter() -> None:
@@ -446,3 +518,11 @@ def test_the_linux_image_installs_the_locked_versions() -> None:
     assert sorted(name for name, _ in pins) == ["mujoco", "numpy", "pybind11"]
     for name, version in pins:
         assert f"\n{name}=={version}\n" in lock
+
+
+def test_the_linux_image_runs_the_scripts_cpp_steps_and_writes_no_command_of_its_own() -> None:
+    image = (REPO / "cpp" / "linux.Dockerfile").read_text()
+    command = image[image.index("\nCMD ") :]
+
+    assert "for step in cpp-build cpp-test cpp-sanitize; do /repo/scripts/check.sh" in command
+    assert not [text for texts in SIGNATURES.values() for text in texts if text in command]
