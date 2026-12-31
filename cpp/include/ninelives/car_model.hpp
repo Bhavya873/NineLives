@@ -1,6 +1,6 @@
-// The compiled MuJoCo model of the car: assets/car/car.urdf plus a free joint, ground,
-// thruster actuators, suspension springs, steering holds and sensors. It also records
-// where each of those lives in mjModel and mjData.
+// The compiled MuJoCo model of the car: assets/car/car.urdf plus a free joint, ground, any
+// fixed solids of the scene, thruster actuators, suspension springs, steering holds and
+// sensors. It also records where the car's parts live in mjModel and mjData.
 #pragma once
 
 #include <array>

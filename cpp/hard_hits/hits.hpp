@@ -4,7 +4,9 @@
 // along +X.
 #pragma once
 
+#include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -118,10 +120,16 @@ struct Hit {
 };
 
 inline constexpr std::array<double, 4> kSpeedsMS = {10.0, 30.0, 60.0, 100.0};
+// Speeds between those, run on the shipped settings only. MuJoCo speculates for a geom
+// that moves further in a step than it is thin: from about 6 m/s for the roof box, 16 for
+// a tyre, 18 for the lower body and 36 for the main body.
+inline constexpr std::array<double, 14> kBetweenSpeedsMS = {
+    5.0, 15.0, 18.0, 20.0, 25.0, 35.0, 36.0, 38.0, 40.0, 45.0, 50.0, 70.0, 80.0, 90.0};
 // Each hit starts from this many places within one tick's travel, because where the steps
 // land decides how deep a fast car first goes.
 inline constexpr int kStartOffsets = 5;
 
-std::vector<Hit> hits();
+// Every obstacle and attitude at each of `speeds_m_s`.
+std::vector<Hit> hits(std::span<const double> speeds_m_s);
 
 }  // namespace hard_hits

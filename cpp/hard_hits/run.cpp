@@ -138,16 +138,17 @@ Touch first_touch(Simulator& sim, const Geoms& geoms, const Pose& pose) {
         if (nearest_m <= kTouchingM) {
             const Vec3 away = {closest[0] - closest[3], closest[1] - closest[4],
                                closest[2] - closest[5]};
-            const double length = std::copysign(std::hypot(away[0], away[1], away[2]),
-                                                nearest_m);
-            if (!(std::abs(length) > 0.0)) {
-                throw Error("the first touch has no direction");
+            const double length = std::hypot(away[0], away[1], away[2]);
+            // Overlapping or coinciding points would give a direction made of rounding.
+            if (!(nearest_m > 0.0 && length > 0.0)) {
+                throw Error("the search for the first touch went into the obstacle");
             }
             return {at.position_m[0],
                     ninelives::to_repo(
                         {away[0] / length, away[1] / length, away[2] / length})};
         }
-        at.position_m[0] += nearest_m;
+        // Stops just short, where the two nearest points still differ.
+        at.position_m[0] += nearest_m - 0.5 * kTouchingM;
     }
     throw Error("the car never reaches the obstacle");
 }

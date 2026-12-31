@@ -466,7 +466,12 @@ std::size_t Simulator::body_contacts(
             throw Error("the body touches the ground at more than " +
                         std::to_string(contacts.size()) + " points");
         }
-        contacts[count] = {to_repo(read3(contact.pos)), contact.dist, other == ids.roof_geom};
+        // A speculative contact pushes before the surfaces meet. That step is the hit,
+        // and the last one to show the speed it arrived at, so it counts as touching.
+        std::array<mjtNum, 6> local{};
+        mj_contactForce(&model, data_.get(), i, local.data());
+        const double distance_m = local[0] > 0.0 ? std::min(contact.dist, 0.0) : contact.dist;
+        contacts[count] = {to_repo(read3(contact.pos)), distance_m, other == ids.roof_geom};
         ++count;
     }
     return count;

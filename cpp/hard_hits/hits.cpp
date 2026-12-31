@@ -98,10 +98,11 @@ Obstacle block(std::string name, const Vec3& low, const Vec3& high,
 }
 
 std::vector<Hit> at_every_speed(const Obstacle& obstacle,
-                                const std::vector<Attitude>& attitudes) {
+                                const std::vector<Attitude>& attitudes,
+                                std::span<const double> speeds_m_s) {
     std::vector<Hit> list;
     for (const Attitude& attitude : attitudes) {
-        for (const double speed : kSpeedsMS) {
+        for (const double speed : speeds_m_s) {
             list.push_back({obstacle, attitude, speed});
         }
     }
@@ -171,9 +172,10 @@ std::vector<Solid> kicker_prisms(const Profile& profile, double width_m) {
         const Vec3 flat1 = {x1, 0.0, 0.0};
         const Vec3 high0 = {x0, h0, width_m};
         const Vec3 high1 = {x1, h1, width_m};
-        prisms.emplace_back(prism({flat0, flat1, high1}));
-        // The first segment starts at zero height, so this face is as flat as the other.
-        prisms.emplace_back(prism({flat0, high1, high0}));
+        // Split as the game's mesh is (course_mesh.rs `loft`), on the lower diagonal. One
+        // convex hull over the quad would stand on the higher one.
+        prisms.emplace_back(prism({flat0, flat1, high0}));
+        prisms.emplace_back(prism({flat1, high1, high0}));
     }
     return prisms;
 }
@@ -193,7 +195,7 @@ std::vector<Obstacle> obstacles() {
     };
 }
 
-std::vector<Hit> hits() {
+std::vector<Hit> hits(std::span<const double> speeds_m_s) {
     const std::vector<Attitude> on_slope = {{.name = "level"},
                                             {.name = "nose_down_10", .pitch_deg = -10.0},
                                             {.name = "roll_10", .roll_deg = 10.0}};
@@ -223,7 +225,7 @@ std::vector<Hit> hits() {
             : obstacle.name == "edge"             ? past_edge
             : obstacle.name == "lip"              ? onto_lip
                                                   : on_slope;
-        const std::vector<Hit> added = at_every_speed(obstacle, attitudes);
+        const std::vector<Hit> added = at_every_speed(obstacle, attitudes, speeds_m_s);
         list.insert(list.end(), added.begin(), added.end());
     }
     return list;

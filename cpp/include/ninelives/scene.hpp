@@ -39,8 +39,10 @@ struct ContactSettings {
     double body_friction = 1.0;
     // Fixed solids push this far before the surfaces meet. The ground never does.
     double early_margin_m = 0.0;
-    // MuJoCo's mjENBL_SPECULATIVE: contacts for geoms that would meet within the step.
-    bool speculative = false;
+    // MuJoCo's mjENBL_SPECULATIVE: contacts for geoms that would meet within the step, so
+    // a fast car is stopped at a surface instead of deep inside it
+    // (docs/research/hard-hits.md).
+    bool speculative = true;
 };
 
 struct Scene {

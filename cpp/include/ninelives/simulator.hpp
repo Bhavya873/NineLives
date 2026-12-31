@@ -1,6 +1,7 @@
-// One car on flat ground, with any fixed solids its setup adds: MuJoCo does the rigid bodies, this class applies the game's
-// rules each step in the order of crates/nl-sim/src/world.rs `step_car`. Every vector and
-// quaternion here is in the repo's axes (+X forward, +Y up, +Z right).
+// One car on flat ground, with any fixed solids its setup adds: MuJoCo does the rigid
+// bodies, this class applies the game's rules each step in the order of
+// crates/nl-sim/src/world.rs `step_car`. Every vector and quaternion here is in the repo's
+// axes (+X forward, +Y up, +Z right).
 #pragma once
 
 #include <array>

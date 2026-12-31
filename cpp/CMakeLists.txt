@@ -154,6 +154,11 @@ foreach(name IN ITEMS config actuators trace physics conservation driving batch 
   add_test(NAME ${name} COMMAND test_${name} "${REPO_ROOT}")
 endforeach()
 
+add_executable(test_hard_hits tests/test_hard_hits.cpp)
+target_link_libraries(test_hard_hits PRIVATE ninelives_hard_hits)
+set_target_properties(test_hard_hits PROPERTIES BUILD_RPATH "${MUJOCO_RPATH}")
+add_test(NAME hard_hits COMMAND test_hard_hits "${REPO_ROOT}")
+
 if(NINELIVES_PYTHON)
   execute_process(
     COMMAND "${Python_EXECUTABLE}" -m pybind11 --cmakedir

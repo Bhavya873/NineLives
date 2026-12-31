@@ -1,5 +1,6 @@
-// Runs every hard hit under today's contact settings and under each fix tried, and writes
-// results/hard_hits.json. docs/research/hard-hits.md reads the results.
+// Runs every hard hit under the settings from before and under each fix tried, then the
+// speeds in between under the shipped settings, and writes results/hard_hits.json.
+// docs/research/hard-hits.md reads the results.
 //
 //   build/cpp/hard_hits <repo root>
 #include <cmath>
@@ -54,11 +55,13 @@ SimulatorSetup car_without_air(const std::filesystem::path& repo) {
     return setup;
 }
 
-std::vector<Variant> variants(const SimulatorSetup& today) {
-    std::vector<Variant> list = {{"today", "the shipped settings", today}};
+// The settings from before this list was first run, and each fix applied to them.
+std::vector<Variant> variants(SimulatorSetup before) {
+    before.scene.contact.speculative = false;
+    std::vector<Variant> list = {{"before", "no speculative contacts, 1 step", before}};
     const auto add = [&](const std::string& name, const std::string& change,
                          const auto& apply) {
-        Variant variant{name, change, today};
+        Variant variant{name, change, before};
         apply(variant);
         list.push_back(std::move(variant));
     };
@@ -93,10 +96,33 @@ std::vector<Variant> variants(const SimulatorSetup& today) {
         [](Variant& v) { v.setup.scene.contact.early_margin_m = 0.05; });
     add("margin_20cm", "obstacles push from 0.2 m away",
         [](Variant& v) { v.setup.scene.contact.early_margin_m = 0.2; });
-    add("speculative", "mjENBL_SPECULATIVE",
-        [](Variant& v) { v.setup.scene.contact.speculative = true; });
+    const auto speculative = [](Variant& v) { v.setup.scene.contact.speculative = true; };
+    add("speculative", "mjENBL_SPECULATIVE", speculative);
     add("other_shapes", "boxes for slopes, convex pieces for walls and tables",
         [](Variant& v) { v.form = Form::swapped; });
+    // The fixes that helped on their own, together.
+    const auto progressive = [](Variant& v) {
+        v.setup.scene.contact.body.solimp = {0.1, 0.95, 0.2, 0.5, 2.0};
+    };
+    for (const int steps : {2, 4}) {
+        add("speculative_steps_" + std::to_string(steps),
+            "speculative and " + std::to_string(steps) + " steps", [&](Variant& v) {
+                speculative(v);
+                v.setup.mujoco_steps_per_tick = steps;
+            });
+    }
+    add("speculative_progressive", "speculative and the progressive body", [&](Variant& v) {
+        speculative(v);
+        progressive(v);
+    });
+    add("speculative_margin_5cm", "speculative and the 0.05 m margin", [&](Variant& v) {
+        speculative(v);
+        v.setup.scene.contact.early_margin_m = 0.05;
+    });
+    add("steps_4_progressive", "4 steps and the progressive body", [&](Variant& v) {
+        v.setup.mujoco_steps_per_tick = 4;
+        progressive(v);
+    });
     return list;
 }
 
@@ -175,7 +201,7 @@ std::string variant_json(const Variant& variant, const std::vector<Hit>& hits) {
         passed += result.failed_offsets == 0 ? 1 : 0;
         rows += (rows.empty() ? "" : ",\n") + std::string("    ") + hit_json(hit, result);
     }
-    std::printf("%-20s %3d of %zu hits pass\n", variant.name.c_str(), passed, hits.size());
+    std::printf("%-24s %3d of %zu hits pass\n", variant.name.c_str(), passed, hits.size());
     std::fflush(stdout);
     return "  {\"name\": " + quoted(variant.name) + ", \"change\": " + quoted(variant.change) +
            ",\n   \"settings\": " + settings_json(variant) +
@@ -196,15 +222,20 @@ void write(const std::filesystem::path& path, const std::string& text) {
 }
 
 void report(const std::filesystem::path& repo) {
-    const std::vector<Hit> hits = hard_hits::hits();
+    const SimulatorSetup shipped = car_without_air(repo);
+    const std::vector<Hit> hits = hard_hits::hits(hard_hits::kSpeedsMS);
     std::string runs;
-    for (const Variant& variant : variants(car_without_air(repo))) {
+    for (const Variant& variant : variants(shipped)) {
         runs += (runs.empty() ? "" : ",\n") + variant_json(variant, hits);
     }
+    const std::string between = variant_json(
+        {"shipped_between_speeds", "the shipped settings at the speeds in between", shipped},
+        hard_hits::hits(hard_hits::kBetweenSpeedsMS));
     write(repo / "results/hard_hits.json",
           "{\n \"mujoco\": " + quoted(mj_versionString()) +
               ",\n \"start_offsets\": " + std::to_string(hard_hits::kStartOffsets) +
-              ",\n \"variants\": [\n" + runs + "\n ]\n}\n");
+              ",\n \"variants\": [\n" + runs + "\n ],\n \"between_speeds\":\n" + between +
+              "\n}\n");
 }
 
 }  // namespace
