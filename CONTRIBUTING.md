@@ -19,6 +19,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 - `web/` is the Vite + TypeScript + three.js game.
 - `configs/` holds the TOML configs and `configs/train/*.yaml` PPO settings.
 - `courses/` holds the course JSON.
+- `sql/` holds the queries over the tables of recorded runs.
 - `docs/` holds the decision log, experiment log and design notes.
 
 ## Golden rules
@@ -85,6 +86,10 @@ PYTHONPATH=build/cpp/python python -m ninelives.flight_check
 # record runs as MCAP files and fly one again (docs/recording.md)
 PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --simulator mujoco --record failed
 PYTHONPATH=build/cpp/python python -m ninelives.replay_recording runs/recordings/pd_A_realistic/seed_8.mcap
+# Parquet tables of a batch, the space runs take, and the storage comparison (docs/run-analysis.md)
+PYTHONPATH=build/cpp/python python -m ninelives.run_tables results/mujoco/eval_pd_A_realistic.json
+python -m ninelives.run_space
+PYTHONPATH=build/cpp/python python -m ninelives.measure_run_tables   # results/run_tables.json
 PYTHONPATH=build/cpp/python python -m ninelives.measure_mujoco_batch   # results/mujoco_batch_speed.json
 # throw the car at obstacles (docs/research/hard-hits.md)
 build/cpp/hard_hits .                                                   # results/hard_hits.json

@@ -13,12 +13,14 @@ python -m ninelives.eval --controller pd --stage A --simulator mujoco --record a
 python -m ninelives.eval ... --record failed            # runs that did not succeed
 python -m ninelives.eval ... --record 3,17,40           # these seeds
 python -m ninelives.eval ... --record changed --baseline results/mujoco/eval_pd_A_realistic.json
-python -m ninelives.replay_recording runs/recordings/pd_A_realistic/seed_3.mcap
+python -m ninelives.replay_recording <root>/recordings/pd_A_realistic/seed_3.mcap
 python -m ninelives.measure_recording                   # results/recording_speed.json
 ```
 
-Files go to `--record-dir`, by default `runs/recordings/<controller>_<stage>_<mode>/`
-(git-ignored), one `seed_<n>.mcap` per run. A folder that already holds recordings is
+Files go to `--record-dir`, by default `recordings/<controller>_<stage>_<mode>/` under the
+storage root (`configs/run_storage.toml`; unless set, `runs/` in the main checkout, which all
+git worktrees share), one `seed_<n>.mcap` per run. [run-analysis.md](run-analysis.md) turns
+them into Parquet tables and shows the space they take. A folder that already holds recordings is
 refused, so nothing is overwritten. `changed` keeps the runs whose `success` or
 `crash_cause` differs from the baseline report's, which must be of the same simulator
 (MuJoCo), controller, stage, mode, `widened` setting and seeds. The eval's report is the same with or without recording.

@@ -32,13 +32,9 @@ from typing import Any
 from ninelives.env import performance_cores
 from ninelives.mujoco_batch import mujoco_provenance, run_mujoco_eval
 from ninelives.provenance import provenance
-from ninelives.recording import (
-    DEFAULT_RECORD_ROOT,
-    RecordRequest,
-    RunRecording,
-    parse_choice,
-)
+from ninelives.recording import RecordRequest, RunRecording, parse_choice
 from ninelives.run_files import DEFAULT_POLICY_PATH
+from ninelives.run_storage import load_storage
 from ninelives.sim_config import (
     CARS,
     DEFAULT_CAR,
@@ -170,7 +166,7 @@ def record_request(args: argparse.Namespace) -> RecordRequest | None:
         return None
     directory = args.record_dir
     if directory is None:
-        directory = DEFAULT_RECORD_ROOT / f"{args.controller}_{args.stage}_{args.mode}"
+        directory = load_storage().recordings / f"{args.controller}_{args.stage}_{args.mode}"
     return RecordRequest(parse_choice(args.record), directory, args.baseline)
 
 
@@ -202,7 +198,7 @@ def main(argv: list[str] | None = None) -> None:
         "--record-dir",
         type=Path,
         default=None,
-        help="an empty folder for --record (default: runs/recordings/<run>)",
+        help="an empty folder for --record (default: recordings/<run>, see run_storage.toml)",
     )
     parser.add_argument("--baseline", type=Path, help="the report --record changed compares with")
     args = parser.parse_args(argv)

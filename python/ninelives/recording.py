@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ninelives.sim_config import REPO_ROOT
 from ninelives_sim import text_hash
 
 log = logging.getLogger(__name__)
@@ -22,7 +21,6 @@ SCHEMA_VERSION = "ninelives.recording.v1"
 OUTCOME_CHOICES = ("all", "failed", "changed")
 # What a changed run differs from the baseline's in.
 OUTCOME_FIELDS = ("success", "crash_cause")
-DEFAULT_RECORD_ROOT = REPO_ROOT / "runs" / "recordings"
 
 
 @dataclass

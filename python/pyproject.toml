@@ -29,6 +29,9 @@ tracking = [
 dev = [
     "ninelives[tracking]",
     "cma>=4",
+    # Tables of recorded runs (docs/run-analysis.md): pyarrow writes them, DuckDB queries them.
+    "duckdb>=2",
+    "pyarrow>=26",
     "maturin>=1.15,<2",
     # Reads recorded runs (docs/recording.md): replay_recording and its tests.
     "mcap>=1.7",
