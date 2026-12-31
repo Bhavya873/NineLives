@@ -119,17 +119,39 @@ scripts/check.sh                       # the parts a change since nightly can br
 scripts/check.sh --all                 # every part
 scripts/check.sh --step cpp-sanitize   # one step, with its output as it comes
 scripts/check.sh --affected web/bench  # which parts and jobs a file or folder can break
+scripts/check.sh daily                 # the holes and cpp-memory checks (see Daily below)
 ```
 
 It compares the working tree, uncommitted and untracked files included, with the merge base of `nightly`, and runs at most two parts at once. `NINELIVES_BUILD_DIR` moves the C++ builds and logs (default `build/`). `NINELIVES_VENV` names the venv (default `.venv`); it is only read, and the Rust module is built into `target/pymod`. Set up first: the venv, and `cd web && npm ci`. A failed run ends with each failed step, how to repeat it and its last lines; full logs are in `build/check/`.
 
+Every run first scans for secrets, even when no part is affected. The `python` part also checks types.
+
+**Tools.** `check.sh` fetches basedpyright (and the Node it runs on), gitleaks and osv-scanner into `~/.cache/ninelives-tools`, each checked against a SHA-256 committed in the script, for macOS arm64 and Linux x86_64. Nothing is installed into the venv and nothing needs `sudo`. A download that fails prints `NOT RUN` here and fails on GitHub; a wrong checksum fails everywhere. To update a tool, change its version, URL and both checksums in `tool_release`, taking the checksums from the publisher (the release's checksum file, or PyPI) and comparing them with what you download. Old folders in the cache can be deleted at any time.
+
 A change under `cpp/`, `configs/` or `assets/` also runs the C++ tests plain and sanitized, and again with GCC in Ubuntu (`cpp/linux.Dockerfile`), where GitHub's compiler reports errors Apple clang does not. That needs Docker (`colima start`); if Docker does not answer within 30 seconds, the script prints `NOT RUN` and goes on. On an Apple-silicon Mac the container is arm64 and GitHub's runner is x86-64, so it says nothing about floating-point results.
+
+### Types
+
+`scripts/check.sh --step python-types` runs basedpyright on `python/ninelives` as Python 3.12 on Linux (`[tool.basedpyright]` in `python/pyproject.toml`). The errors that were there when the check was added are in `python/.basedpyright/baseline.json` and pass; a new one fails, and no run rewrites that file. The baseline matches by file, rule and column, not by line, so fixing an old error and adding one of the same rule at the same column of the same file would pass. The compiled modules are typed by the stubs in `python/typings/`, so the result does not depend on whether they are built.
+
+To update the baseline on purpose, after fixing old errors or accepting one that cannot be fixed, run this and commit the file with the reason:
+
+```bash
+node=$(scripts/check.sh --tool-folder node)/nodejs_wheel/bin/node
+"$node" "$(scripts/check.sh --tool-folder basedpyright)/basedpyright/index.js" --project python --pythonpath .venv/bin/python --writebaseline
+```
+
+### Secrets
+
+`scripts/check.sh --step secrets` runs gitleaks on the change's commits (since the merge base of `nightly` here; on GitHub, since what `changes` compares with) and on what is staged, changed or untracked. Ignored files are not scanned. Findings are redacted. With nothing to compare with, as on `main`, the whole history of `HEAD` is scanned.
+
+If it finds a real key, revoke the key first: removing the commit does not take the key back. For a false positive, put `gitleaks:allow` in a comment on that line, or, for a commit already made, add the finding's `Fingerprint` to `.gitleaksignore`.
 
 Browser tests, wasm size, TSan, the flight check, the speed sweep and the Docker images are left to GitHub. Run one by its step name (`--steps` lists them) when your change is likely to break it.
 
 ### Adding a check, a job or a path
 
-- **A check:** write `step_<name>` in `scripts/check.sh`, add the name to `step_names`, and call it in `run_part` if it runs locally. In `ci.yml`, call `scripts/check.sh --step <name>`; setup (installs, `sysctl`) stays in `ci.yml`. In `python/tests/test_check_script.py`, add the command's signature to `SIGNATURES`, and the name to its job in `JOB_STEPS`, or to `LOCAL_ONLY_STEPS` if GitHub does not run it. A C++ step that the container should run too goes into the `CMD` of `cpp/linux.Dockerfile`.
+- **A check:** write `step_<name>` in `scripts/check.sh`, add the name to `step_names`, and call it in `run_part` if it runs locally (or in `run_daily`, with a job in `daily.yml` and the name in `DAILY_STEPS` in the test). In `ci.yml`, call `scripts/check.sh --step <name>`; setup (installs, `sysctl`) stays in `ci.yml`. In `python/tests/test_check_script.py`, add the command's signature to `SIGNATURES`, and the name to its job in `JOB_STEPS`, or to `LOCAL_ONLY_STEPS` if GitHub does not run it. A C++ step that the container should run too goes into the `CMD` of `cpp/linux.Dockerfile`.
 - **A job:** add it to `JOBS` and `ALL_TARGETS` in `check.sh` and to the lines of `targets_for_path` that can break it. In `ci.yml`, give it `needs: changes`, the same `if:` as the other jobs, and an output of `changes`. Add it to `JOBS` in the test.
 - **A path:** add a line to `targets_for_path`, above any wider line that would match first, and a case to the test. Narrow it only after finding every reader of the folder: tests, `include_str!`, web imports and Dockerfile `COPY` lines. A path that is not listed runs everything.
 
@@ -147,6 +169,14 @@ Seconds of wall time on the 8-core Mac, warm (every build already done once), on
 
 The aims on a warm, idle Mac are 3 minutes for web, 8 for python or cpp and 12 for `--all`. Under this load web, cpp and `--all` were within them and **python was over** (8.5 minutes, nearly all of it pytest). clippy, cargo test, pytest and ctest stay local whatever they take.
 
+The type, secret and daily checks were measured later, on the same Mac, one run each:
+
+| Step | Seconds | Load | Limit | Notes |
+|---|---|---|---|---|
+| python-types | 10 (15 inside `--all`) | 19 | 30 | tools already fetched |
+| secrets | 1 | 18 | 10 | one change; the whole history (785 commits) took 49 |
+| daily | 62 | 18 | 900 | holes, and the sanitizer tests built from nothing |
+
 On GitHub, in minutes. Jobs now skip when a change cannot break them.
 
 | Job | Before | After |
@@ -156,12 +186,35 @@ On GitHub, in minutes. Jobs now skip when a change cannot break them.
 | mujoco | not known yet | not known yet |
 | web | 19 to 35 | not known yet |
 | docker | 10 to 12 | not known yet |
+| secrets | new | not known yet |
+| Daily: holes | new | not known yet |
+| Daily: cpp-memory | new | not known yet |
 
 ## GitHub's tests
 
 `.github/workflows/ci.yml` runs on pull requests and on pushes to `main` and `nightly`. A newer commit cancels the older run of a pull request. On `nightly` the run in progress finishes and only the newest commit waits; on `main` every commit is run.
 
-A first job, `changes`, reads the table in `scripts/check.sh` and each other job runs only if the change can break it. `main` runs every job. A pull request is compared with its merge base, and `nightly` with its last commit whose CI passed. A job skips only on an exact `false` from a `changes` job that passed, and a skipped job counts as passed. The `mujoco` job runs all of `python/tests` with `NINELIVES_REQUIRE_MODULES=1`: pytest then stops if `ninelives_mujoco`, `mcap_protobuf` or `mlflow` cannot be imported, where without it their tests skip.
+The `secrets` job is never skipped. A first job, `changes`, reads the table in `scripts/check.sh` and each other job runs only if the change can break it. `main` runs every job. A pull request is compared with its merge base, and `nightly` with its last commit whose CI passed. A job skips only on an exact `false` from a `changes` job that passed, and a skipped job counts as passed. The `mujoco` job runs all of `python/tests` with `NINELIVES_REQUIRE_MODULES=1`: pytest then stops if `ninelives_mujoco`, `mcap_protobuf` or `mlflow` cannot be imported, where without it their tests skip.
+
+### Daily
+
+`.github/workflows/daily.yml` holds two checks that are not run on every change:
+
+- **holes:** osv-scanner looks up every package in `Cargo.lock`, `python/requirements-dev.lock` and `web/package-lock.json` on osv.dev.
+- **cpp-memory:** the C++ tests under AddressSanitizer and UndefinedBehaviorSanitizer, with `NINELIVES_TEST_SEED` set to the UTC date, so that `test_batch.cpp` drops the car differently each day. Unset, the seed is 0, the drops every other run uses.
+
+GitHub runs schedules only from `main`, so a push to `nightly` starts it. Each job does nothing if it has already passed that day, so the day's first push runs it and a failure runs again at each push until it is fixed. No push means no run.
+
+**Reading a failure.** It shows as a failed run named `Daily` on the `nightly` commit (the repository's Actions tab). Open the failed job's log.
+
+- `holes` lists each advisory with its package and fixed version. Update the lock file to a fixed version if every check still passes. Otherwise add it to `osv-scanner.toml` with its `id`, a `reason` and an `effectiveUntil` date at most 30 days away; a test refuses any other shape, and after that date the advisory fails the check again. To repeat: `scripts/check.sh --step holes`.
+- `cpp-memory` prints the seed before the tests and in a failure. Repeat it with `NINELIVES_TEST_SEED=<seed> scripts/check.sh --step cpp-sanitize`. A seed that breaks a limit is a finding: fix the cause, not the limit.
+
+`scripts/check.sh daily` runs both here, with today's seed unless one is set.
+
+**Updating a Python pin** in the lock: the command at the top of `python/requirements-dev.lock` also reads download.pytorch.org. To move only a few pins, edit them by hand, then install the lock into a throwaway venv and run the tests in it.
+
+**`web/package.json` `overrides`:** `minimatch` is forced to 11, which ESLint does not yet ask for, because no 10.x release fixes its advisories. Remove the override when ESLint moves to 11.
 
 ### The flight check
 

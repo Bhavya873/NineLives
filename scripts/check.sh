@@ -8,12 +8,14 @@ usage() {
   cat <<'EOF'
 Usage: scripts/check.sh                  run the parts a change since nightly can break
        scripts/check.sh --all            run every part
+       scripts/check.sh daily            run the two checks that GitHub runs once a day
        scripts/check.sh --step NAME      run one step
        scripts/check.sh --steps          list the step names
        scripts/check.sh --affected PATH  list the parts and jobs these files or folders can break
        scripts/check.sh --github-jobs    tell GitHub which jobs to run
+       scripts/check.sh --tool-folder NAME  print where a pinned tool is kept
 NINELIVES_VENV names the Python venv (default: .venv), NINELIVES_BUILD_DIR the folder for
-C++ builds and logs (default: build).
+C++ builds and logs (default: build), NINELIVES_TEST_SEED the C++ tests' seeded drops.
 EOF
 }
 
@@ -36,6 +38,7 @@ PYTHON_PATH="$REPO/$MODULE_DIR/mod:$BUILD_DIR/cpp/python:$REPO/python"
 LINUX_IMAGE="ninelives-cpp-linux"
 SUMMARY_LIMIT=6000
 DOCKER_WAIT_S=${NINELIVES_DOCKER_WAIT_S:-30}
+TOOLS_DIR="$HOME/.cache/ninelives-tools"
 
 PARTS="rust python web cpp"
 JOBS="rust python mujoco web docker"
@@ -193,16 +196,115 @@ github_jobs() {
   done
 }
 
+# ---- Pinned tools ------------------------------------------------------------------------
+
+# Prints "VERSION SHA-256 URL" of a tool for this machine. CONTRIBUTING.md says how to update.
+tool_release() {
+  local machine platform
+  machine="$(uname -s)-$(uname -m)"
+  case $machine in
+    Darwin-arm64) platform=macos ;;
+    Linux-x86_64) platform=linux ;;
+    *) die "no pinned tools for $machine; macOS arm64 and Linux x86_64 have them" ;;
+  esac
+  local gitleaks="https://github.com/gitleaks/gitleaks/releases/download/v8.30.1"
+  local osv="https://github.com/google/osv-scanner/releases/download/v2.8.1"
+  local pypi="https://files.pythonhosted.org/packages"
+  case $1-$platform in
+    gitleaks-macos)
+      echo "8.30.1 b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5" \
+        "$gitleaks/gitleaks_8.30.1_darwin_arm64.tar.gz" ;;
+    gitleaks-linux)
+      echo "8.30.1 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb" \
+        "$gitleaks/gitleaks_8.30.1_linux_x64.tar.gz" ;;
+    osv-scanner-macos)
+      echo "2.8.1 93c32a5854767fe0d99a5065ee082d9d9f62a20499b3dae2d0d7d21e62d84fe5" \
+        "$osv/osv-scanner_darwin_arm64" ;;
+    osv-scanner-linux)
+      echo "2.8.1 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f" \
+        "$osv/osv-scanner_linux_amd64" ;;
+    basedpyright-*)
+      echo "1.40.3 ead5357f9b30f372479ef0f281d2cd386275a109d14f3ed1bfafff37dd5ed718" \
+        "$pypi/95/53/2dcb03b2e94448588a1df2c37538426b543478c195d9a6e5814bd03375da/basedpyright-1.40.3-py3-none-any.whl" ;;
+    node-macos)
+      echo "24.19.0 e12cbfd69089504e42fb14194ce734a9dcf3eb38c820ca63dd511d36fb964e9c" \
+        "$pypi/8c/52/0774b52c7be8151ad9d5aff44edc100c3f13d6d8eb3765f63ffa40e69fe8/nodejs_wheel_binaries-24.19.0-py2.py3-none-macosx_13_0_arm64.whl" ;;
+    node-linux)
+      echo "24.19.0 4196a947bcc883f2003ab101762d729f3e99b5e86b75bd09151563403e2eceb8" \
+        "$pypi/f4/89/6631d0982353da1bb7bc00bb1988f702822c62b42634f57999ee53b5c337/nodejs_wheel_binaries-24.19.0-py2.py3-none-manylinux_2_28_x86_64.whl" ;;
+    *) die "unknown tool '$1'" ;;
+  esac
+}
+
+# The folder a tool is kept in. It names the checksum, so a new pin is never met by an old copy.
+tool_folder() {
+  local release version sha url
+  release=$(tool_release "$1") || exit
+  read -r version sha url <<<"$release"
+  echo "$TOOLS_DIR/$1-$version-${sha:0:12}"
+}
+
+# Unpacks a checked download into a folder.
+unpack_tool() {
+  local tool=$1 download=$2 folder=$3
+  mkdir "$folder"
+  case $download in
+    *.tar.gz) tar -xzf "$download" -C "$folder" ;;
+    *.whl)
+      require_venv
+      "$VENV/bin/pip" install -q --disable-pip-version-check --no-deps --no-index \
+        --target "$folder" "$download"
+      ;;
+    *)
+      cp "$download" "$folder/$tool"
+      chmod +x "$folder/$tool"
+      ;;
+  esac
+}
+
+# Fetches a pinned tool for a step, unless it is there, and sets TOOL_DIR to its folder.
+# A failed download ends the step: NOT RUN on this machine, a failure on GitHub.
+install_tool() {
+  local tool=$1 step=$2 release version sha url download staged actual
+  TOOL_DIR=$(tool_folder "$tool") || exit
+  if [ -d "$TOOL_DIR" ]; then
+    return 0
+  fi
+  release=$(tool_release "$tool") || exit
+  read -r version sha url <<<"$release"
+  mkdir -p "$TOOLS_DIR" "$LOG_DIR"
+  FETCH_DIR=$(mktemp -d "$TOOLS_DIR/.fetch.XXXXXX")
+  trap 'rm -rf "$FETCH_DIR"' EXIT
+  download="$FETCH_DIR/${url##*/}"
+  if ! curl -fsSL --retry 2 --connect-timeout 20 --max-time 600 -o "$download" "$url"; then
+    [ -z "${GITHUB_ACTIONS:-}" ] || die "could not download $url"
+    echo "NOT RUN $step: could not download $url" | tee "$LOG_DIR/$step.notrun"
+    exit 0
+  fi
+  actual=$(shasum -a 256 "$download" | cut -d ' ' -f 1)
+  [ "$actual" = "$sha" ] ||
+    die "wrong checksum for $url: expected $sha, got $actual. Nothing was kept."
+  # Parts and worktrees can fetch at once. The folder appears whole, by one rename; a run that
+  # loses the race leaves a spare copy inside the winner's folder, which does no harm.
+  staged="$FETCH_DIR/unpacked"
+  unpack_tool "$tool" "$download" "$staged"
+  mv "$staged" "$TOOL_DIR" 2>/dev/null || [ -d "$TOOL_DIR" ] || die "cannot create $TOOL_DIR"
+  rm -rf "$FETCH_DIR"
+  trap - EXIT
+}
+
 # ---- The steps ---------------------------------------------------------------------------
 
 step_names() {
   cat <<'EOF'
+secrets
 rust-format
 rust-clippy
 rust-test
 rust-speed-sweep
 python-module
 python-ruff
+python-types
 python-pytest
 mujoco-pytest
 flight-check
@@ -211,6 +313,8 @@ cpp-test
 cpp-sanitize
 cpp-tsan
 cpp-linux
+cpp-memory
+holes
 web-lint
 web-wasm
 web-test-wasm
@@ -218,6 +322,60 @@ web-build
 web-e2e
 web-wasm-size
 EOF
+}
+
+# The commit the working tree is compared with on this machine. Empty if there is none.
+local_base() {
+  git merge-base HEAD nightly 2>/dev/null || git merge-base HEAD origin/nightly 2>/dev/null || true
+}
+
+# A commit of the index, and on it a commit of the working tree with its untracked files, so one
+# scan of commits also covers what is not committed. Both go into a throwaway index and object
+# folder in $1: the repository's own are only read. Prints the second commit.
+snapshot_commit() {
+  local scratch=$1 index staged tree
+  index=$(git rev-parse --git-path index)
+  if [ -f "$index" ]; then
+    cp -p "$index" "$scratch/index" # Git trusts file times against the index time.
+  fi
+  export GIT_INDEX_FILE="$scratch/index"
+  export GIT_AUTHOR_NAME=check GIT_AUTHOR_EMAIL=check@localhost
+  export GIT_COMMITTER_NAME=check GIT_COMMITTER_EMAIL=check@localhost
+  tree=$(git write-tree)
+  staged=$(git commit-tree "$tree" -p HEAD -m staged)
+  git add -A
+  tree=$(git write-tree)
+  git commit-tree "$tree" -p "$staged" -m uncommitted
+}
+
+# Scans the change for keys and passwords: its commits, and what is staged, changed or
+# untracked. Without a commit to compare with, the whole history of HEAD is scanned.
+step_secrets() {
+  local base snapshot range objects output status=0
+  if [ -n "${GITHUB_EVENT_NAME:-}" ]; then
+    base=$(github_base)
+  else
+    base=$(local_base)
+  fi
+  install_tool gitleaks secrets
+  objects=$(cd "$(git rev-parse --git-path objects)" && pwd)
+  SCRATCH_DIR=$(mktemp -d)
+  trap 'rm -rf "$SCRATCH_DIR"' EXIT
+  mkdir "$SCRATCH_DIR/objects"
+  export GIT_OBJECT_DIRECTORY="$SCRATCH_DIR/objects" GIT_ALTERNATE_OBJECT_DIRECTORIES="$objects"
+  # In a subshell, so that the throwaway index stays out of this one.
+  snapshot=$(snapshot_commit "$SCRATCH_DIR")
+  range="${base:+$base..}$snapshot"
+  echo "scanning $range"
+  # A merge shows no diff by default, which would hide a key added while resolving a conflict.
+  output=$("$TOOL_DIR/gitleaks" git --redact --verbose --no-banner --no-color \
+    --log-opts="--diff-merges=first-parent $range" . 2>&1) || status=$?
+  echo "$output"
+  [ "$status" -eq 0 ] || exit "$status"
+  # gitleaks reports no leaks and succeeds when the `git log` it reads from failed.
+  if grep -q ' ERR ' <<<"$output"; then
+    die "gitleaks could not read the change, so it was not scanned; see above"
+  fi
 }
 
 require_venv() {
@@ -281,6 +439,19 @@ step_python_ruff() {
   "$VENV/bin/ruff" format --check python
 }
 
+# Types of python/ninelives (python/pyproject.toml). Errors in python/.basedpyright/baseline.json
+# pass, new ones fail, and no run rewrites that file. The Node is pinned too, so the machine's
+# does not matter.
+step_python_types() {
+  require_venv
+  local node
+  install_tool node python-types
+  node="$TOOL_DIR/nodejs_wheel/bin/node"
+  install_tool basedpyright python-types
+  "$node" "$TOOL_DIR/basedpyright/index.js" --project python --pythonpath "$VENV/bin/python" \
+    --baselinemode=discard
+}
+
 # Without the C++ module the tests that need it skip.
 step_python_pytest() {
   require_venv
@@ -326,6 +497,35 @@ step_cpp_tsan() {
   cpp_tree "$BUILD_DIR/cpp-tsan" -DNINELIVES_TSAN=ON -DNINELIVES_PYTHON=OFF \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo
   ctest --test-dir "$BUILD_DIR/cpp-tsan" --output-on-failure
+}
+
+# The seed of the day's C++ tests: today's date in UTC, unless one is given.
+daily_seed() {
+  echo "${NINELIVES_TEST_SEED:-$(date -u +%Y%m%d)}"
+}
+
+# The sanitizer tests with other violent drops each day (cpp/tests/test_batch.cpp), to reach
+# memory errors that a fixed set of drops never does.
+step_cpp_memory() {
+  local seed
+  seed=$(daily_seed)
+  echo "NINELIVES_TEST_SEED=$seed; repeat: NINELIVES_TEST_SEED=$seed $SELF --step cpp-sanitize"
+  NINELIVES_TEST_SEED=$seed step_cpp_sanitize
+}
+
+# Known holes in the locked packages. osv-scanner.toml lists what is ignored, until when and why.
+step_holes() {
+  local output status=0
+  install_tool osv-scanner holes
+  output=$("$TOOL_DIR/osv-scanner" scan source --config osv-scanner.toml --no-resolve \
+    -L Cargo.lock -L requirements.txt:python/requirements-dev.lock \
+    -L web/package-lock.json 2>&1) || status=$?
+  echo "$output"
+  [ "$status" -eq 0 ] || exit "$status"
+  # The scanner passes a file it can read no package from, if it can read the others.
+  if grep -q 'file and found 0 packages' <<<"$output"; then
+    die "a lock file holds no packages that can be scanned; see above"
+  fi
 }
 
 # Whether the Docker daemon answers within DOCKER_WAIT_S; a hung one would otherwise hang the
@@ -431,6 +631,7 @@ run_part() {
       ;;
     python)
       logged_step python-ruff
+      logged_step python-types
       logged_step python-module
       logged_step mujoco-pytest --after "cpp-build python-module"
       ;;
@@ -454,16 +655,16 @@ log_tail() {
   tail -n 25 "$1" | tail -c "$2"
 }
 
-# Everything after the steps have run. The whole of it stays within SUMMARY_LIMIT.
+# Everything after the steps have run, with a note on what the run left out. The whole of it
+# stays within SUMMARY_LIMIT.
 summary() {
-  local ending name needed step command repeat count=0 room
+  local note=$1 ending name needed step command repeat count=0 room
   ending=$(
     cat "$LOG_DIR"/*.notrun 2>/dev/null || true
     if [ -s "$LOG_DIR/skipped" ]; then
       echo "Not run after a failure: $(tr '\n' ';' <"$LOG_DIR/skipped")"
     fi
-    echo "Left to GitHub: browser tests (web-e2e), wasm size (web-wasm-size), TSan (cpp-tsan)," \
-      "flight check (flight-check), speed sweep (rust-speed-sweep) and the Docker images."
+    echo "$note"
   )
   if [ ! -s "$LOG_DIR/failed" ]; then
     printf '%s\nAll steps that ran passed.\n' "$ending"
@@ -472,6 +673,9 @@ summary() {
   repeat="$SELF --step"
   if [ -n "${NINELIVES_VENV:-}" ]; then
     repeat="NINELIVES_VENV=$NINELIVES_VENV $repeat"
+  fi
+  if [ -n "${NINELIVES_TEST_SEED:-}" ]; then
+    repeat="NINELIVES_TEST_SEED=$NINELIVES_TEST_SEED $repeat"
   fi
   count=$(wc -l <"$LOG_DIR/failed")
   # Each failure gets an equal share of what the fixed lines leave, less its own headings.
@@ -493,27 +697,42 @@ summary() {
   return 1
 }
 
-# Runs the given parts, two at once at most.
-run_parts() {
-  local parts=$1
+start_logs() {
   rm -rf "$LOG_DIR"
   mkdir -p "$LOG_DIR"
+}
+
+# Scans for secrets, then runs the given parts, two at once at most.
+run_parts() {
+  local parts=$1
+  start_logs
+  logged_step secrets
   # The python and cpp parts share build/cpp, so it is built once, before either starts.
   case " $parts " in
     *" python "* | *" cpp "*) logged_step cpp-build ;;
   esac
   # A part records its own failures; a status from xargs means a part itself broke.
   # shellcheck disable=SC2086
-  if ! printf '%s\n' $parts | xargs -n 1 -P 2 bash "$SELF" --part; then
+  if [ -n "$parts" ] && ! printf '%s\n' $parts | xargs -n 1 -P 2 bash "$SELF" --part; then
     die "a part stopped early; see the lines above"
   fi
-  summary
+  summary "Left to GitHub: browser tests (web-e2e), wasm size (web-wasm-size), TSan (cpp-tsan),\
+ flight check (flight-check), speed sweep (rust-speed-sweep) and the Docker images."
+}
+
+# The checks of .github/workflows/daily.yml, one after the other.
+run_daily() {
+  NINELIVES_TEST_SEED=$(daily_seed)
+  export NINELIVES_TEST_SEED
+  start_logs
+  logged_step holes
+  logged_step cpp-memory
+  summary ""
 }
 
 changed_parts() {
   local base targets
-  base=$(git merge-base HEAD nightly 2>/dev/null) ||
-    base=$(git merge-base HEAD origin/nightly 2>/dev/null) || base=""
+  base=$(local_base)
   if [ -z "$base" ]; then
     echo "No nightly branch to compare with: running every part." >&2
     echo "$PARTS"
@@ -532,12 +751,13 @@ main() {
       parts=$(changed_parts)
       if [ -z "$parts" ]; then
         echo "Nothing changed that a local part checks. Use --all to run every part."
-        return 0
+      else
+        echo "Parts: $parts"
       fi
-      echo "Parts: $parts"
       run_parts "$parts"
       ;;
     --all) run_parts "$PARTS" ;;
+    daily) run_daily ;;
     --step)
       [ $# -eq 2 ] || die "--step takes one step name"
       mkdir -p "$LOG_DIR"
@@ -556,6 +776,10 @@ main() {
       print_affected "$@"
       ;;
     --github-jobs) github_jobs ;;
+    --tool-folder)
+      [ $# -eq 2 ] || die "--tool-folder takes one tool name"
+      tool_folder "$2"
+      ;;
     -h | --help) usage ;;
     *)
       usage >&2

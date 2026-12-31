@@ -74,3 +74,16 @@ testpaths = ["tests"]
 # Import ninelives from this folder even when the editable install's .pth file is
 # skipped (macOS hides .pth files in iCloud-synced folders, and Python 3.12 ignores them).
 pythonpath = ["."]
+
+# scripts/check.sh --step python-types. Errors in .basedpyright/baseline.json pass; new ones
+# fail (CONTRIBUTING.md says how to update it). The version and platform are GitHub's.
+[tool.basedpyright]
+include = ["ninelives"]
+pythonVersion = "3.12"
+pythonPlatform = "Linux"
+typeCheckingMode = "standard"
+failOnWarnings = true
+# The compiled modules, which may or may not be built (typings/).
+stubPath = "typings"
+# Would warn, only where a compiled module is not built, that it has stubs and no source.
+reportMissingModuleSource = "none"

@@ -1,0 +1,78 @@
+# The checks that are not run on every change: known holes in the locked packages, and the C++
+# tests under the sanitizers with the day's seed. `scripts/check.sh daily` runs both here.
+# GitHub runs schedules only from the default branch, so pushes to nightly start this: each job
+# runs until it has passed once that day (UTC), and no push means no run.
+name: Daily
+
+on:
+  push:
+    branches: [nightly]
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  holes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Today's date
+        id: today
+        run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+      # The entry is saved when the job ends, and only if the job passed.
+      - name: Has it passed today?
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .daily-passed
+          key: daily-holes-${{ steps.today.outputs.date }}
+      - uses: actions/checkout@v4
+        if: steps.passed.outputs.cache-hit != 'true'
+      - name: Known holes in the locked packages
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: scripts/check.sh --step holes
+      # After the checkout, which empties the folder.
+      - name: Mark the day as passed
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: touch .daily-passed
+
+  cpp-memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Today's date
+        id: today
+        run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+      - name: Has it passed today?
+        id: passed
+        uses: actions/cache@v4
+        with:
+          path: .daily-passed
+          key: daily-cpp-memory-${{ steps.today.outputs.date }}
+      - uses: actions/checkout@v4
+        if: steps.passed.outputs.cache-hit != 'true'
+      - uses: actions/setup-python@v5
+        if: steps.passed.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: python/requirements-dev.lock
+      - name: Install MuJoCo at the locked version
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install "$(grep -x 'mujoco==.*' python/requirements-dev.lock)"
+      - name: Install protobuf and zstd (the recorder, docs/recording.md)
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libprotobuf-dev protobuf-compiler libzstd-dev
+      - name: Sanitizer tests with the day's seed
+        if: steps.passed.outputs.cache-hit != 'true'
+        env:
+          NINELIVES_TEST_SEED: ${{ steps.today.outputs.date }}
+        run: scripts/check.sh --step cpp-memory
+      - name: Mark the day as passed
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: touch .daily-passed
