@@ -559,8 +559,8 @@ impl NozzleConfig {
         if self.position_m.iter().any(|value| !value.is_finite()) {
             return Err(self.bad_value("position_m", "every number must be finite"));
         }
-        if !self.max_force_n.is_finite() || self.max_force_n <= 0.0 {
-            return Err(self.bad_value("max_force_n", "must be a finite number above zero"));
+        if !self.max_force_n.is_finite() || self.max_force_n < 0.0 {
+            return Err(self.bad_value("max_force_n", "must be a finite number, zero or more"));
         }
         Ok(())
     }
@@ -707,11 +707,26 @@ mod tests {
 
     #[test]
     fn a_bad_nozzle_force_names_the_nozzle() {
-        let broken = DEFAULT_VEHICLE_TOML.replacen("max_force_n = 8000.0", "max_force_n = 0.0", 1);
+        for bad in ["-1.0", "inf", "nan"] {
+            let broken = DEFAULT_VEHICLE_TOML.replacen(
+                "max_force_n = 8000.0",
+                &format!("max_force_n = {bad}"),
+                1,
+            );
 
-        let error = VehicleConfig::from_toml_str(&broken).unwrap_err();
+            let error = VehicleConfig::from_toml_str(&broken).unwrap_err();
 
-        assert!(error.to_string().contains("B_L"), "{error}");
+            assert!(error.to_string().contains("B_L"), "{bad}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_nozzle_may_be_absent_with_zero_force() {
+        let toml = DEFAULT_VEHICLE_TOML.replacen("max_force_n = 8000.0", "max_force_n = 0.0", 1);
+
+        let config = VehicleConfig::from_toml_str(&toml).unwrap();
+
+        assert_eq!(config.thrusters.nozzles[8].max_force_n, 0.0);
     }
 
     #[test]

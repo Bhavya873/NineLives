@@ -7,6 +7,7 @@ crates/nl-py/src/config.rs).
 
 import json
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 # python/ninelives/sim_config.py -> the repo root is three levels up.
@@ -15,6 +16,38 @@ CONFIGS_DIR = REPO_ROOT / "configs"
 # The physics a batch of training or eval cars can run on: the game's Rapier, or MuJoCo
 # (ADR-004).
 SIMULATORS = ("rapier", "mujoco")
+
+
+@dataclass(frozen=True)
+class CarFiles:
+    """The files that make one car: its vehicle and modes configs and its URDF."""
+
+    vehicle: Path
+    modes: Path
+    urdf: Path
+
+
+DEFAULT_CAR = "current"
+# "reported" is built from published figures (docs/reported-car.md).
+CARS = {
+    DEFAULT_CAR: CarFiles(
+        CONFIGS_DIR / "vehicle.toml",
+        CONFIGS_DIR / "modes.toml",
+        REPO_ROOT / "assets" / "car" / "car.urdf",
+    ),
+    "reported": CarFiles(
+        CONFIGS_DIR / "vehicle_reported.toml",
+        CONFIGS_DIR / "modes_reported.toml",
+        REPO_ROOT / "assets" / "car" / "car_reported.urdf",
+    ),
+}
+
+
+def car_files(car: str) -> CarFiles:
+    """The files of the car named `car`."""
+    if car not in CARS:
+        raise ValueError(f"car must be one of {tuple(CARS)}, not {car!r}")
+    return CARS[car]
 
 
 def load_sim_config(
@@ -28,6 +61,7 @@ def load_sim_config(
     randomize_share: float = 1.0,
     widened: bool = True,
     change: dict[str, float] | None = None,
+    car: str = DEFAULT_CAR,
 ) -> str:
     """The sim config JSON for `mode` ("realistic" or "arcade") and `stage`; `randomize`
     turns on SPEC §9.8 domain randomization for BatchedSim episodes (training only);
@@ -41,15 +75,17 @@ def load_sim_config(
     `widened=False` turns scenarios.toml's `[widening]` off: the Stage A and F draws every
     result before the widening was made with; `change` (e.g. `{"mass_factor": 1.2}`, MuJoCo
     eval only, not with `randomize`) makes one fixed change to the plain car: see
-    `nl_sim::randomization::CarChange`."""
+    `nl_sim::randomization::CarChange`. `car` picks the vehicle and modes configs
+    (`CARS`)."""
     if not CONFIGS_DIR.is_dir():
         raise FileNotFoundError(
             f"configs folder not found at {CONFIGS_DIR}: install ninelives from the repo "
             "checkout with `pip install -e python` so it can find configs/*.toml"
         )
+    files = car_files(car)
     config = {
-        "vehicle_toml": (CONFIGS_DIR / "vehicle.toml").read_text(),
-        "modes_toml": (CONFIGS_DIR / "modes.toml").read_text(),
+        "vehicle_toml": files.vehicle.read_text(),
+        "modes_toml": files.modes.read_text(),
         "scenarios_toml": scenarios_text(widened),
         "reward_toml": override_reward_weights(
             (CONFIGS_DIR / "reward.toml").read_text(), reward_overrides or {}

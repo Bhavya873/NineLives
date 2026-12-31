@@ -39,9 +39,16 @@ void names_the_field_of_a_bad_value(const std::string& repo) {
     rejects("radius_m = 0.34\n", "", "wheels.radius_m is missing");
     rejects("radius_m = 0.34", "radius_m = \"big\"", "wheels.radius_m must be a number");
     rejects("name = \"L_FL\"", "name = \"L_FR\"", "nozzles[0].name");
+    rejects("max_force_n = 8000.0", "max_force_n = -1.0", "max_force_n must be zero or more");
     rejects("side_friction_stiffness = 1.0", "side_friction_stiffness = 0.5",
             "side_friction_stiffness");
     rejects("bump_stop_start_m = 0.14", "bump_stop_start_m = 0.3", "bump_stop_start_m");
+}
+
+void reads_a_nozzle_with_no_force(const std::string& repo) {
+    const auto vehicle = parse_vehicle_config(
+        check::replaced(vehicle_toml(repo), "max_force_n = 8000.0", "max_force_n = 0.0"));
+    check::near(vehicle.thrusters.max_force_n[8], 0.0, 0.0, "B_L force");
 }
 
 void refuses_toml_it_does_not_know(const std::string&) {
@@ -79,6 +86,7 @@ int main(int argc, char** argv) {
     return check::run(argc, argv,
                       {{"reads the repo configs", reads_the_repo_configs},
                        {"names the field of a bad value", names_the_field_of_a_bad_value},
+                       {"reads a nozzle with no force", reads_a_nozzle_with_no_force},
                        {"refuses TOML it does not know", refuses_toml_it_does_not_know},
                        {"refuses unknown preset names", refuses_unknown_preset_names},
                        {"refuses a URDF that does not fit the config",

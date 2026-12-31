@@ -6,6 +6,7 @@ Start with `../SPEC.md` (what to build) and `DECISIONS.md` (why it changed). Eve
 - `DECISIONS.md`: one row per decision, newest at the bottom. A change to the golden trace needs a row here.
 - `EXPERIMENTS.md`: every training run and eval round, with the config, seed and result files in `../results/`.
 - `TECHNICAL.md`: how the system is built and where the code lives.
+- `reported-car.md`: the second car, from published figures: every value, its source and confidence, and which figures cannot all be true.
 - `recording.md`: eval runs recorded as MCAP files: topics, commands, versioning and cost.
 - `run-analysis.md`: recorded runs as Parquet tables, the SQL over them, and the space they take.
 - `TRAINING.md`: how to train, resume and inspect a policy on your own machine.

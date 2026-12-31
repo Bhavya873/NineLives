@@ -15,7 +15,7 @@ from typing import Any
 import numpy as np
 
 from ninelives.recording import RunRecording
-from ninelives.sim_config import REPO_ROOT
+from ninelives.sim_config import DEFAULT_CAR, car_files
 from ninelives_sim import (
     MujocoEpisodes,
     MujocoEval,
@@ -53,19 +53,19 @@ def load_mujoco_module() -> ModuleType:
     return ninelives_mujoco
 
 
-def car_urdf() -> str:
+def car_urdf(car: str = DEFAULT_CAR) -> str:
     """The car model the C++ simulator loads."""
-    return (REPO_ROOT / "assets" / "car" / "car.urdf").read_text()
+    return car_files(car).urdf.read_text()
 
 
 class MujocoCars:
     """The C++ cars and the array their state comes back in."""
 
-    def __init__(self, cars: int, config_json: str, threads: int) -> None:
+    def __init__(self, cars: int, config_json: str, threads: int, car: str = DEFAULT_CAR) -> None:
         self.module = load_mujoco_module()
         config = json.loads(config_json)
         self.batch = self.module.Batch(
-            urdf=car_urdf(),
+            urdf=car_urdf(car),
             vehicle_toml=config["vehicle_toml"],
             modes_toml=config["modes_toml"],
             scenarios_toml=config["scenarios_toml"],
@@ -148,11 +148,13 @@ def run_mujoco_eval(
     *,
     threads: int,
     recording: RunRecording | None = None,
+    car: str = DEFAULT_CAR,
 ) -> str:
     """`ninelives_sim.run_eval` on MuJoCo: the same report, as JSON. With `recording`,
-    also writes its runs; if that fails, this raises and returns no report."""
+    also writes its runs; if that fails, this raises and returns no report. `car` names
+    the URDF and must be the car `config_json` was built for."""
     flights = MujocoEval(controller, config_json, episodes, first_seed, policy_json)
-    cars = MujocoCars(episodes, config_json, threads)
+    cars = MujocoCars(episodes, config_json, threads, car)
     cars.place(flights)
     recorder = None if recording is None else recording.open(cars.module, cars.batch)
     cars.fly(flights, recorder)
@@ -162,12 +164,12 @@ def run_mujoco_eval(
     return report
 
 
-def mujoco_provenance() -> dict[str, str]:
+def mujoco_provenance(car: str = DEFAULT_CAR) -> dict[str, str]:
     """What a MuJoCo result must record besides the Rapier one's hashes."""
     import mujoco
 
     return {
         "simulator": "mujoco",
         "mujoco_version": mujoco.__version__,
-        "car_model_hash": text_hash([car_urdf()]),
+        "car_model_hash": text_hash([car_urdf(car)]),
     }

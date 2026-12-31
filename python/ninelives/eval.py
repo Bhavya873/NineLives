@@ -6,6 +6,9 @@
 
 With `--simulator mujoco --dr` the episodes draw the same cars with calm wind.
 
+`--car reported` flies the car built from published figures (docs/reported-car.md), on
+MuJoCo only, without `--dr` or `--record`; its files are named `..._reported.*`.
+
 Episodes run in Rust (`ninelives_sim.run_eval`, the same code as the Rust eval runner),
 so the numbers match it exactly; with `--simulator mujoco` the same rules and controllers
 fly cars MuJoCo moves (`ninelives.mujoco_batch`).
@@ -32,7 +35,14 @@ from ninelives.provenance import provenance
 from ninelives.recording import RecordRequest, RunRecording, parse_choice
 from ninelives.run_files import DEFAULT_POLICY_PATH
 from ninelives.run_storage import load_storage
-from ninelives.sim_config import REPO_ROOT, SIMULATORS, load_sim_config
+from ninelives.sim_config import (
+    CARS,
+    DEFAULT_CAR,
+    REPO_ROOT,
+    SIMULATORS,
+    car_files,
+    load_sim_config,
+)
 from ninelives.train_config import STAGE_NAMES
 from ninelives_sim import run_eval
 
@@ -54,6 +64,7 @@ def evaluate(
     widened: bool = True,
     simulator: str = "rapier",
     record: RecordRequest | None = None,
+    car: str = DEFAULT_CAR,
 ) -> dict[str, Any]:
     """The eval report: settings, the SPEC §10 summary and every episode's row.
     `policy` is the exported policy file the AI and Hybrid controllers load; `randomize` gives
@@ -64,7 +75,9 @@ def evaluate(
     `[widening]`. Every row also has `preset`, `strength` and `spin_axis` (null where a stage
     has none). A `simulator="mujoco"` report also names it, MuJoCo's version and the car
     model; its randomized episodes have calm wind. `record` (MuJoCo only, not with
-    `randomize`) writes the runs it chooses; the report is the same."""
+    `randomize`) writes the runs it chooses; the report is the same. A `car` other than
+    the default (`sim_config.CARS`) is named in the report; it flies on MuJoCo only,
+    without `randomize` or `record`."""
     if simulator not in SIMULATORS:
         raise ValueError(f"simulator must be one of {SIMULATORS}, not {simulator!r}")
     if record is not None and simulator != "mujoco":
@@ -73,9 +86,12 @@ def evaluate(
         raise ValueError(
             "a recording does not say which car each run drew, so randomized runs are not recorded"
         )
+    check_car(car, simulator, randomize, record)
     if policy_json is None and controller in ("ai", "hybrid"):
         policy_json = policy.read_text()
-    config = load_sim_config(mode, stage, randomize, randomize_mode=randomize_mode, widened=widened)
+    config = load_sim_config(
+        mode, stage, randomize, randomize_mode=randomize_mode, widened=widened, car=car
+    )
     header = {
         "controller": controller,
         "stage": stage,
@@ -83,8 +99,9 @@ def evaluate(
         "first_seed": first_seed,
         "randomized": randomize,
         "widened": widened,
+        **({} if car == DEFAULT_CAR else {"car": car}),
         **provenance(config, policy_json),
-        **(mujoco_provenance() if simulator == "mujoco" else {}),
+        **(mujoco_provenance(car) if simulator == "mujoco" else {}),
     }
     args = (controller, config, episodes, first_seed, policy_json)
     if simulator == "mujoco":
@@ -94,11 +111,24 @@ def evaluate(
             scenarios_toml = json.loads(config)["scenarios_toml"]
             recording = RunRecording(record, header, scenarios_toml, seeds)
         threads = min(performance_cores(), episodes)
-        text = run_mujoco_eval(*args, threads=threads, recording=recording)
+        text = run_mujoco_eval(*args, threads=threads, recording=recording, car=car)
     else:
         text = run_eval(*args)
     report = json.loads(text)
     return {**header, "summary": report["summary"], "episodes": report["episodes"]}
+
+
+def check_car(car: str, simulator: str, randomize: bool, record: RecordRequest | None) -> None:
+    """Refuses an unknown car, and what only the default car supports."""
+    car_files(car)
+    if car == DEFAULT_CAR:
+        return
+    if simulator != "mujoco":
+        raise ValueError(f'car {car!r} flies on simulator "mujoco" only')
+    if randomize:
+        raise ValueError(f"car {car!r}: randomized tank sizes are drawn for the current car")
+    if record is not None:
+        raise ValueError(f"car {car!r}: recordings replay the current car only")
 
 
 def write_report(report: dict[str, Any], results_dir: Path = RESULTS_DIR) -> Path:
@@ -107,6 +137,8 @@ def write_report(report: dict[str, Any], results_dir: Path = RESULTS_DIR) -> Pat
     stem = f"eval_{report['controller']}_{report['stage']}_{report['mode']}"
     if report["randomized"]:
         stem += "_dr"
+    if "car" in report:
+        stem += f"_{report['car']}"
     json_path = results_dir / f"{stem}.json"
     # Compact: 1000 rows pretty-printed would be several hundred KB.
     json_path.write_text(json.dumps(report, separators=(",", ":")))
@@ -148,6 +180,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--seed", type=int, default=0, help="first episode seed")
     parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY_PATH, help="for ai")
     parser.add_argument("--simulator", choices=SIMULATORS, default="rapier")
+    parser.add_argument("--car", choices=tuple(CARS), default=DEFAULT_CAR, help="which car")
     parser.add_argument("--dr", action="store_true", help="domain randomization (SPEC §9.8)")
     parser.add_argument(
         "--keep-mode", action="store_true", help="with --dr, keep the mode's preset"
@@ -185,6 +218,7 @@ def main(argv: list[str] | None = None) -> None:
             not args.keep_mode,
             simulator=args.simulator,
             record=record_request(args),
+            car=args.car,
         )
     except ValueError as error:
         # Refused arguments and failed recordings (the C++ module's errors are ValueErrors).

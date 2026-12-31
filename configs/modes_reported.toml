@@ -1,0 +1,30 @@
+# The second car's modes (`--car reported`): modes.toml with the reported gas, 250 kg
+# (docs/reported-car.md). Everything else matches modes.toml, which explains it.
+
+[realistic]
+thrust_scale = 1.0
+unlimited_air = false
+tank_capacity_kg = 250.0
+refill_kg_s = 20.0
+refill_min_wheels = 3
+refill_delay_s = 0.5
+empty_fade_fraction = 0.02
+hop_ff = 0.75
+hop_s = 0.40
+hop_cooldown_s = 1.5
+hop_min_air_kg = 30.0
+boost_ff = 1.0
+
+[arcade]
+thrust_scale = 2.0
+unlimited_air = true
+tank_capacity_kg = 250.0
+refill_kg_s = 20.0
+refill_min_wheels = 3
+refill_delay_s = 0.5
+empty_fade_fraction = 0.02
+hop_ff = 0.75
+hop_s = 0.35
+hop_cooldown_s = 0.8
+hop_min_air_kg = 30.0
+boost_ff = 1.0
