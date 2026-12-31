@@ -35,6 +35,14 @@ if(NINELIVES_TSAN)
   add_link_options(-fsanitize=thread)
 endif()
 
+# The sanitizers miss a read past the end of a span or string that stays inside a larger
+# buffer; the standard library's own checks stop it. GCC's library reads the first name,
+# Apple's the second. Release builds have neither, so their speed is unchanged.
+if(NINELIVES_SANITIZE OR NINELIVES_TSAN)
+  add_compile_definitions(_GLIBCXX_ASSERTIONS
+                          _LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG)
+endif()
+
 find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
 execute_process(
   COMMAND "${Python_EXECUTABLE}" -c "import mujoco, pathlib; print(pathlib.Path(mujoco.__file__).parent)"
