@@ -62,8 +62,16 @@ def car_urdf(car: str = DEFAULT_CAR) -> str:
 class MujocoCars:
     """The C++ cars and the array their state comes back in."""
 
-    def __init__(self, cars: int, config_json: str, threads: int, urdf: str | None = None) -> None:
-        """`urdf` is the car model; without it, the default car's."""
+    def __init__(
+        self,
+        cars: int,
+        config_json: str,
+        threads: int,
+        urdf: str | None = None,
+        mujoco_steps_per_tick: int = 1,
+    ) -> None:
+        """`urdf` is the car model; without it, the default car's. More than one
+        `mujoco_steps_per_tick` shows how far an answer depends on the step size."""
         self.module = load_mujoco_module()
         config = json.loads(config_json)
         self.batch = self.module.Batch(
@@ -74,6 +82,7 @@ class MujocoCars:
             mode=config["mode"],
             cars=cars,
             threads=threads,
+            mujoco_steps_per_tick=mujoco_steps_per_tick,
         )
         width = sum(size for _, size in mujoco_row_fields())
         self.rows = np.zeros((cars, width), dtype=np.float32)

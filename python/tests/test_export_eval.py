@@ -6,12 +6,13 @@ import json
 
 import numpy as np
 import pytest
-from policy_helpers import OBS_DIM, PARITY_TOLERANCE, random_observations, random_policy
+from policy_helpers import OBS_DIM, random_observations, random_policy
 
 from ninelives.eval import RESULTS_DIR, evaluate, write_report
 from ninelives.eval import main as eval_main
 from ninelives.export import evenly_spaced, export_policy
 from ninelives.export import main as export_main
+from ninelives.onnx_parity import PARITY_TOLERANCE
 from ninelives.provenance import provenance
 from ninelives.run_files import DEFAULT_POLICY_PATH, save_checkpoint
 from ninelives.sim_config import load_sim_config

@@ -4,19 +4,22 @@ import math
 import tomllib
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import TypeVar
+from typing import TYPE_CHECKING, TypeVar, cast
 
 from ninelives.save_flights import CONTROL_STEPS_PER_S
 from ninelives.sim_config import CONFIGS_DIR
 from ninelives.train_config import STAGE_NAMES
 from ninelives_sim import nozzle_names
 
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
+
 CONFIG_PATH = CONFIGS_DIR / "save_planner.toml"
 METHODS = ("smooth", "cma")
 CONTROLLERS = ("pd", "ai", "hybrid")
 GUESSES = ("pd", "ai", "none")
 MODES = ("realistic", "arcade")
-Settings = TypeVar("Settings")
+Settings = TypeVar("Settings", bound="DataclassInstance")
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,7 @@ def require(passed: bool, problem: str) -> None:
 def build(kind: type[Settings], table: object, where: str) -> Settings:
     """`kind` from a TOML table that holds exactly its fields (defaults may be left out)."""
     require(isinstance(table, dict), f"{where} must be a table")
+    table = cast(dict[str, object], table)
     known = {field.name for field in fields(kind)}
     needed = {field.name for field in fields(kind) if field.default is not None}
     require(needed <= set(table), f"{where} lacks {sorted(needed - set(table))}")
@@ -101,7 +105,7 @@ def names(value: object, where: str) -> tuple[str, ...]:
         isinstance(value, list) and all(isinstance(name, str) for name in value),
         f"{where} must be a list of names",
     )
-    return tuple(value)
+    return tuple(cast(list[str], value))
 
 
 def check_search(search: SearchSettings) -> None:

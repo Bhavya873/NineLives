@@ -144,25 +144,28 @@ class Flyer:
         )
         self._cars: dict[int, MujocoCars] = {}
 
-    def controller(
-        self, name: str, first_seed: int, count: int, tables: bool = True
-    ) -> tuple[Flown, np.ndarray | None]:
-        """The named controller on `count` seeds from `first_seed`, and with `tables` what
-        it commanded: cars × control steps × nozzles."""
-        policy = None if name in ("pd", "off") else self.policy_json
-        rules = MujocoEval(name, self.config_json, count, first_seed, policy)
-        commanded = None
-        if tables:
-            commanded = np.zeros((count, self.control_steps, NOZZLES), np.float32)
+    def controller(self, name: str, first_seed: int, count: int) -> tuple[Flown, np.ndarray]:
+        """The named controller on `count` seeds from `first_seed`, and what it commanded:
+        cars × control steps × nozzles."""
+        rules = self._controller_rules(name, first_seed, count)
+        commanded = np.zeros((count, self.control_steps, NOZZLES), np.float32)
 
         def record(tracker: Tracker, commands: np.ndarray, active: np.ndarray) -> None:
-            if commanded is None or tracker.step % PHYSICS_STEPS_PER_CONTROL_STEP:
+            if tracker.step % PHYSICS_STEPS_PER_CONTROL_STEP:
                 return
             control_step = tracker.step // PHYSICS_STEPS_PER_CONTROL_STEP
             records, _ = rules.control_records(active)
             commanded[active, control_step] = records[active, :NOZZLES]
 
         return self._fly(rules, count, record), commanded
+
+    def outcome(self, name: str, first_seed: int, count: int) -> Flown:
+        """`controller` without keeping what it commanded."""
+        return self._fly(self._controller_rules(name, first_seed, count), count)
+
+    def _controller_rules(self, name: str, first_seed: int, count: int) -> MujocoEval:
+        policy = None if name in ("pd", "off") else self.policy_json
+        return MujocoEval(name, self.config_json, count, first_seed, policy)
 
     def plans(self, seed: int, tables: np.ndarray) -> Flown:
         """One car per table (cars × control steps × nozzles), all on the start `seed`."""
@@ -210,8 +213,9 @@ class Flyer:
         row = shut_rows[min(release, len(shut_rows) - 1)]
         rotation = row[ROW["rotation_xyzw"]]
         spin = rotate_to_body(rotation, row[ROW["angular_velocity_rad_s"]])
+        spin_x, spin_y, spin_z = (float(w) for w in spin)
         return AirState(
-            spin_body_rad_s=tuple(float(w) for w in spin),
+            spin_body_rad_s=(spin_x, spin_y, spin_z),
             height_m=float(row[ROW["position_m"]][1]),
             vertical_speed_m_s=float(row[ROW["linear_velocity_m_s"]][1]),
             air_kg=float(row[ROW["air_kg"]][0]),

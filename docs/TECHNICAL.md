@@ -522,8 +522,70 @@ flight longer than `events.upset_airborne_s`, and reports null if it has none (S
 time counts from the first contact in both cases.
 
 Seeds are split into blocks:
-0–999 (the spent M7 tests), 1,000,000–2,999,999 for validation and tuning, and
-3,000,000–3,000,999 for the one-time final test. Controllers are compared on identical seeds.
+0–999 (the spent M7 tests), 1,000,000–2,999,999 for validation and tuning, 3,000,000–3,000,999
+for the one-time final test, 28,610,000–28,610,999 for the mirror test and 28,630,000–28,630,099
+for `python -m ninelives.whole_chain`. Controllers are compared on identical seeds.
+
+### 8.1 The landing judge on known endings
+
+`python/tests/staged_endings.py` holds 24 endings with the verdict the rules give each, 12 that
+must pass and 12 that must fail, committed before any was run. `test_staged_endings.py` flies
+them on the MuJoCo path, or feeds the rules hand-made rows where physics cannot reach the state
+(an exact underbody speed, a hold broken for one step, a wheel held up with three down), and
+checks that each run reached the state it names. All 24 verdicts came out as written, so no
+rule changed and no score moved.
+
+The wheel held up by thrust is rolled 30°: up to 25° of tilt (and under the interlock's other
+limits) the thrusters are cut on a parked car. Its firing nozzle also breaks the quiet-throttle
+rule, so the four-wheel rule on its own is checked by the two holds broken for one step.
+
+| Rule | Must pass | Must fail |
+|---|---|---|
+| Body or roof hit over 6 m/s | corner hit at 5.9 m/s | corner hit at 6.1 m/s, underbody at 6.1 m/s, one corner first at 9 m/s |
+| Scrape and hard landing are not crashes | underbody scrape at 3.5 m/s, springs bottom out | |
+| Roof touch upside down | | slow touch on the roof, roof landing with an empty tank |
+| Tilted past 100° for over 2 s | 1.9 s | 2.1 s |
+| Four wheels down for 1 s, unbroken, within 8 s | hold from 1.05 s before the limit, hold broken once then held, one wheel corner first | hold from 0.95 s before, broken with under 1 s left, a wheel held up, on its side |
+| Quiet throttles (the interlock counts) | level 1 m drop, empty tank, parked asking for thrust | spinning on its wheels with thrusters firing |
+| Heading under 30° (Stage F, not A) | A turned 31°, F turned 29° | F turned 31° |
+
+### 8.2 Left against right
+
+`ninelives.mirror` mirrors the car's state, the 43 observations, the 10 nozzles, the 4 wheels,
+steady wind and the drawn car (gusts come from a seed and cannot be mirrored).
+`python -m ninelives.measure_mirror` flies 1,000 mirrored pairs, seeds 28,610,000 to
+28,610,999, Stage A realistic without sensor noise, and writes `results/mirror_test.json`.
+
+The tolerance is the largest change of any car, until it first touches, when each tick takes 2
+MuJoCo steps instead of 1 (median and 99th percentile in brackets). The gap is the largest
+distance between a car and the mirror image of its twin over the same stretch.
+
+| | Tolerance, fixed throttles | Gap, fixed throttles | Tolerance, PD | Gap, PD |
+|---|---|---|---|---|
+| Position (m) | 0.88 (0.037, 0.40) | 0 | 0.55 (0.040, 0.35) | 3.8e-6 |
+| Angle (rad) | 1.76 (0.020, 0.58) | 0 | 0.17 (0.017, 0.094) | 1.9e-7 |
+| Speed (m/s) | 5.7 (0.065, 0.95) | 0 | 1.26 (0.18, 0.57) | 2.1e-6 |
+| Spin (rad/s) | 23.9 (0.053, 6.1) | 0 | 0.85 (0.057, 0.36) | 2.1e-6 |
+
+No gap is above its tolerance. The fixed-throttle tolerance is loose because uneven throttles
+spin some cars so fast that a tumbling body depends strongly on the step; its gap is exactly 0.
+(Those pairs were first flown while looking into that tolerance, before it was committed.)
+
+| Landing rate | Original | Mirrored | Won by one side only (original, mirrored) | Mirrored minus original, paired 95% |
+|---|---|---|---|---|
+| PD | 74.5% | 74.4% | 1, 0 | −0.1 points (−0.3 to +0.1) |
+| Shipped AI | 68.3% | 68.0% | 71, 68 | −0.3 points (−2.6 to +2.0) |
+
+The AI does not fly a car and its mirror image alike (139 pairs of 1,000 end differently), but
+neither side lands more often. This is only reported; nothing was retrained.
+
+Open, below the tolerance: the contact of the wheels is not exactly mirrored. In the one PD pair
+that ended differently (seed 28,610,715: the original lands, the mirrored car crashes), a one-off
+replay (not in the JSON) with exactly mirrored commands gives identical states until the wheels
+first touch, and states 0.029 m/s apart on that step. PD's own throttles differed by about 1e-6 there, and the flights
+were 0.17 m/s apart on that step. The cause is not established. A replay from the state just
+before the touch showed MuJoCo listing the mirrored car's contacts in reverse order, which is a
+lead, not a proof.
 
 ## 9. Browser game
 

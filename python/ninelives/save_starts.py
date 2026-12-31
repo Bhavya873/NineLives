@@ -33,7 +33,7 @@ def take_off_step(flown: Flown, car: int) -> int:
 def fly_starts(flyer: Flyer, first_seed: int, count: int) -> list[Start]:
     """Every controller on the `count` starts from `first_seed`."""
     flights = {name: flyer.controller(name, first_seed, count) for name in CONTROLLERS}
-    off, _ = flyer.controller("off", first_seed, count, tables=False)
+    off = flyer.outcome("off", first_seed, count)
     nothing = np.zeros((flyer.control_steps, NOZZLES), np.float32)
     starts = []
     for car in range(count):

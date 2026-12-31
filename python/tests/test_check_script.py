@@ -7,26 +7,31 @@ import os
 import re
 import shutil
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 import yaml
+from check_sandbox import PINNED_TOOLS, REPO, SCRIPT, Sandbox
 
-REPO = Path(__file__).resolve().parents[2]
-SCRIPT = REPO / "scripts" / "check.sh"
 WORKFLOW = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())
+DAILY = yaml.safe_load((REPO / ".github" / "workflows" / "daily.yml").read_text())
 JOBS = ["rust", "python", "web", "mujoco", "docker"]
 EVERYTHING = ("rust python web cpp", "rust python web mujoco docker")
 
 # What running each step's command by hand would look like in a workflow.
 SIGNATURES = {
+    "secrets": ["gitleaks"],
     "rust-format": ["cargo fmt"],
     "rust-clippy": ["cargo clippy"],
     "rust-test": ["cargo test"],
     "rust-speed-sweep": ["speed_sweep"],
     "python-module": ["maturin develop", "maturin build"],
     "python-ruff": ["ruff check", "ruff format"],
+    "python-types": ["basedpyright"],
     "python-pytest": ["pytest"],
+    "holes": ["osv-scanner"],
+    "cpp-memory": ["NINELIVES_TEST_SEED"],
     "mujoco-pytest": ["pytest"],
     "flight-check": ["ninelives.flight_check"],
     "cpp-build": ["cmake -S", "cmake --build"],
@@ -42,10 +47,12 @@ SIGNATURES = {
     "web-wasm-size": ["wasm:release", "npm run size"],
 }
 LOCAL_ONLY_STEPS = {"cpp-linux"}
+DAILY_STEPS = {"holes", "cpp-memory"}
 JOB_STEPS = {
     "changes": set(),
+    "secrets": {"secrets"},
     "rust": {"rust-format", "rust-clippy", "rust-test", "rust-speed-sweep"},
-    "python": {"python-module", "python-ruff", "python-pytest"},
+    "python": {"python-module", "python-ruff", "python-types", "python-pytest"},
     "mujoco": {
         "python-module",
         "cpp-build",
@@ -58,104 +65,6 @@ JOB_STEPS = {
     "web": {"web-lint", "web-wasm", "web-test-wasm", "web-build", "web-e2e", "web-wasm-size"},
     "docker": set(),
 }
-
-# One stand-in for every tool: it logs the call, and fails with a long log if asked to.
-STUB = """#!/usr/bin/env bash
-name=$(basename "$0")
-echo "$name $*" >>"$STUB_CALLS"
-case "$name $*" in
-  "node --version") echo "${STUB_NODE:-v22.18.0}"; exit 0 ;;
-  "gh run list"*) printf '%s\\n' ${STUB_GREEN:-}; exit "${STUB_GH_STATUS:-0}" ;;
-  "docker info")
-    if [ -n "${STUB_DOCKER_HANGS:-}" ]; then exec sleep 60; fi
-    exit "${STUB_DOCKER_STATUS:-0}" ;;
-esac
-if [ -n "${STUB_FAIL:-}" ] && grep -qE -- "$STUB_FAIL" <<<"$name $*"; then
-  for line in $(seq 1 400); do echo "error line $line of $name, padded to be long enough"; done
-  echo "last line of $name $1"
-  exit 1
-fi
-"""
-TOOLS = ["cargo", "cmake", "ctest", "node", "npm", "docker", "gh", "python3"]
-VENV_TOOLS = ["python", "maturin", "pip", "ruff", "pytest"]
-
-
-class Sandbox:
-    """A git repository holding the script, with `nightly` at its first commit."""
-
-    def __init__(self, folder: Path) -> None:
-        self.root = folder / "repo"
-        self.calls = folder / "calls"
-        tools = folder / "tools"
-        self.env = {
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith(("GITHUB_", "NINELIVES_", "STUB_", "GIT_"))
-        }
-        self.env.update(
-            PATH=f"{tools}{os.pathsep}{os.environ['PATH']}",
-            STUB_CALLS=str(self.calls),
-            GIT_CONFIG_GLOBAL=os.devnull,
-            GIT_AUTHOR_NAME="test",
-            GIT_AUTHOR_EMAIL="test@example.invalid",
-            GIT_COMMITTER_NAME="test",
-            GIT_COMMITTER_EMAIL="test@example.invalid",
-        )
-        for tool_folder, names in ((tools, TOOLS), (self.root / ".venv" / "bin", VENV_TOOLS)):
-            tool_folder.mkdir(parents=True)
-            for name in names:
-                (tool_folder / name).write_text(STUB)
-                (tool_folder / name).chmod(0o755)
-        (self.root / "scripts").mkdir()
-        shutil.copy(SCRIPT, self.root / "scripts" / "check.sh")
-        self.write(".gitignore", ".venv/\nbuild/\nweb/node_modules/\n")
-        self.write("web/package-lock.json", "{}")
-        self.write("web/node_modules/.package-lock.json", "{}")
-        self.write("python/module.py", "value = 1\n")
-        self.git("init", "-q", "-b", "work")
-        self.commit("start")
-        self.git("branch", "nightly")
-
-    def write(self, path: str, text: str) -> None:
-        target = self.root / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text)
-
-    def git(self, *arguments: str) -> str:
-        done = subprocess.run(
-            ["git", *arguments],
-            cwd=self.root,
-            env=self.env,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        return done.stdout.strip()
-
-    def commit(self, message: str) -> str:
-        self.git("add", "-A")
-        self.git("commit", "-q", "--allow-empty", "-m", message)
-        return self.git("rev-parse", "HEAD")
-
-    def check(self, *arguments: str, **env: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ["bash", "scripts/check.sh", *arguments],
-            cwd=self.root,
-            env={**self.env, **env},
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-
-    def github_jobs(self, **env: str) -> dict[str, str]:
-        output = self.root.parent / "github_output"
-        output.write_text("")
-        done = self.check("--github-jobs", GITHUB_OUTPUT=str(output), **env)
-        assert done.returncode == 0, done.stdout + done.stderr
-        return dict(line.split("=") for line in output.read_text().splitlines())
-
-    def called(self) -> str:
-        return self.calls.read_text() if self.calls.exists() else ""
 
 
 @pytest.fixture
@@ -293,7 +202,7 @@ def test_nothing_changed_says_how_to_run_everything(sandbox: Sandbox) -> None:
 
     assert done.returncode == 0
     assert "Use --all" in done.stdout
-    assert sandbox.called() == ""
+    assert [line.split()[0] for line in sandbox.called().splitlines()] == ["gitleaks"]
 
 
 def test_without_a_nightly_branch_every_part_runs(sandbox: Sandbox) -> None:
@@ -476,7 +385,7 @@ def test_each_job_calls_its_steps() -> None:
     }
 
     assert {name: called[name] for name in JOB_STEPS} == JOB_STEPS
-    assert set().union(*called.values()) == set(SIGNATURES) - LOCAL_ONLY_STEPS
+    assert set().union(*called.values()) == set(SIGNATURES) - LOCAL_ONLY_STEPS - DAILY_STEPS
 
 
 def test_the_workflow_keeps_its_job_names_and_has_no_paths_filter() -> None:
@@ -541,3 +450,197 @@ def test_the_linux_image_runs_the_scripts_cpp_steps_and_writes_no_command_of_its
 
     assert "for step in cpp-build cpp-test cpp-sanitize; do /repo/scripts/check.sh" in command
     assert not [text for texts in SIGNATURES.values() for text in texts if text in command]
+
+
+@pytest.mark.parametrize("arguments", [[], ["--all"]])
+def test_secrets_are_scanned_first_even_for_a_docs_change(
+    sandbox: Sandbox, arguments: list[str]
+) -> None:
+    sandbox.write("docs/notes.md", "words\n")
+
+    done = sandbox.check(*arguments)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert sandbox.called().startswith("gitleaks git --redact ")
+    assert done.stdout.index("-- secrets") == done.stdout.index("-- ")
+
+
+def test_the_scan_leaves_the_index_and_the_object_store_as_they_were(sandbox: Sandbox) -> None:
+    sandbox.write("python/staged.py", "staged = 1\n")
+    sandbox.git("add", "-A")
+    sandbox.write("python/untracked.py", "untracked = 1\n")
+    before = sandbox.git("count-objects", "-v"), sandbox.git("status", "--porcelain")
+
+    done = sandbox.check("--step", "secrets")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (sandbox.git("count-objects", "-v"), sandbox.git("status", "--porcelain")) == before
+
+
+def test_a_scan_that_could_not_read_the_change_fails(sandbox: Sandbox) -> None:
+    sandbox.stub(
+        sandbox.tool_folder("gitleaks") / "gitleaks",
+        "#!/bin/sh\necho '12:00PM ERR [git] fatal: bad revision'\necho 'INF no leaks found'\n",
+    )
+
+    done = sandbox.check("--step", "secrets")
+
+    assert done.returncode == 2
+    assert "was not scanned" in done.stderr
+
+
+def without_tool(sandbox: Sandbox, tool: str) -> Path:
+    folder = sandbox.tool_folder(tool)
+    shutil.rmtree(folder)
+    return folder
+
+
+@pytest.mark.parametrize(
+    ("step", "tool"),
+    [("secrets", "gitleaks"), ("holes", "osv-scanner"), ("python-types", "node")],
+)
+def test_a_failed_download_is_not_run_here_and_a_failure_on_github(
+    sandbox: Sandbox, step: str, tool: str
+) -> None:
+    without_tool(sandbox, tool)
+
+    here = sandbox.check("--step", step, STUB_FAIL="^curl")
+    on_github = sandbox.check("--step", step, STUB_FAIL="^curl", GITHUB_ACTIONS="true")
+
+    assert here.returncode == 0, here.stdout + here.stderr
+    assert f"NOT RUN {step}: could not download https://" in here.stdout
+    assert on_github.returncode != 0
+    assert "could not download" in on_github.stderr
+
+
+def test_a_tool_that_was_not_downloaded_shows_in_the_summary(sandbox: Sandbox) -> None:
+    without_tool(sandbox, "gitleaks")
+
+    done = sandbox.check("--all", STUB_FAIL="^curl")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "NOT RUN secrets: could not download" in done.stdout.split("Left to GitHub")[0]
+
+
+@pytest.mark.parametrize("github", ["", "true"])
+def test_a_tool_with_a_wrong_checksum_is_refused_and_not_kept(
+    sandbox: Sandbox, github: str
+) -> None:
+    folder = without_tool(sandbox, "gitleaks")
+    sandbox.stub(
+        sandbox.stubs / "curl",
+        '#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\necho tampered >"$2"\n',
+    )
+
+    done = sandbox.check("--step", "secrets", GITHUB_ACTIONS=github)
+
+    assert done.returncode == 2
+    assert "wrong checksum" in done.stderr
+    assert "NOT RUN" not in done.stdout
+    assert list(folder.parent.glob("gitleaks-*")) == []
+    assert list(folder.parent.glob(".fetch.*")) == []
+
+
+@pytest.mark.parametrize("tool", sorted(PINNED_TOOLS))
+def test_every_tool_is_pinned_for_linux_too(sandbox: Sandbox, tool: str) -> None:
+    sandbox.stub(
+        sandbox.stubs / "uname",
+        '#!/bin/sh\nif [ "$1" = -s ]; then echo Linux; else echo x86_64; fi\n',
+    )
+
+    done = sandbox.check("--tool-folder", tool)
+
+    assert done.returncode == 0, done.stderr
+    assert f"/.cache/ninelives-tools/{tool}-" in done.stdout
+
+
+def test_a_machine_without_pinned_tools_is_named(sandbox: Sandbox) -> None:
+    sandbox.stub(sandbox.stubs / "uname", "#!/bin/sh\necho sparc\n")
+
+    done = sandbox.check("--step", "secrets")
+
+    assert done.returncode == 2
+    assert "no pinned tools for sparc-sparc" in done.stderr
+
+
+def test_types_never_write_the_baseline(sandbox: Sandbox) -> None:
+    done = sandbox.check("--step", "python-types")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "--baselinemode=discard" in sandbox.called()
+
+
+@pytest.mark.parametrize(
+    "scanner",
+    ["exit 127", "echo 'Scanned /x/Cargo.lock file and found 0 packages'"],
+)
+def test_a_scanner_error_or_a_lock_file_with_no_packages_fails(
+    sandbox: Sandbox, scanner: str
+) -> None:
+    sandbox.stub(sandbox.tool_folder("osv-scanner") / "osv-scanner", f"#!/bin/sh\n{scanner}\n")
+
+    done = sandbox.check("--step", "holes")
+
+    assert done.returncode != 0
+
+
+def test_daily_runs_both_checks_with_the_days_seed(sandbox: Sandbox) -> None:
+    today = f"{datetime.now(UTC):%Y%m%d}"
+
+    done = sandbox.check("daily")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "osv-scanner scan source" in sandbox.called()
+    assert "-DNINELIVES_SANITIZE=ON" in sandbox.called()
+    log = (sandbox.root / "build/check/cpp-memory.log").read_text()
+    assert f"repeat: NINELIVES_TEST_SEED={today} scripts/check.sh --step cpp-sanitize" in log
+
+
+def test_a_daily_failure_is_repeated_with_its_seed(sandbox: Sandbox) -> None:
+    done = sandbox.check("daily", STUB_FAIL="^ctest", NINELIVES_TEST_SEED="20260101")
+
+    assert done.returncode == 1
+    assert "repeat: NINELIVES_TEST_SEED=20260101 scripts/check.sh --step cpp-memory" in done.stdout
+    assert "Left to GitHub" not in done.stdout
+
+
+def test_daily_starts_on_pushes_to_nightly_one_run_at_a_time() -> None:
+    assert DAILY["name"] == "Daily"
+    assert DAILY[True] == {"push": {"branches": ["nightly"]}}
+    assert DAILY["concurrency"] == {"group": "${{ github.workflow }}", "cancel-in-progress": False}
+
+
+@pytest.mark.parametrize("job", sorted(DAILY_STEPS))
+def test_a_daily_job_runs_until_it_has_passed_that_day(job: str) -> None:
+    assert set(DAILY["jobs"]) == DAILY_STEPS
+    today, passed, *rest = DAILY["jobs"][job]["steps"]
+
+    assert today["run"] == 'echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"'
+    assert passed["uses"].startswith("actions/cache@")
+    assert passed["with"] == {
+        "path": ".daily-passed",
+        "key": f"daily-{job}-${{{{ steps.{today['id']}.outputs.date }}}}",
+    }
+    # Every later step is skipped on a hit, and none runs after a failed one.
+    assert {step["if"] for step in rest} == {f"steps.{passed['id']}.outputs.cache-hit != 'true'"}
+    assert not any("continue-on-error" in step for step in rest)
+    assert rest[-1]["run"] == f"touch {passed['with']['path']}"
+    assert re.findall(r"scripts/check\.sh --step ([\w-]+)", run_commands(DAILY["jobs"][job])) == [
+        job
+    ]
+
+
+def test_the_daily_seed_is_the_date_of_the_cache_entry() -> None:
+    steps = DAILY["jobs"]["cpp-memory"]["steps"]
+    (seeded,) = [step for step in steps if "cpp-memory" in step.get("run", "")]
+
+    assert seeded["env"] == {"NINELIVES_TEST_SEED": "${{ steps.today.outputs.date }}"}
+
+
+def test_the_secrets_job_is_never_skipped() -> None:
+    job = WORKFLOW["jobs"]["secrets"]
+
+    assert not {"if", "needs"} & set(job)
+    assert not [step for step in job["steps"] if "if" in step]
+    assert job["steps"][0]["with"]["fetch-depth"] == 0
+    assert job["permissions"] == {"contents": "read", "actions": "read"}

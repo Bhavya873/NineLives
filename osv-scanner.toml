@@ -1,0 +1,52 @@
+# Holes that scripts/check.sh --step holes lets pass, each until a date at most 30 days after it
+# was added. After that date the check fails again: update the package or renew the ignore.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0574"
+effectiveUntil = 2027-01-29
+reason = "heapless 0.8 comes with rstar 0.13, which Rapier needs through parry3d; no compatible release has the fix."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0575"
+effectiveUntil = 2027-01-29
+reason = "heapless 0.8 comes with rstar 0.13, which Rapier needs through parry3d; no compatible release has the fix."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0576"
+effectiveUntil = 2027-01-29
+reason = "heapless 0.8 comes with rstar 0.13, which Rapier needs through parry3d; no compatible release has the fix."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0577"
+effectiveUntil = 2027-01-29
+reason = "heapless 0.8 comes with rstar 0.13, which Rapier needs through parry3d; no compatible release has the fix."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0578"
+effectiveUntil = 2027-01-29
+reason = "heapless 0.8 comes with rstar 0.13, which Rapier needs through parry3d; no compatible release has the fix."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0579"
+effectiveUntil = 2027-01-29
+reason = "heapless 0.8 comes with rstar 0.13, which Rapier needs through parry3d; no compatible release has the fix."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0580"
+effectiveUntil = 2027-01-29
+reason = "heapless 0.8 comes with rstar 0.13, which Rapier needs through parry3d; no compatible release has the fix."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0581"
+effectiveUntil = 2027-01-29
+reason = "heapless 0.8 comes with rstar 0.13, which Rapier needs through parry3d; no compatible release has the fix."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0582"
+effectiveUntil = 2027-01-29
+reason = "heapless 0.8 comes with rstar 0.13, which Rapier needs through parry3d; no compatible release has the fix."
+
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+effectiveUntil = 2027-01-29
+reason = "Pillow has no fixed release. The flaw is in ImageMath, which this project does not use."

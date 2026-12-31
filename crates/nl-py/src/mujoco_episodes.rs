@@ -42,6 +42,12 @@ use crate::env_slot::{EnvSlot, NOT_RESET, SlotControl, SlotStep};
 /// velocity 3, angular velocity 3 (world frame), air in kg 1, wheel spin in rad/s 1.
 const PLACEMENT_LEN: usize = 15;
 
+/// A start given to `MujocoEval`: position 3, rotation (x, y, z, w) 4, linear velocity 3,
+/// angular velocity 3 (world frame), as the first numbers of a placement.
+const START_LEN: usize = 13;
+/// How far from 1 the length of a given start rotation may be.
+const UNIT_TOLERANCE: f32 = 1e-3;
+
 /// The layout of a drawn car's row, which `cpp/` applies to its MuJoCo model: each
 /// field's name and width, in order. Vectors are in the body frame; the inertia is roll,
 /// yaw, pitch about the centre of mass. Python compares it with `cpp/`'s list.
@@ -420,12 +426,15 @@ pub struct MujocoEval {
 #[pymethods]
 impl MujocoEval {
     /// As `run_eval`. With `course_json` (SPEC §7.11), every episode runs on that course
-    /// instead of its stage's own. With `boost`, every car holds Boost all the way.
+    /// instead of its stage's own. With `boost`, every car holds Boost all the way. With
+    /// `starts` (episodes × `START_LEN`), each car starts there instead of at its stage's
+    /// draw; only for stages on flat ground.
     #[new]
     #[pyo3(signature = (
         controller, config_json, episodes, first_seed, policy_json=None, course_json=None,
-        boost=false
+        boost=false, starts=None
     ))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         controller: &str,
         config_json: &str,
@@ -434,6 +443,7 @@ impl MujocoEval {
         policy_json: Option<&str>,
         course_json: Option<&str>,
         boost: bool,
+        starts: Option<PyReadonlyArray2<'_, f32>>,
     ) -> PyResult<Self> {
         let mut config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
         keep_trusted_pieces(&mut config)?;
@@ -460,7 +470,11 @@ impl MujocoEval {
             controller.reset(seed);
             (seed, Pilot::Controller(controller))
         });
-        MujocoEval::flying(&config, course.as_ref(), boost, pilots)
+        let mut eval = MujocoEval::flying(&config, course.as_ref(), boost, pilots)?;
+        if let Some(starts) = starts {
+            place_starts(&mut eval.flights, &starts)?;
+        }
+        Ok(eval)
     }
 
     /// One car per entry of `seeds` (a seed may repeat), each flying its own table of
@@ -726,6 +740,41 @@ impl DrawnValues {
                 .map(|stuck| (NOZZLE_NAMES[stuck.index], stuck.healthy.max_force_n)),
         }
     }
+}
+
+/// Moves every flight to its row of `starts` (flights × `START_LEN`).
+fn place_starts(flights: &mut [Flight], starts: &PyReadonlyArray2<'_, f32>) -> PyResult<()> {
+    let starts = starts.as_array();
+    let expected = (flights.len(), START_LEN);
+    if starts.dim() != expected {
+        let problem = format!(
+            "starts must have shape {expected:?}, not {:?}",
+            starts.dim()
+        );
+        return Err(refuse(&problem));
+    }
+    for (index, (flight, row)) in flights.iter_mut().zip(starts.rows()).enumerate() {
+        if flight.episode.course().is_some() {
+            return Err(refuse("starts are only for stages on flat ground"));
+        }
+        let mut values = row.iter().copied();
+        let mut take = || values.next().unwrap_or_default();
+        let position_m = std::array::from_fn(|_| take());
+        let rotation_xyzw: [f32; 4] = std::array::from_fn(|_| take());
+        let velocity_m_s = std::array::from_fn(|_| take());
+        let spin_rad_s = std::array::from_fn(|_| take());
+        let length = rotation_xyzw.iter().map(|q| q * q).sum::<f32>().sqrt();
+        if (length - 1.0).abs() > UNIT_TOLERANCE {
+            return Err(refuse(&format!(
+                "starts row {index}: the rotation must be a unit quaternion"
+            )));
+        }
+        flight
+            .episode
+            .place_start(position_m, rotation_xyzw, velocity_m_s, spin_rad_s)
+            .map_err(|error| refuse(&format!("starts row {index}: {error}")))?;
+    }
+    Ok(())
 }
 
 /// One flight's control row, laid out as `CONTROL_FIELDS`.

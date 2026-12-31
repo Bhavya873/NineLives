@@ -4,6 +4,7 @@
 // allocated while stepping, and clear errors.
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -565,53 +566,128 @@ void a_push_on_a_tilted_drawn_car_keeps_to_its_axes(const std::string& repo) {
     }
 }
 
-// A fast, spinning drop from up to 8 m, different for every number.
-Pose violent_drop(int number) {
-    const double turn = 0.37 * number;
-    const double axis = 0.91 * number;
-    return {.position_m = {0.0, 1.5 + 0.5 * (number % 14), 0.0},
+// The violent drops are numbered. A seed picks which stretch of kViolentDrops numbers is
+// flown, so no two seeds share a drop and seed 0 flies the first stretch.
+constexpr int kViolentDrops = 3000;
+// Large enough for a date as a seed, small enough that a drop's number stays exact.
+constexpr std::int64_t kMaxSeed = 99'999'999;
+
+// NINELIVES_TEST_SEED as a number; unset or empty is 0.
+std::int64_t seed_from(const char* text) {
+    const std::string_view digits = text == nullptr ? "" : text;
+    std::int64_t seed = 0;
+    for (const char digit : digits) {
+        if (digit < '0' || digit > '9' || seed > kMaxSeed / 10) {
+            throw std::runtime_error("NINELIVES_TEST_SEED must be a whole number from 0 to " +
+                                     std::to_string(kMaxSeed) + ", not \"" + std::string(digits) +
+                                     "\"");
+        }
+        seed = seed * 10 + (digit - '0');
+    }
+    return seed;
+}
+
+Pose violent_drop(std::int64_t seed, int index) {
+    const std::int64_t number = seed * kViolentDrops + index;
+    const double turn = 0.37 * static_cast<double>(number);
+    const double axis = 0.91 * static_cast<double>(number);
+    return {.position_m = {0.0, 1.5 + 0.5 * static_cast<double>(number % 14), 0.0},
             .rotation_xyzw = {std::sin(turn) * std::cos(axis), 0.0,
                               std::sin(turn) * std::sin(axis), std::cos(turn)},
-            .linear_velocity_m_s = {static_cast<double>(number % 50), -(number % 31) * 1.0,
-                                    (number % 21) - 10.0},
-            .angular_velocity_rad_s = {(number % 13) - 6.0, (number % 7) - 3.0,
-                                       (number % 17) - 8.0}};
+            .linear_velocity_m_s = {static_cast<double>(number % 50),
+                                    static_cast<double>(-(number % 31)),
+                                    static_cast<double>(number % 21) - 10.0},
+            .angular_velocity_rad_s = {static_cast<double>(number % 13) - 6.0,
+                                       static_cast<double>(number % 7) - 3.0,
+                                       static_cast<double>(number % 17) - 8.0}};
+}
+
+// Runs `flights` with the seed of this run. The seed and how to repeat it are printed first,
+// since a sanitizer stops the program before any failure message, and added to a failure.
+template <typename Flights>
+void with_test_seed(Flights flights) {
+    static const std::int64_t seed = seed_from(std::getenv("NINELIVES_TEST_SEED"));
+    const std::string repeat = "NINELIVES_TEST_SEED=" + std::to_string(seed) +
+                               " scripts/check.sh --step cpp-sanitize";
+    std::printf("      seed %lld, repeat: %s\n", static_cast<long long>(seed), repeat.c_str());
+    std::fflush(stdout);
+    try {
+        flights(seed);
+    } catch (const std::exception& error) {
+        throw std::runtime_error(std::string(error.what()) + "\n      repeat: " + repeat);
+    }
 }
 
 // The figure behind `kArenaBytes`: printed, so the docs can quote it.
 void violent_drops_leave_the_arena_mostly_empty(const std::string& repo) {
-    ninelives::Simulator sim(check::repo_setup(repo));
-    mjtSize most = 0;
-    for (int number = 0; number < 3000; ++number) {
-        sim.reset(violent_drop(number));
-        check::step_for(sim, 240);
-        most = std::max(most, sim.mujoco_data().maxuse_arena);
-    }
-    std::printf("      most arena used: %lld bytes\n", static_cast<long long>(most));
-    check::that(static_cast<std::size_t>(most) < ninelives::kArenaBytes / 4,
-                "a drop used a quarter of the arena");
+    with_test_seed([&](std::int64_t seed) {
+        ninelives::Simulator sim(check::repo_setup(repo));
+        mjtSize most = 0;
+        for (int index = 0; index < kViolentDrops; ++index) {
+            sim.reset(violent_drop(seed, index));
+            check::step_for(sim, 240);
+            most = std::max(most, sim.mujoco_data().maxuse_arena);
+        }
+        std::printf("      most arena used: %lld bytes\n", static_cast<long long>(most));
+        check::that(static_cast<std::size_t>(most) < ninelives::kArenaBytes / 4,
+                    "a drop used a quarter of the arena");
+    });
 }
 
 // The same drops over a ramp and a box, which give more contacts. Printed for the docs.
 void violent_drops_on_a_course_stay_within_the_limits(const std::string& repo) {
-    std::vector<Solid> course = ramp_at_8_m();
-    course.push_back(box_under_the_start().front());
-    ninelives::Simulator sim(check::repo_setup(repo));
-    std::array<ninelives::BodyContact, ninelives::kMaxBodyContacts> contacts{};
-    mjtSize most_bytes = 0;
-    std::size_t most_contacts = 0;
-    for (int number = 0; number < 3000; ++number) {
-        sim.reset(violent_drop(number), std::nullopt, course);
-        for (int step = 0; step < 240; ++step) {
-            sim.step({});
-            most_contacts = std::max(most_contacts, sim.body_contacts(contacts));
+    with_test_seed([&](std::int64_t seed) {
+        std::vector<Solid> course = ramp_at_8_m();
+        course.push_back(box_under_the_start().front());
+        ninelives::Simulator sim(check::repo_setup(repo));
+        std::array<ninelives::BodyContact, ninelives::kMaxBodyContacts> contacts{};
+        mjtSize most_bytes = 0;
+        std::size_t most_contacts = 0;
+        for (int index = 0; index < kViolentDrops; ++index) {
+            sim.reset(violent_drop(seed, index), std::nullopt, course);
+            for (int step = 0; step < 240; ++step) {
+                sim.step({});
+                most_contacts = std::max(most_contacts, sim.body_contacts(contacts));
+            }
+            most_bytes = std::max(most_bytes, sim.mujoco_data().maxuse_arena);
         }
-        most_bytes = std::max(most_bytes, sim.mujoco_data().maxuse_arena);
+        std::printf("      on a course: most arena %lld bytes, most body contacts %zu\n",
+                    static_cast<long long>(most_bytes), most_contacts);
+        check::that(static_cast<std::size_t>(most_bytes) < ninelives::kArenaBytes / 4,
+                    "a drop used a quarter of the arena");
+    });
+}
+
+bool same_drop(const Pose& a, const Pose& b) {
+    return a.position_m == b.position_m && a.rotation_xyzw == b.rotation_xyzw &&
+           a.linear_velocity_m_s == b.linear_velocity_m_s &&
+           a.angular_velocity_rad_s == b.angular_velocity_rad_s;
+}
+
+void a_seed_picks_the_violent_drops(const std::string&) {
+    check::that(seed_from(nullptr) == 0 && seed_from("") == 0, "no seed is not seed 0");
+    check::that(seed_from("20261231") == 20261231, "a date is not read as a seed");
+    check::that(seed_from("99999999") == kMaxSeed, "the largest seed is refused");
+    for (const char* bad : {"-1", "1.5", "12a", " 1", "100000000", "99999999999999999999"}) {
+        check::throws([&] { seed_from(bad); }, "NINELIVES_TEST_SEED must be a whole number");
     }
-    std::printf("      on a course: most arena %lld bytes, most body contacts %zu\n",
-                static_cast<long long>(most_bytes), most_contacts);
-    check::that(static_cast<std::size_t>(most_bytes) < ninelives::kArenaBytes / 4,
-                "a drop used a quarter of the arena");
+    for (const int index : {0, 1234, kViolentDrops - 1}) {
+        check::that(same_drop(violent_drop(7, index), violent_drop(7, index)),
+                    "one seed gave two drops");
+        check::that(!same_drop(violent_drop(7, index), violent_drop(8, index)),
+                    "two seeds gave one drop");
+    }
+    // Seed 0 is drop number `index`, as before there were seeds: values worked out for
+    // number 1234.
+    const Pose first_stretch = violent_drop(0, 1234);
+    check::near(first_stretch.position_m[1], 2.5, 0.0, "height");
+    check::near(first_stretch.rotation_xyzw[3], std::cos(0.37 * 1234), 0.0, "turn");
+    check::near(first_stretch.linear_velocity_m_s[0], 34.0, 0.0, "velocity x");
+    check::near(first_stretch.linear_velocity_m_s[1], -25.0, 0.0, "velocity y");
+    check::near(first_stretch.linear_velocity_m_s[2], 6.0, 0.0, "velocity z");
+    check::near(first_stretch.angular_velocity_rad_s[0], 6.0, 0.0, "spin x");
+    check::near(first_stretch.angular_velocity_rad_s[1], -1.0, 0.0, "spin y");
+    check::near(first_stretch.angular_velocity_rad_s[2], 2.0, 0.0, "spin z");
 }
 
 void stepping_allocates_nothing(const std::string& repo) {
@@ -683,6 +759,7 @@ int main(int argc, char** argv) {
                        {"a car on its roof reports the contacts", a_car_on_its_roof_reports_the_contacts},
                        {"violent drops leave the arena mostly empty", violent_drops_leave_the_arena_mostly_empty},
                        {"violent drops on a course stay within the limits", violent_drops_on_a_course_stay_within_the_limits},
+                       {"a seed picks the violent drops", a_seed_picks_the_violent_drops},
                        {"a box holds up only its own car", a_box_holds_up_only_its_own_car},
                        {"a ramp lifts only the car that drives up it", a_ramp_lifts_only_the_car_that_drives_up_it},
                        {"a course is gone at the next placement", a_course_is_gone_at_the_next_placement},

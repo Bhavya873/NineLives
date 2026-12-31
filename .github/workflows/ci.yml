@@ -1,6 +1,6 @@
-# Continuous integration: one job per language (SPEC §12), plus a docker job that builds
-# and smoke-tests the deploy image. scripts/check.sh holds the check commands, so this
-# machine runs the same ones, and the table of which changed paths need which job.
+# Continuous integration: one job per language (SPEC §12), a docker job that builds and
+# smoke-tests the deploy image, and a secret scan. scripts/check.sh holds the check commands,
+# so this machine runs the same ones, and the table of which changed paths need which job.
 # Training never runs in CI. rust-toolchain.toml picks the Rust version, components and
 # targets; python/tests/test_rust_version.py keeps the versions here equal to it.
 name: CI
@@ -45,6 +45,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/check.sh --github-jobs
+
+  # Never skipped: any change can add a key. It scans what this run adds, as `changes` compares.
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Secrets in the change
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check.sh --step secrets
 
   rust:
     needs: changes
@@ -91,6 +107,8 @@ jobs:
         run: scripts/check.sh --step python-module
       - name: Ruff
         run: scripts/check.sh --step python-ruff
+      - name: Types
+        run: scripts/check.sh --step python-types
       - name: Pytest
         run: scripts/check.sh --step python-pytest
 

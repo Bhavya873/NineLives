@@ -276,7 +276,7 @@ def run_replay(args: argparse.Namespace, policy_json: str) -> None:
 def parse_args(
     argv: list[str] | None,
 ) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--config", type=Path, default=CONFIG_PATH)
     parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY_PATH, help="for ai, hybrid")
     parser.add_argument(
