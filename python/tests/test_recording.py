@@ -22,7 +22,7 @@ from ninelives import eval as eval_module
 from ninelives import measure_recording, sim_config
 from ninelives.eval import evaluate
 from ninelives.measure_recording import summarize
-from ninelives.recording import RecordRequest, parse_choice
+from ninelives.recording import EARLIER_DEFAULTS, RecordRequest, parse_choice
 from ninelives.sim_config import load_sim_config
 from ninelives_sim import MujocoEval, mujoco_control_fields, mujoco_row_fields, nozzle_names
 
@@ -859,3 +859,18 @@ def test_the_recording_measurement_times_all_three_cases(tmp_path):
     for case in report["cases"].values():
         assert case["git_sha"] and case["seconds_with"] > 0 and case["seconds_without"] > 0
         assert case["without"][0]["load_average"] and case["with"][0]["bytes_per_run"] > 0
+
+
+def test_a_file_carries_its_reports_fingerprint(tmp_path):
+    report = record(tmp_path, choice=(1,))
+
+    metadata = read_run(tmp_path / "seed_1.mcap").metadata
+
+    assert report["physics_fingerprint"]["flights"]
+    assert json.loads(metadata["physics_fingerprint"]) == report["physics_fingerprint"]
+
+
+def test_a_file_from_before_fingerprints_loads_and_says_it_has_none():
+    metadata = {**EARLIER_DEFAULTS, **read_run(EARLIER_RECORDING).metadata}
+
+    assert metadata["physics_fingerprint"] == "no fingerprint"

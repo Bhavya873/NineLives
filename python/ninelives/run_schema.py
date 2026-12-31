@@ -68,10 +68,15 @@ HEADER_COLUMNS = (
     ),
 )
 
+# The physics fingerprint's hash and the platform it was flown on; "no fingerprint" for a
+# report made without one. Compare hashes of one platform and MuJoCo version only.
+FINGERPRINT_COLUMNS = columns("string", "physics_fingerprint", "physics_fingerprint_platform")
+
 RUN_COLUMNS = (
     *columns("string", "batch_id"),
     *columns("bigint", "seed"),
     *HEADER_COLUMNS,
+    *FINGERPRINT_COLUMNS,
     # From a recording's metadata, so null for a run that was not recorded.
     *columns("string", "generator_config_hash"),
     *RESULT_COLUMNS,

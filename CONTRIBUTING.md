@@ -141,6 +141,39 @@ wrote <repo>/runs/whole_chain/20261231T200353Z-355c7a/summary.json
 
 Starting Python and its libraries adds a few seconds: the whole command took 8.7 s. `summary.json` in that folder holds these times, both scores, the replay's result and the commit, settings, physics, controller, scenarios, car, policy and MuJoCo hashes.
 
+## Checking that the physics did not move
+
+A MuJoCo score is only as good as the physics it was flown on. The physics fingerprint flies a
+fixed set of flights with set throttles and no controller, and hashes each one's end state and
+events, so it sees changes to the code in `cpp/` and the Rust rules, which `physics_hash` (four
+settings files) does not. After building both modules, save it before your change:
+
+```bash
+python -m ninelives.physics_fingerprint --save /tmp/before.json
+```
+
+Make the change, rebuild both modules, and compare:
+
+```bash
+python -m ninelives.physics_fingerprint --compare /tmp/before.json
+```
+
+It prints `same`, or `changed:` and the names of the flights that differ (exit 1). `--compare`
+also takes a MuJoCo eval report, and `--car reported` checks the other car. A file from another
+platform or MuJoCo version is refused (exit 2): results can differ between Mac and Linux, so
+save and compare on one machine. It flies the repo's files as they are now, so it can differ
+from a report made from a training setup's own texts.
+
+The flights cover free fall, a flip, each nozzle, a tank running low, a ramp take-off, a wheel
+landing, a hard hit, a scrape, Hop, Boost, wind, both air modes and one changed car
+(`python/ninelives/physics_fingerprint.py`). A part the settings leave out, such as a nozzle
+with no force, is listed under `skipped`. It does not cover observations, rewards,
+controllers, control delay or sensor noise. A physics change that none of the flights reaches
+leaves it the same: add a flight when you add such physics. Changing a flight, or a field or
+name in an event, changes the fingerprint too.
+
+Every MuJoCo eval flies it once per process and car. That added 0.089 s to a PD eval of 1,000 episodes on an Apple M1 Pro (1.416 s to 1.505 s, medians of 7 fresh processes each, load 3 to 5: `results/physics_fingerprint/eval_time.json`).
+
 ## Checking before you push
 
 `scripts/check.sh` holds the check commands, for this machine and for GitHub, so the two cannot drift. Run it before you push:

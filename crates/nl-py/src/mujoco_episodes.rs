@@ -406,6 +406,8 @@ enum Pilot {
     Controller(ControllerKind),
     /// Throttles fixed in advance, one row per control step; shut past the last one.
     Plan(std::vec::IntoIter<[f32; NOZZLE_COUNT]>),
+    /// The caller sets the flight's throttles between steps (`set_controls`).
+    Caller,
 }
 
 /// One evaluation episode and who flies it.
@@ -428,7 +430,7 @@ impl MujocoEval {
     /// As `run_eval`. With `course_json` (SPEC §7.11), every episode runs on that course
     /// instead of its stage's own. With `boost`, every car holds Boost all the way. With
     /// `starts` (episodes × `START_LEN`), each car starts there instead of at its stage's
-    /// draw; only for stages on flat ground.
+    /// draw; only for stages on flat ground, or on `course_json` without a driver.
     #[new]
     #[pyo3(signature = (
         controller, config_json, episodes, first_seed, policy_json=None, course_json=None,
@@ -472,7 +474,7 @@ impl MujocoEval {
         });
         let mut eval = MujocoEval::flying(&config, course.as_ref(), boost, pilots)?;
         if let Some(starts) = starts {
-            place_starts(&mut eval.flights, &starts)?;
+            place_starts(&mut eval.flights, &starts, course.is_some())?;
         }
         Ok(eval)
     }
@@ -515,6 +517,40 @@ impl MujocoEval {
                 (seed, Pilot::Plan(rows.into_iter()))
             });
         MujocoEval::flying(&config, None, false, pilots)
+    }
+
+    /// From the next step on, each car's throttles are its row of `throttles` (episodes ×
+    /// nozzles, 0..=1) instead of its controller's, and it holds its (Hop, Boost) pair of
+    /// `buttons`. The rules treat both as a controller's: interlock, Hop and Boost apply.
+    fn set_controls(
+        &mut self,
+        throttles: PyReadonlyArray2<'_, f32>,
+        buttons: Vec<(bool, bool)>,
+    ) -> PyResult<()> {
+        let throttles = throttles.as_array();
+        let expected = (self.flights.len(), NOZZLE_COUNT);
+        if throttles.dim() != expected {
+            return Err(refuse(&format!(
+                "throttles must have shape {expected:?}, not {:?}",
+                throttles.dim()
+            )));
+        }
+        if !throttles.iter().all(|value| (0.0..=1.0).contains(value)) {
+            return Err(refuse("throttles must be numbers from 0 to 1"));
+        }
+        if buttons.len() != self.flights.len() {
+            return Err(refuse("buttons needs one (hop, boost) pair per car"));
+        }
+        for ((flight, row), (hop, boost)) in
+            self.flights.iter_mut().zip(throttles.rows()).zip(buttons)
+        {
+            for (value, given) in flight.throttles.iter_mut().zip(row) {
+                *value = *given;
+            }
+            flight.pilot = Pilot::Caller;
+            flight.episode.hold_buttons(HeldButtons { hop, boost });
+        }
+        Ok(())
     }
 
     /// Where every car starts; place them once, before the first step.
@@ -742,8 +778,13 @@ impl DrawnValues {
     }
 }
 
-/// Moves every flight to its row of `starts` (flights × `START_LEN`).
-fn place_starts(flights: &mut [Flight], starts: &PyReadonlyArray2<'_, f32>) -> PyResult<()> {
+/// Moves every flight to its row of `starts` (flights × `START_LEN`). `own_course` says
+/// the caller gave the course, not the stage.
+fn place_starts(
+    flights: &mut [Flight],
+    starts: &PyReadonlyArray2<'_, f32>,
+    own_course: bool,
+) -> PyResult<()> {
     let starts = starts.as_array();
     let expected = (flights.len(), START_LEN);
     if starts.dim() != expected {
@@ -754,8 +795,11 @@ fn place_starts(flights: &mut [Flight], starts: &PyReadonlyArray2<'_, f32>) -> P
         return Err(refuse(&problem));
     }
     for (index, (flight, row)) in flights.iter_mut().zip(starts.rows()).enumerate() {
-        if flight.episode.course().is_some() {
-            return Err(refuse("starts are only for stages on flat ground"));
+        let stage_course = flight.episode.course().is_some() && !own_course;
+        if stage_course || flight.episode.driver().is_some() {
+            return Err(refuse(
+                "starts are only for stages on flat ground, or a given course with no driver",
+            ));
         }
         let mut values = row.iter().copied();
         let mut take = || values.next().unwrap_or_default();
@@ -820,6 +864,7 @@ fn begin_flight_step(flight: &mut Flight) -> Option<PhysicsCommand> {
                 controller.act(&ctx)
             }
             Pilot::Plan(rows) => rows.next().unwrap_or([0.0; NOZZLE_COUNT]),
+            Pilot::Caller => flight.throttles,
         };
     }
     flight.episode.begin_external_step(flight.throttles)
