@@ -35,6 +35,7 @@ pub fn fly_play_moments(
     policy_json: Option<&str>,
 ) -> PyResult<Vec<(String, bool, bool)>> {
     let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
+    config.refuse_change().map_err(PyValueError::new_err)?;
     let moments = parse_moments(moments_jsonl)?;
     let build = |mode| {
         build_controller(

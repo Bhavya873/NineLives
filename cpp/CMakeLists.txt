@@ -147,7 +147,7 @@ set_target_properties(hard_hits PROPERTIES BUILD_RPATH "${MUJOCO_RPATH}")
 
 enable_testing()
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
-foreach(name IN ITEMS config actuators trace physics conservation driving batch recorder)
+foreach(name IN ITEMS config actuators trace physics conservation driving batch drawn_car recorder)
   add_executable(test_${name} tests/test_${name}.cpp)
   target_link_libraries(test_${name} PRIVATE ninelives_batch ninelives_recorder)
   set_target_properties(test_${name} PROPERTIES BUILD_RPATH "${MUJOCO_RPATH}")

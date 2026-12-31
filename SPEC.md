@@ -491,6 +491,12 @@ Curriculum for A: θmax goes 30° → 180° and ωmax 0 → 6 rad/s, in 5 levels
 | Wind | strength U(0, 1) × the Storm level (mean speed and gust size), random direction |
 | Thrust scale | U(1.0, 2.0) |
 | Unlimited air | probability 0.4; otherwise tank U(150, 350) kg |
+| Tyre grip | `friction_slip` × U(0.6, 1.2) |
+| Stuck nozzle | probability 0.1: one nozzle, picked evenly from the ten, is stuck shut all episode |
+
+Each part has a switch in `[randomization.vary]` (the mode's is `vary_mode`). A part that is off keeps the plain value and is still drawn, so no other draw moves. Tyre grip uses ChaCha8 stream 15 and the stuck nozzle stream 16, so the earlier draws are those of earlier results. The controller is not told about a stuck nozzle: its valve still follows the command, and PD's actuator model keeps the healthy push. The other drawn values (nozzle forces, valve lag, centre of mass) do reach PD's actuator-aware allocation when there is no latency.
+
+On MuJoCo (ADR-004) each car's own `mjModel` takes the drawn mass, centre of mass, inertia, grip and ground friction, and its step takes the drawn nozzle forces, valve lag and mode. The mass, centre of mass and inertia are the whole car's: the wheels and hubs keep theirs and the chassis link takes the rest. The springs and dampers stay those of the plain car, so a heavier car sits lower. Wind stays calm there.
 
 Per-mode policies (round 7): a train config with `randomize_mode: false` (scenarios `vary_mode = false`) keeps its `mode` preset (thrust scale, air, tank) and randomizes everything else; the mode is still drawn and thrown away, so the other draws match. `eval --dr --keep-mode` validates such a policy. Historical: round 7 trained one policy per mode (`models/policy-realistic.json`, `models/policy-arcade.json`); those files and their configs were dropped, and the shipped game uses the one `models/policy.json`.
 

@@ -18,6 +18,7 @@ from ninelives.sim_config import REPO_ROOT
 from ninelives_sim import (
     MujocoEpisodes,
     MujocoEval,
+    mujoco_car_fields,
     mujoco_control_fields,
     mujoco_row_fields,
     nozzle_names,
@@ -38,11 +39,12 @@ def load_mujoco_module() -> ModuleType:
         raise ImportError(f"{BUILD_HINT} ({error})") from error
     for name, theirs, ours in (
         ("state", ninelives_mujoco.ROW_FIELDS, mujoco_row_fields()),
+        ("drawn car", ninelives_mujoco.CAR_FIELDS, mujoco_car_fields()),
         ("control", ninelives_mujoco.CONTROL_FIELDS, mujoco_control_fields()),
     ):
         if [tuple(field) for field in theirs] != ours:
             raise ImportError(
-                f"ninelives_mujoco and ninelives_sim disagree on the layout of a car's {name} "
+                f"ninelives_mujoco and ninelives_sim disagree on the layout of the {name} "
                 "row: rebuild both from the same checkout"
             )
     return ninelives_mujoco
@@ -72,7 +74,8 @@ class MujocoCars:
         self.rows = np.zeros((cars, width), dtype=np.float32)
 
     def place(self, rules: MujocoEpisodes | MujocoEval) -> None:
-        """Puts the cars whose episodes just began where the rules start them."""
+        """Puts the cars whose episodes just began where the rules start them, each as the
+        car its episode drew."""
         self.batch.place(*rules.placements())
 
     def fly(
@@ -92,7 +95,7 @@ class MujocoCars:
 
 class MujocoBatchedSim:
     """`ninelives_sim.BatchedSim`'s interface over MuJoCo cars. It flies the flat-ground
-    stages A and B without randomization, residual or Hybrid control."""
+    stages A and B, with randomization (calm wind) but no residual or Hybrid control."""
 
     def __init__(self, n_envs: int, config_json: str, seed: int, threads: int) -> None:
         self.episodes = MujocoEpisodes(n_envs, config_json, seed, threads)

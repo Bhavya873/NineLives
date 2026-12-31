@@ -188,6 +188,26 @@ thrust_scale = [1.0, 2.0]
 # Otherwise the tank holds tank_capacity_kg.
 unlimited_air_probability = 0.4
 tank_capacity_kg = [150.0, 350.0]
+# Multiplies the tyres' friction_slip (vehicle.toml). (start) A choice, not a measurement:
+# the ground_friction range around its default of 1.0.
+tyre_grip_factor = [0.6, 1.2]
+# Chance that one nozzle, picked evenly from the ten, is stuck shut for the whole episode.
+# The controller is not told. (start) A choice, not a measurement.
+stuck_nozzle_probability = 0.1
+
+[randomization.vary]
+# Which parts are drawn; false keeps the plain car's value. The other draws do not move.
+# The mode has its own switch, vary_mode above.
+mass = true
+center_of_mass = true
+inertia = true
+nozzle_force = true
+valve_lag = true
+control_delay = true
+ground_friction = true
+sensor_noise = true
+tyre_grip = true
+stuck_nozzle = true
 
 [randomization.noise]
 # Gaussian observation noise (standard deviations).

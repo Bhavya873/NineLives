@@ -174,6 +174,8 @@ pub struct Episode {
     noise_rng: ChaCha8Rng,
     /// The events of the latest step, for a recording.
     step_events: Vec<SimEvent>,
+    /// The car and world this episode was started with.
+    variation: EpisodeVariation,
 }
 
 /// The course `Episode::start` would run `stage` on from `seed`, as a spec the web can
@@ -334,6 +336,7 @@ impl Episode {
             landing_min_flight_s: variation.vehicle.events.upset_airborne_s,
             obs_noise: variation.obs_noise,
             noise_rng: noise_rng(seed),
+            variation: variation.clone(),
         }
     }
 
@@ -362,13 +365,22 @@ impl Episode {
     }
 
     /// The thrusters' state for the actuator predictor, or None under latency: then the
-    /// valves get a command from earlier control steps, not the next one.
+    /// valves get a command from earlier control steps, not the next one. A stuck nozzle
+    /// reads as healthy.
     pub fn actuator_state(&self) -> Option<ActuatorState> {
-        if self.delayed_throttles.is_empty() {
-            Some(self.world.actuator_state())
-        } else {
-            None
+        if !self.delayed_throttles.is_empty() {
+            return None;
         }
+        let mut state = self.world.actuator_state();
+        if let Some(stuck) = &self.variation.stuck_nozzle {
+            state.assume_healthy(stuck);
+        }
+        Some(state)
+    }
+
+    /// The car and world this episode was started with, for an engine that moves it.
+    pub fn variation(&self) -> &EpisodeVariation {
+        &self.variation
     }
 
     /// The world, for controllers (`is_control_step`) and rendering.

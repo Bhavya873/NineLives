@@ -95,7 +95,7 @@ def test_a_malformed_change_is_refused(assignment, message):
 def test_a_trial_that_cannot_be_compared_is_refused_before_training(
     tmp_path, no_training, fake_scores, assignment, message
 ):
-    # MuJoCo refuses randomization, which would hide the refusal of the change itself.
+    # Without randomization, so only the change itself can be refused.
     config = tiny_config(tmp_path, randomize=False)
     original = config.read_bytes()
     if message != "run --baseline":

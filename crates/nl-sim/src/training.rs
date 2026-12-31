@@ -246,6 +246,11 @@ impl TrainingEnv {
         self.episode.as_ref().map(Episode::world)
     }
 
+    /// The running episode's drawn car and world.
+    pub fn variation(&self) -> Option<&EpisodeVariation> {
+        self.episode.as_ref().map(Episode::variation)
+    }
+
     /// The noisy car state and the observation a controller saw at the latest `reset`
     /// or `step` (the observation is the one that call returned).
     pub fn controller_view(&self) -> (CarState, Observation) {

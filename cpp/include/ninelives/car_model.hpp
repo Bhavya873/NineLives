@@ -5,10 +5,12 @@
 
 #include <array>
 #include <cstddef>
+#include <memory>
 #include <string>
 
 #include "ninelives/config.hpp"
 #include "ninelives/conventions.hpp"
+#include "ninelives/frames.hpp"
 #include "ninelives/mujoco_ptr.hpp"
 #include "ninelives/scene.hpp"
 
@@ -49,13 +51,40 @@ struct CarIds {
 // stack overflow ends the process.
 inline constexpr std::size_t kArenaBytes = 1U << 20U;
 
+// One car as randomization drew it: every value that can differ from the configs' car
+// (crates/nl-py/src/mujoco_episodes.rs `CAR_FIELDS`). Vectors are in the body frame.
+struct DrawnCar {
+    // The whole car without air.
+    float mass_kg;
+    std::array<float, 3> center_of_mass_m;
+    // Roll, yaw, pitch, about the centre of mass.
+    std::array<float, 3> inertia_kg_m2;
+    // Zero for a nozzle stuck shut.
+    std::array<float, kNozzleCount> max_force_n;
+    float valve_time_constant_s;
+    float friction_slip;
+    // Of the body against the ground; the tyres use `friction_slip`.
+    float ground_friction;
+    float thrust_scale;
+    bool unlimited_air;
+    float tank_capacity_kg;
+};
+
+// The mass, centre of mass and inertia tensor about it (row major) of some of the car's
+// bodies with every joint at zero, in MuJoCo's chassis axes from the chassis origin.
+struct MassProperties {
+    double mass_kg = 0.0;
+    Vec3 centre_m{};
+    std::array<double, 9> inertia_kg_m2{};
+};
+
 class CarModel {
 public:
     // `urdf` is the text of assets/car/car.urdf, generated from the same vehicle config.
     // `timestep_s` is the length of one MuJoCo step. Throws on a solid with no volume.
     CarModel(const std::string& urdf, const VehicleConfig& vehicle, double timestep_s,
              const Scene& scene);
-    // A separate copy of the compiled model, for another car.
+    // A separate copy of the model as compiled, for another car.
     CarModel(const CarModel& other);
     CarModel& operator=(const CarModel&) = delete;
 
@@ -66,8 +95,22 @@ public:
     // The whole scene as MJCF text, for renderers.
     const std::string& scene_xml() const { return scene_xml_; }
 
+    // Makes this the car as compiled again, bit for bit.
+    void restore();
+    // Makes this `car`: the whole car's mass, centre of mass and inertia (the wheels and
+    // hubs keep theirs, so the chassis link takes the difference), the tyres' grip and the
+    // friction of everything else. `scratch` is left stale. Throws, changing nothing, on a
+    // value out of range or an inertia no chassis could have.
+    void apply(const DrawnCar& car, mjData& scratch);
+    // The whole car's, as the model holds it now.
+    MassProperties mass_properties() const;
+
 private:
+    // The model as compiled, shared by every copy and never changed.
+    std::shared_ptr<const mjModel> compiled_;
     ModelPtr model_;
+    // Everything but the chassis link.
+    MassProperties rest_;
     CarIds ids_{};
     std::string scene_xml_;
 };

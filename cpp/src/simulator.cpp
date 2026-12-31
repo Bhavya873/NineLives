@@ -73,7 +73,10 @@ int checked_steps_per_tick(int steps) {
 
 Simulator::Simulator(const SimulatorSetup& setup)
     : vehicle_(parse_vehicle_config(setup.vehicle_toml)),
-      mode_(parse_mode_config(setup.modes_toml, setup.mode)),
+      plain_mode_(parse_mode_config(setup.modes_toml, setup.mode)),
+      thrusters_(vehicle_.thrusters),
+      friction_slip_(vehicle_.wheels.friction_slip),
+      mode_(plain_mode_),
       steps_per_tick_(checked_steps_per_tick(setup.mujoco_steps_per_tick)),
       model_(setup.urdf, vehicle_,
              static_cast<double>(kPhysicsDtS) / static_cast<double>(steps_per_tick_),
@@ -89,7 +92,10 @@ Simulator::Simulator(const SimulatorSetup& setup)
 
 Simulator::Simulator(const Simulator& other)
     : vehicle_(other.vehicle_),
-      mode_(other.mode_),
+      plain_mode_(other.plain_mode_),
+      thrusters_(vehicle_.thrusters),
+      friction_slip_(vehicle_.wheels.friction_slip),
+      mode_(plain_mode_),
       steps_per_tick_(other.steps_per_tick_),
       model_(other.model_),
       data_(mj_makeData(&model_.mujoco())),
@@ -105,6 +111,78 @@ void Simulator::reset() {
     const double height_m = static_cast<double>(vehicle_.wheels.suspension_rest_length_m) +
                             static_cast<double>(vehicle_.wheels.radius_m);
     reset(Pose{.position_m = {0.0, height_m, 0.0}});
+}
+
+void Simulator::reset(const Pose& pose, const std::optional<DrawnCar>& car) {
+    set_car(car);
+    reset(pose);
+}
+
+void Simulator::set_car(const std::optional<DrawnCar>& car) {
+    // A plain car that stays plain is left alone.
+    if (!car && !drawn_) {
+        return;
+    }
+    if (car) {
+        model_.apply(*car, *data_);
+    } else {
+        model_.restore();
+    }
+    drawn_ = car.has_value();
+    thrusters_ = vehicle_.thrusters;
+    friction_slip_ = vehicle_.wheels.friction_slip;
+    mode_ = plain_mode_;
+    com_m_ = {};
+    if (!car) {
+        return;
+    }
+    thrusters_.max_force_n = car->max_force_n;
+    thrusters_.valve_time_constant_s = car->valve_time_constant_s;
+    friction_slip_ = car->friction_slip;
+    mode_.thrust_scale = car->thrust_scale;
+    mode_.unlimited_air = car->unlimited_air;
+    mode_.tank_capacity_kg = car->tank_capacity_kg;
+    com_m_ = to_mujoco(
+        {car->center_of_mass_m[0], car->center_of_mass_m[1], car->center_of_mass_m[2]});
+}
+
+DrawnCar Simulator::current_car() const {
+    const mjModel& model = model_.mujoco();
+    const MassProperties mass = model_.mass_properties();
+    const Vec3 centre = to_repo(mass.centre_m);
+    const CarIds& ids = model_.ids();
+    DrawnCar car{};
+    car.mass_kg = static_cast<float>(mass.mass_kg);
+    car.center_of_mass_m = {static_cast<float>(centre[0]), static_cast<float>(centre[1]),
+                            static_cast<float>(centre[2])};
+    // MuJoCo's x, y, z are roll, pitch and yaw.
+    car.inertia_kg_m2 = {static_cast<float>(mass.inertia_kg_m2[0]),
+                         static_cast<float>(mass.inertia_kg_m2[8]),
+                         static_cast<float>(mass.inertia_kg_m2[4])};
+    car.max_force_n = thrusters_.max_force_n;
+    car.valve_time_constant_s = thrusters_.valve_time_constant_s;
+    car.friction_slip =
+        static_cast<float>(model.geom_friction[3 * ids.wheels[0].tyre_geom]);
+    car.ground_friction = static_cast<float>(model.geom_friction[3 * ids.ground_geom]);
+    car.thrust_scale = mode_.thrust_scale;
+    car.unlimited_air = mode_.unlimited_air;
+    car.tank_capacity_kg = mode_.tank_capacity_kg;
+    return car;
+}
+
+Vec3 Simulator::com_lever_velocity() const {
+    const mjtNum* qpos = data_->qpos + model_.ids().root_qpos;
+    const Vec3 spin = read3(data_->qvel + model_.ids().root_dof + 3);
+    return rotate(rotation_matrix(qpos + 3), cross(spin, com_m_));
+}
+
+Vec3 Simulator::com_velocity() const {
+    Vec3 velocity = read3(data_->qvel + model_.ids().root_dof);
+    const Vec3 lever = com_lever_velocity();
+    for (std::size_t k = 0; k < 3; ++k) {
+        velocity[k] += lever[k];
+    }
+    return velocity;
 }
 
 void Simulator::reset(const Pose& pose) {
@@ -128,11 +206,15 @@ void Simulator::reset(const Pose& pose) {
     std::copy(position.begin(), position.end(), qpos);
     qpos[3] = q[3] / length;
     std::copy(axis.begin(), axis.end(), qpos + 4);
-    const Vec3 linear = to_mujoco(pose.linear_velocity_m_s);
-    std::copy(linear.begin(), linear.end(), qvel);
     // A free joint's angular velocity is in the body frame.
     const Vec3 angular = to_body(to_mujoco(pose.angular_velocity_rad_s));
     std::copy(angular.begin(), angular.end(), qvel + 3);
+    // The pose gives the centre of mass's velocity; the joint moves the chassis origin.
+    const Vec3 linear = to_mujoco(pose.linear_velocity_m_s);
+    const Vec3 lever = com_lever_velocity();
+    for (std::size_t k = 0; k < 3; ++k) {
+        qvel[k] = linear[k] - lever[k];
+    }
 
     wind_.restart();
     valves_.close_all();
@@ -184,8 +266,7 @@ void Simulator::advance(const Throttles& throttles, double pedal, double steer, 
 void Simulator::drive(double pedal, double steer, float dt_s) {
     const std::array<double, 9> rotation =
         rotation_matrix(data_->qpos + model_.ids().root_qpos + 3);
-    const Vec3 velocity = read3(data_->qvel + model_.ids().root_dof);
-    const auto forward_speed_m_s = static_cast<float>(unrotate(rotation, velocity)[0]);
+    const auto forward_speed_m_s = static_cast<float>(unrotate(rotation, com_velocity())[0]);
 
     steering_angle_rad_ =
         next_steering_angle(vehicle_.steering, steering_angle_rad_, static_cast<float>(steer),
@@ -239,7 +320,7 @@ void Simulator::set_wheel_drive(std::size_t wheel, const WheelCommand& command,
     double force_n = 0.0;
     if (touching) {
         const int output = model.actuator_outadr[ids.suspension_actuator];
-        const double grip_n = static_cast<double>(vehicle_.wheels.friction_slip) *
+        const double grip_n = static_cast<double>(friction_slip_) *
                               -data_->actuator_force[output];
         force_n = std::clamp(static_cast<double>(command.engine_force_n), -grip_n, grip_n);
     }
@@ -253,7 +334,7 @@ void Simulator::set_wheel_drive(std::size_t wheel, const WheelCommand& command,
 void Simulator::apply_body_forces() {
     const CarIds& ids = model_.ids();
     const std::array<double, 9> rotation = rotation_matrix(data_->qpos + ids.root_qpos + 3);
-    const Vec3 ground_velocity = read3(data_->qvel + ids.root_dof);
+    const Vec3 ground_velocity = com_velocity();
     const std::array<float, 3> wind = wind_.velocity_m_s();
     const Vec3 wind_velocity = to_mujoco({wind[0], wind[1], wind[2]});
     Vec3 air_velocity{};
@@ -273,9 +354,10 @@ void Simulator::apply_body_forces() {
     const Vec3 force = rotate(rotation, to_mujoco(drag_body));
     // MuJoCo applies xfrc at the chassis link's own centre of mass, not at the car's.
     const mjtNum* link_com = model_.mujoco().body_ipos + 3 * ids.chassis_body;
+    // The centre of pressure is measured from the car's centre of mass.
     Vec3 arm = to_mujoco(pressure_body);
     for (std::size_t i = 0; i < 3; ++i) {
-        arm[i] -= link_com[i];
+        arm[i] += com_m_[i] - link_com[i];
     }
     Vec3 torque = cross(rotate(rotation, arm), force);
     for (std::size_t i = 0; i < 3; ++i) {
@@ -297,7 +379,11 @@ Vec3 Simulator::tyre_roll_correction() const {
     }
     const mjtNum* body = data_->xmat + 9 * ids.chassis_body;
     const Vec3 up = {body[2], body[5], body[8]};
-    const Vec3 centre = read3(data_->xpos + 3 * ids.chassis_body);
+    Vec3 centre = read3(data_->xpos + 3 * ids.chassis_body);
+    for (std::size_t k = 0; k < 3; ++k) {
+        centre[k] += body[3 * k] * com_m_[0] + body[3 * k + 1] * com_m_[1] +
+                     body[3 * k + 2] * com_m_[2];
+    }
     for (int i = 0; i < data_->ncon; ++i) {
         const mjContact& contact = data_->contact[i];
         for (const WheelIds& wheel : ids.wheels) {
@@ -366,12 +452,12 @@ Vec3 Simulator::contact_force(int contact_index) const {
 // Moves the valves and sets each thruster's push; returns the total for the air tank.
 float Simulator::apply_thrust(const Throttles& commanded, float dt_s) {
     const float multiplier = mode_.thrust_scale * tank_.thrust_gate();
-    valves_.update(commanded, dt_s, vehicle_.thrusters.valve_time_constant_s);
+    valves_.update(commanded, dt_s, thrusters_.valve_time_constant_s);
     const mjModel& model = model_.mujoco();
     float total_n = 0.0F;
     for (std::size_t i = 0; i < kNozzleCount; ++i) {
         const float push_n =
-            vehicle_.thrusters.max_force_n[i] * (valves_.effective()[i] * multiplier);
+            thrusters_.max_force_n[i] * (valves_.effective()[i] * multiplier);
         data_->ctrl[model.actuator_ctrladr[model_.ids().thruster_actuator[i]]] =
             static_cast<double>(push_n);
         total_n += push_n;
@@ -414,7 +500,7 @@ Pose Simulator::pose() const {
     const mjtNum* qpos = data_->qpos + ids.root_qpos;
     const mjtNum* qvel = data_->qvel + ids.root_dof;
     const Vec3 angular = rotate(rotation_matrix(qpos + 3), read3(qvel + 3));
-    return {to_repo(read3(qpos)), to_repo_quat(qpos + 3), to_repo(read3(qvel)),
+    return {to_repo(read3(qpos)), to_repo_quat(qpos + 3), to_repo(com_velocity()),
             to_repo(angular)};
 }
 
@@ -424,7 +510,7 @@ CarState Simulator::car_state() const {
     return {
         to_repo(to_body({0.0, 0.0, -1.0})),
         to_repo(read3(qvel + 3)),
-        to_repo(to_body(read3(qvel))),
+        to_repo(to_body(com_velocity())),
         std::clamp(data_->qpos[ids.root_qpos + 2], 0.0, kMaxHeightM),
         wheels_touching(),
         mode_.thrust_scale,

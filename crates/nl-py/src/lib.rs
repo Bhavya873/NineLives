@@ -24,7 +24,7 @@ use pyo3::types::PyDict;
 use crate::batched_sim::BatchedSim;
 use crate::eval::{driving_air_kg, policy_actions, run_eval};
 use crate::mujoco_episodes::{
-    MujocoEpisodes, MujocoEval, mujoco_control_fields, mujoco_row_fields,
+    MujocoEpisodes, MujocoEval, mujoco_car_fields, mujoco_control_fields, mujoco_row_fields,
 };
 use crate::pd::PdController;
 use crate::play::{fly_play_moments, read_play_moments};
@@ -103,6 +103,7 @@ fn ninelives_sim(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PdController>()?;
     module.add_class::<MujocoEpisodes>()?;
     module.add_class::<MujocoEval>()?;
+    module.add_function(wrap_pyfunction!(mujoco_car_fields, module)?)?;
     module.add_function(wrap_pyfunction!(mujoco_row_fields, module)?)?;
     module.add_function(wrap_pyfunction!(mujoco_control_fields, module)?)?;
     module.add_function(wrap_pyfunction!(run_eval, module)?)?;

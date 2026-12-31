@@ -76,12 +76,17 @@ Batch::Batch(const SimulatorSetup& setup, std::size_t cars, std::size_t threads)
     }
 }
 
-void Batch::place(std::size_t car, const Pose& pose, float air_kg) {
+void Batch::place(std::size_t car, const Pose& pose, float air_kg,
+                  const std::optional<DrawnCar>& drawn) {
     const std::lock_guard lock(mutex_);
     if (car >= cars_.size()) {
         throw Error("there is no car " + std::to_string(car));
     }
-    cars_[car]->reset(pose);
+    try {
+        cars_[car]->reset(pose, drawn);
+    } catch (const Error& error) {
+        throw Error("car " + std::to_string(car) + ": " + error.what());
+    }
     cars_[car]->set_air_kg(air_kg);
 }
 

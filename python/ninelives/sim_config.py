@@ -27,6 +27,7 @@ def load_sim_config(
     controller: str | None = None,
     randomize_share: float = 1.0,
     widened: bool = True,
+    change: dict[str, float] | None = None,
 ) -> str:
     """The sim config JSON for `mode` ("realistic" or "arcade") and `stage`; `randomize`
     turns on SPEC §9.8 domain randomization for BatchedSim episodes (training only);
@@ -38,7 +39,9 @@ def load_sim_config(
     trains under the game's Hybrid gate (PD flies until the gate hands over);
     `randomize_share` randomizes only that share of episodes (the rest run plain);
     `widened=False` turns scenarios.toml's `[widening]` off: the Stage A and F draws every
-    result before the widening was made with."""
+    result before the widening was made with; `change` (e.g. `{"mass_factor": 1.2}`, MuJoCo
+    eval only, not with `randomize`) makes one fixed change to the plain car: see
+    `nl_sim::randomization::CarChange`."""
     if not CONFIGS_DIR.is_dir():
         raise FileNotFoundError(
             f"configs folder not found at {CONFIGS_DIR}: install ninelives from the repo "
@@ -63,6 +66,8 @@ def load_sim_config(
         config["residual"] = residual
     if controller is not None:
         config["controller"] = controller
+    if change is not None:
+        config["change"] = change
     return json.dumps(config)
 
 

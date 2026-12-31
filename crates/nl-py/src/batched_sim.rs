@@ -80,6 +80,7 @@ impl BatchedSim {
             .transpose()
             .map_err(|error| PyValueError::new_err(format!("BatchedSim: threads: {error}")))?;
         let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
+        config.refuse_change().map_err(PyValueError::new_err)?;
         let control = slot_control(&config)?;
         let gated = config.residual.is_some_and(|settings| settings.gated);
         let action_size = if gated {
