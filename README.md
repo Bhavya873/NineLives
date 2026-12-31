@@ -30,6 +30,8 @@ R puts the car back on the road. A stunt key is a request: the car only starts t
 On a phone (landscape): the left thumb drives with a floating stick, HOP and BOOST sit bottom-right. In the air, twist the phone to roll or flick it to flip, or swipe on the right half. Tap the wind readout or the air-mode label instead of V and M; the pause button has Drop test.
 On a gamepad: triggers drive, left stick steers, A hop, B boost, bumpers roll, Y and X flip, Start pauses.
 
+The "compare test runs" link opens the Runs page (`runs.html`). It shows PD and the AI (the Hybrid) flying the same 1,000 drops in MuJoCo, which is not yet the game's physics: which runs one landed and the other did not, and a replay of each from its recording. How to build its data for other controllers or stages is in [docs/recording.md](docs/recording.md#the-runs-page).
+
 You have nine lives. The "watch the AI train" link opens the training viewer, and its "back to game" button returns you to the game with the lives you had lost kept as they were. A new tab starts with nine.
 
 ## Deploy

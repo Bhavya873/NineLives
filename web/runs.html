@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nine Lives: runs</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/runs/runs.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Runs</h1>
+      <p id="what">MuJoCo recordings.</p>
+      <label
+        >Base
+        <select id="base"></select
+      ></label>
+      <label
+        >Compare
+        <select id="other"></select
+      ></label>
+      <p id="sum"></p>
+      <a href="./?play=1&resume=1">Back to game</a>
+    </header>
+    <main>
+      <section id="list" aria-label="Runs">
+        <table id="starts"></table>
+        <div id="bar">
+          <select id="show" aria-label="Which runs">
+            <option value="changed">All changed</option>
+            <option value="broken">Broken</option>
+            <option value="fixed">Fixed</option>
+            <option value="failing">Failing</option>
+            <option value="all">All runs</option>
+          </select>
+          <select id="start" aria-label="Start type"></select>
+          <select id="result" aria-label="Result"></select>
+          <input
+            id="seed"
+            type="search"
+            placeholder="Seed"
+            aria-label="Find a seed"
+            inputmode="numeric"
+          />
+        </div>
+        <div id="rows">
+          <table>
+            <thead>
+              <tr id="head"></tr>
+            </thead>
+            <tbody id="body"></tbody>
+          </table>
+        </div>
+        <p id="count" role="status">Loading runs…</p>
+      </section>
+      <section id="view" aria-label="Selected run">
+        <div id="info"></div>
+        <div id="stage">
+          <canvas id="scene" aria-label="3D replay of the selected run"></canvas>
+          <div id="key"></div>
+          <div id="options">
+            <button type="button" data-option="ghost" aria-pressed="true">Ghost</button>
+            <button type="button" data-option="plumes" aria-pressed="true">Exhaust</button>
+            <button type="button" data-option="forces" aria-pressed="false">Contact forces</button>
+            <button type="button" data-option="axes" aria-pressed="false">Body axes</button>
+            <button type="button" data-option="path" aria-pressed="true">Path</button>
+            <button type="button" data-option="follow" aria-pressed="true">Follow</button>
+          </div>
+          <p id="message" role="status">Loading…</p>
+        </div>
+        <div id="controls">
+          <button type="button" id="play" title="Space">Play</button>
+          <button type="button" id="back" title="Left arrow" aria-label="Back one step">−1</button>
+          <button type="button" id="forward" title="Right arrow" aria-label="Forward one step">
+            +1
+          </button>
+          <select id="rate" aria-label="Speed">
+            <option value="1">1×</option>
+            <option value="0.5">0.5×</option>
+            <option value="0.25">0.25×</option>
+            <option value="0.1">0.1×</option>
+          </select>
+          <output id="clock"></output>
+          <div id="moments" role="group" aria-label="Events"></div>
+          <span class="keys">J and K change run</span>
+        </div>
+        <div id="plots">
+          <canvas
+            id="plot"
+            tabindex="0"
+            aria-label="Tilt, spin, height, thrust, air left and acceleration over time. Drag to move through the run."
+          ></canvas>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/runs/main.ts"></script>
+  </body>
+</html>

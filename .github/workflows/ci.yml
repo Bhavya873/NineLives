@@ -105,6 +105,7 @@ jobs:
           PYTHONPATH=build/cpp/python .venv/bin/pytest
           python/tests/test_mujoco_batch.py python/tests/test_mujoco_drop.py
           python/tests/test_mujoco_bench_scene.py python/tests/test_recording.py
+          python/tests/test_build_run_triage.py
 
   web:
     runs-on: ubuntu-latest

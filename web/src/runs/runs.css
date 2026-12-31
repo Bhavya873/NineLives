@@ -1,0 +1,370 @@
+/* The Runs page: a plain working tool. Light and dark follow the system. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --panel: #f6f7f7;
+  --stage: #e9ebec;
+  --ink: #1b1f22;
+  --dim: #5b6469;
+  --line: #dfe3e4;
+  --sel: #e3edfb;
+  --body: #f4f6f7;
+  --new: #1f64c8;
+  --old: #7d868b;
+  --bad: #b3261e;
+  --good: #1c7a3e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16181a;
+    --panel: #1c1f21;
+    --stage: #202426;
+    --ink: #e4e7e8;
+    --dim: #9aa3a8;
+    --line: #2e3336;
+    --sel: #22344d;
+    --body: #cfd6da;
+    --new: #6ea8ff;
+    --old: #8b949a;
+    --bad: #ff8a80;
+    --good: #6fcf8f;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    13px/1.4 Inter,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+p {
+  margin: 0;
+}
+
+button,
+select,
+input {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--dim);
+}
+
+button[aria-pressed='true'],
+button[aria-current='true'] {
+  border-color: var(--new);
+  background: var(--sel);
+}
+
+a {
+  color: var(--new);
+}
+
+:focus-visible {
+  outline: 2px solid var(--new);
+  outline-offset: 1px;
+}
+
+.bad {
+  color: var(--bad);
+}
+
+.good {
+  color: var(--good);
+}
+
+.dim {
+  color: var(--dim);
+}
+
+header,
+#info,
+#controls,
+#bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+h1 {
+  margin: 0;
+  font-size: 14px;
+}
+
+header a {
+  margin-left: auto;
+}
+
+main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(470px, 41%) minmax(0, 1fr);
+}
+
+#list,
+#view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#list {
+  border-right: 1px solid var(--line);
+}
+
+#bar {
+  gap: 6px;
+}
+
+#bar select {
+  width: 116px;
+}
+
+#bar input {
+  width: 76px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  height: 24px;
+  padding: 0 6px;
+  text-align: left;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.n {
+  text-align: right;
+}
+
+#starts {
+  border-bottom: 1px solid var(--line);
+}
+
+#starts tr:first-child th {
+  color: var(--dim);
+}
+
+#rows {
+  flex: 1;
+  overflow: auto;
+}
+
+#rows thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  color: var(--dim);
+  border-bottom: 1px solid var(--line);
+}
+
+#rows thead button {
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+#rows tbody tr {
+  border-bottom: 1px solid var(--line);
+}
+
+#rows tr[aria-selected='true'] {
+  background: var(--sel);
+}
+
+#count {
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--dim);
+}
+
+#info {
+  min-height: 45px;
+}
+
+/* Only the 3D view and the plots give up height. */
+#info,
+#controls {
+  flex: none;
+}
+
+#stage {
+  position: relative;
+  flex: 1 1 46%;
+  min-height: 240px;
+  background: var(--stage);
+}
+
+#stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#key {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  padding: 2px 6px;
+  background: var(--stage);
+  pointer-events: none;
+}
+
+#key:empty {
+  display: none;
+}
+
+#options {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  left: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+#message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 48px 20px;
+  background: var(--stage);
+  color: var(--dim);
+  text-align: center;
+}
+
+#message[hidden] {
+  display: none;
+}
+
+#controls {
+  gap: 6px;
+  border-top: 1px solid var(--line);
+}
+
+#clock {
+  min-width: 180px;
+}
+
+#moments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.keys {
+  margin-left: auto;
+  color: var(--dim);
+}
+
+#plots {
+  position: relative;
+  flex: 1 1 54%;
+  min-height: 320px;
+}
+
+#plots canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+@media (min-width: 901px) and (max-width: 1360px) {
+  .wide {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  html,
+  body {
+    height: auto;
+  }
+
+  main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #list {
+    height: 440px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  #stage {
+    flex: none;
+    height: 320px;
+  }
+
+  #plots {
+    flex: none;
+    height: 460px;
+  }
+}
+
+@media (max-width: 520px) {
+  .wide,
+  .keys {
+    display: none;
+  }
+
+  th,
+  td {
+    padding: 0 6px;
+    white-space: normal;
+  }
+
+  th button {
+    white-space: nowrap;
+  }
+}
