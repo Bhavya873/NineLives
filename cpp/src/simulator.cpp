@@ -113,9 +113,28 @@ void Simulator::reset() {
     reset(Pose{.position_m = {0.0, height_m, 0.0}});
 }
 
-void Simulator::reset(const Pose& pose, const std::optional<DrawnCar>& car) {
+void Simulator::reset(const Pose& pose, const std::optional<DrawnCar>& car,
+                      std::span<const Solid> course) {
     set_car(car);
+    if (on_course_ || !course.empty()) {
+        set_course(course, car);
+    }
     reset(pose);
+}
+
+void Simulator::set_course(std::span<const Solid> course, const std::optional<DrawnCar>& car) {
+    CarModel next = model_.with_course(course);
+    DataPtr data(mj_makeData(&next.mujoco()));
+    if (!data) {
+        throw Error("MuJoCo could not allocate the simulation state");
+    }
+    // `set_car` has built this car once, so it cannot be refused here.
+    if (car) {
+        next.apply(*car, *data);
+    }
+    model_ = std::move(next);
+    data_ = std::move(data);
+    on_course_ = !course.empty();
 }
 
 void Simulator::set_car(const std::optional<DrawnCar>& car) {
@@ -148,17 +167,16 @@ void Simulator::set_car(const std::optional<DrawnCar>& car) {
 
 DrawnCar Simulator::current_car() const {
     const mjModel& model = model_.mujoco();
-    const MassProperties mass = model_.mass_properties();
-    const Vec3 centre = to_repo(mass.centre_m);
+    const Vec3 centre = to_repo(mass_.centre_m);
     const CarIds& ids = model_.ids();
     DrawnCar car{};
-    car.mass_kg = static_cast<float>(mass.mass_kg);
+    car.mass_kg = static_cast<float>(mass_.mass_kg);
     car.center_of_mass_m = {static_cast<float>(centre[0]), static_cast<float>(centre[1]),
                             static_cast<float>(centre[2])};
     // MuJoCo's x, y, z are roll, pitch and yaw.
-    car.inertia_kg_m2 = {static_cast<float>(mass.inertia_kg_m2[0]),
-                         static_cast<float>(mass.inertia_kg_m2[8]),
-                         static_cast<float>(mass.inertia_kg_m2[4])};
+    car.inertia_kg_m2 = {static_cast<float>(mass_.inertia_kg_m2[0]),
+                         static_cast<float>(mass_.inertia_kg_m2[8]),
+                         static_cast<float>(mass_.inertia_kg_m2[4])};
     car.max_force_n = thrusters_.max_force_n;
     car.valve_time_constant_s = thrusters_.valve_time_constant_s;
     car.friction_slip =
@@ -190,6 +208,7 @@ void Simulator::reset(const Pose& pose) {
     require_finite(pose.rotation_xyzw, "rotation_xyzw");
     require_finite(pose.linear_velocity_m_s, "linear_velocity_m_s");
     require_finite(pose.angular_velocity_rad_s, "angular_velocity_rad_s");
+    require_finite(std::array{pose.wheel_spin_rad_s}, "wheel_spin_rad_s");
     const Quat& q = pose.rotation_xyzw;
     const double length = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
     if (length < 1e-6) {
@@ -197,6 +216,7 @@ void Simulator::reset(const Pose& pose) {
     }
 
     mjModel& model = model_.mujoco();
+    weigh();
     mj_resetData(&model, data_.get());
     const CarIds& ids = model_.ids();
     mjtNum* qpos = data_->qpos + ids.root_qpos;
@@ -227,10 +247,41 @@ void Simulator::reset(const Pose& pose) {
     for (std::size_t wheel = 0; wheel < kWheelCount; ++wheel) {
         set_suspension(wheel);
         model.dof_frictionloss[ids.wheels[wheel].spin_dof] = 0.0;
+        data_->qvel[ids.wheels[wheel].spin_dof] = pose.wheel_spin_rad_s;
     }
     // Fills the sensors and suspension forces the first step reads.
     mj_forward(&model, data_.get());
     check_health();
+}
+
+void Simulator::weigh() {
+    mass_ = model_.mass_properties(*data_);
+    inertia_factor_ = mass_.inertia_kg_m2;
+    if (mju_cholFactor(inertia_factor_.data(), 3, 0.0) != 3) {
+        throw Error("the car's inertia is not that of a solid body");
+    }
+}
+
+void Simulator::push(const Vec3& impulse_n_s, const Vec3& angular_n_m_s) {
+    require_finite(impulse_n_s, "impulse_n_s");
+    require_finite(angular_n_m_s, "angular_n_m_s");
+    mjtNum* qvel = data_->qvel + model_.ids().root_dof;
+    Vec3 linear = com_velocity();
+    const Vec3 impulse = to_mujoco(impulse_n_s);
+    for (std::size_t k = 0; k < 3; ++k) {
+        linear[k] += impulse[k] / mass_.mass_kg;
+    }
+    // A free joint's angular velocity is in the body frame, as the inertia is.
+    const Vec3 angular = to_body(to_mujoco(angular_n_m_s));
+    Vec3 spin_change{};
+    mju_cholSolve(spin_change.data(), inertia_factor_.data(), angular.data(), 3);
+    for (std::size_t k = 0; k < 3; ++k) {
+        qvel[3 + k] += spin_change[k];
+    }
+    const Vec3 lever = com_lever_velocity();
+    for (std::size_t k = 0; k < 3; ++k) {
+        qvel[k] = linear[k] - lever[k];
+    }
 }
 
 void Simulator::step(const Controls& controls,
@@ -532,6 +583,17 @@ Sensors Simulator::sensors() const {
     return reading;
 }
 
+std::optional<Simulator::FixedContact> Simulator::fixed_contact(int contact_index) const {
+    const mjContact& contact = data_->contact[contact_index];
+    const mjModel& model = model_.mujoco();
+    const bool fixed_first = model.geom_bodyid[contact.geom[0]] == 0;
+    if (!fixed_first && model.geom_bodyid[contact.geom[1]] != 0) {
+        return std::nullopt;
+    }
+    return fixed_first ? FixedContact{contact.geom[1], 1.0}
+                       : FixedContact{contact.geom[0], -1.0};
+}
+
 std::size_t Simulator::body_contacts(
     std::array<BodyContact, kMaxBodyContacts>& contacts) const {
     const CarIds& ids = model_.ids();
@@ -539,21 +601,20 @@ std::size_t Simulator::body_contacts(
     contacts.fill({});
     std::size_t count = 0;
     for (int i = 0; i < data_->ncon; ++i) {
-        const mjContact& contact = data_->contact[i];
-        const bool ground_first = contact.geom[0] == ids.ground_geom;
-        if (!ground_first && contact.geom[1] != ids.ground_geom) {
-            continue;
-        }
-        const int other = ground_first ? contact.geom[1] : contact.geom[0];
-        if (model.geom_bodyid[other] != ids.chassis_body) {
+        const std::optional<FixedContact> found = fixed_contact(i);
+        if (!found || model.geom_bodyid[found->car_geom] != ids.chassis_body) {
             continue;
         }
         if (count == contacts.size()) {
-            throw Error("the body touches the ground at more than " +
+            throw Error("the body touches the ground and solids at more than " +
                         std::to_string(contacts.size()) + " points");
         }
-        contacts[count] = {to_repo(read3(contact.pos)), contact_distance_m(i),
-                           other == ids.roof_geom};
+        const mjContact& contact = data_->contact[i];
+        // MuJoCo's normal points from the first geom to the second; ours from the car out.
+        const Vec3 normal = {-found->sign * contact.frame[0], -found->sign * contact.frame[1],
+                             -found->sign * contact.frame[2]};
+        contacts[count] = {to_repo(read3(contact.pos)), to_repo(normal), contact_distance_m(i),
+                           found->car_geom == ids.roof_geom};
         ++count;
     }
     return count;
@@ -611,21 +672,18 @@ void Simulator::sample(RunSample& out) const {
 
     out.contact_count = 0;
     for (int i = 0; i < data_->ncon; ++i) {
-        const mjContact& contact = data_->contact[i];
-        const bool ground_first = contact.geom[0] == ids.ground_geom;
-        if (!ground_first && contact.geom[1] != ids.ground_geom) {
+        const std::optional<FixedContact> found = fixed_contact(i);
+        if (!found) {
             continue;
         }
         if (out.contact_count == out.contacts.size()) {
-            throw Error("the car touches the ground at more than " +
+            throw Error("the car touches the ground and solids at more than " +
                         std::to_string(out.contacts.size()) + " points");
         }
-        const int other = ground_first ? contact.geom[1] : contact.geom[0];
-        // The force is on the second geom, so the car's is the opposite when it is first.
-        const double sign = ground_first ? 1.0 : -1.0;
+        const double sign = found->sign;
         const Vec3 force = contact_force(i);
         out.contacts[out.contact_count] = {
-            car_part(other), to_repo(read3(contact.pos)),
+            car_part(found->car_geom), to_repo(read3(data_->contact[i].pos)),
             to_repo({sign * force[0], sign * force[1], sign * force[2]}),
             contact_distance_m(i)};
         ++out.contact_count;

@@ -58,7 +58,7 @@ private:
 struct Recording {
     Batch batch;
     Recorder recorder;
-    std::vector<float> throttles = std::vector<float>(kCars * kNozzleCount, 0.3F);
+    std::vector<float> commands = std::vector<float>(kCars * ninelives::kCommandLength, 0.3F);
     std::array<bool, kCars> active{true, true, true};
     std::vector<float> rows = std::vector<float>(kCars * kRowLength);
     std::vector<float> control = std::vector<float>(kCars * kControlLength);
@@ -69,7 +69,7 @@ struct Recording {
                     queue_records}) {}
 
     void step(const std::vector<ninelives::StepEvent>& events = {}) {
-        batch.step(throttles, active, rows, recorder.samples());
+        batch.step(commands, active, rows, recorder.samples());
         recorder.push(active, control, events);
     }
 };

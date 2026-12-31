@@ -770,3 +770,24 @@ What it says:
 - **Heavier cars keep the plain car's springs**, so part of the mass effect is a car that sits lower.
 
 Cost of a drawn car: placing one takes 33.5 µs against 12.3 µs for the plain car (512 cars, one thread, median of 7, M-series Mac), paid at each episode's start. `measure_mujoco_batch` flies plain cars, and showed no slowdown there.
+
+### 2026-12-31 — Courses and Stage F in MuJoCo
+
+- **Change:** a course per car, contacts on its solids, the driver's pedal and steer, and the flip plate's push (ADR-004). Stage A's PD and Hybrid CSVs (seeds 0 to 999) are identical to the earlier ones.
+- **Speed** (`results/mujoco_course_speed.json`, Apple M1 Pro, 6 threads, median of 3; car control steps per second):
+
+| Cars | Stage A before | Stage A after | Stage F |
+|---|---|---|---|
+| 64 | 110,000 | 113,000 | 102,000 |
+| 512 | 144,000 | 144,000 | 134,000 |
+
+  Stage A shows no change beyond the spread between repeats. The repeats of Stage A before at 64 cars spread 11% and of Stage F at 512 cars 15%. Stage F is a different task from Stage A, so its column is not a before and after.
+- **Reset**, per car of 64: flat ground 0.04 ms, Stage F 0.05 ms, a new course with a ramp and a box 0.71 ms.
+- **Stage F, 1,000 seeds from 1,500,000, realistic:**
+
+| | Success | Crash | Saves | Out of bounds | Hard impact |
+|---|---|---|---|---|---|
+| PD | 25.0% | 29.8% | 33.0% | 228 | 69 |
+| Hybrid (shipped policy) | 37.6% | 23.7% | 44.2% | 129 | 107 |
+
+  Both are low. The policy was trained in other physics and was not retrained; nothing was tuned.

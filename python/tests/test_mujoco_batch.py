@@ -20,6 +20,7 @@ from ninelives_sim import (
     MujocoEpisodes,
     MujocoEval,
     mujoco_car_fields,
+    mujoco_command_fields,
     mujoco_row_fields,
     run_eval,
 )
@@ -31,8 +32,21 @@ from ninelives.mujoco_batch import MujocoCars  # noqa: E402
 CARS = 16
 
 
-def test_both_modules_lay_out_a_row_the_same_way():
-    assert [tuple(field) for field in ninelives_mujoco.ROW_FIELDS] == mujoco_row_fields()
+def test_both_modules_lay_out_the_rows_the_same_way():
+    for theirs, ours in (
+        (ninelives_mujoco.ROW_FIELDS, mujoco_row_fields()),
+        (ninelives_mujoco.COMMAND_FIELDS, mujoco_command_fields()),
+    ):
+        assert [tuple(field) for field in theirs] == ours
+
+
+def no_commands(cars: int) -> np.ndarray:
+    return np.zeros((cars, sum(size for _, size in mujoco_command_fields())), np.float32)
+
+
+def place_at(cars: MujocoCars, rows: list[list[float]]) -> None:
+    """Cars at position, rotation, velocity, spin, air and wheel spin."""
+    cars.batch.place(np.ones(len(rows), bool), np.array(rows, np.float32))
 
 
 def test_a_reset_gives_the_same_first_observations_as_rapier():
@@ -77,10 +91,9 @@ def test_a_placed_car_reads_back_as_its_row():
     cars = MujocoCars(1, load_sim_config(), threads=1)
     position, linear, angular = [1.0, 30.0, -2.0], [3.0, -1.0, 2.0], [0.3, -0.2, 0.5]
     rotation = [0.5, 0.5, 0.5, 0.5]
-    placement = np.array([position + rotation + linear + angular + [100.0]], np.float32)
-    cars.batch.place(np.array([True]), placement)
+    place_at(cars, [position + rotation + linear + angular + [100.0, 0.0]])
 
-    cars.batch.step(np.zeros((1, 10), np.float32), np.array([True]), cars.rows)
+    cars.batch.step(no_commands(1), np.array([True]), cars.rows)
 
     row = cars.rows[0]
     # One step moves the car little; it started with the velocities placed.
@@ -90,9 +103,11 @@ def test_a_placed_car_reads_back_as_its_row():
     assert row[37] == 100.0
 
 
-def fly(threads: int, steps: int = 400, randomize: bool = False) -> list[np.ndarray]:
+def fly(
+    threads: int, steps: int = 400, randomize: bool = False, stage: str = "A"
+) -> list[np.ndarray]:
     """Every output of `steps` control steps with seeded random actions, resets included."""
-    config = load_sim_config(randomize=randomize)
+    config = load_sim_config(stage=stage, randomize=randomize)
     sim = batched_sim("mujoco", CARS, config, 7, threads=threads)
     actions = np.random.default_rng(1).uniform(-1.5, 0.5, (steps, CARS, 10)).astype(np.float32)
     outputs = [sim.reset()]
@@ -107,8 +122,9 @@ def fly(threads: int, steps: int = 400, randomize: bool = False) -> list[np.ndar
 
 
 @pytest.mark.parametrize("randomize", [False, True])
-def test_the_same_seed_gives_the_same_result_on_1_and_8_threads(randomize):
-    one, eight = fly(1, randomize=randomize), fly(8, randomize=randomize)
+@pytest.mark.parametrize("stage", ["A", "F"])
+def test_the_same_seed_gives_the_same_result_on_1_and_8_threads(stage, randomize):
+    one, eight = (fly(threads, randomize=randomize, stage=stage) for threads in (1, 8))
 
     for expected, actual in zip(one, eight, strict=True):
         np.testing.assert_array_equal(actual, expected)
@@ -137,14 +153,14 @@ def test_a_drop_on_mujoco_reports_how_it_moved_just_before_its_first_contact():
         return row[ends[name] - widths[name] : ends[name]]
 
     def touches(row: np.ndarray) -> bool:
-        contacts = field(row, "contacts").reshape(-1, 5)[: int(field(row, "contact_count")[0])]
+        contacts = field(row, "contacts").reshape(-1, 8)[: int(field(row, "contact_count")[0])]
         # The rules count a body point as touching within 5 mm (contacts.rs).
         return bool(field(row, "wheel_contact").any() or (contacts[:, 3] <= 0.005).any())
 
     first_contact: list[np.ndarray | None] = [None] * CARS
     while flights.stepping():
-        throttles, active = flights.begin_physics_step()
-        cars.batch.step(throttles, active, cars.rows)
+        commands, active = flights.begin_physics_step()
+        cars.batch.step(commands, active, cars.rows)
         flights.finish_physics_step(cars.rows)
         for car in np.flatnonzero(active):
             if first_contact[car] is None and touches(cars.rows[car]):
@@ -207,7 +223,7 @@ def test_a_tracked_mujoco_run_stores_eval_reports_from_mujoco(tmp_path):
 @pytest.mark.parametrize(
     ("changes", "message"),
     [
-        ({"stages": ["A", "C"]}, "stage other than A and B"),
+        ({"stages": ["A", "C"]}, "stage other than A, B and F"),
         ({"simulator": "bullet"}, "simulator must be"),
     ],
 )
@@ -219,10 +235,10 @@ def test_a_config_mujoco_cannot_train_is_refused(tmp_path, changes, message):
 
 
 def test_what_mujoco_lacks_is_refused_by_the_sim_too():
-    with pytest.raises(ValueError, match="stages A and B"):
+    with pytest.raises(ValueError, match="stages A, B and F"):
         batched_sim("mujoco", 1, load_sim_config(stage="D"), 0)
     env = NineLivesVecEnv(1, simulator="mujoco")
-    with pytest.raises(ValueError, match="stages A and B"):
+    with pytest.raises(ValueError, match="stages A, B and F"):
         env.set_stage_and_level("C", 0)
     with pytest.raises(ValueError, match="play moments"):
         env.sim.set_play_moments("", 0.5)
@@ -233,7 +249,7 @@ def drawn_cars(config: str, seeds: int = CARS) -> tuple[list[dict], np.ndarray, 
     the rows the Rust rules drew and which of them are not the plain car."""
     flights = MujocoEval("off", config, seeds, 0)
     cars = MujocoCars(seeds, config, threads=2)
-    _, _, drawn, rows = flights.placements()
+    _, _, drawn, rows, _ = flights.placements()
     cars.place(flights)
     return [cars.batch.car(index) for index in range(seeds)], drawn, rows
 
@@ -328,11 +344,13 @@ def test_bad_arrays_and_calls_out_of_order_are_refused():
     with pytest.raises(ValueError, match="shape"):
         sim.step(np.zeros((3, 10), np.float32))
     with pytest.raises(TypeError):
-        sim.cars.batch.step(np.zeros((2, 10)), np.array([True, True]), sim.cars.rows)
-    with pytest.raises(ValueError, match="rows must have shape"):
         sim.cars.batch.step(
-            np.zeros((2, 10), np.float32), np.array([True, True]), sim.cars.rows[:1]
+            no_commands(2).astype(np.float64), np.array([True, True]), sim.cars.rows
         )
+    with pytest.raises(ValueError, match="rows must have shape"):
+        sim.cars.batch.step(no_commands(2), np.array([True, True]), sim.cars.rows[:1])
+    with pytest.raises(ValueError, match="commands must have shape"):
+        sim.cars.batch.step(np.zeros((2, 10), np.float32), np.array([True] * 2), sim.cars.rows)
 
 
 def test_the_speed_report_covers_every_path_and_counts_car_steps(tmp_path):
@@ -357,7 +375,7 @@ def test_a_car_row_the_simulator_cannot_build_is_refused_by_car():
     config = load_sim_config(randomize=True)
     flights = MujocoEval("off", config, 2, 0)
     cars = MujocoCars(2, config, threads=1)
-    mask, placements, drawn, rows = flights.placements()
+    mask, placements, drawn, rows, _ = flights.placements()
     rows[1, 0] = 1.0  # mass_kg: less than the wheels and hubs
 
     with pytest.raises(ValueError, match="car 1: drawn car"):
@@ -368,3 +386,7 @@ def test_a_car_row_the_simulator_cannot_build_is_refused_by_car():
         cars.batch.place(mask, placements, drawn, rows[:1])
     with pytest.raises(ValueError, match="no car"):
         cars.batch.car(2)
+    with pytest.raises(ValueError, match="no car"):
+        cars.batch.scene_xml(2)
+    with pytest.raises(ValueError, match="course is given for car 2"):
+        cars.batch.place(mask, placements, drawn, rows, [(2, [], [])])

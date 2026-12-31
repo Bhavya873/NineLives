@@ -1,12 +1,13 @@
 //! Running the world's rules on a car that another engine moved (the MuJoCo batch in
 //! `cpp/`, ADR-004). `World::begin_external_step` does what `step` does before the
-//! physics, the caller steps its own engine with the returned throttles, and
+//! physics, the caller steps its own engine with the returned `PhysicsCommand`, and
 //! `World::finish_external_step` takes that engine's state as a `PhysicsSample` and
 //! applies the same rules as after a Rapier step.
 //!
-//! Rapier never steps such a world. It still holds the car's pose for the ground
-//! queries (height, terrain probes, landing view), so removing Rapier must replace
-//! those queries. Only flat ground is supported: no kick plates, course or wind.
+//! Rapier never steps such a world. It still holds the car's pose and the course for the
+//! ground queries (height, terrain probes, landing view), so removing Rapier must
+//! replace those queries. A kick plate's push goes to the other engine with the next
+//! step's command. Wind is not supported.
 
 use rapier3d::prelude::*;
 
@@ -20,10 +21,58 @@ use crate::input::InputFrame;
 use super::World;
 
 /// Most body and roof contact points one sample can hold.
-pub const MAX_BODY_CONTACTS: usize = 16;
+pub const MAX_BODY_CONTACTS: usize = 32;
 
-/// Numbers per contact point in a row: position, distance, roof flag.
-const CONTACT_WIDTH: usize = 5;
+/// Numbers per contact point in a row: position, distance, roof flag, normal.
+const CONTACT_WIDTH: usize = 8;
+
+/// The layout of a command as a row of `f32`: each field's name and width, in order.
+/// `cpp/` declares the same list, and Python compares the two.
+pub const COMMAND_FIELDS: [(&str, usize); 5] = [
+    ("throttles", NOZZLE_COUNT),
+    ("pedal", 1),
+    ("steer", 1),
+    ("push_n_s", 3),
+    ("angular_push_n_m_s", 3),
+];
+
+/// How many numbers a command row holds.
+pub const COMMAND_LEN: usize = NOZZLE_COUNT + 8;
+
+/// A one-off push on the car (a kick plate's), in the world frame.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Push {
+    /// Change of momentum, in N·s.
+    pub impulse_n_s: [f32; 3],
+    /// Change of angular momentum about the centre of mass, in N·m·s.
+    pub angular_n_m_s: [f32; 3],
+}
+
+/// What the other engine must apply on one physics step.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PhysicsCommand {
+    /// What the valves are told, with the thruster interlock applied.
+    pub throttles: [f32; NOZZLE_COUNT],
+    /// The driver's pedal, -1..1: forward, or brake then reverse.
+    pub pedal: f32,
+    /// The driver's steering, -1..1: positive turns left.
+    pub steer: f32,
+    /// Applied once, before the step.
+    pub push: Push,
+}
+
+impl PhysicsCommand {
+    /// The command laid out as `COMMAND_FIELDS`.
+    pub fn to_row(&self) -> [f32; COMMAND_LEN] {
+        let mut values = self
+            .throttles
+            .into_iter()
+            .chain([self.pedal, self.steer])
+            .chain(self.push.impulse_n_s)
+            .chain(self.push.angular_n_m_s);
+        std::array::from_fn(|_| values.next().unwrap_or_default())
+    }
+}
 
 /// The layout of a sample as a row of `f32`: each field's name and width, in order.
 /// `cpp/` declares the same list, and Python compares the two.
@@ -57,7 +106,7 @@ const fn row_len() -> usize {
     total
 }
 
-/// A point where the body or roof box touches the flat ground.
+/// A point where the body or roof box touches the ground or a course shape.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct ContactPoint {
     /// World position.
@@ -66,6 +115,8 @@ pub struct ContactPoint {
     pub distance_m: f32,
     /// The point is on the roof box, not the body.
     pub roof: bool,
+    /// The surface's normal there, pointing from the car into it (unit, world frame).
+    pub normal: [f32; 3],
 }
 
 /// The car after one physics step of an external engine, in the repo's axes.
@@ -146,11 +197,12 @@ impl PhysicsSample {
         sample.tank_idle_s = tank_idle_s;
         sample.contact_count = count as usize;
         for contact in &mut sample.contacts {
-            let [x, y, z, distance_m, roof] = take::<CONTACT_WIDTH>(&mut values);
+            let [x, y, z, distance_m, roof, nx, ny, nz] = take::<CONTACT_WIDTH>(&mut values);
             *contact = ContactPoint {
                 position_m: [x, y, z],
                 distance_m,
                 roof: roof != 0.0,
+                normal: [nx, ny, nz],
             };
         }
         Ok(sample)
@@ -167,14 +219,19 @@ fn take<const N: usize>(values: &mut impl Iterator<Item = f32>) -> [f32; N] {
 }
 
 impl World {
-    /// Everything `step` does before the physics: reads `input` and returns the throttles
-    /// the valves are told this step (with the thruster interlock applied). The caller
-    /// must not use this on a crashed car.
-    pub fn begin_external_step(&mut self, input: InputFrame) -> [f32; NOZZLE_COUNT] {
+    /// Everything `step` does before the physics: reads `input` and returns what the other
+    /// engine applies this step, the push of a kick plate crossed on the last one
+    /// included. The caller must not use this on a crashed car.
+    pub fn begin_external_step(&mut self, input: InputFrame) -> PhysicsCommand {
         let presses = input.newly_pressed_buttons(self.previous_input);
         self.previous_input = input;
         self.apply_driver_input(input, presses);
-        self.commanded_throttles()
+        PhysicsCommand {
+            throttles: self.commanded_throttles(),
+            pedal: input.throttle_fraction(),
+            steer: input.steer_fraction(),
+            push: std::mem::take(&mut self.pending_push),
+        }
     }
 
     /// Takes the state the external engine reached and applies the rules of `step` that
@@ -189,7 +246,7 @@ impl World {
         self.take_sample(sample);
         self.update_g_load();
         let touching_after = self.wheels_touching();
-        self.update_triggers();
+        self.pending_push = self.update_triggers();
         let scrape_rule = self.scrape_rule();
         let body_pose = BodyPose {
             pose: *self.physics.bodies[self.car.chassis].position(),
@@ -253,6 +310,7 @@ impl World {
                 position_m: point.point_m,
                 distance_m: 0.0,
                 roof: point.part == ChassisPart::Roof,
+                normal: [0.0, -1.0, 0.0],
             };
             sample.contact_count += 1;
         }

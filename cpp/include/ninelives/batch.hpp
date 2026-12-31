@@ -37,12 +37,30 @@ inline constexpr std::array<std::pair<std::string_view, std::size_t>, 14> kRowFi
     {"air_used_kg", 1},
     {"tank_idle_s", 1},
     {"contact_count", 1},
-    {"contacts", kMaxBodyContacts * 5},  // position, distance, on the roof
+    {"contacts", kMaxBodyContacts * 8},  // position, distance, on the roof, normal
 }};
 
 inline constexpr std::size_t kRowLength = [] {
     std::size_t total = 0;
     for (const auto& field : kRowFields) {
+        total += field.second;
+    }
+    return total;
+}();
+
+// Each field of a car's command and its width, in order. Python checks it against Rust's
+// `COMMAND_FIELDS`.
+inline constexpr std::array<std::pair<std::string_view, std::size_t>, 5> kCommandFields{{
+    {"throttles", kNozzleCount},
+    {"pedal", 1},
+    {"steer", 1},
+    {"push_n_s", 3},
+    {"angular_push_n_m_s", 3},
+}};
+
+inline constexpr std::size_t kCommandLength = [] {
+    std::size_t total = 0;
+    for (const auto& field : kCommandFields) {
         total += field.second;
     }
     return total;
@@ -80,20 +98,24 @@ public:
     std::size_t cars() const { return cars_.size(); }
     std::size_t threads() const { return pool_.blocks(); }
     // Resets one car at `pose` with `air_kg` in its tank, as `drawn` or, without one, as
-    // the configs' car.
+    // the configs' car, on flat ground with the solids of `course` if it has any.
     void place(std::size_t car, const Pose& pose, float air_kg,
-               const std::optional<DrawnCar>& drawn = std::nullopt);
-    // One physics step of the cars marked in `active`, with `throttles` (cars x nozzles).
+               const std::optional<DrawnCar>& drawn = std::nullopt,
+               std::span<const Solid> course = {});
+    // True if any car's world holds a course's solids.
+    bool has_course() const;
+    // One physics step of the cars marked in `active`, with `commands` (cars x
+    // kCommandLength).
     // Writes `rows` (cars x kRowLength); the others' rows are zero. If a car fails, the
     // rest still step and the first failure by car number is thrown. `samples` is empty,
     // or one per car to fill with what a recording keeps of the active ones.
-    void step(std::span<const float> throttles, std::span<const bool> active,
+    void step(std::span<const float> commands, std::span<const bool> active,
               std::span<float> rows, std::span<RunSample> samples = {});
     const Simulator& car(std::size_t index) const { return *cars_.at(index); }
 
 private:
     struct Job {
-        std::span<const float> throttles;
+        std::span<const float> commands;
         std::span<const bool> active;
         std::span<float> rows;
         std::span<RunSample> samples;

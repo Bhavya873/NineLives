@@ -154,6 +154,9 @@ foreach(name IN ITEMS config actuators trace physics conservation driving batch 
   add_test(NAME ${name} COMMAND test_${name} "${REPO_ROOT}")
 endforeach()
 
+# The ramp of its course tests is the hard hits' one.
+target_link_libraries(test_batch PRIVATE ninelives_hard_hits)
+
 add_executable(test_hard_hits tests/test_hard_hits.cpp)
 target_link_libraries(test_hard_hits PRIVATE ninelives_hard_hits)
 set_target_properties(test_hard_hits PROPERTIES BUILD_RPATH "${MUJOCO_RPATH}")

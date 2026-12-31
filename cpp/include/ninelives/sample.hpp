@@ -26,8 +26,8 @@ struct GroundContact {
     double distance_m = 0.0;
 };
 
-// Most ground contacts one sample holds: the body's 16 and 4 for each tyre.
-inline constexpr std::size_t kMaxGroundContacts = 32;
+// Most ground contacts one sample holds: the body's 32 and 4 for each tyre.
+inline constexpr std::size_t kMaxGroundContacts = 48;
 
 // Pose and velocities are those at the end of the step. The sensors, contacts and forces
 // describe its start, which is when MuJoCo evaluates them.

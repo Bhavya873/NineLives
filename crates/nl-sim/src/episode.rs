@@ -30,7 +30,7 @@ use crate::scenarios::{EpisodeConfig, ScenariosConfig, Stage};
 use crate::spin_axis::SpinAxis;
 use crate::stage_start::{Goal, StagePlan, StageStart, begin_stage, no_driver};
 use crate::vehicle_config::VehicleConfig;
-use crate::world::external::PhysicsSample;
+use crate::world::external::{PhysicsCommand, PhysicsSample};
 use crate::world::{DEFAULT_GROUND_FRICTION, PlaceCarError, World};
 
 /// Where an episode stands after a step.
@@ -176,6 +176,8 @@ pub struct Episode {
     step_events: Vec<SimEvent>,
     /// The car and world this episode was started with.
     variation: EpisodeVariation,
+    /// The course the world was built on; None on flat ground.
+    course: Option<CourseSpec>,
 }
 
 /// The course `Episode::start` would run `stage` on from `seed`, as a spec the web can
@@ -262,14 +264,16 @@ impl Episode {
             moment.spin_rad_s,
         )?;
         world.set_air_kg(moment.air_kg);
-        Ok(Episode::around(
+        let mut episode = Episode::around(
             world,
             &variation,
             scenarios,
             no_driver(Goal::HoldOnWheels),
             scenarios.time_limit_s(Stage::A),
             seed,
-        ))
+        );
+        episode.course = course;
+        Ok(episode)
     }
 
     /// A fresh world on `course` for `variation`.
@@ -298,14 +302,9 @@ impl Episode {
         world.set_wind(wind, variation.wind.direction_yaw_rad);
         let stage_start = begin_stage(&mut world, variation, scenarios, plan, course, seed)?;
         let limit_s = plan.time_limit_s();
-        Ok(Episode::around(
-            world,
-            variation,
-            scenarios,
-            stage_start,
-            limit_s,
-            seed,
-        ))
+        let mut episode = Episode::around(world, variation, scenarios, stage_start, limit_s, seed);
+        episode.course = course.cloned();
+        Ok(episode)
     }
 
     /// A fresh episode around a `world` whose car is already placed.
@@ -337,6 +336,7 @@ impl Episode {
             obs_noise: variation.obs_noise,
             noise_rng: noise_rng(seed),
             variation: variation.clone(),
+            course: None,
         }
     }
 
@@ -381,6 +381,12 @@ impl Episode {
     /// The car and world this episode was started with, for an engine that moves it.
     pub fn variation(&self) -> &EpisodeVariation {
         &self.variation
+    }
+
+    /// The course the world was built on, for an engine that moves the car; None on flat
+    /// ground.
+    pub fn course(&self) -> Option<&CourseSpec> {
+        self.course.as_ref()
     }
 
     /// The world, for controllers (`is_control_step`) and rendering.
@@ -455,12 +461,12 @@ impl Episode {
     }
 
     /// `step` for a car another engine moves (`world::external`): everything before the
-    /// physics. Returns the throttles the valves are told this step, or None once the
-    /// episode has ended.
+    /// physics. Returns what that engine applies this step, or None once the episode has
+    /// ended.
     pub fn begin_external_step(
         &mut self,
         throttles: [f32; NOZZLE_COUNT],
-    ) -> Option<[f32; NOZZLE_COUNT]> {
+    ) -> Option<PhysicsCommand> {
         if self.status() != EpisodeStatus::Running {
             return None;
         }

@@ -382,11 +382,12 @@ Both modules declare the row's layout and Python refuses a mismatch; tests on ea
 field through that declaration, so C++ cannot write and Rust cannot read in another order.
 
 Each car's MuJoCo arena is 1 MiB (the default is about 15 MB). In the 3,000 violent drops of
-`cpp/tests/test_batch.cpp` a car used at most 42 KB (41,552 bytes, MuJoCo 4.2.0; the test prints
-it). A car with no room left for contacts or constraints, or whose simulation diverges, raises an
-error naming it, which stops the run. A MuJoCo stack overflow instead ends the process.
+`cpp/tests/test_batch.cpp` a car used at most 41 KB (40,672 bytes, MuJoCo 4.2.0), and 62 KB (62,088
+bytes) in the same drops on a course with solids (the test prints both). A car with no room left for
+contacts or constraints, or whose simulation diverges, raises an error naming it, which stops the
+run. A MuJoCo stack overflow instead ends the process.
 
-Supported: stages A and B, domain randomization with calm wind (§7.5), the policy, PD or Hybrid
+Supported: stages A, B and F, domain randomization with calm wind (§7.5), the policy, PD or Hybrid
 in eval, and the policy alone in training. Everything else is refused with a message.
 
 With randomization, Rust draws the car and hands it to C++ with the car's placement, one row per
@@ -397,6 +398,14 @@ that follows a plain car is left alone, so results without randomization are unc
 velocities are the centre of mass's, which a drawn car has away from the chassis origin.
 
 An eval can record its runs as MCAP files (`--record`, [recording.md](recording.md)).
+
+**Courses.** An episode's course (`crates/nl-sim/src/course_solids.rs`) reaches that car's world
+when it is placed. For a course with solid pieces the car's model is compiled again with them;
+every other car copies the one compiled at the start. Each physics step takes one command row per car
+(`COMMAND_FIELDS`: the ten throttles, pedal, steer, and a push from a flip plate as an impulse and
+an angular impulse). Unsupported pieces are refused by name, and runs on a course with solids
+cannot be recorded. What a reset costs and Stage F's speed are in
+`results/mujoco_course_speed.json` (`python -m ninelives.measure_course_speed`).
 
 Speeds are in `results/mujoco_batch_speed.json` (`python -m ninelives.measure_mujoco_batch`).
 

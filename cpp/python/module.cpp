@@ -7,6 +7,8 @@
 #include <initializer_list>
 #include <optional>
 #include <string>
+#include <tuple>
+#include <vector>
 
 #include "ninelives/batch.hpp"
 #include "ninelives/error.hpp"
@@ -38,9 +40,35 @@ void require_shape(const py::array& array, std::initializer_list<py::ssize_t> sh
     }
 }
 
-// Placements are cars x 14: position, rotation (x, y, z, w), linear and angular velocity
-// in the world frame, air in kg (crates/nl-py/src/mujoco_episodes.rs).
-constexpr py::ssize_t kPlacementLength = 14;
+// Placements are cars x 15: position, rotation (x, y, z, w), linear and angular velocity
+// in the world frame, air in kg, wheel spin in rad/s (crates/nl-py/src/mujoco_episodes.rs).
+constexpr py::ssize_t kPlacementLength = 15;
+
+// One car's course solids: the car, its boxes (centre, half size, rotation x, y, z, w) and
+// the corners of each convex hull.
+using CarCourse = std::tuple<std::size_t, std::vector<std::array<double, 10>>,
+                             std::vector<std::vector<ninelives::Vec3>>>;
+
+// Each car's solids, from the courses of those marked in `mask`.
+std::vector<std::vector<ninelives::Solid>> read_courses(const std::vector<CarCourse>& courses,
+                                                        const Table<bool>& mask) {
+    std::vector<std::vector<ninelives::Solid>> solids(static_cast<std::size_t>(mask.size()));
+    for (const auto& [car, boxes, hulls] : courses) {
+        if (car >= solids.size() || !mask.data()[car]) {
+            throw ninelives::Error("a course is given for car " + std::to_string(car) +
+                                   ", which is not being placed");
+        }
+        for (const std::array<double, 10>& box : boxes) {
+            solids[car].emplace_back(ninelives::Box{{box[0], box[1], box[2]},
+                                                    {box[3], box[4], box[5]},
+                                                    {box[6], box[7], box[8], box[9]}});
+        }
+        for (const std::vector<ninelives::Vec3>& points : hulls) {
+            solids[car].emplace_back(ninelives::Hull{points});
+        }
+    }
+    return solids;
+}
 
 // A car's row laid out as `kCarFields`.
 ninelives::DrawnCar read_car(const float* next) {
@@ -79,7 +107,8 @@ py::dict car_dict(const ninelives::Batch& batch, std::size_t index) {
 
 void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
                 const Table<float>& placements, const std::optional<Table<bool>>& drawn,
-                const std::optional<Table<float>>& drawn_cars) {
+                const std::optional<Table<float>>& drawn_cars,
+                const std::vector<CarCourse>& courses) {
     const auto cars = static_cast<py::ssize_t>(batch.cars());
     constexpr auto kCarWidth = static_cast<py::ssize_t>(ninelives::kCarLength);
     require_shape(mask, {cars}, "mask");
@@ -91,6 +120,7 @@ void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
         require_shape(*drawn, {cars}, "drawn");
         require_shape(*drawn_cars, {cars, kCarWidth}, "cars");
     }
+    const std::vector<std::vector<ninelives::Solid>> solids = read_courses(courses, mask);
     for (py::ssize_t car = 0; car < cars; ++car) {
         if (!mask.data()[car]) {
             continue;
@@ -99,37 +129,40 @@ void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
         const ninelives::Pose pose{{v[0], v[1], v[2]},
                                    {v[3], v[4], v[5], v[6]},
                                    {v[7], v[8], v[9]},
-                                   {v[10], v[11], v[12]}};
+                                   {v[10], v[11], v[12]},
+                                   v[14]};
         std::optional<ninelives::DrawnCar> drawn_car;
         if (drawn && drawn->data()[car]) {
             drawn_car = read_car(drawn_cars->data() + car * kCarWidth);
         }
-        batch.place(static_cast<std::size_t>(car), pose, v[13], drawn_car);
+        const auto index = static_cast<std::size_t>(car);
+        batch.place(index, pose, v[13], drawn_car, solids[index]);
     }
 }
 
-void step_batch(ninelives::Batch& batch, const Table<float>& throttles,
+void step_batch(ninelives::Batch& batch, const Table<float>& commands,
                 const Table<bool>& active, Table<float>& rows,
                 ninelives::Recorder* recorder) {
     const auto cars = static_cast<py::ssize_t>(batch.cars());
-    require_shape(throttles, {cars, ninelives::kNozzleCount}, "throttles");
+    require_shape(commands, {cars, ninelives::kCommandLength}, "commands");
     require_shape(active, {cars}, "active");
     require_shape(rows, {cars, ninelives::kRowLength}, "rows");
-    const std::span<const float> commands(throttles.data(),
-                                          static_cast<std::size_t>(throttles.size()));
+    const std::span<const float> values(commands.data(),
+                                        static_cast<std::size_t>(commands.size()));
     const std::span<const bool> flags(active.data(), static_cast<std::size_t>(active.size()));
     // Refuses a read-only array.
     const std::span<float> output(rows.mutable_data(), static_cast<std::size_t>(rows.size()));
     const std::span<ninelives::RunSample> samples =
         recorder == nullptr ? std::span<ninelives::RunSample>{} : recorder->samples();
     const py::gil_scoped_release release;
-    batch.step(commands, flags, output, samples);
+    batch.step(values, flags, output, samples);
 }
 
 void add_batch(py::module_& module) {
     using ninelives::Batch;
     module.attr("ROW_FIELDS") = ninelives::kRowFields;
     module.attr("CAR_FIELDS") = ninelives::kCarFields;
+    module.attr("COMMAND_FIELDS") = ninelives::kCommandFields;
     py::class_<Batch>(module, "Batch")
         .def(py::init([](const std::string& urdf, const std::string& vehicle_toml,
                          const std::string& modes_toml, const std::string& scenarios_toml,
@@ -145,10 +178,21 @@ void add_batch(py::module_& module) {
         .def_property_readonly("threads", &Batch::threads)
         .def("place", &place_cars, "mask"_a.noconvert(), "placements"_a.noconvert(),
              "drawn"_a.noconvert() = py::none(), "cars"_a.noconvert() = py::none(),
+             "courses"_a = std::vector<CarCourse>{},
              "Resets the marked cars at their placements, those marked in `drawn` as their "
-             "row of `cars`, the others as the configs' car.")
+             "row of `cars`, the others as the configs' car. `courses` lists the solids of "
+             "the cars that are not on flat ground.")
+        .def(
+            "scene_xml",
+            [](const Batch& self, std::size_t index) {
+                if (index >= self.cars()) {
+                    throw ninelives::Error("there is no car " + std::to_string(index));
+                }
+                return self.car(index).scene_xml();
+            },
+            "index"_a, "One car's world as MJCF text.")
         .def("car", &car_dict, "index"_a, "One car as its MuJoCo model holds it now.")
-        .def("step", &step_batch, "throttles"_a.noconvert(), "active"_a.noconvert(),
+        .def("step", &step_batch, "commands"_a.noconvert(), "active"_a.noconvert(),
              "rows"_a.noconvert(), "recorder"_a = nullptr,
              "One physics step of the active cars, written into rows (and sampled for "
              "`recorder`); releases the GIL.");
@@ -198,6 +242,10 @@ void add_recorder(py::module_& module) {
     py::class_<Recorder>(module, "Recorder")
         .def(py::init([](const ninelives::Batch& batch, const std::filesystem::path& directory,
                          const std::vector<std::pair<std::size_t, std::uint64_t>>& runs) {
+                 if (batch.has_course()) {
+                     throw ninelives::Error(
+                         "runs on a course with solids cannot be recorded yet");
+                 }
                  return std::make_unique<Recorder>(Recorder::Options{
                      directory, batch.cars(), runs, batch.car(0).obstacles()});
              }),

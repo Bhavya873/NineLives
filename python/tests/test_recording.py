@@ -81,8 +81,8 @@ def fly_by_hand(controller: str, policy_json: str | None) -> list[list[dict]]:
     cars.place(flights)
     steps: list[list[dict]] = [[] for _ in range(EPISODES)]
     while flights.stepping():
-        throttles, active = flights.begin_physics_step()
-        cars.batch.step(throttles, active, cars.rows)
+        commands, active = flights.begin_physics_step()
+        cars.batch.step(commands, active, cars.rows)
         flights.finish_physics_step(cars.rows)
         control, events = flights.control_records(active)
         for car in np.flatnonzero(active):
@@ -90,7 +90,7 @@ def fly_by_hand(controller: str, policy_json: str | None) -> list[list[dict]]:
                 {
                     "row": fields_of(cars.rows[car].copy(), mujoco_row_fields()),
                     "control": fields_of(control[car], mujoco_control_fields()),
-                    "throttles": throttles[car].copy(),
+                    "throttles": commands[car, :10].copy(),
                     "events": [json for owner, json in events if owner == car],
                 }
             )
@@ -138,7 +138,7 @@ def check_step(index: int, step: dict, topics: dict[str, list]) -> None:
 def check_contacts(row: dict, contacts) -> None:
     """The row holds the body's and roof's contacts; the recording has the tyres' too."""
     count = int(row["contact_count"][0])
-    expected = row["contacts"].reshape(-1, 5)[:count]
+    expected = row["contacts"].reshape(-1, 8)[:count, :5]
     body = [c for c in contacts if c.part < 2]
     actual = floats([[*xyz(c.position_m), c.distance_m, c.part] for c in body]).reshape(-1, 5)
     np.testing.assert_array_equal(actual, expected)

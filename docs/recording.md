@@ -35,7 +35,7 @@ python -m ninelives.build_run_triage --eval PD=pd --eval "Hybrid (PD + AI)=hybri
 
 Each `--eval` is `<label>=<controller>[:<policy file>]`; give two or more, for example
 `--eval New=hybrid:runs/new/policy.json`. `--stage`, `--mode`, `--seed` (first seed) and
-`--episodes` apply to all of them; MuJoCo flies stages A and B. It records every seed whose
+`--episodes` apply to all of them; MuJoCo flies stages A, B and F. It records every seed whose
 `success` or `crash_cause` differs between any two evals, and the first `--shared-failures`
 (10) others that failed in all of them. The folder is written whole or not at all, and is
 replaced only with `--replace`. The committed set is the command above on seeds 0 to 999:
@@ -76,7 +76,7 @@ publish times are the step's end in simulated time. No file holds a clock time.
 | `/car/sensors` | `Sensors` | Accelerometer (m/s², body frame), gyro (rad/s), orientation |
 | `/car/controller` | `Controller` | Hybrid's AI/PD choice and envelope flag; PD's asked and predicted wrench |
 | `/car/events` | `Event` | The rules' events (take-off, save, hard landing, crash, ...) as JSON |
-| `/world/obstacles` | `Obstacles` | Once, at time 0: the fixed obstacles (on stages A and B, the ground plane) |
+| `/world/obstacles` | `Obstacles` | Once, at time 0: the fixed obstacles (on stages A, B and F, the ground plane) |
 
 Vectors use the repo's axes (SPEC §4): world +Y up; car body +X forward, +Y up, +Z right.
 Nozzles are `L_FL L_FR L_RL L_RR S_FL S_RL S_FR S_RR B_L B_R`, wheels `FL FR RL RR`.
