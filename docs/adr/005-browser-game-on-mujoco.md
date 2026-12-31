@@ -79,27 +79,42 @@ Height, terrain probes, the forecast and the landing view still answer from Rapi
 | Wheel contacts, body contact count, roof and solid flags | equal |
 | Events and crash cause | equal, on the same step |
 
-The limits are proposals; none has been measured on today's car. 1 mm follows the height check in ADR-004: far above the 1e-12 m seen before and the rounding of a 32-bit row, far below anything a player sees. The equal events are the strict part, since a crash rule is an exact threshold. The test prints the largest difference of each field. A limit is loosened only with a written reason.
+**Whole episodes, from step 7:** the flights above set the throttles, so no controller runs. A second part of the same test flies the Hybrid with the shipped policy: Stage A and Stage F, seeds 0 to 29 of each, realistic mode, no randomization. The native rows come from `python -m ninelives.eval --simulator mujoco --controller hybrid --episodes 30 --stage A --out build/native-vs-wasm` (and `--stage F`); the Node test flies the same seeds in a `Crowd` on the car module and reads `results_json`.
+
+| Compared for every episode | Limit |
+|---|---|
+| `seed`, `success`, `saves`, `crash_cause`, `hard_landings`, `preset`, `strength`, `spin_axis` | equal |
+| `duration_s`, `settle_time_s` | 1/120 s, one physics step |
+| `air_used_kg`, `air_used_in_saves_kg`, `air_left_kg` | 0.001 kg |
+| `peak_tilt_deg`, `landing_heading_error_deg` | 0.001 rad (0.057 degrees) |
+| `touchdown_spin_rad_s` | 0.01 rad/s |
+| `touchdown_fall_m_s` | 0.01 m/s |
+| `speed_kept` | 0.01 |
+
+Numbers are compared as 32-bit floats, and a value missing on one side must be missing on both.
+
+All these limits are proposals; none has been measured on today's car. 1 mm follows the height check in ADR-004: far above the 1e-12 m seen before and the rounding of a 32-bit row, far below anything a player sees. The equal events are the strict part, since a crash rule is an exact threshold. The test prints the largest difference of each field. A limit is loosened only with a written reason. If an event or an "equal" field differs and no bug explains it, the step stops and the owner decides; no limit is loosened and no flight or episode is dropped without that decision.
 
 **Where it runs:** on this Mac (`scripts/check.sh`, a new step) and in CI's `mujoco` job, which then also needs Emscripten and Node. The rows are never committed, because native results differ by platform. Browsers all run the same wasm, so the web build agrees with itself.
 
 ## Files that use Rapier
 
-The tables below match these searches, run at the commit this ADR was written on:
+Every file in `crates/` that these searches print, at the commit this ADR was written on, is in a table below:
 
 ```bash
 # Direct use (first table)
 git grep -l -E "rapier3d|to_rapier|PhysicsWorld|FloorNormalHook" -- crates Cargo.toml
-# Every mention: a file in crates/ found here and not above only names Rapier (second table)
+# Every mention: a file in crates/ found here and by no other search only names Rapier (second table)
 git grep -l -i rapier -- crates Cargo.toml web
-# Through World or Episode, outside nl-sim
-git grep -l -w -E "World|Episode|TrainingEnv|fly_moment|step_episode|PlayMoment|chassis_pose|MujocoEpisodes" \
-  -- crates/nl-control crates/nl-wasm crates/nl-moments crates/nl-practice crates/nl-py
-# Through World or Episode inside nl-sim (drop the files of the first table)
-git grep -l -w -E "World|Episode|TrainingEnv" -- crates/nl-sim
-# Web importers of the wasm
+# Every way in through calls (third table): a world is also built by controllers
+# (`for_vehicle`), crowds, whole episodes and moments
+git grep -l -w -E "World|Episode|TrainingEnv|MujocoEpisodes|PlayMoment|Crowd|Game|for_vehicle|from_configs|build_controller|run_episode|run_episode_on_course|step_episode|fly_moment|run_golden_trace|new_world|new_world_in|all_drops|eval_episodes|drop_test|chassis_pose" -- 'crates/*.rs'
+# Web importers of the wasm, and browser tests that open a page that runs it
 git grep -l -E "wasm/nl_wasm|load-wasm" -- web ':!web/package-lock.json'
+git grep -l -E "goto\('/(\?|viewer\.html|')" -- web/tests
 ```
+
+The Rust list was cross-checked by logging every Rapier world built during `cargo test --workspace`. The one other file on those call stacks, `crates/nl-moments/src/lib.rs`, only passes requests to the judge. Those tests do not run the examples, the Python module or the wasm exports, which were checked by reading.
 
 `Cargo.lock` also lists `rapier3d` and `parry3d`; both leave it in step 12.
 
@@ -129,31 +144,35 @@ git grep -l -E "wasm/nl_wasm|load-wasm" -- web ':!web/package-lock.json'
 
 `crates/nl-control/tests/gauntlet.rs`, `crates/nl-sim/src/course.rs`, `course_mesh.rs`, `vehicle_config.rs`, `crates/nl-sim/tests/car_state.rs`: reword in step 12. `crates/nl-sim/tests/golden/vehicle.toml` is a frozen fixture; it goes with the golden trace, with the owner's approval.
 
-### Through `World` or `Episode`
+### Through calls into `nl-sim` and `nl-control`
 
-These run Rapier by calling `nl-sim`. "Flies" means it needs the native car (`nl-mujoco`) in step 12.
+These run Rapier by calling those crates. "Flies" means it steps the physics, so it needs the native car (`nl-mujoco`) in step 12.
 
 | Files | What replaces it |
 |---|---|
 | `crates/nl-wasm/src/lib.rs` | `tick` splits into the two halves above; `golden_trace_hash` goes |
 | `crates/nl-wasm/src/course.rs` | Also hands the course's solids to the C++ car |
-| `crates/nl-wasm/src/crowd.rs` | Uses `Episode`'s external step, one command and row per car |
-| `crates/nl-wasm/src/moment.rs` | Same code; moments name the engine (step 8) |
+| `crates/nl-wasm/src/crowd.rs` | Uses `Episode`'s external step, one command and row per car; its tests fly |
+| `crates/nl-wasm/src/eval.rs` | Deleted in step 12: `eval_episodes` flies whole episodes inside Rust, which cannot call the car module. The whole-episode check above replaces what it tested |
+| `crates/nl-wasm/examples/crowd_bench.rs`, `viewer_rates.rs` | Flies |
+| `crates/nl-wasm/src/moment.rs` | Same code; moments name the engine (step 8); its tests fly |
 | `crates/nl-moments/src/judge.rs` | Flies on the native car (step 8) |
 | `crates/nl-moments/src/api.rs`, `store.rs`, `crates/nl-moments/tests/api.rs` | Same code; old moments are counted as old physics |
 | `crates/nl-control/src/moment.rs` | `fly_moment` takes the engine from its caller |
 | `crates/nl-control/src/eval.rs` | `step_episode` takes the engine from its caller. Flies |
-| `crates/nl-control/src/lib.rs`, `pd.rs`, `stunt.rs` | No change: they read `World`, which answers from the car struct and `ground.rs` |
-| `crates/nl-control/tests/`: `actuator_allocation.rs`, `allocation.rs`, `driving_stages.rs`, `flip_plates.rs`, `flip_recovery.rs`, `gauntlet.rs`, `obstacle_cases/mod.rs`, `pd.rs`, `playground_stunts.rs`, `policy_envelope.rs`, `stuck_nozzle.rs`, `stunt.rs`, `stunt_chain.rs`, `stunt_flight.rs`, `survival.rs` | Flies |
-| `crates/nl-control/examples/speed_sweep/main.rs`, `crates/nl-control/examples/stunt_budget.rs` | Flies; delete those that only studied Rapier |
+| `crates/nl-control/src/lib.rs`, `pd.rs`, `stunt.rs` | No change: they read `World`, which answers from the car struct and `ground.rs`. `Pd::for_vehicle` builds a world only to read the car's mass, inertia and pushes |
+| `crates/nl-control/tests/`: `actuator_allocation.rs`, `driving_stages.rs`, `eval.rs`, `flip_plates.rs`, `flip_recovery.rs`, `gauntlet.rs`, `obstacle_cases/mod.rs`, `obstacle_landings.rs`, `pd.rs`, `playground_stunts.rs`, `policy_envelope.rs`, `stunt.rs`, `stunt_chain.rs`, `stunt_flight.rs`, `survival.rs` | Flies |
+| `crates/nl-control/examples/eval.rs`, `obstacle_landings.rs`, `speed_sweep/main.rs`, `stunt_budget.rs` | Flies; delete those that only studied Rapier |
 | `crates/nl-practice/src/cases.rs`, `learner.rs`, `pilot.rs`, `crates/nl-practice/examples/practice_gain/crashes.rs`, `crates/nl-practice/examples/practice_gain/main.rs` | Flies |
 | `crates/nl-py/src/batched_sim.rs`, `env_slot.rs` | The Rapier batch is deleted; MuJoCo training is the only one |
 | `crates/nl-py/src/eval.rs`, `hybrid_pd.rs`, `lib.rs`, `mujoco_episodes.rs` | Rapier paths deleted, the rest unchanged |
 | `crates/nl-py/src/play.rs` | Flies play moments on MuJoCo (step 8) |
 | `crates/nl-sim/src/`: `driving_stages.rs`, `episode.rs`, `flight_stage.rs`, `obs.rs`, `play_moment.rs`, `randomization.rs`, `training.rs`, `traversal.rs`, `wind.rs` | Same rules on the car struct; `World::step` is gone |
-| `crates/nl-sim/src/golden_trace.rs` | Replaced by the native against wasm test |
+| `crates/nl-sim/src/golden_trace.rs`, `crates/nl-sim/examples/golden_trace.rs` | Replaced by the native against wasm test |
 | `crates/nl-sim/examples/`: `drive.rs`, `drive_feel.rs`, `drive_target.rs`, `suspension_load.rs` | Flies; delete those that only studied Rapier |
-| `crates/nl-sim/tests/`: `actuator_model.rs`, `bump_stop.rs`, `car_state.rs`, `common/mod.rs`, `course_for_stage.rs`, `course_triggers.rs`, `determinism.rs`, `driver_bot.rs`, `driving.rs`, `driving_stages.rs`, `episode.rs`, `flight_stage.rs`, `flips.rs`, `forecast.rs`, `g_load.rs`, `half_loop.rs`, `obstacle_climb.rs`, `randomization.rs`, `randomization_signs.rs`, `respawn.rs`, `roadster_drive.rs`, `tank_and_hop.rs`, `thruster_interlock.rs`, `thruster_signs.rs`, `training.rs`, `traversal.rs`, `widening.rs`, `wind.rs` | Flies. A test of Rapier's own behaviour is rewritten against physics or deleted, never tuned to Rapier's numbers |
+| `crates/nl-sim/tests/`: `actuator_model.rs`, `bump_stop.rs`, `car_state.rs`, `common/mod.rs`, `course_for_stage.rs`, `course_triggers.rs`, `determinism.rs`, `driver_bot.rs`, `driving.rs`, `driving_stages.rs`, `episode.rs`, `flight_stage.rs`, `flips.rs`, `g_load.rs`, `half_loop.rs`, `obs.rs`, `obstacle_climb.rs`, `randomization.rs`, `randomization_signs.rs`, `respawn.rs`, `roadster_drive.rs`, `tank_and_hop.rs`, `thruster_interlock.rs`, `thruster_signs.rs`, `training.rs`, `traversal.rs`, `widening.rs`, `wind.rs` | Flies. A test of Rapier's own behaviour is rewritten against physics or deleted, never tuned to Rapier's numbers |
+| Builds a world or places the car, never steps it: `crates/nl-control/src/controller_kind.rs`, `residual.rs`, `crates/nl-control/tests/allocation.rs`, `hybrid_gate_config.rs`, `stuck_nozzle.rs`, `crates/nl-py/src/pd.rs`, `crates/nl-sim/tests/forecast.rs`, `scenarios.rs` | No native car needed: the car's figures come from the vehicle config, queries from `ground.rs` |
+| Found by name only, they build no world: `crates/nl-control/src/config.rs`, `envelope.rs`, `hybrid.rs`, `crates/nl-sim/src/events.rs`, `modes.rs`, `play_starts.rs` | No change |
 
 ### Web
 
@@ -167,9 +186,12 @@ No web source imports Rapier. It arrives inside `web/src/wasm/nl_wasm.js` (gener
 | `web/src/game/hud-parts.ts`, `out-of-bounds.ts`, `web/src/ui/hud.ts`, `toasts.ts`, `web/src/viewer/stage-panel.ts`, `web/src/wasm-bridge/hud-values.ts`, `policy.ts`, `sim-events.ts` | No change: `Game` and `Crowd` keep these names and layouts |
 | `web/tests-node/load-wasm.mjs` | Loads both modules |
 | `web/tests-node/golden-trace.test.mjs` | Replaced by `native-vs-wasm.test.mjs` |
-| `web/tests-node/`: `controllers.test.mjs`, `course.test.mjs`, `crowd-grid.test.mjs`, `crowd.test.mjs`, `game-api.test.mjs`, `out-of-bounds.test.mjs`, `play-moment.test.mjs`, `stunt-game.test.mjs` | Drive the car module too; expected values come from MuJoCo |
-| `web/tests-node/`: `hud-zones.test.mjs`, `policy.test.mjs`, `share-menu.test.mjs`, `text-audit.test.mjs`, `thruster-visuals.test.mjs`, `toasts.test.mjs`, `vehicles.test.mjs` | Loader change only |
-| `web/tests/sharing.spec.ts` | New moment hash |
+| `web/tests-node/`: `controllers.test.mjs`, `course.test.mjs`, `crowd.test.mjs`, `game-api.test.mjs`, `play-moment.test.mjs`, `share-menu.test.mjs`, `stunt-game.test.mjs` | Drive the car module too; expected values come from MuJoCo |
+| `web/tests-node/policy.test.mjs` | Its drop tests drive the car module too. Its last test compares 30 AI episodes from `eval_episodes` bit for bit with a Rapier result (`results/eval_ai_A_realistic.json`): deleted in step 12, after the whole-episode check has run beside it since step 7. The result file stays as a record |
+| `web/tests-node/`: `crowd-grid.test.mjs`, `hud-zones.test.mjs`, `out-of-bounds.test.mjs`, `text-audit.test.mjs`, `thruster-visuals.test.mjs`, `toasts.test.mjs`, `vehicles.test.mjs` | No change of their own: they use constants, the policy text or a `Game` that never steps. The loader changes under them |
+| `web/tests/`: `course.spec.ts`, `hud.spec.ts`, `smoke.spec.ts`, `stunt-multi.spec.ts`, `touch.spec.ts`, `ui-polish.spec.ts`, `viewer.spec.ts`, `viewer-landscape.spec.ts`, `viewer-layout.spec.ts`, `watch-training.spec.ts` | Run on both modules from step 10; waits and physics expectations are measured again on MuJoCo |
+| `web/tests/sharing.spec.ts` | Runs on both modules; new moment hash |
+| `web/tests/runs.spec.ts` | No change: it tests recordings |
 | `web/scripts/make-crowd-sample.mjs`, `choose-showcase-seeds.mjs`, `measure-tick.mjs` | Drive both modules; `public/crowd/sample.json` is recorded again |
 | `web/scripts/measure-mujoco-browser.mjs` | Drop the comparison with the Rapier build |
 | `web/package-lock.json` | No change: `rapier3d-compat` is a dependency of `@types/three`, not the game's |
@@ -266,22 +288,22 @@ Each step needs the ones before it, except step 9, which needs only step 1. Size
 
 ### 6. The game behind a switch (medium)
 
-- **Do:** `?physics=mujoco` runs the three-call loop; the default stays Rapier. The C++ module is fetched only with the switch. Sharing moments is off with the switch until step 8. `report-wasm-size.mjs` reports the total.
-- **Files:** `crates/nl-wasm/src/lib.rs`, `course.rs`, `web/src/game/`, `web/src/wasm-bridge/`, `web/scripts/report-wasm-size.mjs`, tests.
+- **Do:** `?physics=mujoco` runs the three-call loop; the default stays Rapier. The C++ module is fetched only with the switch. Sharing moments is off with the switch until step 8. `report-wasm-size.mjs` reports the total. The production-build test in `mujoco-bench.test.mjs`, which requires exactly one wasm file and no "mujoco" text, changes to require the two game modules (the car's is `nl_car`) and to bar only the bench page and the `@mujoco` npm package.
+- **Files:** `crates/nl-wasm/src/lib.rs`, `course.rs`, `web/src/game/`, `web/src/wasm-bridge/`, `web/scripts/report-wasm-size.mjs`, `web/tests-node/mujoco-bench.test.mjs`, tests.
 - **Training code:** no (what `nl-sim` needs is done in step 4). **Fingerprint:** F.
 - **Done:** the game's Node and browser tests pass with the switch; the phone test passes or its failures are recorded; the download is measured.
 
 ### 7. Viewer and crowd view (medium)
 
-- **Do:** stage workers step crowds on the C++ car; record the crowd sample again. A crowd's Stage D course follows MuJoCo's piece weights and step 5's decisions. The car's 1 MiB arena makes 64 cars in a worker 64 MiB and all 320 cars 320 MiB of arena alone (arithmetic, not measured): measure the heap, and fly fewer cars on a phone if it does not fit.
-- **Files:** `crates/nl-wasm/src/crowd.rs`, `web/src/viewer/`, `web/scripts/make-crowd-sample.mjs`, `web/public/crowd/sample.json`.
+- **Do:** stage workers step crowds on the C++ car; record the crowd sample again; add the [whole-episode check](#native-against-wasm-test). A crowd's Stage D course follows MuJoCo's piece weights and step 5's decisions. The car's 1 MiB arena makes 64 cars in a worker 64 MiB and all 320 cars 320 MiB of arena alone (arithmetic, not measured): measure the heap, and fly fewer cars on a phone if it does not fit.
+- **Files:** `crates/nl-wasm/src/crowd.rs`, `web/src/viewer/`, `web/scripts/make-crowd-sample.mjs`, `web/public/crowd/sample.json`, `web/tests-node/native-vs-wasm.test.mjs` and its script.
 - **Training code:** no. **Fingerprint:** F.
-- **Done:** a crowd car ends as the same episode flown natively does, within the test's limits; viewer frames and memory are measured on a computer and a phone.
+- **Done:** the whole-episode check passes; viewer frames and memory are measured on a computer and a phone.
 
 ### 8. Moments server (medium)
 
-- **Do:** `nl-moments` judges through `nl-mujoco`, the build training uses, so "useful to train on" is judged in training's physics. Running wasm on the server was rejected: it needs a wasm runtime and a second copy of the TypeScript loop, to judge in physics training does not use. A moment's `physics_hash` gains the engine's name and version, so Rapier moments count as old physics, which the store already handles.
-- **Files:** `crates/nl-moments/`, `crates/nl-control/src/moment.rs`, `crates/nl-sim/src/provenance.rs`, `crates/nl-py/src/play.rs`, `python/ninelives/eval_play.py`, `deploy/moments.Dockerfile`, `docs/DEPLOY-MOMENTS.md`, `docs/contracts/play-moments.md`.
+- **Do:** `nl-moments` judges through `nl-mujoco`, the build training uses, so "useful to train on" is judged in training's physics. Running wasm on the server was rejected: it needs a wasm runtime and a second copy of the TypeScript loop, to judge in physics training does not use. A moment's `physics_hash` also covers the engine's name and version, so Rapier moments count as old physics, which the store already handles. This is a moment-only hash in `play_moment.rs`, built on the shared one; `provenance::physics_hash` does not change, so eval and practice reports keep their values. It is deployed with step 10, not before: until then players send Rapier moments.
+- **Files:** `crates/nl-moments/`, `crates/nl-control/src/moment.rs`, `crates/nl-sim/src/play_moment.rs`, `crates/nl-py/src/play.rs`, `python/ninelives/eval_play.py`, `deploy/moments.Dockerfile`, `docs/DEPLOY-MOMENTS.md`, `docs/contracts/play-moments.md`.
 - **Training code:** yes (play moments in eval). **Fingerprint:** F and R.
 - **Done:** the server's tests and the Docker smoke test pass; a Rapier moment is refused with a message.
 
@@ -306,10 +328,10 @@ The car, air and tyres change with that card, so the earlier numbers no longer d
 
 ### 12. Remove Rapier, last (large; after step 10 and the MuJoCo-trained policy ships)
 
-- **Do:** the tables above. Python's default `simulator` becomes `mujoco`. The golden trace is replaced, with the owner's approval.
+- **Do:** the tables above. Python's default `simulator` becomes `mujoco`. The golden trace is replaced, with the owner's approval. `eval_episodes` and the Rapier comparison in `policy.test.mjs` go.
 - **Files:** those in the tables, plus `python/`, `configs/*.toml` comments and the docs.
 - **Training code:** yes. **Fingerprint:** F and E, on MuJoCo. R ends here.
-- **Done:** the searches above find nothing outside history and records; all checks pass.
+- **Done:** the first two searches above (direct use and every mention) find nothing outside history and records; all checks pass.
 
 Only steps 11 and 12 wait for other cards.
 
