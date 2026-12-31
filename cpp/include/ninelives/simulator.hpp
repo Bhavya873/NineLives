@@ -28,6 +28,9 @@ struct SimulatorSetup {
     std::string wind = "off";
     // Draws the wind's direction and gusts.
     std::uint64_t seed = 0;
+    // MuJoCo steps in each 1/120 s tick, at least 1. More show how far an answer depends
+    // on the step size.
+    int mujoco_steps_per_tick = 1;
 };
 
 struct Controls {
@@ -93,7 +96,7 @@ public:
     // from the beginning. A wind direction set by the caller stays.
     void reset();
     void reset(const Pose& pose);
-    // One physics step of 1/120 s. Throws if the simulation diverges.
+    // One physics tick of 1/120 s. Throws if the simulation diverges.
     void step(const Controls& controls);
 
     Pose pose() const;
@@ -116,11 +119,13 @@ public:
     const mjData& mujoco_data() const { return *data_; }
 
 private:
-    void drive(double pedal, double steer);
+    // One MuJoCo step of `dt_s`, with the car's rules applied before and after it.
+    void advance(const Throttles& throttles, double pedal, double steer, float dt_s);
+    void drive(double pedal, double steer, float dt_s);
     void apply_body_forces();
     Vec3 tyre_roll_correction() const;
     Vec3 sideways_force(int contact_index, const WheelIds& wheel, double sign) const;
-    float apply_thrust(const Throttles& commanded);
+    float apply_thrust(const Throttles& commanded, float dt_s);
     void set_suspension(std::size_t wheel);
     void set_wheel_drive(std::size_t wheel, const WheelCommand& command, bool touching);
     void check_health() const;
@@ -131,6 +136,7 @@ private:
 
     VehicleConfig vehicle_;
     ModeConfig mode_;
+    int steps_per_tick_;
     CarModel model_;
     DataPtr data_;
     Wind wind_;
