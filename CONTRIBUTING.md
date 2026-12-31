@@ -212,25 +212,25 @@ The type, secret and daily checks were measured later, on the same Mac, one run 
 | secrets | 1 | 18 | 10 | one change; the whole history (785 commits) took 49 |
 | daily | 62 | 18 | 900 | holes, and the sanitizer tests built from nothing |
 
-On GitHub, in seconds. "Before" is each job's wall time in runs 53019355086 and 53029397940, when each group was one job. "Now" is **estimated** from the step times of those two runs; no run of the split jobs has been measured yet. The estimates use full caches, and count 20 s to restore the venv and 5 s for `node_modules`, which are guesses. The browser and Python tests are given for shards of equal length; the real slowest shard decides the run.
+On GitHub, in seconds. "Before" is each job's wall time in runs 53019355086 and 53029397940, when each group was one job. "First run" is each split job's wall time in run 53043541371, the first of the split jobs, with **empty caches**; the wait for a runner is not counted. `python-checks` and one of the `pytest` jobs failed in it. The browser shards were then split by weights for each file; they are now split by the times of each test from that run.
 
-| Group (before) | Job | Now |
+| Group (before) | Job | First run |
 |---|---|---|
-| rust (192, 323) | rust-checks | 115 to 160 |
-| | rust-control | 130 to 210 |
-| python (396, failed early) | python-checks | 50 |
-| mujoco (843, 847) | pytest, each of 4 | 215 to 250; about 145 to 165 with both modules from the cache |
-| | cpp-test | 160 to 220 |
-| | cpp-sanitize | 105 to 125 |
-| | cpp-tsan | 110 to 135 |
-| web (1645, 1070) | web-checks | 70 to 110 |
-| | web-e2e, each of 8 | 185 to 250, without counting on the faster wasm |
-| | web-size | 165 to 220 |
-| docker (660, 548) | sharing | 165 to 215 |
-| | game | 225 to 250; 260 to 290 after a change to `Cargo.lock`, a manifest or the `Dockerfile` |
-| secrets (39) | secrets | 40 |
+| rust (192, 323) | rust-checks | 180 |
+| | rust-control | 141 |
+| python (396, failed early) | python-checks | 119 (failed) |
+| mujoco (843, 847) | pytest, each of 4 | 294 to 359 (one failed) |
+| | cpp-test | 263 |
+| | cpp-sanitize | 112 |
+| | cpp-tsan | 132 |
+| web (1645, 1070) | web-checks | 94 |
+| | web-e2e, each of 8 | 148 to 292 |
+| | web-size | 232 |
+| docker (660, 548) | sharing | 154 |
+| | game | 314 |
+| secrets (39) | secrets | 27 |
 
-A run is `changes` (8 to 27), 3 to 11 to start the next jobs, the slowest job and a gathering job (about 10): at most about 5 minutes. These runs are expected to take longer:
+The whole run took 383. With full caches, a run is `changes` (8 to 27), 3 to 11 to start the next jobs, the slowest job and a gathering job (about 10): at most about 5 minutes. These runs are expected to take longer:
 
 - **Images, up to about 5.5 minutes:** a push that changes `Cargo.lock`, a manifest or the `Dockerfile`. That is the usual reason for the `game` job to run on `nightly`, and it compiles the dependencies again. About 150 s of it is `wasm-opt`.
 - **Cold caches, about 6 minutes or more:** the first run after a lock file changed, and the first run on `main` or of a pull request to `main` whose lock files differ from `main`'s. Those cannot read `nightly`'s caches, a pull request writes none of its own, and GitHub deletes a cache that nothing read for 7 days.

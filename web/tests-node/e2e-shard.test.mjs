@@ -38,14 +38,17 @@ test('a test is listed with its file and the groups it is in', () => {
   );
 });
 
-test('a test keeps the file it is in, which says how long it takes', () => {
+test('a test keeps the file it is in, which helps to say how long it takes', () => {
   const files = new Set(listTests(report).map(({ file }) => file));
 
   assert.deepEqual([...files], ['a.spec.ts', 'b.spec.ts']);
 });
 
 test('every test is in exactly one shard, and neighbours are in different ones', () => {
-  const tests = Array.from({ length: 105 }, (_, index) => ({ id: `${index}` }));
+  const tests = Array.from({ length: 105 }, (_, index) => ({
+    id: `${index}`,
+    line: `a.spec.ts › test ${index}`,
+  }));
   for (let count = 1; count <= 12; count += 1) {
     const shards = Array.from({ length: count }, (_, index) =>
       pickShard(tests, { number: index + 1, count }),
@@ -60,14 +63,18 @@ test('every test is in exactly one shard, and neighbours are in different ones',
 });
 
 test('the slow tests are spread, so that every shard takes about the same time', () => {
-  const slow = { file: 'viewer-layout.spec.ts', time: 48 };
-  const other = { file: 'hud.spec.ts', time: 6 };
+  const slow = {
+    file: 'viewer-layout.spec.ts',
+    line: 'viewer-layout.spec.ts › all stages at 1280x800 say what is not shown',
+    time: 45,
+  };
+  const other = { file: 'new.spec.ts', line: 'new.spec.ts › boots', time: 5 };
   const tests = [...Array(90).fill(other), ...Array(15).fill(slow)];
   const times = Array.from({ length: 8 }, (_, index) =>
     pickShard(tests, { number: index + 1, count: 8 }).reduce((sum, { time }) => sum + time, 0),
   );
 
-  assert.ok(Math.max(...times) - Math.min(...times) <= 6, `${times}`);
+  assert.ok(Math.max(...times) - Math.min(...times) <= 5, `${times}`);
 });
 
 test('a shard that does not exist is refused', () => {

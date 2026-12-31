@@ -13,13 +13,53 @@ import { fileURLToPath } from 'node:url';
 
 const webDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-// Seconds of one test on GitHub's runner, by file (run 53019355086: 12.0 of the 21.4 minutes were
-// the 15 tests of viewer-layout.spec.ts). They only balance the shards. That run gave no time for
-// each test; the shards' logs do, so put better numbers here from them.
-const SECONDS = { 'viewer-layout.spec.ts': 48 };
-const OTHER_SECONDS = 6;
+// Seconds of one test on GitHub's runner, from the `list` lines of run 53043541371 (105 tests, 771 s
+// in all). They only balance the shards: a test that is not named here runs all the same. The shards'
+// logs give the times to update them with.
 
-const seconds = ({ file }) => SECONDS[file] ?? OTHER_SECONDS;
+// The tests of 15 s or more, by the end of their line: the title, after its group where that is
+// needed to tell two tests apart.
+const SLOW_TESTS = {
+  'all stages at 1280x800 say what is not shown': 45,
+  '768x1024 all stages › the cars fill their views': 41,
+  '1280x800 all stages › the cars fill their views': 41,
+  '375x812 phone › one stage at a time, large, with nothing over it': 36,
+  'all stages at 768x1024 say what is not shown': 26,
+  'all stages at 844x390 say what is not shown': 23,
+  'reduced motion stops the camera easing': 23,
+  'tapping the flip key twice flies a double back flip and says so': 19,
+  'nothing is sent with sharing off; on, each crash posts its moment': 19,
+  'pausing while moving holds the car and camera still': 18,
+  'a stage tab focuses that stage and All shows every stage again': 18,
+  'clicking a panel title, a number key and Esc move the focus': 17,
+  'turning sharing off in one tab turns it off in the other': 17,
+  'all stages at 667x375 say what is not shown': 16,
+};
+
+// The average of each file's other tests.
+const FILE_SECONDS = {
+  'course.spec.ts': 2,
+  'crowd-grid.spec.ts': 12,
+  'hud.spec.ts': 5,
+  'progress-panel.spec.ts': 6,
+  'runs.spec.ts': 1,
+  'sharing.spec.ts': 5,
+  'smoke.spec.ts': 6,
+  'touch.spec.ts': 5,
+  'ui-polish.spec.ts': 5,
+  'viewer-landscape.spec.ts': 3,
+  'viewer-layout.spec.ts': 4,
+  'viewer.spec.ts': 4,
+  'watch-training.spec.ts': 6,
+};
+const OTHER_SECONDS = 5;
+
+const SLOW = Object.entries(SLOW_TESTS);
+
+function seconds({ file, line }) {
+  const slow = SLOW.find(([end]) => line.endsWith(` › ${end}`));
+  return slow?.[1] ?? FILE_SECONDS[file] ?? OTHER_SECONDS;
+}
 
 /** The shard number and the number of shards in a text like `2/8`. */
 export function parseShard(text) {
