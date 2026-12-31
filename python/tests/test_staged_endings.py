@@ -290,6 +290,13 @@ def held_off(flight: Flight) -> bool:
     )
 
 
+def held_up_by_thrust(flight: Flight) -> bool:
+    """Three wheels down while the front left nozzle really fires, once it is asked."""
+    front_left = COMMAND["throttles"].start + nozzle_names().index("L_FL")
+    three_down = (flight.field("wheel_contact").sum(axis=1) == 3).all()
+    return three_down and (flight.commands[2:, front_left] > 0).all()
+
+
 def on_side_throughout(flight: Flight) -> bool:
     tilt = flight.tilt_deg()
     return ((tilt > 80) & (tilt < 100)).all()
@@ -318,7 +325,7 @@ REACHED = {
     "slow_touch_on_the_roof": lambda f: roof_first(f, 1.5),
     "stays_on_its_side": on_side_throughout,
     "past_100_degrees_for_2_1_s": lambda f: 2.0 < f.result["duration_s"] < 2.1,
-    "one_wheel_held_up_by_thrust": lambda f: (f.field("wheel_contact").sum(axis=1) == 3).all(),
+    "one_wheel_held_up_by_thrust": held_up_by_thrust,
     "hold_broken_once_with_under_1_s_left": lambda f: not f.field("wheel_contact")[864].all(),
     "hold_starts_0_95_s_before_the_limit": lambda f: f.field("wheel_contact")[-1].all(),
     "spinning_on_its_wheels_thrusters_firing": lambda f: f.commands[2:, COMMAND["throttles"]].all(),

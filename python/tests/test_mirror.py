@@ -121,6 +121,23 @@ def mujoco():
     return measure_mirror
 
 
+@pytest.mark.parametrize(("tolerance_m", "above"), [(0.5, True), (2.0, False)])
+def test_a_gap_is_above_the_tolerance_only_when_it_is_larger(mujoco, tolerance_m, above):
+    one, other = mujoco.Trace(1), mujoco.Trace(1)
+    state = np.array([[0, 3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]], np.float32)
+    for trace, height_m in ((one, 3.0), (other, 4.0)):
+        state[0, 1] = height_m
+        trace.states.append(state.copy())
+        trace.airborne.append(np.ones(1, bool))
+    tolerance = {name: {"largest": tolerance_m} for name in mujoco.state_distances(state, state)}
+
+    judged = mujoco.judged_gap(one, other, tolerance)["position_m"]
+
+    assert judged["largest"] == 1.0
+    assert judged["above_tolerance"] is above
+    assert judged["cars_above_tolerance"] == int(above)
+
+
 def test_the_rules_see_a_mirrored_start_as_the_mirrored_observation(mujoco):
     config = load_sim_config()
     starts = mujoco.drawn_starts(config, 8, 0)
@@ -147,6 +164,9 @@ def test_the_report_holds_the_tolerance_the_gaps_and_the_landing_rates(mujoco):
     quantities = {"position_m", "angle_rad", "speed_m_s", "spin_rad_s"}
     for case in ("fixed_throttles", "pd"):
         assert set(report["tolerance"][case]) == set(report["gap"][case]) == quantities
+    # Far above what PD's pairs show (under 1e-5) and far below the step-size tolerance.
+    for name, gap in report["gap"]["pd"].items():
+        assert gap["largest"] < 1e-4, name
     for controller in ("pd", "ai"):
         rates = report["landing"][controller]
         assert rates["original"]["successes"] - rates["mirrored"]["successes"] == (

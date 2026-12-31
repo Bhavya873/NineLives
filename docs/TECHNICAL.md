@@ -517,8 +517,9 @@ flight longer than `events.upset_airborne_s`, and reports null if it has none (S
 time counts from the first contact in both cases.
 
 Seeds are split into blocks:
-0–999 (the spent M7 tests), 1,000,000–2,999,999 for validation and tuning, and
-3,000,000–3,000,999 for the one-time final test, 28,610,000–28,610,999 for the mirror test. Controllers are compared on identical seeds.
+0–999 (the spent M7 tests), 1,000,000–2,999,999 for validation and tuning, 3,000,000–3,000,999
+for the one-time final test and 28,610,000–28,610,999 for the mirror test. Controllers are
+compared on identical seeds.
 
 ### 8.1 The landing judge on known endings
 
@@ -528,6 +529,10 @@ them on the MuJoCo path, or feeds the rules hand-made rows where physics cannot 
 (an exact underbody speed, a hold broken for one step, a wheel held up with three down), and
 checks that each run reached the state it names. All 24 verdicts came out as written, so no
 rule changed and no score moved.
+
+The wheel held up by thrust is rolled 30°: up to 25° of tilt (and under the interlock's other
+limits) the thrusters are cut on a parked car. Its firing nozzle also breaks the quiet-throttle
+rule, so the four-wheel rule on its own is checked by the two holds broken for one step.
 
 | Rule | Must pass | Must fail |
 |---|---|---|
