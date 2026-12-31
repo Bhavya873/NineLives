@@ -6,7 +6,13 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, nightly]
+
+# A newer commit on a branch cancels the older run. Every run on main has a group of its
+# own, so none of them is cancelled, not even one still waiting to start.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -14,6 +20,7 @@ env:
 jobs:
   rust:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -34,6 +41,7 @@ jobs:
 
   python:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -61,6 +69,7 @@ jobs:
   mujoco:
     # The C++ simulator (cpp/): tests, the same tests under the sanitizers, and what uses it.
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -82,6 +91,7 @@ jobs:
       - name: Build the Rust module (the demo's PD)
         run: VIRTUAL_ENV=.venv .venv/bin/maturin develop --release -m crates/nl-py/Cargo.toml
       - name: Build and test
+        id: build
         run: |
           cmake -S cpp -B build/cpp -DPython_EXECUTABLE=$PWD/.venv/bin/python
           cmake --build build/cpp -j "$(nproc)"
@@ -100,15 +110,28 @@ jobs:
             -DNINELIVES_TSAN=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo
           cmake --build build/cpp-tsan -j "$(nproc)"
           ctest --test-dir build/cpp-tsan --output-on-failure
-      - name: Test training on MuJoCo, recordings, the drop demo's flight and the browser bench's scene
+      - name: Python tests, where a missing module fails instead of skipping
+        env:
+          NINELIVES_REQUIRE_MODULES: '1'
+        run: PYTHONPATH=$PWD/build/cpp/python .venv/bin/pytest python/tests
+      - name: Flight check (PD and the shipped AI against the baseline, CONTRIBUTING.md)
+        # Last, and run whenever the build worked: a failing test does not hide the report,
+        # and a failing check does not skip the tests.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: >
-          PYTHONPATH=build/cpp/python .venv/bin/pytest
-          python/tests/test_mujoco_batch.py python/tests/test_mujoco_drop.py
-          python/tests/test_mujoco_bench_scene.py python/tests/test_recording.py
-          python/tests/test_build_run_triage.py
+          PYTHONPATH=$PWD/build/cpp/python
+          .venv/bin/python -m ninelives.flight_check --out build/flight_check/linux.json
+      # Kept when the check fails too: it is how the Linux baseline is made.
+      - name: Save the flight check report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: flight-check-linux
+          path: build/flight_check/linux.json
 
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: web
