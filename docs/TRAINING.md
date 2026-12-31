@@ -109,6 +109,8 @@ The `1` is an example: `--margin` has no default. The rule keeps a candidate who
 
 The eval reports saved with a training run are on the validation seeds, under its `eval/` artifacts; they can be used if the other side is scored with the same settings. Reports made under other physics or controller settings are refused, so score both sides again after such a change.
 
+Two MuJoCo reports must also carry the same physics fingerprint ([CONTRIBUTING.md](../CONTRIBUTING.md#checking-that-the-physics-did-not-move)). `promote` refuses them if the fingerprint differs (it names the flights that changed), if either report has none, as every report made before the fingerprint does, or if they were made on different platforms, such as a Mac and Linux. Old reports are not rescored: score the policy to beat again into a new folder, on the same machine as the candidate.
+
 ## Train on shared moments
 
 Players who agree send the moment their car was knocked off balance to the sharing server ([contract](contracts/play-moments.md)). This is the owner's whole routine, in order. Nothing in it replaces `models/policy.json`; that is your decision at the end.

@@ -1,0 +1,34 @@
+{
+  "physics_fingerprint": {
+    "hash": "98d6e3e5baba200c211230f120982d1a13cf5e9b128dc884f387952a2b39ab4d",
+    "platform": "Darwin-arm64",
+    "mujoco_version": "4.2.0",
+    "flights": {
+      "arcade": "c7f757bbeba83107c32136623619db9b8afd4d8a2e214a6d2f18c0f314be1c31",
+      "boost": "c420caee9a2fc4d3836fc482871fb1c8262a9dd098155ac50822f049fc8c3d39",
+      "changed_car": "48f6a259a45807be3fc2e0aaef99295a57629623eb42766d75e525379fc81323",
+      "flip": "11a190e84a8e75fd4264a3f13c2673caa839baa8ecdaa901cee7112f87ff6b77",
+      "free_fall": "d9d0a18c6fdd0748f63c074165cdab96b758c66963104e6c3405db6f21eca36c",
+      "hard_hit": "6ad20eef3c789f04ca03e34548f3860d332cd5e774d11de82161388f8336206f",
+      "hop": "a78272dd25a0f586119d8ba092ade2ea59008e27c6031da89b820ae76172cbc4",
+      "nozzle_B_L": "f1a85b9a98e475ef07ff3e972faf5ca6a89a2f17a0319dcbfd34f902b15dab69",
+      "nozzle_B_R": "5d2a84567fe7d650898a09a16d6f38555971dc35ba50fbbaf2b3285a3be90cdf",
+      "nozzle_L_FL": "dfc57bb3bc69fa125d3e629c766c4fee5c5c7117e5961e7a8d553bc23521167b",
+      "nozzle_L_FR": "21bd7c36bf60c5870589d22141d49ad30f90c83a67891ca6361b78aa4c899813",
+      "nozzle_L_RL": "5149892213202fca1b6f9c65b50850d5b632e20c7980923cfc6c3afdf795cb83",
+      "nozzle_L_RR": "d977a33550ff85e3f13990168616e59b141e7aac2ff80d5edf92b4e1f7ed422c",
+      "nozzle_S_FL": "dbd2a631b739a4c039e5e610d7c6b9c830926b2d323708b8196d65aad2b83049",
+      "nozzle_S_FR": "02efdca5d2bb13b5ffc4064f4b4d46e39e9b9d417cbce3cc79d6d0f22050ab02",
+      "nozzle_S_RL": "b8cb3429f6c0ac112d6a988b80b3dbc6ed29cdabe39a1398138d325a2b312d7a",
+      "nozzle_S_RR": "8c0c2161479b39f7c8e6492240fdb9f1ed50fec045d511fff84d1fbf24997744",
+      "ramp_take_off": "078003e109e4a374dcc058a86cd08ee3a00f82b287feda8fea14c0d320d740ab",
+      "scrape": "2930be2ecc7d1ff12e9aba913c31c1d3aad61ce68a0d45946a49aa505ede3e2c",
+      "tank_low": "d0ff26bf9a080ba9b63b6b4fcd4dc042c6c450325882d9ce9418e5640bf3c9fc",
+      "wheel_landing": "0ef7fd1845809724c79843a3ce9c43e9b54307c417304c92cb6569da8aa30b87",
+      "wind": "51ef5af1e18777ac31f82bac26c10180a04cbe8b83393f268e1850ca910c6d2e"
+    },
+    "skipped": {}
+  },
+  "car": "current",
+  "seconds": 0.308
+}

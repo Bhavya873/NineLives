@@ -2,6 +2,7 @@
 committed Stage F reports they are built from: PD and Hybrid on the same 1,000 seeds, some
 of which never landed. Needs no C++ build."""
 
+import hashlib
 import json
 import statistics
 import subprocess
@@ -13,6 +14,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from ninelives import run_tables
+from ninelives.fingerprint import PhysicsFingerprint
 from ninelives.run_storage import RunStorage
 from ninelives.run_tables import build_tables, landing_fix_mark
 from ninelives.sim_config import REPO_ROOT
@@ -44,7 +46,9 @@ def ask(storage: RunStorage, query: str, *parameters: str) -> list[dict]:
     """The rows one of the shipped SQL files gives on the tables under `storage`."""
     with duckdb.connect() as connection:
         files = storage.tables / "runs" / "*.parquet"
-        connection.execute(f"CREATE VIEW runs AS SELECT * FROM read_parquet('{files}')")
+        connection.execute(
+            f"CREATE VIEW runs AS SELECT * FROM read_parquet('{files}', union_by_name=true)"
+        )
         cursor = connection.execute((REPO_ROOT / "sql" / query).read_text(), list(parameters))
         names = [column[0] for column in cursor.description]
         return [dict(zip(names, row, strict=True)) for row in cursor.fetchall()]
@@ -254,3 +258,41 @@ def test_a_report_that_cannot_be_tabled_is_refused(tmp_path, capsys, change, mes
     assert exit_info.value.code == 2
     assert message in capsys.readouterr().err
     assert not list(tmp_path.rglob("*.parquet"))
+
+
+def test_an_old_report_keeps_its_batch_id_and_reads_no_fingerprint(tmp_path):
+    report = json.loads(REPORTS["pd"].read_text())
+    assert "physics_fingerprint" not in report
+
+    runs_path, _ = build_tables(REPORTS["pd"], None, storage_at(tmp_path))
+
+    content = json.dumps([{**report, "car": "current"}, []], sort_keys=True)
+    assert runs_path.stem == hashlib.sha256(content.encode()).hexdigest()[:16]
+    table = pq.read_table(runs_path)
+    assert set(table["physics_fingerprint"].to_pylist()) == {"no fingerprint"}
+    assert set(table["physics_fingerprint_platform"].to_pylist()) == {"no fingerprint"}
+
+
+def test_one_view_reads_tables_from_before_and_after_fingerprints(batches):
+    storage, ids = batches
+    old = storage.tables / "runs" / f"{ids['pd']}.parquet"
+    columns = ["physics_fingerprint", "physics_fingerprint_platform"]
+    pq.write_table(pq.read_table(old).drop_columns(columns), old)
+    flown = PhysicsFingerprint("Darwin-arm64", "4.2.0", (("flip", "1"),))
+    newer = altered(
+        tmp_path=storage.root,
+        name="hybrid",
+        change=lambda report: report.update(physics_fingerprint=flown.to_dict()),
+    )
+    new_id = build_tables(newer, None, storage)[0].stem
+    files = storage.tables / "runs" / "*.parquet"
+
+    with duckdb.connect() as connection:
+        found = dict(
+            connection.execute(
+                "SELECT DISTINCT batch_id, coalesce(physics_fingerprint, 'no fingerprint') "
+                f"FROM read_parquet('{files}', union_by_name=true)"
+            ).fetchall()
+        )
+
+    assert (found[ids["pd"]], found[new_id]) == ("no fingerprint", flown.hash)

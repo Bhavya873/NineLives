@@ -10,6 +10,7 @@ import pytest
 from mlflow import MlflowClient
 
 from ninelives.export import DEFAULT_POLICY_PATH
+from ninelives.fingerprint import PhysicsFingerprint
 from ninelives.model_registry import CHAMPION_ALIAS, MODEL_NAME, register_policy
 from ninelives.promote import main
 from ninelives.run_tracking import open_store
@@ -254,3 +255,51 @@ def test_a_folder_without_a_store_is_refused_and_left_empty(tmp_path):
         promote(tmp_path, [path], [path])
 
     assert not (tmp_path / "store").exists()
+
+
+def flown(platform: str = "Darwin-arm64", **flights: str) -> dict:
+    """A made-up physics fingerprint of the flights "flip" and "hop"."""
+    hashes = {"flip": "1", "hop": "2", **flights}
+    return PhysicsFingerprint(platform, "4.2.0", tuple(sorted(hashes.items()))).to_dict()
+
+
+def mujoco_report(tmp_path: Path, policy_hash: str, rate: float, stored: dict | None) -> str:
+    changes = {} if stored is None else {"physics_fingerprint": stored}
+    return report(tmp_path, policy_hash, rate, simulator="mujoco", **changes)
+
+
+def test_mujoco_reports_of_the_same_physics_promote(tmp_path):
+    champion = with_champion(tmp_path)
+    candidate = registered(tmp_path, "candidate")
+
+    promote(
+        tmp_path,
+        [mujoco_report(tmp_path, candidate, 0.9, flown())],
+        [mujoco_report(tmp_path, champion, 0.6, flown())],
+    )
+
+    assert champion_hash(tmp_path) == candidate
+
+
+@pytest.mark.parametrize(
+    ("best", "new", "message"),
+    [
+        (flown(), flown(hop="3"), "the physics changed in hop$"),
+        (flown(), flown(platform="Linux-x86_64"), "never compared across platforms"),
+        (None, flown(), r"report-3.json: no fingerprint, so"),
+        (flown(), None, r"report-2.json: no fingerprint, so"),
+        (None, None, r"report-3.json and .*report-2.json: no fingerprint"),
+        ({"hash": "0"}, flown(), "is not an eval report: .*physics_fingerprint"),
+    ],
+    ids=["changed", "platform", "best_missing", "candidate_missing", "both_missing", "damaged"],
+)
+def test_mujoco_reports_of_other_or_unknown_physics_are_refused(tmp_path, best, new, message):
+    champion = with_champion(tmp_path)
+    candidate = registered(tmp_path, "candidate")
+    changed = mujoco_report(tmp_path, candidate, 0.9, new)
+    old = mujoco_report(tmp_path, champion, 0.6, best)
+
+    with pytest.raises(SystemExit, match=message):
+        promote(tmp_path, [changed], [old])
+
+    assert champion_hash(tmp_path) == champion

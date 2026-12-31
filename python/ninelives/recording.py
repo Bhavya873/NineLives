@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ninelives import fingerprint
 from ninelives.sim_config import DEFAULT_CAR
 from ninelives_sim import text_hash
 
@@ -28,6 +29,7 @@ EARLIER_DEFAULTS = {
     "randomize_mode": "true",
     "car": DEFAULT_CAR,
     "boost": "false",
+    fingerprint.KEY: fingerprint.NO_FINGERPRINT,
 }
 
 
@@ -91,6 +93,12 @@ def read_baseline(path: Path, header: dict[str, Any], seeds: range) -> dict[int,
             f"the baseline {path} does not hold exactly the seeds {seeds.start} to {seeds[-1]}"
         )
     return rows
+
+
+def fingerprint_text(report: dict[str, Any]) -> str:
+    """A report's fingerprint as a recording keeps it."""
+    stored = report.get(fingerprint.KEY)
+    return fingerprint.NO_FINGERPRINT if stored is None else json.dumps(stored, sort_keys=True)
 
 
 class RunRecording:
@@ -178,6 +186,7 @@ class RunRecording:
             "car_model_hash": header["car_model_hash"],
             "mujoco_version": header["mujoco_version"],
             "git_sha": header["git_sha"],
+            fingerprint.KEY: fingerprint_text(header),
         }
 
     def finish(self, rows: Sequence[dict[str, Any]]) -> None:

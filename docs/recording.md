@@ -111,6 +111,9 @@ The metadata record `run` holds `schema_version`, `seed`, `controller`, `stage`,
 policy), `controller_config_hash`, `generator_config_hash` (scenarios.toml, which draws the
 start), `physics_hash`, `car_model_hash` (`physics_hash` does not cover the MuJoCo car),
 `mujoco_version` and `git_sha` (with `-dirty` if code or configs differ from the commit).
+`physics_fingerprint` is the report's fingerprint as JSON (hash, platform, MuJoCo version and
+each flight's hash; [CONTRIBUTING.md](../CONTRIBUTING.md#checking-that-the-physics-did-not-move)),
+or `no fingerprint` in a file made without one.
 
 It also holds what is needed to draw the car again: `car` (`current` or `reported`),
 `randomized`, `randomize_mode` (false with `--keep-mode`) and `boost` (true with `--boost`,
@@ -177,6 +180,8 @@ Other programs were running (load average 4.5 to 11), so single times vary; the 
 rows differ by less than that. "Before" is commit `106aa57`, built in a second checkout
 and given to `--before`. A Stage F run lasts longer than a Stage A drop, so its file is
 larger.
+
+`measure_recording` times whole evals, so a new run of it also counts the physics fingerprint each eval now flies; the figures above are from before it.
 
 Compressing and writing run beside the simulator but share its cores. Recording fewer runs
 (`--record` with seeds) costs less. `--record failed` and `changed` record every run and

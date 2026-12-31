@@ -8,9 +8,11 @@ Each file is one `ninelives.eval` report, so one cell (stage and mode). The `pla
 cell is the report of `ninelives.eval_play`. The `--report` files are of a registered
 policy. The `--best` files are of the champion, or before the first
 promotion of the shipped `models/policy.json`. A cell must have been scored the same way on
-both sides. A candidate whose registry record says it trained on play moments needs the `play` cell.
-One without a record needs the cell too, unless `--no-play` states that it did not train on
-moments. A refused promotion exits non-zero and changes nothing.
+both sides, and two MuJoCo reports must carry the same physics fingerprint, from one platform
+(`ninelives.physics_fingerprint`). A candidate whose registry record says it trained on play
+moments needs the `play` cell. One without a record needs the cell too, unless `--no-play`
+states that it did not train on moments. A refused promotion exits non-zero and changes
+nothing.
 """
 
 import argparse
@@ -21,7 +23,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ninelives import fingerprint
 from ninelives.eval_play import PLAY_CELL
+from ninelives.fingerprint import PhysicsFingerprint
 from ninelives.keep_rule import Scores, keep_or_revert
 from ninelives.mlflow_store import DEFAULT_STORE_DIR, load_mlflow_module
 from ninelives.run_files import DEFAULT_POLICY_PATH
@@ -58,6 +62,8 @@ class Report:
     # SAME_SETTINGS (SAME_PLAY_SETTINGS for `play`), SIMULATOR_SETTINGS and the episode count.
     settings: dict[str, Any]
     summary: dict[str, Any]
+    # None for a report made without one.
+    physics_fingerprint: PhysicsFingerprint | None
 
 
 def read_report(path: Path) -> Report:
@@ -77,11 +83,12 @@ def read_report(path: Path) -> Report:
         cell = PLAY_CELL if is_play else f"{data['stage']}_{data['mode']}"
         policy_hash = data["policy_hash"]
         summary["success_rate"]  # Must be there; the rule judges its value.
-    except (KeyError, TypeError) as error:
+        flown = fingerprint.from_report(data)
+    except (KeyError, TypeError, ValueError) as error:
         raise SystemExit(f"{path} is not an eval report: missing or bad {error}") from error
     if not isinstance(policy_hash, str) or not re.fullmatch("[0-9a-f]+", policy_hash):
         raise SystemExit(f"{path} has no policy_hash: evaluate with --controller ai or hybrid")
-    return Report(path, cell, policy_hash, settings, summary)
+    return Report(path, cell, policy_hash, settings, summary, flown)
 
 
 def read_side(paths: list[Path]) -> dict[str, Report]:
@@ -110,6 +117,26 @@ def check_comparable(best: dict[str, Report], candidate: dict[str, Report]) -> N
                     f"{new.path} cannot be compared with {old.path}: {name} is {value!r} "
                     f"and {old.settings[name]!r}"
                 )
+        if new.settings["simulator"] == "mujoco":
+            check_same_physics(old, new)
+
+
+def check_same_physics(old: Report, new: Report) -> None:
+    """Exits unless both MuJoCo reports were flown on the same physics."""
+    before, after = old.physics_fingerprint, new.physics_fingerprint
+    if before is None or after is None:
+        missing = " and ".join(str(r.path) for r in (old, new) if r.physics_fingerprint is None)
+        raise SystemExit(
+            f"{missing}: {fingerprint.NO_FINGERPRINT}, so the physics it was scored on is "
+            "unknown; score it again into a new folder"
+        )
+    refusal = f"{new.path} cannot be compared with {old.path}"
+    reason = fingerprint.incomparable(before, after)
+    if reason is not None:
+        raise SystemExit(f"{refusal}: {reason}")
+    changed = fingerprint.changed_flights(before, after)
+    if changed:
+        raise SystemExit(f"{refusal}: the physics changed in {', '.join(changed)}")
 
 
 def scores(reports: dict[str, Report]) -> Scores:

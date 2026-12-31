@@ -27,6 +27,7 @@ from ninelives_sim import (
 ninelives_mujoco = pytest.importorskip("ninelives_mujoco")
 
 from ninelives.mujoco_batch import MujocoBatchedSim, MujocoCars  # noqa: E402
+from ninelives.physics_fingerprint import car_fingerprint  # noqa: E402
 
 CARS = 16
 
@@ -416,3 +417,10 @@ def test_a_car_row_the_simulator_cannot_build_is_refused_by_car():
         cars.batch.scene_xml(2)
     with pytest.raises(ValueError, match="course is given for car 2"):
         cars.batch.place(mask, placements, drawn, rows, [(2, [], [])])
+
+
+def test_a_mujoco_report_carries_the_cars_physics_fingerprint():
+    report = evaluate("pd", "B", "arcade", 1, 0, simulator="mujoco")
+
+    assert report["physics_fingerprint"] == car_fingerprint("current").to_dict()
+    assert "physics_fingerprint" not in evaluate("pd", "B", "arcade", 1, 0)

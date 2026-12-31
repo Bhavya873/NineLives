@@ -63,6 +63,10 @@ names: `success`, `crash_cause`, `touchdown_fall_m_s` (the landing speed), and s
 
 - `car` is `current` unless the report names another ([reported-car.md](reported-car.md)).
 - `policy_hash` is null for PD and Off, so a join on it silently drops them.
+- `physics_fingerprint` is the hash of the report's fingerprint and
+  `physics_fingerprint_platform` the platform it was flown on; both are `no fingerprint` for a
+  report made without one. Compare hashes of the same platform and `mujoco_version` only.
+  `broken_or_fixed.sql` does not look at them.
 - `generator_config_hash`, `mcap_path` (from the root) and `mcap_sha256` come from the
   recording, so they are null for a run that has none.
 - `touchdown_fall_m_s` is null, not 0, for a run that never landed.
@@ -100,9 +104,18 @@ from ninelives.run_storage import load_storage
 tables = load_storage().tables
 db = duckdb.connect()
 for name in ("runs", "samples"):
-    db.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{tables / name}/*.parquet')")
+    files = f"read_parquet('{tables / name}/*.parquet', union_by_name=true)"
+    db.execute(f"CREATE VIEW {name} AS SELECT * FROM {files}")
 print(db.execute(Path("sql/pass_rate.sql").read_text()).fetchall())
 db.execute(Path("sql/broken_or_fixed.sql").read_text(), ["<baseline batch>", "<candidate batch>"])
+```
+
+`union_by_name=true` lets one view hold batches built before and after a column was added.
+Batches built before the physics fingerprint give null there:
+
+```sql
+SELECT batch_id, coalesce(physics_fingerprint, 'no fingerprint') AS physics_fingerprint
+FROM runs GROUP BY ALL;
 ```
 
 Totals from these queries are tested against the results files they were built from, and
