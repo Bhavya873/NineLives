@@ -9,14 +9,19 @@ use rand_chacha::ChaCha8Rng;
 use rapier3d::prelude::*;
 
 use crate::vehicle_config::ChaosConfig;
+use crate::world::external::Push;
 
-/// Applies one random knock to `body`.
-pub fn apply_chaos_knock(body: &mut RigidBody, config: &ChaosConfig, rng: &mut ChaCha8Rng) {
+/// Applies one random knock to `body` and returns it, for a car another engine moves.
+pub fn apply_chaos_knock(body: &mut RigidBody, config: &ChaosConfig, rng: &mut ChaCha8Rng) -> Push {
     let push_n_s = random_direction(rng) * rng.random_range(0.0..=config.max_linear_impulse_n_s);
     let twist_n_m_s =
         random_direction(rng) * rng.random_range(0.0..=config.max_angular_impulse_n_m_s);
     body.apply_impulse(push_n_s, true);
     body.apply_torque_impulse(twist_n_m_s, true);
+    Push {
+        impulse_n_s: push_n_s.to_array(),
+        angular_n_m_s: twist_n_m_s.to_array(),
+    }
 }
 
 /// A random unit vector, evenly spread over all directions.

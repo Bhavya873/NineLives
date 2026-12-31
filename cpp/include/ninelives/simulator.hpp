@@ -89,6 +89,8 @@ struct BodyContact {
     // As `GroundContact::distance_m`.
     double distance_m = 0.0;
     bool roof = false;
+    // The point is on a fixed solid, not the ground.
+    bool solid = false;
 };
 
 // Most contact points `Simulator::body_contacts` can report. 3,000 violent drops over a
@@ -140,6 +142,10 @@ public:
     const AirTank& tank() const { return tank_; }
     void set_air_kg(float air_kg) { tank_.set_air_kg(air_kg); }
     void set_wind_direction(float yaw_rad) { wind_.set_direction(yaw_rad); }
+    // Blows `wind` from now on, its gusts from the start. Throws, keeping the wind it had,
+    // on a negative or non-finite speed, a time constant of zero or less, or a non-finite
+    // direction.
+    void set_wind(const WindSetting& wind);
     // MuJoCo's generalised positions and the scene they belong to, for renderers.
     std::vector<double> qpos() const;
     std::string scene_xml() const { return model_.scene_xml(); }

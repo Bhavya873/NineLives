@@ -306,6 +306,7 @@ impl World {
     /// One physics step of a car that has not crashed, in SPEC §7.1 order.
     /// `presses` are the buttons that went down this step.
     fn step_car(&mut self, input: InputFrame, presses: u16) {
+        // The knock is already on Rapier's body.
         self.apply_driver_input(input, presses);
         let commanded = self.commanded_throttles();
         // 5–8. Valve lag, tank gate, air drag in this step's wind, nozzle forces, wheels.
@@ -344,8 +345,8 @@ impl World {
     }
 
     /// Steps 1–2 of `step_car`: the driver's Hop and Boost buttons feed the feed-forward,
-    /// and the chaos button knocks the car.
-    fn apply_driver_input(&mut self, input: InputFrame, presses: u16) {
+    /// and the chaos button knocks the car. Returns the knock, or no push.
+    fn apply_driver_input(&mut self, input: InputFrame, presses: u16) -> external::Push {
         let wheels_down = self.wheels_touching_count();
         let air_kg = self.tank.air_kg();
         let hop_just_pressed = presses & BUTTON_HOP != 0;
@@ -358,9 +359,10 @@ impl World {
             &self.mode,
             PHYSICS_DT_S,
         );
-        if presses & BUTTON_CHAOS != 0 {
-            self.knock();
+        if presses & BUTTON_CHAOS == 0 {
+            return external::Push::default();
         }
+        self.knock()
     }
 
     /// Steps 3–4 of `step_car`: the held controller throttles plus the Hop/Boost
@@ -409,9 +411,9 @@ impl World {
     }
 
     /// Gives the car a random Chaos knock (SPEC §7.12).
-    fn knock(&mut self) {
+    fn knock(&mut self) -> external::Push {
         let body = &mut self.physics.bodies[self.car.chassis];
-        apply_chaos_knock(body, &self.car.config().chaos, &mut self.rng);
+        apply_chaos_knock(body, &self.car.config().chaos, &mut self.rng)
     }
 
     /// Counts the frozen wreck's time and respawns once the auto-respawn delay is up.
@@ -434,6 +436,11 @@ impl World {
     /// Off / Breeze / Storm setting, from `[wind]` in scenarios.toml).
     pub fn set_wind_level(&mut self, level: WindLevelConfig) {
         self.wind.set_level(level);
+    }
+
+    /// The wind's mean speed and gusts (see `set_wind`).
+    pub fn wind_level(&self) -> WindLevelConfig {
+        self.wind.level()
     }
 
     /// Where the wind blows towards, as a heading about +Y, in rad (see `set_wind`).
@@ -629,10 +636,10 @@ impl World {
                 ..
             } = action
             {
-                for axis in 0..3 {
-                    push.impulse_n_s[axis] += impulse_n_s[axis];
-                    push.angular_n_m_s[axis] += angular_n_m_s[axis];
-                }
+                push.add(external::Push {
+                    impulse_n_s,
+                    angular_n_m_s,
+                });
             }
             self.act_on_trigger(action);
         }
@@ -718,6 +725,11 @@ impl World {
 
     /// True if the body or roof box touches an obstacle (a car row, bump or wall).
     pub fn chassis_touching_obstacle(&self) -> bool {
+        // Another engine's course has no floor of its own, so its solids are all a car
+        // row zone can hold.
+        if let Some(external) = self.car.external_wheels() {
+            return external.body_on_solid;
+        }
         is_touching_tagged(&self.physics, self.car.body_collider, OBSTACLE_USER_DATA)
             || is_touching_tagged(&self.physics, self.car.roof_collider, OBSTACLE_USER_DATA)
     }

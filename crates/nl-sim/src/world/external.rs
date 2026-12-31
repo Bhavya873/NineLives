@@ -7,7 +7,8 @@
 //! Rapier never steps such a world. It still holds the car's pose and the course for the
 //! ground queries (height, terrain probes, landing view), so removing Rapier must
 //! replace those queries. A kick plate's push goes to the other engine with the next
-//! step's command. Wind is not supported.
+//! step's command, and so does a Chaos knock on its own step. The other engine blows the
+//! wind itself, from the level and direction set here (`World::wind_level`).
 
 use rapier3d::prelude::*;
 
@@ -24,7 +25,7 @@ use super::World;
 pub const MAX_BODY_CONTACTS: usize = 32;
 
 /// Numbers per contact point in a row: position, distance, roof flag, normal.
-const CONTACT_WIDTH: usize = 8;
+const CONTACT_WIDTH: usize = 9;
 
 /// The layout of a command as a row of `f32`: each field's name and width, in order.
 /// `cpp/` declares the same list, and Python compares the two.
@@ -39,13 +40,23 @@ pub const COMMAND_FIELDS: [(&str, usize); 5] = [
 /// How many numbers a command row holds.
 pub const COMMAND_LEN: usize = NOZZLE_COUNT + 8;
 
-/// A one-off push on the car (a kick plate's), in the world frame.
+/// A one-off push on the car (a kick plate's or a Chaos knock), in the world frame.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Push {
     /// Change of momentum, in N·s.
     pub impulse_n_s: [f32; 3],
     /// Change of angular momentum about the centre of mass, in N·m·s.
     pub angular_n_m_s: [f32; 3],
+}
+
+impl Push {
+    /// Both pushes at once.
+    pub(crate) fn add(&mut self, other: Push) {
+        for axis in 0..3 {
+            self.impulse_n_s[axis] += other.impulse_n_s[axis];
+            self.angular_n_m_s[axis] += other.angular_n_m_s[axis];
+        }
+    }
 }
 
 /// What the other engine must apply on one physics step.
@@ -117,6 +128,8 @@ pub struct ContactPoint {
     pub roof: bool,
     /// The surface's normal there, pointing from the car into it (unit, world frame).
     pub normal: [f32; 3],
+    /// The point is on a course solid, not the ground.
+    pub solid: bool,
 }
 
 /// The car after one physics step of an external engine, in the repo's axes.
@@ -197,12 +210,13 @@ impl PhysicsSample {
         sample.tank_idle_s = tank_idle_s;
         sample.contact_count = count as usize;
         for contact in &mut sample.contacts {
-            let [x, y, z, distance_m, roof, nx, ny, nz] = take::<CONTACT_WIDTH>(&mut values);
+            let [x, y, z, distance_m, roof, nx, ny, nz, solid] = take::<CONTACT_WIDTH>(&mut values);
             *contact = ContactPoint {
                 position_m: [x, y, z],
                 distance_m,
                 roof: roof != 0.0,
                 normal: [nx, ny, nz],
+                solid: solid != 0.0,
             };
         }
         Ok(sample)
@@ -220,17 +234,19 @@ fn take<const N: usize>(values: &mut impl Iterator<Item = f32>) -> [f32; N] {
 
 impl World {
     /// Everything `step` does before the physics: reads `input` and returns what the other
-    /// engine applies this step, the push of a kick plate crossed on the last one
-    /// included. The caller must not use this on a crashed car.
+    /// engine applies this step, with this step's knock and the push of a kick plate
+    /// crossed on the last one. The caller must not use this on a crashed car.
     pub fn begin_external_step(&mut self, input: InputFrame) -> PhysicsCommand {
         let presses = input.newly_pressed_buttons(self.previous_input);
         self.previous_input = input;
-        self.apply_driver_input(input, presses);
+        let knock = self.apply_driver_input(input, presses);
+        let mut push = std::mem::take(&mut self.pending_push);
+        push.add(knock);
         PhysicsCommand {
             throttles: self.commanded_throttles(),
             pedal: input.throttle_fraction(),
             steer: input.steer_fraction(),
-            push: std::mem::take(&mut self.pending_push),
+            push,
         }
     }
 
@@ -275,6 +291,10 @@ impl World {
             touching: sample.wheel_contact,
             compression_m: sample.suspension_m,
             body_touching: sample.contacts().iter().any(ContactPoint::is_touching),
+            body_on_solid: sample
+                .contacts()
+                .iter()
+                .any(|contact| contact.solid && contact.is_touching()),
         });
         self.car.set_valve_openings(sample.valve_openings);
         self.tank
@@ -304,13 +324,16 @@ impl World {
             tank_idle_s,
             ..PhysicsSample::default()
         };
-        // Only touching points are listed, so their distance is zero.
+        // Only touching points are listed, so their distance is zero. Rapier says whether
+        // the car touches an obstacle, not which point does.
+        let solid = self.chassis_touching_obstacle();
         for point in self.chassis_contact_points() {
             sample.contacts[sample.contact_count] = ContactPoint {
                 position_m: point.point_m,
                 distance_m: 0.0,
                 roof: point.part == ChassisPart::Roof,
                 normal: [0.0, -1.0, 0.0],
+                solid,
             };
             sample.contact_count += 1;
         }

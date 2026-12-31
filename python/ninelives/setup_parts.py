@@ -15,7 +15,7 @@ from typing import Any
 
 from ninelives.sim_config import SimInputs
 from ninelives.toml_edit import toml_leaves
-from ninelives.train_config import MUJOCO_STAGES, STAGE_NAMES
+from ninelives.train_config import STAGE_NAMES
 
 PARTS = (
     "car",
@@ -69,9 +69,7 @@ SIM_JSON_FIELDS = {
 IN_URDF = "it is part of the car's URDF (ninelives.car_urdf), which training does not rebuild"
 COMPILED_IN = "it is compiled into the simulator"
 NOT_IN_MUJOCO = "MuJoCo does not use it"
-NO_WIND = "MuJoCo has no wind yet"
-STAGE_C_OR_E = "stages C and E are not on MuJoCo yet"
-NOBODY_PRESSES = "no driver presses Hop or Boost in the stages MuJoCo has"
+NO_BOOST = "no driver presses Boost in training"
 
 
 @dataclass(frozen=True)
@@ -129,7 +127,6 @@ TRAIN_RULES = [
             f"curriculum.stage_weights.{stage}",
             LEARNING,
             key=f"weights.{stage}",
-            refused=None if stage in MUJOCO_STAGES else STAGE_C_OR_E,
         )
         for stage in STAGE_NAMES
     ],
@@ -189,11 +186,11 @@ VEHICLE_RULES = [
         "chassis.ccd_enabled",
         "chassis.center_of_mass_offset_m",
         "wheels.side_friction_stiffness",
-        "drive.boost_fade_m_s",
         "events.respawn_delay_s",
         refused=NOT_IN_MUJOCO,
     ),
-    *rules("car", "vehicle", WORLD, "chaos", refused=STAGE_C_OR_E),
+    *rules("car", "vehicle", WORLD, "chaos"),
+    *rules("car", "vehicle", WORLD, "drive.boost_fade_m_s", refused=NO_BOOST),
     *rules(
         "car",
         "vehicle",
@@ -264,9 +261,12 @@ MODE_RULES = [
             f"{mode}.hop_s",
             f"{mode}.hop_cooldown_s",
             f"{mode}.hop_min_air_kg",
-            f"{mode}.boost_ff",
-            refused=NOBODY_PRESSES,
         )
+    ],
+    *[
+        rule
+        for mode in MODE_NAMES
+        for rule in rules("air", "modes", WORLD, f"{mode}.boost_ff", refused=NO_BOOST)
     ],
 ]
 
@@ -321,8 +321,8 @@ SCENARIO_RULES = [
         "randomization.vary.ground_friction",
         "randomization.vary.stuck_nozzle",
     ),
-    *rules("wind", "scenarios", LEARNING, "randomization.wind_strength", refused=NO_WIND),
-    *rules("wind", "scenarios", WORLD, "wind", refused=NO_WIND),
+    *rules("wind", "scenarios", LEARNING, "randomization.wind_strength"),
+    *rules("wind", "scenarios", WORLD, "wind"),
     *rules(
         "obstacles",
         "scenarios",
@@ -363,14 +363,13 @@ SCENARIO_RULES = [
         "driver_bot.jerk_s",
     ),
     *rules("stages", "scenarios", LEARNING, "curriculum_a"),
-    *rules("stages", "scenarios", WORLD, "stage_c", "stage_e", refused=STAGE_C_OR_E),
+    *rules("stages", "scenarios", WORLD, "stage_c", "stage_e"),
     *rules(
         "stages",
         "scenarios",
         WORLD,
         "driver_bot.hop_timing_noise_s",
         "driver_bot.hop_clearance_m",
-        refused=NOBODY_PRESSES,
     ),
 ]
 

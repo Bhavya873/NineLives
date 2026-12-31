@@ -233,9 +233,10 @@ def test_eval_records_under_the_storage_root_by_default(tmp_path, monkeypatch):
         mode="arcade",
         dr=False,
         car="current",
+        boost=False,
     )
 
     assert eval_module.record_request(args).directory == storage.recordings / "pd_A_arcade"
-    args.dr, args.car = True, "reported"
-    named = storage.recordings / "pd_A_arcade_dr_reported"
+    args.dr, args.car, args.boost = True, "reported", True
+    named = storage.recordings / "pd_A_arcade_dr_reported_boost"
     assert eval_module.record_request(args).directory == named

@@ -98,8 +98,8 @@ class MujocoCars:
 
 
 class MujocoBatchedSim:
-    """`ninelives_sim.BatchedSim`'s interface over MuJoCo cars. It flies stages A, B, D
-    and F, with randomization (calm wind) but no residual or Hybrid control."""
+    """`ninelives_sim.BatchedSim`'s interface over MuJoCo cars, with no residual or Hybrid
+    control."""
 
     def __init__(
         self, n_envs: int, config_json: str, seed: int, threads: int, urdf: str | None = None
@@ -125,6 +125,10 @@ class MujocoBatchedSim:
         result = self.episodes.finish_step()
         self.cars.place(self.episodes)
         return result
+
+    def hold_buttons(self, held: list[tuple[bool, bool]]) -> None:
+        """Sets the (Hop, Boost) buttons each car holds down from the next step on."""
+        self.episodes.hold_buttons(held)
 
     def reseed(self, seed: int) -> None:
         self.episodes.reseed(seed)
@@ -152,11 +156,13 @@ def run_mujoco_eval(
     threads: int,
     recording: RunRecording | None = None,
     urdf: str | None = None,
+    boost: bool = False,
 ) -> str:
     """`ninelives_sim.run_eval` on MuJoCo: the same report, as JSON. With `recording`,
     also writes its runs; if that fails, this raises and returns no report. `urdf` must
-    be of the car `config_json` was built for (without it, the default car)."""
-    flights = MujocoEval(controller, config_json, episodes, first_seed, policy_json)
+    be of the car `config_json` was built for (without it, the default car). With `boost`,
+    every car holds Boost for its whole episode."""
+    flights = MujocoEval(controller, config_json, episodes, first_seed, policy_json, boost=boost)
     cars = MujocoCars(episodes, config_json, threads, urdf)
     cars.place(flights)
     recorder = None if recording is None else recording.open(cars.module, cars.batch, flights)

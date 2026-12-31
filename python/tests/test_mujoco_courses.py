@@ -261,7 +261,7 @@ def throw(course: str, position_m, rotation_xyzw, velocity_m_s) -> list[str]:
     config = load_sim_config(stage="D")
     flights = MujocoEval("off", config, 1, 0, course_json=course)
     cars = MujocoCars(1, config, threads=1)
-    mask, placements, drawn, drawn_cars, courses = flights.placements()
+    mask, placements, drawn, drawn_cars, courses, *_ = flights.placements()
     placements[0, :13] = [*position_m, *rotation_xyzw, *velocity_m_s, 0.0, 0.0, 0.0]
     cars.batch.place(mask, placements, drawn, drawn_cars, courses)
     for _ in range(60):

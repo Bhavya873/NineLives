@@ -35,7 +35,7 @@ from test_mujoco_courses import RAMP_AND_BOXES, course_json  # noqa: E402
 
 from ninelives.build_run_triage import pack_obstacle  # noqa: E402
 from ninelives.mujoco_batch import MujocoCars, car_urdf  # noqa: E402
-from ninelives.replay_recording import NEEDED, read_run, replay  # noqa: E402
+from ninelives.replay_recording import MUST_MATCH, NEEDED, read_run, replay  # noqa: E402
 from ninelives.replay_recording import main as replay_main  # noqa: E402
 
 EPISODES = 4
@@ -149,7 +149,7 @@ def check_step(index: int, step: dict, topics: dict[str, list]) -> None:
 def check_contacts(row: dict, contacts) -> None:
     """The row holds the body's and roof's contacts; the recording has the tyres' too."""
     count = int(row["contact_count"][0])
-    expected = row["contacts"].reshape(-1, 8)[:count, :5]
+    expected = row["contacts"].reshape(-1, 9)[:count, :5]
     body = [c for c in contacts if c.part < 2]
     actual = floats([[*xyz(c.position_m), c.distance_m, c.part] for c in body]).reshape(-1, 5)
     np.testing.assert_array_equal(actual, expected)
@@ -615,7 +615,7 @@ def test_a_random_car_with_a_stuck_nozzle_holds_its_values_and_flies_again(tmp_p
         ("unlimited_air", "unlimited_air"),
     ]:
         assert np.float32(drawn[recorded]) == np.float32(car[built]), recorded
-    assert drawn["wind_strength"] == 0
+    assert drawn["wind_strength"] > 0
     if keep_mode:
         plain = json.loads(load_sim_config())
         mode = tomllib.loads(plain["modes_toml"])["realistic"]
@@ -631,7 +631,7 @@ def test_a_random_car_with_a_stuck_nozzle_holds_its_values_and_flies_again(tmp_p
     assert replay(path) is None
 
 
-@pytest.mark.parametrize("stage", ["D", "F"])
+@pytest.mark.parametrize("stage", ["C", "D", "E", "F"])
 def test_a_batch_records_the_same_files_on_1_and_8_threads(tmp_path, monkeypatch, stage):
     for threads in (1, 8):
         monkeypatch.setattr(eval_module, "performance_cores", lambda threads=threads: threads)
@@ -738,26 +738,85 @@ def test_the_reported_cars_recording_flies_again(tmp_path):
     assert replay(path) is None
 
 
-def test_a_recording_made_before_drawn_cars_opens_and_flies_again():
+def test_a_recording_made_before_drawn_cars_opens_and_flies_again(tmp_path):
     run = read_run(EARLIER_RECORDING)
 
     assert "randomized" not in run.metadata
     assert {message.topic for message in run.messages} >= {"/tf", "/world/obstacles"}
-    try:
-        difference = replay(EARLIER_RECORDING)
-    except ValueError as error:
-        if "cannot fly this run as it was" not in str(error):
-            raise
-        pytest.skip(str(error))
+    # What today's configs and simulator would write for the same run.
+    seed = int(run.metadata["seed"])
+    record(
+        tmp_path,
+        choice=(seed,),
+        controller=run.metadata["controller"],
+        episodes=1,
+        first_seed=seed,
+        stage=run.metadata["stage"],
+    )
+    today = read_run(tmp_path / f"seed_{seed}.mcap").metadata
+    changed = [key for key in MUST_MATCH if run.metadata[key] != today[key]]
+    if changed:
+        with pytest.raises(ValueError, match=f"{', '.join(changed)} changed"):
+            replay(EARLIER_RECORDING)
+        return
+    difference = replay(EARLIER_RECORDING)
     if difference is not None and platform.system() != "Darwin":
         pytest.skip("replay is only the same on the machine and build that recorded")
     assert difference is None
 
 
+def flown_wind_and_knock(seed: int) -> tuple[float, bool]:
+    """A randomized Stage E run flown by hand: its wind strength, and whether a knock
+    reached the car before it ended."""
+    config = load_sim_config(stage="E", randomize=True)
+    flights = MujocoEval("pd", config, 1, seed)
+    cars = MujocoCars(1, config, threads=1)
+    cars.place(flights)
+    pieces = flights.course_jsons()[0]
+    knocked = False
+    while flights.stepping():
+        commands, active = flights.begin_physics_step()
+        cars.batch.step(commands, active, cars.rows)
+        flights.finish_physics_step(cars.rows)
+        # The push and twist; without a kick plate only a knock sets them.
+        knocked = knocked or bool(active[0] and commands[0, 12:18].any())
+    strength = json.loads(flights.drawn_values_jsons()[0])["wind_strength"]
+    return strength, knocked and "kick_plate" not in pieces
+
+
+def test_a_stage_c_run_flies_again(tmp_path):
+    record(tmp_path, choice=(DRAWN_SEED,), episodes=1, first_seed=DRAWN_SEED, stage="C")
+
+    assert replay(tmp_path / f"seed_{DRAWN_SEED}.mcap") is None
+
+
+def test_a_stage_e_run_with_wind_and_a_knock_flies_again(tmp_path):
+    seed = next(
+        seed
+        for seed in range(DRAWN_SEED, DRAWN_SEED + 50)
+        if (flown := flown_wind_and_knock(seed))[0] > 0.5 and flown[1]
+    )
+    options = {"stage": "E", "randomize": True, "first_seed": seed}
+    record(tmp_path, choice=(seed,), episodes=1, **options)
+
+    assert replay(tmp_path / f"seed_{seed}.mcap") is None
+
+
+def test_a_run_with_boost_held_says_so_and_flies_again(tmp_path):
+    report = record(tmp_path, choice=(0,), episodes=1, stage="C", boost=True)
+    path = tmp_path / "seed_0.mcap"
+
+    assert report["boost"] is True
+    assert read_run(path).metadata["boost"] == "true"
+    boosted = [message.valve_command[8] for message in by_topic(path)["/car/thrusters"]]
+    assert max(boosted) == 1.0
+    assert replay(path) is None
+
+
 def test_an_earlier_stage_f_recording_is_not_asked_for_a_course(tmp_path):
     record(tmp_path, choice=(0,), episodes=1, stage="F")
     earlier = tmp_path / "earlier.mcap"
-    new_keys = ("randomized", "randomize_mode", "car")
+    new_keys = ("randomized", "randomize_mode", "car", "boost")
     rewrite(
         tmp_path / "seed_0.mcap",
         earlier,

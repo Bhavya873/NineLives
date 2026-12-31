@@ -119,6 +119,20 @@ Simulator::Simulator(const Simulator& other)
     reset();
 }
 
+void Simulator::set_wind(const WindSetting& wind) {
+    const WindLevelConfig& level = wind.level;
+    const bool speeds_fit = std::isfinite(level.mean_speed_m_s) && level.mean_speed_m_s >= 0.0F &&
+                            std::isfinite(level.gust_std_m_s) && level.gust_std_m_s >= 0.0F;
+    if (!speeds_fit || !std::isfinite(level.gust_time_constant_s) ||
+        !(level.gust_time_constant_s > 0.0F)) {
+        throw Error(
+            "wind needs finite speeds of at least 0 and a gust time constant above 0");
+    }
+    Wind next(level, wind.seed);
+    next.set_direction(wind.direction_yaw_rad);
+    wind_ = next;
+}
+
 void Simulator::reset() {
     const double height_m = static_cast<double>(vehicle_.wheels.suspension_rest_length_m) +
                             static_cast<double>(vehicle_.wheels.radius_m);
@@ -625,8 +639,10 @@ std::size_t Simulator::body_contacts(
         // MuJoCo's normal points from the first geom to the second; ours from the car out.
         const Vec3 normal = {-found->sign * contact.frame[0], -found->sign * contact.frame[1],
                              -found->sign * contact.frame[2]};
+        const bool solid =
+            contact.geom[0] != ids.ground_geom && contact.geom[1] != ids.ground_geom;
         contacts[count] = {to_repo(read3(contact.pos)), to_repo(normal), contact_distance_m(i),
-                           found->car_geom == ids.roof_geom};
+                           found->car_geom == ids.roof_geom, solid};
         ++count;
     }
     return count;
