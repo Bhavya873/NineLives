@@ -90,15 +90,12 @@ writer thread serialises, compresses and writes. A full queue makes the simulato
 and the eval logs how often.
 
 **The goal of at most 5% slower is missed.** On an Apple M1 Pro (6 performance cores), the PD
-eval of 1,000 runs on stage A took 1.17 s without recording and 2.01 s with `--record all`,
-72% longer (medians of 5 runs each in fresh processes, taking turns;
+eval of 1,000 runs on stage A took 1.17 s without recording and 1.89 s with `--record all`,
+61% longer (medians of 5 runs each in fresh processes, taking turns;
 `results/recording_speed.json`). A run's file is 215 kB on average, about 857 bytes a step,
-and peak memory rose from 0.66 GB to about 1.3 GB, mostly the 1,000 open writers' buffers.
+and peak memory rose from 0.66 GB to about 1.3 GB.
 
-The unrecorded eval is fast enough that several costs each exceed 5% of it on their own:
-creating 1,000 files, completing them at the end, and handing the controllers' state from
-Rust to C++ each step. Compressing and writing run beside the simulator but share its cores.
-Writing with four threads instead of one gained about 5% of the recorded eval's time, too
-little to keep. A longer eval pays the same per step; recording fewer runs (`--record` with
-seeds) costs less. `--record failed` and `changed` record every run and delete the rest,
-because how a run ends is known only at its end, so they cost what `all` does.
+Compressing and writing run beside the simulator but share its cores. Recording fewer runs
+(`--record` with seeds) costs less. `--record failed` and `changed` record every run and
+delete the rest, because how a run ends is known only at its end, so they cost what `all`
+does.
