@@ -1,0 +1,292 @@
+{
+ "physics_hash": "5cf7862fd0ccf2b2",
+ "controller_config_hash": "727118f1fa27ec3d",
+ "policy_hash": "5c325d425e7b3f90",
+ "git_sha": "24b04885d3376c80a71e98d1d6375e1659eb6442-dirty",
+ "simulator": "mujoco",
+ "mujoco_version": "4.2.0",
+ "car_model_hash": "e38014866e6cee30",
+ "stage": "F",
+ "mode": "realistic",
+ "study": {
+  "stage": "F",
+  "mode": "realistic",
+  "first_seed": 28900000,
+  "plot_starts": 20,
+  "plot_tries": 1000,
+  "compare_starts": 100,
+  "keep_margin": 0.2
+ },
+ "search": {
+  "method": "smooth",
+  "guesses": [
+   "pd",
+   "ai",
+   "none"
+  ],
+  "tries_per_start": 990,
+  "population": 33,
+  "nozzle_groups": [
+   [
+    "L_FL"
+   ],
+   [
+    "L_FR"
+   ],
+   [
+    "L_RL"
+   ],
+   [
+    "L_RR"
+   ],
+   [
+    "S_FL"
+   ],
+   [
+    "S_RL"
+   ],
+   [
+    "S_FR"
+   ],
+   [
+    "S_RR"
+   ],
+   [
+    "B_L",
+    "B_R"
+   ]
+  ],
+  "smooth_points": 8,
+  "smooth_sigma_first": 0.2,
+  "smooth_sigma_last": 0.05,
+  "cma_step_s": 0.1,
+  "cma_sigma": 0.1,
+  "random_seed": 1,
+  "window_s": {
+   "A": 6.0,
+   "B": 4.0,
+   "C": 6.0,
+   "D": 6.0,
+   "E": 6.0,
+   "F": 4.0
+  }
+ },
+ "tries_cap": 1000,
+ "searches": {
+  "smooth": {
+   "landed": 5,
+   "tries": 18513,
+   "replay_failures": 0,
+   "starts": [
+    {
+     "seed": 28900005,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900006,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900008,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900014,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900015,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900019,
+     "tries": 693,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900021,
+     "tries": 594,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900025,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900027,
+     "tries": 990,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900028,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900030,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900033,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900035,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900036,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900037,
+     "tries": 693,
+     "guess": "none"
+    },
+    {
+     "seed": 28900038,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900040,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900047,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900050,
+     "tries": 693,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900052,
+     "tries": 990,
+     "guess": null
+    }
+   ]
+  },
+  "cma": {
+   "landed": 5,
+   "tries": 17028,
+   "replay_failures": 0,
+   "starts": [
+    {
+     "seed": 28900005,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900006,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900008,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900014,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900015,
+     "tries": 99,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900019,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900021,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900025,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900027,
+     "tries": 495,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900028,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900030,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900033,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900035,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900036,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900037,
+     "tries": 693,
+     "guess": "none"
+    },
+    {
+     "seed": 28900038,
+     "tries": 198,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900040,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900047,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900050,
+     "tries": 693,
+     "guess": "none"
+    },
+    {
+     "seed": 28900052,
+     "tries": 990,
+     "guess": null
+    }
+   ]
+  }
+ },
+ "seconds": 495
+}

@@ -1,0 +1,65 @@
+# The save planner (`python -m ninelives.save_planner`): which bad starts can be saved.
+# Choices, not measurements. docs/EXPERIMENTS.md says how each was made.
+
+[search]
+# Kept by `compare` (results/save_planner/comparison.json): "smooth" did not land a fifth more.
+method = "cma"
+guesses = ["pd", "ai", "none"]
+tries_per_start = 990
+population = 33
+# Each group gets one value; a group's nozzles get the same offset.
+nozzle_groups = [
+    ["L_FL"], ["L_FR"], ["L_RL"], ["L_RR"],
+    ["S_FL"], ["S_RL"], ["S_FR"], ["S_RR"],
+    ["B_L", "B_R"],
+]
+smooth_points = 8
+smooth_sigma_first = 0.02
+smooth_sigma_last = 0.005
+cma_step_s = 0.1
+cma_sigma = 0.03
+random_seed = 1
+
+# The window begins where the guess's longest flight did. Only Stage F's length was tried
+# (results/save_planner/tuning); the others were not tuned.
+[search.window_s]
+A = 6.0
+B = 4.0
+C = 6.0
+D = 6.0
+E = 6.0
+F = 4.0
+
+[study]
+stage = "F"
+mode = "realistic"
+first_seed = 28_900_000
+plot_starts = 20
+plot_tries = 1000
+compare_starts = 100
+keep_margin = 0.2
+
+# The first use: `label --sample <name>`. The budget is search.tries_per_start for every
+# start no controller lands; the sizes were set from measured speeds so that all three
+# together stay within 60 minutes (docs/EXPERIMENTS.md).
+
+# Every mixed plate among Stage F's seeds 4,000,000 to 4,000,999.
+[samples.roll_flip]
+stage = "F"
+mode = "realistic"
+first_seed = 4_000_000
+count = 1000
+preset = "roll_flip"
+expected = 241
+
+[samples.stage_f]
+stage = "F"
+mode = "realistic"
+first_seed = 5_100_000
+count = 200
+
+[samples.stage_d]
+stage = "D"
+mode = "realistic"
+first_seed = 5_100_000
+count = 200
