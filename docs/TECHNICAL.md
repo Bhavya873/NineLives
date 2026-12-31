@@ -570,9 +570,9 @@ The AI does not fly a car and its mirror image alike (139 pairs of 1,000 end dif
 neither side lands more often. This is only reported; nothing was retrained.
 
 Open, below the tolerance: the contact of the wheels is not exactly mirrored. In the one PD pair
-that ended differently (seed 28,610,715: the original lands, the mirrored car crashes), replaying
-mirrored commands exactly gives identical states for 95 physics steps and 0.029 m/s apart on the
-step the wheels first touch. PD's own throttles differed by about 1e-6 there, and the flights
+that ended differently (seed 28,610,715: the original lands, the mirrored car crashes), a one-off
+replay (not in the JSON) with exactly mirrored commands gives identical states until the wheels
+first touch, and states 0.029 m/s apart on that step. PD's own throttles differed by about 1e-6 there, and the flights
 were 0.17 m/s apart on that step. The cause is not established. A replay from the state just
 before the touch showed MuJoCo listing the mirrored car's contacts in reverse order, which is a
 lead, not a proof.
