@@ -387,8 +387,14 @@ bytes) in the same drops on a course with solids (the test prints both). A car w
 contacts or constraints, or whose simulation diverges, raises an error naming it, which stops the
 run. A MuJoCo stack overflow instead ends the process.
 
-Supported: stages A, B, D and F, domain randomization with calm wind (§7.5), the policy, PD or Hybrid
-in eval, and the policy alone in training. Everything else is refused with a message.
+Supported: stages A to F, domain randomization with wind (§7.5), the policy, PD or Hybrid in eval,
+and the policy alone in training. Residual control, Hybrid training and play moments are refused with a
+message.
+
+A placement also carries the car's wind (mean speed, gust size, gust time constant and direction) and
+the seed of its gusts. A Chaos knock and a kick plate's push travel in the command row, so C++
+applies them; Hop and Boost are already in the command's throttles. Each contact in the state row says
+whether it is on a course solid, which is how the rules see a car row being hit.
 
 With randomization, Rust draws the car and hands it to C++ with the car's placement, one row per
 car (`CAR_FIELDS`, checked like the state row). `Batch.place` applies it before the reset: the

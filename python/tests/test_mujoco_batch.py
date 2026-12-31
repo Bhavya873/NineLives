@@ -278,6 +278,11 @@ def test_what_mujoco_lacks_is_refused_by_the_sim_too():
         env.sim.set_play_moments("", 0.5)
 
 
+def test_only_mujoco_holds_boost():
+    with pytest.raises(ValueError, match="holds Boost"):
+        evaluate("pd", "A", "realistic", 1, 0, boost=True)
+
+
 def drawn_cars(config: str, seeds: int = CARS) -> tuple[list[dict], np.ndarray, np.ndarray]:
     """The MuJoCo cars of the eval episodes 0 to `seeds`, as their models hold them, with
     the rows the Rust rules drew and which of them are not the plain car."""

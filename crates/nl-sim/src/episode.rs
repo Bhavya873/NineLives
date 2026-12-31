@@ -586,8 +586,9 @@ impl Episode {
         }
     }
 
-    /// This step's driver input: the bot's (or none), plus what the caller holds and the Chaos button on a knock step. A knock restarts the four-wheels-down hold, so success after knocks means
-    /// the car settled after the last one.
+    /// This step's driver input: the bot's (or none), plus what the caller holds and the
+    /// Chaos button on a knock step. A knock restarts the four-wheels-down hold, so
+    /// success after knocks means the car settled after the last one.
     fn driver_input(&mut self) -> InputFrame {
         let mut input = match self.stage.driver.as_mut() {
             Some(bot) => bot.input(&BotView::of(&self.world)),
