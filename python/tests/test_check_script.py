@@ -700,6 +700,21 @@ def test_no_action_of_this_repository_calls_another() -> None:
         assert not [step for step in steps if step.get("uses", "").startswith("./")], path
 
 
+def test_a_step_that_sets_up_a_tool_says_so_in_its_name() -> None:
+    # An outside watcher re-runs a failed job by itself when the step's name starts "set up ".
+    used = [
+        step
+        for workflow in (WORKFLOW, DAILY, IMAGES)
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("uses", "").startswith("./.github/actions/setup-")
+    ]
+
+    assert used
+    for step in used:
+        assert step.get("name", "").startswith("Set up "), step
+
+
 def test_a_cached_module_is_the_one_a_build_would_make() -> None:
     """The pytest jobs skip a build only on an exact hit, of a key that holds all it is built
     from: what the crates include lies in configs/, courses/ and models/."""
