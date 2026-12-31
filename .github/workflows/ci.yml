@@ -100,12 +100,12 @@ jobs:
             -DNINELIVES_TSAN=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo
           cmake --build build/cpp-tsan -j "$(nproc)"
           ctest --test-dir build/cpp-tsan --output-on-failure
-      - name: Test training on MuJoCo, recordings, the drop demo's flight and the browser bench's scene
+      - name: Test training on MuJoCo, recordings, the reported car, the drop demo's flight and the browser bench's scene
         run: >
           PYTHONPATH=build/cpp/python .venv/bin/pytest
           python/tests/test_mujoco_batch.py python/tests/test_mujoco_drop.py
           python/tests/test_mujoco_bench_scene.py python/tests/test_recording.py
-          python/tests/test_build_run_triage.py
+          python/tests/test_build_run_triage.py python/tests/test_reported_car.py
 
   web:
     runs-on: ubuntu-latest

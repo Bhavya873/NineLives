@@ -229,7 +229,7 @@ ThrusterConfig read_thrusters(const toml::Document& document) {
         if (nozzle.text("name") != kNozzleNames[i]) {
             nozzle.fail("name", "must be " + std::string(kNozzleNames[i]));
         }
-        config.max_force_n[i] = nozzle.positive("max_force_n");
+        config.max_force_n[i] = nozzle.non_negative("max_force_n");
         // The URDF already holds where each nozzle is and which way it pushes.
         nozzle.ignore({"position_m", "direction"});
         nozzle.finish();
