@@ -19,7 +19,7 @@ Rules frozen before the stunts/speed/viewer work. Code comments point at them.
 - `001-one-deterministic-physics-core.md`, `002-pyo3-batched-sim.md`, `003-resumable-chunked-training.md`, `004-mujoco-simulator-in-cpp.md`.
 
 ## Research (`research/`)
-- `cpp-tracks.md`: how MuJoCo drives the game's ramps, drops and fast cars, against Rapier.
+- `cpp-tracks.md`: a measurement from 2026-12-30 of how MuJoCo drove the game's ramps, drops and fast cars, against Rapier.
 - `training-profile.md`: the three largest costs in a training round.
 - `speed-survival.md`: drive values and what makes a car crash at speed.
 - `stunt-planning.md`: planned flips and measured air budgets.
@@ -28,10 +28,8 @@ Rules frozen before the stunts/speed/viewer work. Code comments point at them.
 ## History (finished, kept for the record)
 - `BUILD-PLAN.md`: the original M0 to M8 build plan. The Gauntlet in it is retired.
 - `plans/2026-10-27-stunts-speed-viewer.md`: the plan behind the contracts.
-- `plans/cpp-migration.md`: the plan to move the game to C++, dropped after its track tests failed.
-
-## Waiting for approval (`plans/`)
-- `plans/tracked-runs.md`: six tracked training runs for one night, not yet started.
+- `plans/cpp-migration.md`: the plan to move the game to C++. Its track tests failed; its verdict was replaced on 2026-12-30 (`adr/004-mujoco-simulator-in-cpp.md`).
+- `plans/tracked-runs.md`: six tracked training runs, never started. Replaced by MuJoCo training; do not run.
 
 ## Images (`images/`)
 Only images the README, SPEC or a chart script uses: `game.png`, `viewer.png`, `viewer-curve.svg`, `results-by-stage.svg`, `hover-hack.svg`.

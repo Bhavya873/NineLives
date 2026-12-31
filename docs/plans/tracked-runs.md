@@ -1,5 +1,7 @@
 # Plan: six tracked training runs in one night
 
+> **Note, 2026-12-30: replaced by MuJoCo training. Do not run this plan.** It was never started and it uses the old Rapier physics ([ADR-004](../adr/004-mujoco-simulator-in-cpp.md)). MuJoCo training cannot yet do these runs, which use the Hybrid on Stages A, D, E and F.
+
 Six fresh runs of the Hybrid's policy, tracked in MLflow, then one evaluation on unused seeds. **Nothing here has been started.** Only the speed measurement and timing evaluations below were run.
 
 - [ ] **Approved by Bhavya**, including the margin of 0.5 points.

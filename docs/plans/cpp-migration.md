@@ -1,6 +1,8 @@
 # Moving NineLives to C++
 
-Status: **decided 2026-12-30: the game stays on Rust and Rapier.** Gate 1 passed, gate 2 failed. C++ on MuJoCo
+> **Note, 2026-12-30:** the verdict "the game stays on Rust and Rapier" is replaced. See [ADR-004](../adr/004-mujoco-simulator-in-cpp.md). The measurements below stand, including the failures. The comparisons with Rust, and the stage rules that use Rust as the reference, are a record, not a pass mark.
+
+Status: **decided 2026-12-30: the game stays on Rust and Rapier (replaced, see the note above).** Gate 1 passed, gate 2 failed. C++ on MuJoCo
 covers the simulator and training only. The stages below were not started.
 
 ## Aim
@@ -54,7 +56,7 @@ program and raw results are on the branch `day/cpp-migration`.
 Not tried: another C++ physics engine, or contact code of our own outside MuJoCo. Either would be a new decision.
 
 If a line fails, record it as it is. A tolerance may only change with a written reason. If the ramps or the
-fast car cannot pass, the game stays on Rust and Rapier, and C++ covers simulation and training only.
+fast car cannot pass, the game stays on Rust and Rapier, and C++ covers simulation and training only. (Replaced 2026-12-30, see the note at the top.)
 
 ## Stages after gate 2 (not started)
 

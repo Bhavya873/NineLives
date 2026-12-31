@@ -2,6 +2,8 @@
 
 How to train, resume and inspect the Nine Lives policy on your own machine (ADR-003, BUILD-PLAN §5.3). Training runs on the CPU; checkpoints stay in `runs/` (gitignored) on that machine.
 
+**Which engine:** training runs on Rapier unless the config says `simulator: mujoco`. MuJoCo will take over ([ADR-004](adr/004-mujoco-simulator-in-cpp.md)). Today it refuses `randomize: true`, stages other than A and B, residual control, `controller: hybrid` and `play_moments`. To build it, see the MuJoCo commands in [CONTRIBUTING.md](../CONTRIBUTING.md#commands). The training speeds and car-count results in this guide came from Rapier.
+
 ## One-time setup (macOS, Linux)
 
 ```bash
