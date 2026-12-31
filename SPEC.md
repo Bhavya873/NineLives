@@ -172,7 +172,7 @@ ninelives/
 ├── runs/                      # training checkpoints (git-ignored)
 ├── docs/DECISIONS.md, docs/EXPERIMENTS.md
 ├── osv-scanner.toml           # advisories the holes check ignores, each until a date
-└── .github/workflows/         # ci.yml, daily.yml
+└── .github/workflows/         # ci.yml, docker.yml, daily.yml
 ```
 
 ### Stack
@@ -745,9 +745,9 @@ Buttons are edge-detected: a held button requests once.
 - **Playwright smoke test:** the page loads; after 3 s of simulated time the car has moved; switching to AI loads the policy; no console errors.
 
 ### CI (`.github/workflows/ci.yml`)
-- Jobs: `secrets` (gitleaks on the change, never skipped), `rust` (fmt, clippy `-D warnings`, test, speed sweep), `python` (ruff, type check against a baseline, pytest), `mujoco` (the C++ tests, plain and under sanitizers, pytest with the C++ module, flight check), `web` (lint, wasm build, golden trace, build, Playwright, wasm size), `docker` (images and smoke tests).
-- `scripts/check.sh` holds the commands, so a developer runs the same ones, and a job runs only if the change can break it (CONTRIBUTING.md).
-- `daily.yml` runs on pushes to `nightly` until it has passed once that day: known holes in the locked packages, and the C++ tests under the sanitizers with the date as the seed (CONTRIBUTING.md).
+- Groups of parallel jobs, each gathered under one name (CONTRIBUTING.md): `secrets` (gitleaks on the change, never skipped), `rust` (fmt, clippy `-D warnings`, test, speed sweep), `python` (ruff, type check against a baseline, pytest), `mujoco` (the C++ tests, plain and under sanitizers, pytest with the C++ module, flight check), `web` (lint, wasm build, golden trace, build, Playwright, wasm size), `docker` (images and smoke tests).
+- `scripts/check.sh` holds the commands, so a developer runs the same ones, and a group runs only if the change can break it (CONTRIBUTING.md).
+- `daily.yml` runs on pushes to `nightly` until it has passed once that day: known holes in the locked packages, the C++ tests under the sanitizers with the date as the seed, and the deploy images (CONTRIBUTING.md).
 - Training never runs in CI.
 
 ---

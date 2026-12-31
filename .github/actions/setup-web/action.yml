@@ -1,0 +1,45 @@
+# What every job that builds web/ needs after setup-rust: wasm-bindgen at the version in Cargo.lock,
+# Node and web/node_modules, whole from the cache when the lock file is the one it was made with.
+# It does not call setup-rust itself: inside a second action, the step that saves the Rust cache
+# loses its inputs (github.com/actions/runner/issues/2009) and would save in every job.
+name: Set up the web build
+description: wasm-bindgen, Node and web/node_modules.
+inputs:
+  save:
+    description: Whether this job writes the node_modules cache, `true` or `false`. One job does.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Read the wasm-bindgen version from Cargo.lock
+      id: bindgen
+      shell: bash
+      run: echo "version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/version = "\(.*\)"/\1/p')" >> "$GITHUB_OUTPUT"
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: wasm-bindgen-cli@${{ steps.bindgen.outputs.version }}
+    - uses: actions/setup-node@v4
+      id: node
+      with:
+        node-version: 22
+    - uses: actions/cache/restore@v4
+      id: modules
+      with:
+        path: web/node_modules
+        key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('web/package-lock.json', 'web/.npmrc') }}
+    - name: Install Node packages
+      if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: web
+      run: npm ci
+    # The checkout is newer than the cached folder, which check.sh would take for a stale
+    # install. The key holds the lock file's hash, so it is not.
+    - name: Mark the cached packages as current
+      if: steps.modules.outputs.cache-hit == 'true'
+      shell: bash
+      run: touch web/node_modules/.package-lock.json
+    - uses: actions/cache/save@v4
+      if: inputs.save == 'true' && steps.modules.outputs.cache-hit != 'true'
+      with:
+        path: web/node_modules
+        key: ${{ steps.modules.outputs.cache-primary-key }}

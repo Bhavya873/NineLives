@@ -40,7 +40,7 @@ Railway builds the root `Dockerfile` from this repo: a Rust and Node stage build
 
 Sharing play moments is optional and off by default: a second service (`deploy/moments.Dockerfile`, the `nl-moments` server with a volume) and `MOMENTS_UPSTREAM` on the game service, which makes nginx forward `/api/` to it. The steps are in [docs/DEPLOY-MOMENTS.md](docs/DEPLOY-MOMENTS.md).
 
-CI builds both images and smoke-tests them. To check a running deploy yourself:
+CI builds both images and smoke-tests them for `main`, when their build files change, and once a day. To check a running deploy yourself:
 `deploy/smoke.sh https://<your-app>.up.railway.app`
 
 ## Limited air and Unlimited air
