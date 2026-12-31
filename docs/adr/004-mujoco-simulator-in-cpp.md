@@ -44,7 +44,7 @@ Added 2026-12-30: a C++ batch steps many cars, and the Rust rules judge them fro
 
 - **Why hand the state to Rust:** a second copy of the rules in C++ would drift, and a difference in scores could not be blamed on physics.
 - **Cost:** every physics step crosses Python twice, and the Rust `World` still holds Rapier for its ground queries. Removing Rapier must replace those.
-- **Stage A, seeds 0 to 999, realistic** (`results/mujoco/`): PD 72.8% and the shipped Hybrid 72.0%, against 82.6% and 83.0% on Rapier (`results/widening_2026-11/widened/`). Crashes from hard impacts roughly double (261 against 126 for PD). The cause has not been investigated.
+- **Stage A, seeds 0 to 999, realistic** (`results/mujoco/`): PD 72.8% and the shipped Hybrid 72.0%, against 82.6% and 83.0% on Rapier (`results/widening_2026-11/widened/`). Crashes from hard impacts roughly double (261 against 126 for PD). The extra crashes are real impacts that Rapier's contacts miss (`../EXPERIMENTS.md`, 2026-12-30, "What the Rapier comparison found").
 - **Starting drops** are Rapier's: the same pose and velocity. A car that starts moving does so with its wheels not spinning.
 
 ## Not built

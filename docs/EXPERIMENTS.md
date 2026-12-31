@@ -648,3 +648,73 @@ A check that PPO runs on the MuJoCo batch, not an attempt at a good policy.
 
 - **Decision:** kept: 3 to 9% for a few lines, with identical results on any number of threads.
 - **Open:** `mujoco.batch` steps the same car at 356,182 at 512 cars (`mj_step` alone, so it does less per car). On one thread the C++ batch falls from 56,630 at 64 cars to 40,727 at 512, while `mujoco.batch` does not (65,334 and 65,716; `--cars 64 512 --threads 1`, `results/mujoco_batch_speed_1_thread.json`). Arena size (1 MiB or 128 KiB) and one `mjData` per car (`persistent=True`) do not explain it. Untested guess: the batch keeps one `mjModel` per car, because the car's rules write into the model each step.
+
+## 2026-12-30 What the MuJoCo car conserves
+No training. `cpp/tests/test_conservation.cpp` checks the C++ car against hand calculations, with no air; each calculation is in a comment there. Measured with MuJoCo 4.2.0 on an 8-core Apple M1 Pro (`build/cpp/test_conservation <repo>` prints every error).
+
+**Tolerances first:** `ba7abfc` set every limit below, with its reason, before the first run. No limit changed afterwards. All cases passed on that run, so there is no expected failure in ctest and nothing in the car was fixed.
+
+`SimulatorSetup::mujoco_steps_per_tick` (new, default 1) takes each 1/120 s tick in that many MuJoCo steps, applying the car's rules on every one. With the default, PD on Stage A, seeds 0 to 999, gives 72.8% and the same CSV as `results/mujoco/`.
+
+### Spin with no torque
+Angular momentum from `mj_subtreeVel`, starting at 2 rad/s about each named axis. Errors are relative to its size.
+
+| Spin | At the start, against I·ω (limit 1e-5) | Largest drift in 1 s | Drift limit and reason |
+|---|---:|---:|---|
+| Roll | 4.0e-10 | 7.3e-6 | 1e-3: about one principal axis each rotation step is exact; only the joints and wheel stops give |
+| Yaw | 1.4e-9 | 6.0e-15 | 1e-3 |
+| Pitch | 4.4e-11 | 2.1e-6 | 1e-3 |
+| Roll and yaw | 1.4e-9 | 1.03% | 3.33%: a first-order step drifts about dt·T·ω²/2 |
+| Roll and pitch | 1.2e-10 | 1.29% | 3.33% |
+
+The limit on the start value is the precision of the masses and inertias in the URDF.
+
+### Thruster bursts
+60 steps open, 120 shut. The valve lag holds back r(1−rⁿ)/(1−r) steps of push by the end of the burst and returns them while closing, so the whole impulse is 60 steps of full push.
+
+| Burst | Quantity | Limit | End of burst | Valves shut |
+|---|---|---:|---:|---:|
+| Four lift nozzles | vertical momentum (N·s) | 0.1 | 0.0004 | 0.0013 |
+| | sideways momentum (N·s) | 0.1 | 0.00006 | 0.00006 |
+| S_FL with S_RR (11,200 N·m yaw couple) | angular momentum (N·m·s) | 0.5 | 0.0003 | 0.0003 |
+| | momentum beside the fall (N·s) | 0.1 | 0.0008 | 0.0025 |
+
+Limits: the valves, pushes and gravity are f32 (about 0.03 N·s on 26 kN·s); the angular one also allows for the wheels giving in their joints.
+
+### Drops and slides with no throttle
+Total energy is MuJoCo's gravity and motion energy plus the four springs' (½·90,000·q², the 540,000 N/m bump stop past 0.14 m, the 40 kN cap). Each runs 3 s. Drops fall 1 m; slides start at 5 m/s with the wheels not spinning.
+
+- **Above the start, limit 6.0 J** (½·m·g²·dt², one step of free fall): the measured excess is 0 J in all four, with and without the correction's work.
+- **Climb back above the lowest total so far**, limit ½·360,000·(v·dt)² for a spring force held one step, plus e⁻⁴·½·m·v² that a critically damped soft contact gives back. v is the drop's impact speed or the slide speed.
+
+| Case | Limit (J) | Climb back (J) | Less the correction's work (J) | Correction's work (J) |
+|---|---:|---:|---:|---:|
+| Level drop | 569 | 127.5 | 127.5 | 0.0 |
+| Tilted drop (20° roll, 10° pitch) | 569 | 560.1 | 18.3 | +1,572 |
+| Forward slide | 725 | 0 | 0 | 0.007 |
+| Sideways slide | 725 | 0.9 | 0.9 | −437 |
+
+`tyre_roll_correction` is an outside torque, so it may add energy: in the tilted drop it added 1,572 J, and almost all of that case's climb back is its work, only just inside the limit. A climb under the limit cannot be told apart from energy a soft contact stored and returned, so this test does not see a smaller leak.
+
+### Smaller steps
+MuJoCo steps of 1/120, 1/240 and 1/480 s (n = 1, 2, 4). Except for free fall, the change from 240 to 480 had to be no larger than the change from 120 to 240 (plus 1e-6), and no larger than a size limit.
+
+| Quantity | 1/120 s | 1/240 s | 1/480 s | 240 to 480 | Size limit and reason |
+|---|---:|---:|---:|---:|---|
+| Free-fall height, error beyond g·h·t/2 after 1 s (m) | 7.3e-7 | 7.2e-7 | 7.2e-7 | | 1e-6: f32 rounding of g and dt |
+| Spin drift, roll and yaw | 1.033% | 0.515% | 0.257% | 0.258% | 0.83%: the first-order bound at 1/480 s |
+| Level drop, peak compression (mm) | 169.68 | 174.09 | 178.23 | 4.14 | 9.2: v·dt at 1/480 s |
+| Level drop, height after 5 s (m) | 0.593770 | 0.593661 | 0.593589 | 0.000072 | 0.0001: the rest tests' own |
+
+- **Peak compression** settles, but not as evenly as the other two: the 240-to-480 change (4.14 mm) is only just under the 120-to-240 one (4.41 mm). Finer steps, run once outside the test, gave 178.36, 179.52, 179.89 and 180.07 mm at 1/960 to 1/7680 s, so the shipped step reads this 4.4 m/s landing's peak about 10 mm (6%) low. It is sampled once per tick and on one wheel.
+- **Rest height** moves with the step, which the reason written in `ba7abfc` ("no step changes a balance of forces") got wrong. The springs compress the same; the tyres sink further into the ground (0.35, 0.45 and 0.52 mm). With the suspension dampers off, the spread of the sink at rest fell from 0.18 mm to 0.06 mm. The likely cause is that the discrete integrator counts damping × step in the mass a soft contact acts on; that was not proved.
+
+The step option's own test: 120 ticks of four steps take 1 s (error 5e-8 s, limit 1e-6), a copied simulator steps the same, and a 1 s full lift uses the air the 1/480 s valve lag gives (error 3e-5 kg, limit 0.01).
+
+## 2026-12-30 What the Rapier comparison found about the MuJoCo car
+Copied from branch `night/compare-the-car-in-both-physics-engines` (`8cd8c05`, entry "The car in Rapier and MuJoCo from the same starts"). Its code is not merged, so these numbers cannot be reproduced from this branch. Seeds 0 to 999, realistic.
+
+- **No mistake was found in the MuJoCo car.** Mass (1800 kg), centre of mass, inertia (850, 3250, 2900 kg·m²) and the ten nozzles' places and directions match `vehicle.toml`.
+- **The extra hard-impact crashes are real ones Rapier missed.** On Stage A, PD succeeds in 82.6% on Rapier and 72.8% on MuJoCo, with 126 and 261 hard impacts (AI 82.3% and 68.9%, 129 and 293; Hybrid 83.0% and 72.0%, 119 and 261). Rapier solves a contact while a gap remains and only counts points within 5 mm, so a fast corner can be stopped without counting. In one case (PD, seed 18) a Rapier step took the fall from 10.0 to 1.3 m/s with no contact reported. With Rapier counting points within 5 cm, its scores were 73.7%, 71.0% and 72.6%. Rapier's Stage A scores are therefore too high, and the shipped policy was trained under that lenient rule.
+- **Solid tyres have width, and the shipped AI alone never learned it.** It lands 36.5% of Stage B on MuJoCo and 82.5% on Rapier, whose wheels are rays. A tyre's outer lower edge reaches past the body's, so the car rolls up over it. With MuJoCo's tyres thinned to 1 cm the AI lands 82.4%. The wheels are real parts, so they stay. PD and the Hybrid are unaffected (100% on Stage B).
+- **Not explained there:** the drift after contact between the two engines (0.5 m and 16° after 0.5 s from Stage A starts).
