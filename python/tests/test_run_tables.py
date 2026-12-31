@@ -12,7 +12,10 @@ import pytest
 
 from ninelives import run_tables
 from ninelives.eval import evaluate, write_report
+from ninelives.measure_run_tables import LAYOUTS, QUESTIONS, measure
 from ninelives.recording import RecordRequest
+from ninelives.replay_recording import Message, Run
+from ninelives.run_samples import messages_by_step
 from ninelives.run_schema import arrow_schema
 from ninelives.run_storage import RunStorage
 from ninelives.run_tables import build_tables
@@ -212,3 +215,31 @@ def test_recordings_that_do_not_belong_to_the_report_are_refused(
 def test_recordings_outside_the_root_are_refused(evaluated, tmp_path):
     with pytest.raises(ValueError, match="is outside"):
         build_tables(*evaluated, RunStorage(tmp_path.resolve(), limit_bytes=1))
+
+
+@pytest.mark.parametrize(
+    ("steps", "message"),
+    [
+        ([("/tf", 2)], "/tf skips or repeats step 2"),
+        ([("/tf", 1), ("/tf", 1)], "/tf skips or repeats step 1"),
+        ([("/tf", 1)], "different numbers of steps"),
+    ],
+)
+def test_a_run_that_lacks_a_step_is_refused(steps, message):
+    run = Run({}, [Message(topic, step, b"", None) for topic, step in steps])
+
+    with pytest.raises(ValueError, match=message):
+        messages_by_step(run)
+
+
+def test_the_comparison_times_every_layout_on_every_question():
+    result = measure(episodes=12, repeats=2)
+
+    assert tuple(result["layouts"]) == LAYOUTS
+    assert tuple(result["questions"]) == QUESTIONS
+    assert all(len(result["layouts"][layout]["build"]["seconds"]) == 2 for layout in LAYOUTS[1:])
+    assert all(
+        len(times["seconds"]) == 2
+        for question in result["questions"].values()
+        for times in question.values()
+    )

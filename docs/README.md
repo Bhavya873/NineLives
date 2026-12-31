@@ -7,6 +7,7 @@ Start with `../SPEC.md` (what to build) and `DECISIONS.md` (why it changed). Eve
 - `EXPERIMENTS.md`: every training run and eval round, with the config, seed and result files in `../results/`.
 - `TECHNICAL.md`: how the system is built and where the code lives.
 - `recording.md`: eval runs recorded as MCAP files: topics, commands, versioning and cost.
+- `run-analysis.md`: recorded runs as Parquet tables, the SQL over them, and the space they take.
 - `TRAINING.md`: how to train, resume and inspect a policy on your own machine.
 - `AI-IN-PLAIN-WORDS.md`: the training pipeline explained without jargon.
 

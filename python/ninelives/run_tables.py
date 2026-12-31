@@ -182,7 +182,10 @@ def write_samples(
             samples = []
             for seed in seeds[start : start + RUNS_PER_ROW_GROUP]:
                 run = checked_run(files[seed], report, rows_by_seed[seed])
-                samples += sample_rows(run, batch_id, seed)
+                try:
+                    samples += sample_rows(run, batch_id, seed)
+                except ValueError as error:
+                    raise ValueError(f"{files[seed]}: {error}") from error
                 recorded[seed] = {
                     "generator_config_hash": run.metadata["generator_config_hash"],
                     "mcap_path": files[seed].resolve().relative_to(storage.root).as_posix(),

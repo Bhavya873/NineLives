@@ -1,6 +1,6 @@
 """Flies a recorded run again and compares it, message by message (docs/recording.md).
 
-    python -m ninelives.replay_recording runs/recordings/pd_A_realistic/seed_3.mcap
+    python -m ninelives.replay_recording <root>/recordings/pd_A_realistic/seed_3.mcap
     ... --policy <file>   # the policy an ai or hybrid run was flown with
 
 Exits 0 when every message of every step is the same, and non-zero on the first difference
