@@ -1,0 +1,163 @@
+{
+  "what": "PD eval, stage A, realistic, 1000 recorded runs on MuJoCo",
+  "git_sha": "d9b2d85cf656db5c04e13fdba09f9a59a8866e63",
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "logical_cores": 8,
+    "performance_cores": 6,
+    "total_memory_bytes": 17179869184,
+    "os": "macOS 27.0",
+    "arch": "arm64",
+    "python": "3.12.11",
+    "torch": "2.16.0",
+    "numpy": "2.5.5",
+    "stable_baselines3": "2.9.2",
+    "rayon_num_threads": null,
+    "load_average_at_start": [
+      4.0107421875,
+      13.5322265625,
+      23.9072265625
+    ],
+    "duckdb": "2.0.1",
+    "pyarrow": "26.0.1"
+  },
+  "file_cache": "warm: every file had just been written",
+  "repeats": 5,
+  "failed_runs": 271,
+  "seed_of_the_one_run": 8,
+  "layouts": {
+    "mcap": {
+      "bytes": 215654631
+    },
+    "parquet_every_step": {
+      "bytes": 175889120,
+      "build": {
+        "median_seconds": 26.370024292031303,
+        "seconds": [
+          26.225306457839906,
+          26.370024292031303,
+          26.894423792138696,
+          26.618789582978934,
+          26.179071833146736
+        ]
+      }
+    },
+    "parquet_summaries": {
+      "bytes": 9415423,
+      "build": {
+        "median_seconds": 22.826433666981757,
+        "seconds": [
+          22.826433666981757,
+          22.543060957919806,
+          22.278510959120467,
+          26.1777169581037,
+          22.937514208024368
+        ]
+      }
+    }
+  },
+  "questions": {
+    "pass_rate": {
+      "mcap": {
+        "median_seconds": 0.2158634578809142,
+        "seconds": [
+          0.41654245904646814,
+          0.19488324993290007,
+          0.2499104591552168,
+          0.19916333304718137,
+          0.2158634578809142
+        ]
+      },
+      "parquet_every_step": {
+        "median_seconds": 0.018248082837089896,
+        "seconds": [
+          0.09117512498050928,
+          0.018248082837089896,
+          0.017852583900094032,
+          0.017319709062576294,
+          0.02484220894984901
+        ]
+      },
+      "parquet_summaries": {
+        "median_seconds": 0.017888791859149933,
+        "seconds": [
+          0.018465624889358878,
+          0.017717541195452213,
+          0.017649417044594884,
+          0.01837441697716713,
+          0.017888791859149933
+        ]
+      }
+    },
+    "peak_speed_over_every_step": {
+      "mcap": {
+        "median_seconds": 2.6941704170312732,
+        "seconds": [
+          3.4061442920938134,
+          2.6254824160132557,
+          2.701787875033915,
+          2.6941704170312732,
+          2.629854707978666
+        ]
+      },
+      "parquet_every_step": {
+        "median_seconds": 0.02439754200167954,
+        "seconds": [
+          0.025885957991704345,
+          0.024123625131323934,
+          0.02664537518285215,
+          0.024099208181723952,
+          0.02439754200167954
+        ]
+      },
+      "parquet_summaries": {
+        "median_seconds": 0.017364957835525274,
+        "seconds": [
+          0.02114012511447072,
+          0.017364957835525274,
+          0.01712362514808774,
+          0.01819700002670288,
+          0.017125416081398726
+        ]
+      }
+    },
+    "one_runs_height_over_time": {
+      "mcap": {
+        "median_seconds": 0.0008327090181410313,
+        "seconds": [
+          0.0017844170797616243,
+          0.00075683300383389,
+          0.0008127500768750906,
+          0.0021897079423069954,
+          0.0008327090181410313
+        ]
+      },
+      "parquet_every_step": {
+        "median_seconds": 0.05082949995994568,
+        "seconds": [
+          0.0769627089612186,
+          0.056022125063464046,
+          0.04864433384500444,
+          0.05082949995994568,
+          0.046610499965026975
+        ]
+      },
+      "parquet_summaries": {
+        "median_seconds": 0.04505666601471603,
+        "seconds": [
+          0.04505666601471603,
+          0.04367362498305738,
+          0.0427026660181582,
+          0.05336599983274937,
+          0.04632904194295406
+        ]
+      }
+    }
+  },
+  "limits": {
+    "parquet_summaries": {
+      "peak_speed_over_every_step": "only because peak speed was chosen before the build; a peak of any other signal needs a rebuild from the MCAP files",
+      "one_runs_height_over_time": "only for a failed run; it cannot answer this for a run that passed"
+    }
+  }
+}

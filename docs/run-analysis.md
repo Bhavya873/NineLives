@@ -1,0 +1,139 @@
+# Asking questions of recorded runs
+
+A MuJoCo eval's results file and its MCAP recordings ([recording.md](recording.md)) become two
+Parquet tables that DuckDB can search on this machine, with no cloud account. The SQL in
+`sql/` is written to run in AWS Athena too, but **Athena has not been run**: nothing here
+has been tried outside DuckDB.
+
+## Commands
+
+```bash
+# record, then build the tables (build the Rust and C++ modules first, CONTRIBUTING.md)
+python -m ninelives.eval --controller pd --stage A --simulator mujoco --record all --out <folder>
+python -m ninelives.run_tables <folder>/eval_pd_A_realistic.json \
+    --recordings <root>/recordings/pd_A_realistic
+
+python -m ninelives.run_tables results/mujoco/eval_hybrid_A_realistic.json   # no recordings
+python -m ninelives.run_space
+python -m ninelives.measure_run_tables                                       # results/run_tables.json
+```
+
+Without `--out`, a MuJoCo eval overwrites the published files in `results/mujoco/`.
+
+## Where things are
+
+The storage root is set in `configs/run_storage.toml`. Left unset it is `runs/` in the main
+checkout, which every git worktree shares, so runs are not lost with a worktree.
+
+| Path under the root | What |
+|---|---|
+| `recordings/<folder>/seed_<n>.mcap` | What `eval --record` writes |
+| `tables/runs/<batch>.parquet` | One row per run of the report, recorded or not |
+| `tables/samples/<batch>.parquet` | One row per recorded step |
+| `keep.json` | What the space command must never offer |
+
+Training checkpoints are in the same root and are never listed or deleted.
+
+A batch is one results file with its recordings. Its id is a hash of the report's content and
+each recording's SHA-256, and a run is named by `batch_id` and `seed`. A batch that exists is
+never written again, so building the same inputs twice is refused the second time. Built
+under another root, they give the same rows. A build writes under temporary names and
+publishes `runs` last.
+
+The command refuses a Rapier report, recordings outside the root, unfinished (`.partial`)
+recordings, and a recording whose seed, settings, hashes, commit or result differ from the
+report's. Randomized runs and courses with solids are not recorded
+([recording.md](recording.md)), so their batches have only `runs`.
+
+## The tables
+
+The columns and their Glue types are listed in one place,
+`python/ninelives/run_schema.py`. A test compares them with `infra/glue_tables.json`
+(`{"runs": [{"Name", "Type"}], "samples": [...]}`) and is skipped while `infra/` does not
+exist.
+
+**`runs`** holds the report's settings and every column of a run's row under the report's own
+names: `success`, `crash_cause`, `touchdown_fall_m_s` (the landing speed), and so on. Also:
+
+- `policy_hash` is null for PD and Off, so a join on it silently drops them.
+- `generator_config_hash`, `mcap_path` (from the root) and `mcap_sha256` come from the
+  recording, so they are null for a run that has none.
+- `touchdown_fall_m_s` is null, not 0, for a run that never landed.
+- `before_landing_fix` is true for a result whose commit lacks the landing-speed fix
+  (commit `e2939da6`, [DECISIONS.md](DECISIONS.md)): on driven stages its landing speeds are
+  those of the start drop. It is null if the checkout cannot tell, as in a shallow clone or
+  for a commit that no longer exists. A `-dirty` commit counts as its commit.
+
+**`samples`** holds every recorded signal at the step it was recorded in, unchanged. As
+[recording.md](recording.md) says, pose, velocities, thrust, valves, tank and wheel spin are
+those at the **end** of a step, while contacts, sensors, wheel contact and suspension
+describe its **start**. Nozzle and wheel values are arrays in the recording's order,
+`contacts` is an array of structs (`part` is the `CarPart` number of the schema) and `events`
+holds the step's events as JSON. The obstacles are not a signal over time and are left out.
+
+## Queries
+
+| File | Question |
+|---|---|
+| `sql/pass_rate.sql` | Pass rate of every batch by stage and policy |
+| `sql/broken_or_fixed.sql` | The seeds one batch passes and another fails. Parameters: baseline batch id, then candidate |
+| `sql/landing_speed_by_result.sql` | Landings, mean and highest landing speed by result, without undated or old results |
+
+```python
+import duckdb
+from pathlib import Path
+from ninelives.run_storage import load_storage
+
+tables = load_storage().tables
+db = duckdb.connect()
+for name in ("runs", "samples"):
+    db.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{tables / name}/*.parquet')")
+print(db.execute(Path("sql/pass_rate.sql").read_text()).df())
+db.execute(Path("sql/broken_or_fixed.sql").read_text(), ["<baseline batch>", "<candidate batch>"])
+```
+
+Totals from these queries are tested against the results files they were built from, and
+`samples` against the official MCAP reader.
+
+## Space
+
+`python -m ninelives.run_space` shows the space `recordings/` and `tables/` take against
+`limit_gb`, and what could go. It deletes nothing by itself.
+
+```bash
+python -m ninelives.run_space --keep recordings/pd_A_realistic/seed_8.mcap
+python -m ninelives.run_space --delete tables/<batch> recordings/<folder>
+```
+
+A name is a recording, a folder of recordings or `tables/<batch>`. A kept run is never
+offered, and it protects every batch whose `runs` table names its recording. A kept batch
+protects the recordings it names. One refused name stops the whole `--delete`. Deleting a
+recording leaves its batch's tables, whose `mcap_path` then points at nothing.
+
+## Why every step in Parquet
+
+Three layouts were compared on 1,000 recorded runs (PD, Stage A, seeds 0 to 999, of which
+271 failed) with `python -m ninelives.measure_run_tables`, on an Apple M1 Pro
+(`results/run_tables.json`). Times are medians of 5, each in a fresh process, with the files
+just written, so the operating system's cache was warm.
+
+| | MCAP read directly | Parquet, every step | Parquet, summaries + failed runs' steps |
+|---|---|---|---|
+| Size | 215.7 MB | 175.9 MB | 9.4 MB |
+| Build time | none | 26.4 s | 22.8 s |
+| Pass rate | 0.216 s | 0.018 s | 0.018 s |
+| Peak speed over every step of every run | 2.69 s | 0.024 s | 0.017 s, from a summary |
+| One run's height over time | 0.001 s | 0.051 s | 0.045 s, failed runs only |
+
+**The tables keep every step.** The summaries are about a nineteenth of the size and as
+fast, but answer a peak only for a signal chosen before the build, and show the steps of no
+run that passed; anything else means reading the MCAP files and building again. Every step
+costs 176 MB and 26 s per 1,000 runs, and answers the question about all steps about 110
+times faster than the MCAP files do. For one run's signal, reading its own MCAP file is the
+fastest by far.
+
+The Parquet sizes come on top of the MCAP files, which stay: together about 392 MB per 1,000
+runs, so the 20 GB limit holds about 50,000 recorded Stage A runs.
+
+The machine was also running other work (load average 4 when the measurement began and 17
+when it ended), so small differences between the two Parquet layouts mean little.
