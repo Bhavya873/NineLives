@@ -186,11 +186,18 @@ def other_commit(report: Path, recordings: Path) -> None:
     report.write_text(json.dumps(content))
 
 
+def randomized(report: Path, recordings: Path) -> None:
+    content = json.loads(report.read_text())
+    content["randomized"] = True
+    report.write_text(json.dumps(content))
+
+
 @pytest.mark.parametrize(
     ("break_it", "message"),
     [
         (other_result, "differs from the report in result"),
         (other_commit, "differs from the report in git_sha"),
+        (randomized, "randomized runs are not recorded"),
         (lambda _, folder: (folder / "seed_9.mcap").touch(), "that the report does not"),
         (lambda _, folder: (folder / "seed_1.mcap.partial").touch(), "unfinished"),
         (lambda _, folder: (folder / "extra.mcap").touch(), "not named"),

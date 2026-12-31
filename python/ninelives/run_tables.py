@@ -132,11 +132,13 @@ def landing_fix_mark(git_sha: str, repo: Path = REPO_ROOT, fix: str = LANDING_FI
 
 
 def batch_id_of(report: dict[str, Any], checksums: dict[int, str]) -> str:
+    """A batch's name, from what it holds: the report and each recording's checksum."""
     content = json.dumps([report, sorted(checksums.items())], sort_keys=True)
     return hashlib.sha256(content.encode()).hexdigest()[:16]
 
 
 def file_sha256(path: Path) -> str:
+    """The file's SHA-256 in hex."""
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
@@ -158,6 +160,7 @@ def run_row(
 
 
 def arrow_table(table: str, rows: list[dict[str, Any]]) -> pa.Table:
+    """`rows` as an Arrow table with `table`'s schema."""
     try:
         return pa.Table.from_pylist(rows, schema=arrow_schema(table))
     except (pa.ArrowException, TypeError) as error:

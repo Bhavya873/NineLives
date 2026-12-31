@@ -60,10 +60,12 @@ LIMITS = {
 
 
 def layout_folder(root: Path, layout: str) -> Path:
+    """Where a layout's files are under the measurement's root."""
     return root / {"mcap": "recordings", "parquet_every_step": "tables"}.get(layout, layout)
 
 
 def size_of(folder: Path) -> int:
+    """The bytes of every file below `folder`."""
     return sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
 
 
@@ -128,6 +130,7 @@ def time_build(layout: str, root: Path) -> float:
 
 
 def mcap_messages(path: Path, topic: str) -> list[tuple[int, Any]]:
+    """One topic's (step, message) pairs, from the official reader."""
     with path.open("rb") as file:
         reader = make_reader(file, decoder_factories=[DecoderFactory()])
         return [
@@ -137,6 +140,7 @@ def mcap_messages(path: Path, topic: str) -> list[tuple[int, Any]]:
 
 
 def mcap_pass_rate(root: Path, seed: int) -> float:
+    """The pass rate from each file's metadata."""
     successes = []
     for path in (root / "recordings").glob("*.mcap"):
         with path.open("rb") as file:
@@ -146,6 +150,7 @@ def mcap_pass_rate(root: Path, seed: int) -> float:
 
 
 def mcap_peak_speed(root: Path, seed: int) -> float:
+    """The highest speed at any step of any file."""
     return max(
         math.sqrt(sum(getattr(velocity.linear_m_s, axis) ** 2 for axis in "xyz"))
         for path in (root / "recordings").glob("*.mcap")
@@ -154,6 +159,7 @@ def mcap_peak_speed(root: Path, seed: int) -> float:
 
 
 def mcap_height(root: Path, seed: int) -> list[list[float]]:
+    """One run's [step, height] pairs."""
     path = root / "recordings" / f"seed_{seed}.mcap"
     return [[step, pose.translation.y] for step, pose in mcap_messages(path, "/tf")]
 
@@ -168,6 +174,7 @@ def query(root: Path, layout: str, table: str, sql: str) -> list[tuple[Any, ...]
 
 
 def parquet_answer(root: Path, layout: str, question: str, seed: int) -> Any:  # noqa: ANN401
+    """A question's answer from a Parquet layout."""
     if question == "pass_rate":
         return query(root, layout, "runs", "SELECT avg(success::int) FROM t")[0][0]
     if question == "one_runs_height_over_time":
@@ -196,6 +203,7 @@ def time_question(layout: str, question: str, root: Path, seed: int) -> dict[str
 
 
 def timings(seconds: list[float]) -> dict[str, Any]:
+    """The repeats and their median."""
     return {"median_seconds": statistics.median(seconds), "seconds": seconds}
 
 
@@ -242,6 +250,7 @@ def measure_question(root: Path, question: str, seed: int, repeats: int) -> dict
 
 
 def measure(episodes: int, repeats: int) -> dict[str, Any]:
+    """The whole comparison, as written to results/run_tables.json."""
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder).resolve()
         # Read before the work, so that the load average is the one it started with.

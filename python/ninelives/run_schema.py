@@ -20,6 +20,7 @@ CONTACT_TYPE = f"array<struct<{','.join(f'{name}:{kind}' for name, kind in CONTA
 
 
 def columns(kind: str, *names: str) -> tuple[tuple[str, str], ...]:
+    """Columns of one Glue type."""
     return tuple((name, kind) for name in names)
 
 

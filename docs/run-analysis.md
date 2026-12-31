@@ -88,7 +88,7 @@ tables = load_storage().tables
 db = duckdb.connect()
 for name in ("runs", "samples"):
     db.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{tables / name}/*.parquet')")
-print(db.execute(Path("sql/pass_rate.sql").read_text()).df())
+print(db.execute(Path("sql/pass_rate.sql").read_text()).fetchall())
 db.execute(Path("sql/broken_or_fixed.sql").read_text(), ["<baseline batch>", "<candidate batch>"])
 ```
 

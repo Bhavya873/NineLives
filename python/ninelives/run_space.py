@@ -44,6 +44,7 @@ class Item:
 
 
 def name_of(path: Path, storage: RunStorage) -> str:
+    """A file's or folder's name: its path from the root."""
     return path.relative_to(storage.root).as_posix()
 
 
@@ -88,6 +89,7 @@ def recordings_in(batch: list[Path], storage: RunStorage) -> set[Path]:
 
 
 def read_marks(storage: RunStorage) -> list[str]:
+    """The names marked to keep. Refuses a file it cannot read, so that nothing goes."""
     path = storage.root / KEEP_FILE
     if not path.exists():
         return []
@@ -101,6 +103,7 @@ def read_marks(storage: RunStorage) -> list[str]:
 
 
 def write_marks(storage: RunStorage, marks: list[str]) -> None:
+    """Replaces the keep marks in one step."""
     path = storage.root / KEEP_FILE
     temporary = path.with_name(f".{KEEP_FILE}.tmp")
     temporary.write_text(json.dumps({"keep": sorted(set(marks))}, indent=2) + "\n")
@@ -151,6 +154,7 @@ def keep(storage: RunStorage, names: Sequence[str]) -> None:
 
 
 def unkeep(storage: RunStorage, names: Sequence[str]) -> None:
+    """Removes keep marks; refuses a name that has none."""
     marks = read_marks(storage)
     unmarked = [name for name in names if name not in marks]
     if unmarked:
@@ -182,6 +186,7 @@ def delete(storage: RunStorage, names: Sequence[str]) -> list[Path]:
 
 
 def used_bytes(storage: RunStorage) -> int:
+    """The size of everything in `recordings/` and `tables/`."""
     return sum(
         path.lstat().st_size
         for folder in (storage.recordings, storage.tables)
@@ -190,6 +195,7 @@ def used_bytes(storage: RunStorage) -> int:
 
 
 def gigabytes(size: int) -> str:
+    """A size in bytes as GB (10^9 bytes)."""
     return f"{size / 1e9:.3f} GB"
 
 
