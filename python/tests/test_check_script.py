@@ -192,6 +192,7 @@ def affected(*paths: str) -> tuple[str, str]:
         ("deploy/moments.Dockerfile", "python", "python mujoco docker"),
         ("docs/reported-car.md", "python", "python mujoco"),
         ("docs/plans/tracked-runs.md", "python", "python mujoco"),
+        ("docs/training-setup.md", "python", "python mujoco"),
         ("docs/DECISIONS.md", "", ""),
         ("README.md", "", ""),
         ("SPEC.md", "", ""),
@@ -206,6 +207,20 @@ def test_a_changed_path_runs_the_parts_and_jobs_that_read_it(
     path: str, parts: str, jobs: str
 ) -> None:
     assert affected(path) == (parts, jobs)
+
+
+def test_every_doc_a_python_test_reads_runs_the_python_checks() -> None:
+    """The table lists those docs by hand: any other file in docs/ runs nothing."""
+    read_from_docs = re.compile(r"""/\s*"docs"((?:\s*/\s*"[^"]+")+)""")
+    docs = {
+        "/".join(["docs", *re.findall(r'"([^"]+)"', match)])
+        for test in (REPO / "python" / "tests").glob("*.py")
+        for match in read_from_docs.findall(test.read_text())
+    }
+
+    assert docs
+    skipped = sorted(doc for doc in docs if "python" not in affected(doc)[0].split())
+    assert skipped == []
 
 
 def test_several_paths_run_each_part_once() -> None:

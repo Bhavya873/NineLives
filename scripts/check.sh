@@ -64,7 +64,7 @@ targets_for_path() {
     web/*) echo "web docker" ;;
     deploy/*Dockerfile) echo "python mujoco docker" ;;
     deploy/*) echo "docker" ;;
-    docs/reported-car.md | docs/plans/tracked-runs.md) echo "python mujoco" ;;
+    docs/reported-car.md | docs/plans/tracked-runs.md | docs/training-setup.md) echo "python mujoco" ;;
     docs/* | README.md | SPEC.md | CONTRIBUTING.md) echo "" ;;
     *) echo "$ALL_TARGETS" ;;
   esac
