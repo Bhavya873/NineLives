@@ -311,6 +311,65 @@ def robustness_svg(report: dict) -> str:
     return "\n".join(parts)
 
 
+TRIES_WIDTH, TRIES_HEIGHT = 640, 340
+TRIES_PLOT = (60, 40, 600, 280)  # left, top, right, bottom
+TRIES_LINES = (("smooth", "Smooth control points", "#1f77b4"), ("cma", "Step CMA-ES", "#d62728"))
+
+
+def save_tries_svg(report: dict) -> str:
+    """The save planner's starts landed against tries per start (`ninelives.save_planner
+    tries`), a stepped line per search."""
+    left, top, right, bottom = TRIES_PLOT
+    cap = report["tries_cap"]
+    starts = len(report["searches"]["cma"]["starts"])
+
+    def x(tries: float) -> float:
+        return left + (right - left) * tries / cap
+
+    def y(landed: float) -> float:
+        return bottom - (bottom - top) * landed / starts
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {TRIES_WIDTH} {TRIES_HEIGHT}" '
+        'font-family="system-ui, sans-serif" font-size="11">',
+        '<rect width="100%" height="100%" fill="#ffffff"/>',
+        f'<text x="{left}" y="20" font-weight="600">Starts landed, of {starts} that PD, the AI '
+        "and the Hybrid lose</text>",
+    ]
+    for tick in range(5):
+        landed, tries = starts * tick / 4, cap * tick / 4
+        parts.append(
+            f'<line x1="{left}" y1="{y(landed):.1f}" x2="{right}" y2="{y(landed):.1f}" '
+            'stroke="#ddd"/>'
+        )
+        parts.append(
+            f'<text x="{left - 8}" y="{y(landed) + 4:.1f}" text-anchor="end">{landed:g}</text>'
+        )
+        parts.append(
+            f'<text x="{x(tries):.1f}" y="{bottom + 16}" text-anchor="middle">{tries:g}</text>'
+        )
+    parts.append(f'<text x="{right}" y="{bottom + 34}" text-anchor="end">tries per start</text>')
+    for index, (method, name, color) in enumerate(TRIES_LINES):
+        landed_at = sorted(
+            start["tries"]
+            for start in report["searches"][method]["starts"]
+            if start["guess"] is not None
+        )
+        points = [(0.0, 0)]
+        for count, tries in enumerate(landed_at, start=1):
+            points += [(tries, count - 1), (tries, count)]
+        points.append((cap, len(landed_at)))
+        line = " ".join(f"{x(tries):.1f},{y(landed):.1f}" for tries, landed in points)
+        parts.append(f'<polyline points="{line}" fill="none" stroke="{color}" stroke-width="2"/>')
+        legend = left + index * 170
+        parts.append(
+            f'<rect x="{legend}" y="{TRIES_HEIGHT - 16}" width="10" height="10" fill="{color}"/>'
+        )
+        parts.append(f'<text x="{legend + 14}" y="{TRIES_HEIGHT - 7}">{name}</text>')
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", type=Path, default=Path("."), help="repo root")

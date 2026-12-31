@@ -26,6 +26,13 @@ promote.py         makes a policy champion if it passes the rule (python -m nine
 mlflow_store.py    where the MLflow store is, and the optional import of what uses it
 keep_rule.py       the rule that decides whether a change stays
 run_trial.py       runs one experiment and logs it (python -m ninelives.run_trial)
+save_planner.py    which bad starts can be saved (python -m ninelives.save_planner)
+save_search.py     the save planner's two searches
+save_starts.py     the controllers on a sample of starts
+save_study.py      how the save planner's search was chosen
+save_flights.py    planned and controller flights for the save planner
+save_limit.py      the physical limit that makes a start impossible
+save_config.py     configs/save_planner.toml, checked
 trial_log.py       the log of training experiments, one record per line
 sim_config.py      builds the sim's JSON config from configs/
 provenance.py      hashes that tie a result to its settings

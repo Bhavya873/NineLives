@@ -25,7 +25,9 @@ use nl_sim::world::external::{
     COMMAND_FIELDS, COMMAND_LEN, PhysicsCommand, PhysicsSample, ROW_FIELDS, ROW_LEN,
 };
 use numpy::ndarray::Array2;
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
+use numpy::{
+    IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3,
+};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rayon::prelude::*;
@@ -399,17 +401,24 @@ fn finish_car_step(car: &mut TrainingCar, plain: &EpisodeVariation) -> Result<Sl
     Ok(step)
 }
 
-/// One evaluation episode and the controller flying it.
+/// Who sets a flight's throttles on each control step.
+enum Pilot {
+    Controller(ControllerKind),
+    /// Throttles fixed in advance, one row per control step; shut past the last one.
+    Plan(std::vec::IntoIter<[f32; NOZZLE_COUNT]>),
+    /// The caller sets the flight's throttles between steps (`set_controls`).
+    Caller,
+}
+
+/// One evaluation episode and who flies it.
 struct Flight {
     episode: Episode,
-    controller: ControllerKind,
+    pilot: Pilot,
     throttles: [f32; NOZZLE_COUNT],
-    /// The throttles were set by the caller, so the controller is not asked.
-    scripted: bool,
 }
 
 /// `run_eval` for cars MuJoCo moves: one car per seed, flown to the end of its episode by
-/// the same controllers on the same `ControlCtx`.
+/// the same controllers on the same `ControlCtx`, or by throttles planned in advance.
 #[pyclass(module = "ninelives_sim")]
 pub struct MujocoEval {
     flights: Vec<Flight>,
@@ -458,33 +467,56 @@ impl MujocoEval {
             policy_json,
         )
         .map_err(|error| refuse(&error.to_string()))?;
-        let plain = EpisodeVariation::none(&training.vehicle, training.mode);
-        let mut flights = (first_seed..=first_seed + (episodes - 1))
-            .map(|seed| {
-                let variation = eval_variation(&config, seed)?;
-                let (scenarios, stage) = (&training.scenarios, config.stage);
-                let mut episode = match &course {
-                    Some(course) => {
-                        Episode::start_on_course(&variation, scenarios, stage, course, seed)
-                    }
-                    None => Episode::start(&variation, scenarios, stage, seed),
-                }
-                .map_err(|error| refuse(&format!("episode seed {seed}: {error}")))?;
-                episode.hold_buttons(HeldButtons { hop: false, boost });
-                let mut controller = prototype.clone();
-                controller.reset(seed);
-                Ok(Flight {
-                    episode,
-                    controller,
-                    throttles: [0.0; NOZZLE_COUNT],
-                    scripted: false,
-                })
-            })
-            .collect::<PyResult<Vec<_>>>()?;
+        let pilots = (first_seed..=first_seed + (episodes - 1)).map(|seed| {
+            let mut controller = prototype.clone();
+            controller.reset(seed);
+            (seed, Pilot::Controller(controller))
+        });
+        let mut eval = MujocoEval::flying(&config, course.as_ref(), boost, pilots)?;
         if let Some(starts) = starts {
-            place_starts(&mut flights, &starts, course.is_some())?;
+            place_starts(&mut eval.flights, &starts, course.is_some())?;
         }
-        Ok(MujocoEval { flights, plain })
+        Ok(eval)
+    }
+
+    /// One car per entry of `seeds` (a seed may repeat), each flying its own table of
+    /// `throttles` (cars × control steps × 10, each 0..1) instead of a controller. Past
+    /// the table's last row the throttles are 0. The episodes and their rules are those
+    /// of a controller's eval.
+    #[staticmethod]
+    fn from_plans(
+        config_json: &str,
+        seeds: PyReadonlyArray1<'_, u64>,
+        throttles: PyReadonlyArray3<'_, f32>,
+    ) -> PyResult<Self> {
+        let mut config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
+        keep_trusted_pieces(&mut config)?;
+        let seeds = seeds.as_array();
+        let throttles = throttles.as_array();
+        let (cars, steps, nozzles) = throttles.dim();
+        if seeds.is_empty() || cars != seeds.len() || nozzles != NOZZLE_COUNT {
+            return Err(refuse(&format!(
+                "throttles must have shape (seeds, control steps, {NOZZLE_COUNT}) with at \
+                 least one seed, not ({cars}, {steps}, {nozzles}) for {} seeds",
+                seeds.len()
+            )));
+        }
+        if !throttles.iter().all(|value| (0.0..=1.0).contains(value)) {
+            return Err(refuse(
+                "every planned throttle must be a number from 0 to 1",
+            ));
+        }
+        let pilots = seeds
+            .iter()
+            .zip(throttles.outer_iter())
+            .map(|(&seed, table)| {
+                let rows: Vec<[f32; NOZZLE_COUNT]> = table
+                    .outer_iter()
+                    .map(|row| std::array::from_fn(|nozzle| row[nozzle]))
+                    .collect();
+                (seed, Pilot::Plan(rows.into_iter()))
+            });
+        MujocoEval::flying(&config, None, false, pilots)
     }
 
     /// From the next step on, each car's throttles are its row of `throttles` (episodes ×
@@ -515,7 +547,7 @@ impl MujocoEval {
             for (value, given) in flight.throttles.iter_mut().zip(row) {
                 *value = *given;
             }
-            flight.scripted = true;
+            flight.pilot = Pilot::Caller;
             flight.episode.hold_buttons(HeldButtons { hop, boost });
         }
         Ok(())
@@ -648,6 +680,39 @@ impl MujocoEval {
     }
 }
 
+impl MujocoEval {
+    /// A started episode for each (seed, pilot), on `course` if given.
+    fn flying(
+        config: &SimConfig,
+        course: Option<&CourseSpec>,
+        boost: bool,
+        pilots: impl Iterator<Item = (u64, Pilot)>,
+    ) -> PyResult<Self> {
+        let training = &config.training;
+        let (scenarios, stage) = (&training.scenarios, config.stage);
+        let flights = pilots
+            .map(|(seed, pilot)| {
+                let variation = eval_variation(config, seed)?;
+                let mut episode = match course {
+                    Some(course) => {
+                        Episode::start_on_course(&variation, scenarios, stage, course, seed)
+                    }
+                    None => Episode::start(&variation, scenarios, stage, seed),
+                }
+                .map_err(|error| refuse(&format!("episode seed {seed}: {error}")))?;
+                episode.hold_buttons(HeldButtons { hop: false, boost });
+                Ok(Flight {
+                    episode,
+                    pilot,
+                    throttles: [0.0; NOZZLE_COUNT],
+                })
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        let plain = EpisodeVariation::none(&training.vehicle, training.mode);
+        Ok(MujocoEval { flights, plain })
+    }
+}
+
 /// Everything an episode drew, by the names a recording keeps it under.
 #[derive(Serialize)]
 struct DrawnValues {
@@ -758,9 +823,9 @@ fn place_starts(
 
 /// One flight's control row, laid out as `CONTROL_FIELDS`.
 fn control_row(flight: &Flight) -> [f32; CONTROL_LEN] {
-    let (ai_in_control, out_of_envelope, allocation) = match &flight.controller {
-        ControllerKind::Pd(pd) => (false, false, pd.last_allocation()),
-        ControllerKind::Hybrid(hybrid) => (
+    let (ai_in_control, out_of_envelope, allocation) = match &flight.pilot {
+        Pilot::Controller(ControllerKind::Pd(pd)) => (false, false, pd.last_allocation()),
+        Pilot::Controller(ControllerKind::Hybrid(hybrid)) => (
             hybrid.ai_in_control(),
             hybrid.policy_out_of_envelope(),
             hybrid.pd_allocation(),
@@ -789,14 +854,18 @@ fn control_row(flight: &Flight) -> [f32; CONTROL_LEN] {
     row
 }
 
-/// The controller's turn and the start of one physics step; None once the episode ended.
+/// The pilot's turn and the start of one physics step; None once the episode ended.
 fn begin_flight_step(flight: &mut Flight) -> Option<PhysicsCommand> {
-    if flight.episode.status() == EpisodeStatus::Running
-        && !flight.scripted
-        && flight.episode.world().is_control_step()
+    if flight.episode.status() == EpisodeStatus::Running && flight.episode.world().is_control_step()
     {
-        let ctx = ControlCtx::for_episode(&mut flight.episode, InputFrame::default());
-        flight.throttles = flight.controller.act(&ctx);
+        flight.throttles = match &mut flight.pilot {
+            Pilot::Controller(controller) => {
+                let ctx = ControlCtx::for_episode(&mut flight.episode, InputFrame::default());
+                controller.act(&ctx)
+            }
+            Pilot::Plan(rows) => rows.next().unwrap_or([0.0; NOZZLE_COUNT]),
+            Pilot::Caller => flight.throttles,
+        };
     }
     flight.episode.begin_external_step(flight.throttles)
 }

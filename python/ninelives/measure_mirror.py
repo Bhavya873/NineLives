@@ -99,9 +99,8 @@ def drawn_cars(
     }
     offset_m = ranges["center_of_mass_offset_m"]
     cars[:, columns["center_of_mass_m"]] += rng.uniform(-offset_m, offset_m, (count, 3))
-    cars[:, columns["max_force_n"]] *= rng.uniform(
-        *ranges["max_force_factor"], (count, len(nozzle_names()))
-    )
+    low, high = ranges["max_force_factor"]
+    cars[:, columns["max_force_n"]] *= rng.uniform(low, high, (count, len(nozzle_names())))
     # The air never runs out, so the tank cannot tell two flights apart.
     cars[:, columns["unlimited_air"]] = 1.0
     return cars
