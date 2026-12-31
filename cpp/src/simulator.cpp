@@ -55,6 +55,13 @@ void require_finite(const std::array<double, N>& values, const char* name) {
     }
 }
 
+// A wheel whose axle is within this of a surface's normal lies flat on it, with nothing left
+// along the surface to give a sideways direction. A solid's face can meet a tyre's flat
+// side squarely, so there it is about 6 degrees. The ground keeps the exact case only: a
+// wider one changes how a car lying on its side slides.
+constexpr double kFlatOnSolid = 0.1;
+constexpr double kFlatOnGround = 1e-9;
+
 int checked_steps_per_tick(int steps) {
     if (steps < 1) {
         throw Error("mujoco_steps_per_tick must be at least 1, not " + std::to_string(steps));
@@ -69,7 +76,8 @@ Simulator::Simulator(const SimulatorSetup& setup)
       mode_(parse_mode_config(setup.modes_toml, setup.mode)),
       steps_per_tick_(checked_steps_per_tick(setup.mujoco_steps_per_tick)),
       model_(setup.urdf, vehicle_,
-             static_cast<double>(kPhysicsDtS) / static_cast<double>(steps_per_tick_)),
+             static_cast<double>(kPhysicsDtS) / static_cast<double>(steps_per_tick_),
+             setup.scene),
       data_(mj_makeData(&model_.mujoco())),
       wind_(parse_wind_config(setup.scenarios_toml, setup.wind), setup.seed),
       tank_(mode_) {
@@ -143,13 +151,17 @@ void Simulator::reset(const Pose& pose) {
     check_health();
 }
 
-void Simulator::step(const Controls& controls) {
+void Simulator::step(const Controls& controls,
+                     const std::function<void()>& after_mujoco_step) {
     const double pedal = clamped_input(controls.pedal, "pedal");
     const double steer = clamped_input(controls.steer, "steer");
     wind_.step(kPhysicsDtS);
     const float dt_s = kPhysicsDtS / static_cast<float>(steps_per_tick_);
     for (int i = 0; i < steps_per_tick_; ++i) {
         advance(controls.throttles, pedal, steer, dt_s);
+        if (after_mujoco_step) {
+            after_mujoco_step();
+        }
     }
 }
 
@@ -292,10 +304,11 @@ Vec3 Simulator::tyre_roll_correction() const {
             const bool tyre_first = contact.geom[0] == wheel.tyre_geom;
             const bool tyre_second = contact.geom[1] == wheel.tyre_geom;
             const int other = tyre_first ? contact.geom[1] : contact.geom[0];
-            if ((!tyre_first && !tyre_second) || other != ids.ground_geom) {
+            const bool fixed = model_.mujoco().geom_bodyid[other] == 0;
+            if ((!tyre_first && !tyre_second) || !fixed) {
                 continue;
             }
-            const Vec3 sideways_n = sideways_force(i, wheel, tyre_second ? 1.0 : -1.0);
+            const Vec3 sideways_n = sideways_grip(i, wheel, tyre_second ? 1.0 : -1.0);
             double height_m = 0.0;
             for (std::size_t k = 0; k < 3; ++k) {
                 height_m += up[k] * (contact.pos[k] - centre[k]);
@@ -310,21 +323,31 @@ Vec3 Simulator::tyre_roll_correction() const {
     return torque;
 }
 
-// The part of a contact's force on the tyre that lies along its axle, flat on the ground.
-// MuJoCo reports the force on the second geom, in the contact's own frame.
-Vec3 Simulator::sideways_force(int contact_index, const WheelIds& wheel, double sign) const {
+// The part of a contact's friction on the tyre that lies along its axle, flat on the
+// surface touched. The push straight out of the surface is not grip: on a wall it can lie
+// along the axle. MuJoCo reports the force on the second geom, in the contact's own frame,
+// whose first axis is the surface normal.
+Vec3 Simulator::sideways_grip(int contact_index, const WheelIds& wheel, double sign) const {
+    const mjtNum* normal = data_->contact[contact_index].frame;
     const mjtNum* axes = data_->xmat + 9 * wheel.body;
-    const double length = std::hypot(axes[1], axes[4]);
-    if (length < 1e-9) {
-        return {};  // the wheel lies flat, so it has no sideways direction on the ground
+    Vec3 axle = {axes[1], axes[4], axes[7]};
+    const double out = axle[0] * normal[0] + axle[1] * normal[1] + axle[2] * normal[2];
+    for (std::size_t k = 0; k < 3; ++k) {
+        axle[k] -= out * normal[k];
     }
-    const Vec3 axle = {axes[1] / length, axes[4] / length, 0.0};
+    const double length = std::hypot(axle[0], axle[1], axle[2]);
+    const bool on_ground = data_->contact[contact_index].geom[0] == model_.ids().ground_geom ||
+                           data_->contact[contact_index].geom[1] == model_.ids().ground_geom;
+    if (length < (on_ground ? kFlatOnGround : kFlatOnSolid)) {
+        return {};
+    }
     const Vec3 force_n = contact_force(contact_index);
     double along_n = 0.0;
     for (std::size_t k = 0; k < 3; ++k) {
+        axle[k] /= length;
         along_n += sign * force_n[k] * axle[k];
     }
-    return {axle[0] * along_n, axle[1] * along_n, 0.0};
+    return {axle[0] * along_n, axle[1] * along_n, axle[2] * along_n};
 }
 
 // MuJoCo reports it in the contact's own frame.

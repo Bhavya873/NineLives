@@ -1,10 +1,11 @@
-// One car on flat ground: MuJoCo does the rigid bodies, this class applies the game's
+// One car on flat ground, with any fixed solids its setup adds: MuJoCo does the rigid bodies, this class applies the game's
 // rules each step in the order of crates/nl-sim/src/world.rs `step_car`. Every vector and
 // quaternion here is in the repo's axes (+X forward, +Y up, +Z right).
 #pragma once
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,7 @@ struct SimulatorSetup {
     // MuJoCo steps in each 1/120 s tick, at least 1. More show how far an answer depends
     // on the step size.
     int mujoco_steps_per_tick = 1;
+    Scene scene{};
 };
 
 struct Controls {
@@ -97,8 +99,9 @@ public:
     // from the beginning. A wind direction set by the caller stays.
     void reset();
     void reset(const Pose& pose);
-    // One physics tick of 1/120 s. Throws if the simulation diverges.
-    void step(const Controls& controls);
+    // One physics tick of 1/120 s. Throws if the simulation diverges. `after_mujoco_step`,
+    // if given, sees the car after each of the tick's MuJoCo steps.
+    void step(const Controls& controls, const std::function<void()>& after_mujoco_step = {});
 
     Pose pose() const;
     CarState car_state() const;
@@ -130,7 +133,7 @@ private:
     void drive(double pedal, double steer, float dt_s);
     void apply_body_forces();
     Vec3 tyre_roll_correction() const;
-    Vec3 sideways_force(int contact_index, const WheelIds& wheel, double sign) const;
+    Vec3 sideways_grip(int contact_index, const WheelIds& wheel, double sign) const;
     // The force of a contact on its second geom, in the world frame (MuJoCo axes).
     Vec3 contact_force(int contact_index) const;
     CarPart car_part(int geom) const;

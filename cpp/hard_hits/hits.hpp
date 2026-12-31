@@ -1,0 +1,127 @@
+// The fixed list of hard hits and the rules each must pass. docs/research/hard-hits.md says
+// why; the rules were committed before the first results. Every vector is in the repo's
+// axes (+X forward, +Y up, +Z right). Each obstacle starts at x = 0 and the car comes
+// along +X.
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "ninelives/scene.hpp"
+
+namespace hard_hits {
+
+using ninelives::Solid;
+using ninelives::Vec3;
+
+// ---------------------------------------------------------------------------------------
+// Pass rules.
+
+// What a step of free fall changes the energy by: m g^2 dt^2 / 2.
+inline constexpr double kFreeFallStepJ = 0.5 * 1800.0 * 9.81 * 9.81 / (120.0 * 120.0);
+// A gain under this share of the arriving kinetic energy changes a speed by under 0.05%.
+inline constexpr double kEnergyShare = 1e-3;
+// What gravity changes a speed by in one tick.
+inline constexpr double kSpeedToleranceMS = 9.81 / 120.0;
+
+double energy_allowance_j(double start_kinetic_j);
+
+// What one hit did. Every number is the largest seen.
+struct Outcome {
+    // The push of the obstacles on the car in one MuJoCo step.
+    double peak_force_n = 0.0;
+    // The push of everything but gravity, averaged over a tick, from the momentum change.
+    double peak_tick_force_n = 0.0;
+    // How deep a car geom was inside an obstacle.
+    double overlap_m = 0.0;
+    // Energy above the start, after taking away the tyre roll correction's work.
+    double energy_gain_j = 0.0;
+    double energy_allowance_j = 0.0;
+    double correction_work_j = 0.0;
+    // Speed into the surfaces met, before the hit.
+    double approach_m_s = 0.0;
+    // Speed of the centre of mass away from those surfaces.
+    double rebound_m_s = 0.0;
+    // Upward speed of the centre of mass.
+    double lift_m_s = 0.0;
+    bool passed_through = false;
+    // Why MuJoCo stopped, if it did.
+    std::string error;
+
+    bool gained_energy() const { return energy_gain_j > energy_allowance_j; }
+    bool threw_back() const { return rebound_m_s > approach_m_s + kSpeedToleranceMS; }
+    bool flung_up() const { return lift_m_s > approach_m_s + kSpeedToleranceMS; }
+    bool passes() const {
+        return error.empty() && !passed_through && !gained_energy() && !threw_back() &&
+               !flung_up();
+    }
+};
+
+// ---------------------------------------------------------------------------------------
+// Obstacles.
+
+// Which solids an obstacle is made of: as a course would build it (boxes for walls and
+// tables, convex pieces for slopes), or the other way round.
+enum class Form { built, swapped };
+
+struct Obstacle {
+    std::string name;
+    std::vector<Solid> built;
+    // The same surfaces from the other kind of solid. A twisted kicker has only pieces.
+    std::vector<Solid> swapped;
+    // Normals of the sloped surfaces the car can climb on to after it first touches.
+    std::vector<Vec3> slope_normals;
+    // A wall's far face: no part of the car may get beyond this x.
+    std::optional<double> far_face_x_m;
+
+    const std::vector<Solid>& solids(Form form) const {
+        return form == Form::built ? built : swapped;
+    }
+};
+
+// A side profile: (distance along, height) points.
+using Profile = std::vector<std::array<double, 2>>;
+
+// The game's curved ramp (crates/nl-sim/src/course_build.rs `ramp_profile`): straight
+// segments, each steeper than the last, ending at `lip_angle_deg`.
+Profile curved_profile(double length_m, double lip_angle_deg);
+// One convex piece under each segment of the profile, from z_min_m to z_max_m.
+std::vector<Solid> slope_pieces(const Profile& profile, double z_min_m, double z_max_m);
+// The same top faces as tilted boxes.
+std::vector<Solid> slope_boxes(const Profile& profile, double z_min_m, double z_max_m);
+// A twisted surface that is flat ground along z = 0 and follows the profile along
+// z = width_m: two triangular prisms for each segment, so each face is flat.
+std::vector<Solid> kicker_prisms(const Profile& profile, double width_m);
+
+std::vector<Obstacle> obstacles();
+
+// ---------------------------------------------------------------------------------------
+// Hits.
+
+struct Attitude {
+    std::string name;
+    double yaw_deg = 0.0;
+    // Positive lifts the nose.
+    double pitch_deg = 0.0;
+    double roll_deg = 0.0;
+    // Where the car's centre of mass crosses the obstacle, sideways.
+    double lateral_m = 0.0;
+    // Height of the centre of mass. Without one the car skims the ground.
+    std::optional<double> height_m;
+};
+
+struct Hit {
+    Obstacle obstacle;
+    Attitude attitude;
+    double speed_m_s;
+};
+
+inline constexpr std::array<double, 4> kSpeedsMS = {10.0, 30.0, 60.0, 100.0};
+// Each hit starts from this many places within one tick's travel, because where the steps
+// land decides how deep a fast car first goes.
+inline constexpr int kStartOffsets = 5;
+
+std::vector<Hit> hits();
+
+}  // namespace hard_hits

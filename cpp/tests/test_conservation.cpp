@@ -7,18 +7,21 @@
 #include <string>
 
 #include "check.hpp"
+#include "energy.hpp"
 
 namespace {
 
 using check::lift;
 using check::no_air;
 using check::step_for;
+using energy::compression_m;
+using energy::correction_work_j;
+using energy::Probe;
+using energy::State;
 using ninelives::Controls;
-using ninelives::DataPtr;
 using ninelives::Pose;
 using ninelives::Simulator;
 using ninelives::Vec3;
-using ninelives::kWheelCount;
 
 constexpr double kDt = 1.0 / 120.0;
 constexpr double kGravity = 9.81;
@@ -39,45 +42,6 @@ public:
 
 private:
     std::string failed_;
-};
-
-// The car's momentum and energy now, in the repo's world axes. mj_step leaves the derived
-// quantities one step old, so they are worked out again on a copy of the state.
-struct State {
-    Vec3 momentum_n_s;
-    // About the car's centre of mass.
-    Vec3 angular_momentum_n_m_s;
-    // Gravity and motion; MuJoCo does not know the springs, which are actuators.
-    double energy_j;
-};
-
-class Probe {
-public:
-    explicit Probe(const Simulator& sim)
-        : sim_(sim), copy_(mj_makeData(&sim.model().mujoco())) {
-        check::that(copy_ != nullptr, "MuJoCo could not allocate the probe's state");
-    }
-
-    State measure() {
-        const mjModel& model = sim_.model().mujoco();
-        const int chassis = sim_.model().ids().chassis_body;
-        mj_copyData(copy_.get(), &model, &sim_.mujoco_data());
-        mj_forward(&model, copy_.get());
-        mj_subtreeVel(&model, copy_.get());
-        mj_energyPos(&model, copy_.get());
-        mj_energyVel(&model, copy_.get());
-        const mjtNum* velocity = copy_->subtree_linvel + 3 * chassis;
-        const mjtNum* spin = copy_->subtree_angmom + 3 * chassis;
-        const double mass_kg = model.body_subtreemass[chassis];
-        return {ninelives::to_repo(
-                    {mass_kg * velocity[0], mass_kg * velocity[1], mass_kg * velocity[2]}),
-                ninelives::to_repo({spin[0], spin[1], spin[2]}),
-                copy_->energy[0] + copy_->energy[1]};
-    }
-
-private:
-    const Simulator& sim_;
-    DataPtr copy_;
 };
 
 double distance(const Vec3& a, const Vec3& b) {
@@ -218,37 +182,6 @@ void a_yaw_burst_gives_its_angular_impulse(const std::string& repo) {
 // motion energy plus the four springs'. Dampers, friction and contacts only take energy
 // away; the one outside torque is the tyre roll correction, whose work is counted.
 
-// vehicle.toml: springs of 50 * 1800 N/m, a bump stop of 300 * 1800 N/m past 0.14 m, and
-// a 40 kN cap, reached at (40000 + 540000 * 0.14) / 630000 = 0.1835 m.
-double spring_energy_j(double compression_m) {
-    constexpr double kSpring = 90'000.0;
-    constexpr double kBump = 540'000.0;
-    constexpr double kBumpStartM = 0.14;
-    constexpr double kMaxForceN = 40'000.0;
-    constexpr double kCappedAtM = (kMaxForceN + kBump * kBumpStartM) / (kSpring + kBump);
-    const double q = std::clamp(compression_m, 0.0, kCappedAtM);
-    const double on_bump = std::max(q - kBumpStartM, 0.0);
-    return 0.5 * kSpring * q * q + 0.5 * kBump * on_bump * on_bump +
-           kMaxForceN * std::max(compression_m - kCappedAtM, 0.0);
-}
-
-double compression_m(const Simulator& sim, std::size_t wheel) {
-    return sim.mujoco_data().qpos[sim.model().ids().wheels[wheel].suspension_qpos];
-}
-
-// With no air, the only torque applied to the chassis is the tyre roll correction.
-double correction_work_j(const Simulator& sim, const Vec3& spin_before_rad_s) {
-    const mjtNum* applied =
-        sim.mujoco_data().xfrc_applied + 6 * sim.model().ids().chassis_body + 3;
-    const Vec3 torque = ninelives::to_repo({applied[0], applied[1], applied[2]});
-    const Vec3 spin_after_rad_s = sim.pose().angular_velocity_rad_s;
-    double work_j = 0.0;
-    for (std::size_t i = 0; i < 3; ++i) {
-        work_j += torque[i] * 0.5 * (spin_before_rad_s[i] + spin_after_rad_s[i]) * kDt;
-    }
-    return work_j;
-}
-
 // How far a total climbed above where it started, and above the lowest it had been.
 class Climb {
 public:
@@ -298,13 +231,7 @@ void energy_never_grows(const std::string& repo, const Release& release) {
     Simulator sim(no_air(repo));
     sim.reset(release.pose);
     Probe probe(sim);
-    const auto total_j = [&] {
-        double energy_j = probe.measure().energy_j;
-        for (std::size_t wheel = 0; wheel < kWheelCount; ++wheel) {
-            energy_j += spring_energy_j(compression_m(sim, wheel));
-        }
-        return energy_j;
-    };
+    const auto total_j = [&] { return probe.measure().energy_j + energy::springs_j(sim); };
     const double start_j = total_j();
     Climb total(start_j);
     // The total less the correction's work: what the car would hold without that help.
@@ -313,7 +240,7 @@ void energy_never_grows(const std::string& repo, const Release& release) {
     for (int step = 0; step < 360; ++step) {
         const Vec3 spin = sim.pose().angular_velocity_rad_s;
         sim.step({});
-        work_j += correction_work_j(sim, spin);
+        work_j += correction_work_j(sim, spin, kDt);
         const double energy_j = total_j();
         total.add(energy_j);
         balance.add(energy_j - work_j);

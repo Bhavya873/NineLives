@@ -10,6 +10,7 @@
 #include "ninelives/config.hpp"
 #include "ninelives/conventions.hpp"
 #include "ninelives/mujoco_ptr.hpp"
+#include "ninelives/scene.hpp"
 
 namespace ninelives {
 
@@ -51,8 +52,9 @@ inline constexpr std::size_t kArenaBytes = 1U << 20U;
 class CarModel {
 public:
     // `urdf` is the text of assets/car/car.urdf, generated from the same vehicle config.
-    // `timestep_s` is the length of one MuJoCo step.
-    CarModel(const std::string& urdf, const VehicleConfig& vehicle, double timestep_s);
+    // `timestep_s` is the length of one MuJoCo step. Throws on a solid with no volume.
+    CarModel(const std::string& urdf, const VehicleConfig& vehicle, double timestep_s,
+             const Scene& scene);
     // A separate copy of the compiled model, for another car.
     CarModel(const CarModel& other);
     CarModel& operator=(const CarModel&) = delete;
