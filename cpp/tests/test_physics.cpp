@@ -8,6 +8,8 @@
 
 namespace {
 
+using check::lift;
+using check::no_air;
 using check::step_for;
 using ninelives::Controls;
 using ninelives::Simulator;
@@ -17,21 +19,6 @@ using ninelives::Vec3;
 constexpr double kDt = 1.0 / 120.0;
 constexpr double kGravity = 9.81;
 constexpr double kMassKg = 1800.0;
-
-SimulatorSetup no_air(const std::string& repo) {
-    auto setup = check::repo_setup(repo);
-    setup.vehicle_toml = check::replaced(setup.vehicle_toml, "air_density_kg_m3 = 1.2",
-                                         "air_density_kg_m3 = 0.0");
-    return setup;
-}
-
-Controls lift(float throttle) {
-    Controls controls;
-    for (std::size_t i = 0; i < 4; ++i) {
-        controls.throttles[i] = throttle;
-    }
-    return controls;
-}
 
 void falls_freely(const std::string& repo) {
     Simulator sim(no_air(repo));
