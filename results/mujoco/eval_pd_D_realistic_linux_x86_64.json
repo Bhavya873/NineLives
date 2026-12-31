@@ -1,0 +1,16 @@
+{
+  "commit": "8b611c8",
+  "platform": "Linux-x86_64",
+  "github_run": 53031776765,
+  "note": "car_model.cpp and hits.hpp were taken from 2057195, which GCC needs; they change no arithmetic.",
+  "episodes": [
+    {"seed": 1500000, "success": true, "crash_cause": null, "duration_s": 25.016666412353516, "air_used_kg": 24.345195770263672},
+    {"seed": 1500001, "success": true, "crash_cause": null, "duration_s": 26.28333282470703, "air_used_kg": 0.0},
+    {"seed": 1500002, "success": true, "crash_cause": null, "duration_s": 29.91666603088379, "air_used_kg": 71.82295227050781},
+    {"seed": 1500003, "success": true, "crash_cause": null, "duration_s": 17.549999237060547, "air_used_kg": 0.0},
+    {"seed": 1500004, "success": true, "crash_cause": null, "duration_s": 23.383333206176758, "air_used_kg": 27.820417404174805},
+    {"seed": 1500005, "success": true, "crash_cause": null, "duration_s": 26.983333587646484, "air_used_kg": 0.0},
+    {"seed": 1500006, "success": true, "crash_cause": null, "duration_s": 22.53333282470703, "air_used_kg": 0.0},
+    {"seed": 1500007, "success": true, "crash_cause": null, "duration_s": 22.941667556762695, "air_used_kg": 21.300861358642578}
+  ]
+}
