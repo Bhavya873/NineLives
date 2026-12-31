@@ -292,7 +292,7 @@ No training. Results: `results/control_upgrade/2026-10-27-pd-cma-tune/` (manifes
 | top6 | 94.22% | 88.57% | −0.5 | 6.21 kg |
 | search mean | 94.78% | 89.00% | −0.2 | 6.82 kg |
 
-- top4 per cell (plain, Realistic/Arcade): A 74.5/78.4 → 83.5/88.7, E 88.2/88.7 → 92.2/94.5, F 78.6/87.5 → 89.5/92.6, D 97.8/97.6 → 98.5/99.7; B and C unchanged or up. Arcade hard landings: C 13.5 → 0.0%, D 7.5 → 0.3%, E 10.4 → 0.4%, F 17.2 → 0.1%. Air per save 37.1 → 43.3 kg plain, 45.8 → 53.1 kg randomized; touchdown fall p95 3.41 → 2.78 m/s.
+- top4 per cell (plain, Realistic/Arcade): A 74.5/78.4 → 83.5/88.7, E 88.2/88.7 → 92.2/94.5, F 78.6/87.5 → 89.5/92.6, D 97.8/97.6 → 98.5/99.7; B and C unchanged or up. Arcade hard landings: C 13.5 → 0.0%, D 7.5 → 0.3%, E 10.4 → 0.4%, F 17.2 → 0.1%. Air per save 37.1 → 43.3 kg plain, 45.8 → 53.1 kg randomized; touchdown fall p95 5.13 → 4.28 m/s, the mean of the plain A and B cells. (This line said 3.41 → 2.78, a mean over all 12 plain cells; the C to F cells there counted the drop at the start, in part or in full, as the landing: DECISIONS, 2026-12-30.)
 - Committed `results/eval_pd_*` and `eval_hybrid_*` regenerated (seed 0, 1000 per cell): PD A 76.0/79.2 → 80.7/87.3%, E 89.6/88.7 → 91.1/92.9%, D 97.9/98.5 → 99.0/99.4%. The shipped policy's strong flip-plate test (ignored) passes again with this PD.
 - Next: R3, the Hybrid retrained on this PD.
 

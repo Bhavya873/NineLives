@@ -72,10 +72,12 @@ pub struct EpisodeResult {
     pub air_used_in_saves_kg: f32,
     /// The largest tilt from upright, in degrees.
     pub peak_tilt_deg: f32,
-    /// Spin size just before the car first touched the ground (wheels, body or roof),
-    /// in rad/s; None if it never did.
+    /// Spin size just before the car landed (wheels, body or roof), in rad/s. A car that
+    /// starts in the air lands at its first contact. A car that starts with a driver
+    /// lands at the end of its first flight longer than `events.upset_airborne_s`, so the
+    /// drop it starts with does not count. None if it never landed.
     pub touchdown_spin_rad_s: Option<f32>,
-    /// Fall speed just before that first touch, in m/s.
+    /// Fall speed just before that landing (positive downward), in m/s.
     pub touchdown_fall_m_s: Option<f32>,
     /// How long the episode ran, in seconds.
     pub duration_s: f32,
@@ -110,10 +112,12 @@ struct Tally {
     crash_cause: Option<CrashCause>,
     air_used_in_saves_kg: f32,
     peak_tilt_rad: f32,
-    /// The motion just before the first touch.
+    /// The motion just before the landing (see `EpisodeResult::touchdown_spin_rad_s`).
     touchdown: Option<Touchdown>,
-    /// World time of the first touch, in s.
+    /// World time of the first touch, in s: the settle time and the reward count from it.
     first_touch_s: Option<f32>,
+    /// World time the latest flight began (nothing touching), in s.
+    took_off_s: Option<f32>,
     /// When the current unbroken run of being settled began.
     settled_since_s: Option<f32>,
     /// When the current unbroken run of quiet throttles began.
@@ -162,6 +166,9 @@ pub struct Episode {
     applied_throttles: [f32; NOZZLE_COUNT],
     /// Settled needs a spin below this, in rad/s: the save rule's `save_max_spin_rad_s`.
     settle_max_spin_rad_s: f32,
+    /// A car with a driver must fly longer than this for its next contact to be a
+    /// landing, in s: the vehicle's `upset_airborne_s`.
+    landing_min_flight_s: f32,
     /// Sensor noise on what controllers see (all zero: none), and its generator.
     obs_noise: ObsNoise,
     noise_rng: ChaCha8Rng,
@@ -321,6 +328,7 @@ impl Episode {
             commanded_throttles: [0.0; NOZZLE_COUNT],
             applied_throttles: [0.0; NOZZLE_COUNT],
             settle_max_spin_rad_s: variation.vehicle.events.save_max_spin_rad_s,
+            landing_min_flight_s: variation.vehicle.events.upset_airborne_s,
             obs_noise: variation.obs_noise,
             noise_rng: noise_rng(seed),
         }
@@ -572,14 +580,34 @@ impl Episode {
         Some((settled_since_s - first_touch_s).max(0.0))
     }
 
-    /// The first time anything touches the ground, keeps the spin and fall speed from
-    /// `before` this step (after it, the ground has already stopped the car).
+    /// Notes flights and contacts. On the contact that is the landing, keeps the spin and
+    /// fall speed from `before` this step (after it, the ground has already stopped the
+    /// car).
     fn track_touchdown(&mut self, before: &CarState) {
+        let was_touching = self.touching;
         self.touching = self.state.wheels_down() > 0 || self.world.chassis_touching();
-        if self.touching && self.tally.touchdown.is_none() {
-            self.tally.touchdown = Some(Touchdown::of(before));
-            self.tally.first_touch_s = Some(self.world.time_s() as f32);
+        let now_s = self.world.time_s() as f32;
+        if was_touching && !self.touching {
+            self.tally.took_off_s = Some(now_s);
         }
+        if was_touching || !self.touching {
+            return;
+        }
+        self.tally.first_touch_s.get_or_insert(now_s);
+        if self.tally.touchdown.is_none() && self.contact_is_landing(now_s) {
+            self.tally.touchdown = Some(Touchdown::of(before));
+        }
+    }
+
+    /// Whether a contact beginning at `now_s` is a landing. A driven car starts on or
+    /// just above its wheels, so it has to have flown first; the minimum flight leaves
+    /// out the start drop's rebounds and a wheel flickering off a flip plate.
+    fn contact_is_landing(&self, now_s: f32) -> bool {
+        self.stage.starts_in_air
+            || self
+                .tally
+                .took_off_s
+                .is_some_and(|took_off_s| now_s - took_off_s > self.landing_min_flight_s)
     }
 
     /// PLAN §3.3: starts or breaks the run of being settled: four wheels down, spin
