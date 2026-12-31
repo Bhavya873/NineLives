@@ -422,7 +422,8 @@ void smaller_steps_settle(const std::string& repo) {
     settles("spin drift", &Answers::spin_drift, 0.5 * (kDt / 4.0) * 8.0);
     // Where a step lands can miss the bottom of the bounce by v h.
     settles("peak compression (m)", &Answers::peak_compression_m, kDropSpeedMS * kDt / 4.0);
-    // Rest is a balance of forces, which no step changes; the limit is the rest tests' own.
+    // The springs' compression at rest does not depend on the step; the soft tyre contact's
+    // sink does, a little (docs/EXPERIMENTS.md). The limit is the rest tests' own.
     settles("rest height (m)", &Answers::rest_height_m, 1e-4);
     errors.require();
 }
@@ -436,16 +437,18 @@ void the_step_option_keeps_the_tick(const std::string& repo) {
     setup.mujoco_steps_per_tick = 4;
     Simulator sim(setup);
     Simulator copy(sim);
+    Errors errors;
     for (Simulator* car : {&sim, &copy}) {
         car->reset({.position_m = {0.0, 100.0, 0.0}});
         step_for(*car, 120, lift(1.0F));
-        check::near(car->time_s(), 1.0, 1e-6, "time after 120 ticks");
+        errors.add("time after 120 ticks (s)", car->time_s() - 1.0, 1e-6);
     }
     check::that(sim.qpos() == copy.qpos(), "a copy steps differently");
     // The valve lag follows the step: 480 steps of 1/480 s.
     const double r = std::exp(-kDt / 4.0 / 0.03);
-    check::near(sim.tank().air_used_kg(), 80.0 * kDt / 4.0 * (480.0 - r / (1.0 - r)), 0.01,
-                "air used in 1 s");
+    const double expected_kg = 80.0 * kDt / 4.0 * (480.0 - r / (1.0 - r));
+    errors.add("air used in 1 s (kg)", sim.tank().air_used_kg() - expected_kg, 0.01);
+    errors.require();
 }
 
 }  // namespace
