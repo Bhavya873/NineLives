@@ -70,10 +70,24 @@ struct Sensors {
     std::array<double, kWheelCount> suspension_m_s;
 };
 
+// A point where the body or roof box touches the ground.
+struct BodyContact {
+    Vec3 position_m{};
+    // Negative when the surfaces overlap.
+    double distance_m = 0.0;
+    bool roof = false;
+};
+
+// Most contact points `Simulator::body_contacts` can report.
+inline constexpr std::size_t kMaxBodyContacts = 16;
+
 class Simulator {
 public:
     // The car starts level, wheels just touching the ground, at rest, with a full tank.
     explicit Simulator(const SimulatorSetup& setup);
+    // A new car like `other`, at the start: it copies the compiled model and shares nothing.
+    Simulator(const Simulator& other);
+    Simulator& operator=(const Simulator&) = delete;
 
     // Back to the start, or to `pose`, with valves shut, a full tank and the seed's gusts
     // from the beginning. A wind direction set by the caller stays.
@@ -85,6 +99,9 @@ public:
     Pose pose() const;
     CarState car_state() const;
     Sensors sensors() const;
+    // Fills `contacts` from the start and returns how many there are; the rest are zeroed.
+    // Throws if there are more than fit.
+    std::size_t body_contacts(std::array<BodyContact, kMaxBodyContacts>& contacts) const;
     double time_s() const { return data_->time; }
     float steering_angle_rad() const { return steering_angle_rad_; }
     const Valves& valves() const { return valves_; }

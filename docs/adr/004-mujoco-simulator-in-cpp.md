@@ -39,8 +39,16 @@ Measured on 2026-12-30 on flat ground, realistic mode, from rest, with one-off s
 - **Body contacts** use MuJoCo's default friction (1), Rapier's average of 0.5 and 1. The underside chamfer is two boxes in the URDF, a hull in Rapier.
 - **Wind gusts** come from a different random generator, so a seed gives other gusts.
 
+## Training and eval
+Added 2026-12-30: a C++ batch steps many cars, and the Rust rules judge them from each car's state (`../TECHNICAL.md` §7.1). Observations, rewards, events and episode rules are not written twice. In training and eval the thruster interlock applies and PD gets the landing view and valve state, as on Rapier.
+
+- **Why hand the state to Rust:** a second copy of the rules in C++ would drift, and a difference in scores could not be blamed on physics.
+- **Cost:** every physics step crosses Python twice, and the Rust `World` still holds Rapier for its ground queries. Removing Rapier must replace those.
+- **Stage A, seeds 0 to 999, realistic** (`results/mujoco/`): PD 72.8% and the shipped Hybrid 72.0%, against 82.6% and 83.0% on Rapier (`results/widening_2026-11/widened/`). Crashes from hard impacts roughly double (261 against 126 for PD). The cause has not been investigated.
+- **Starting drops** are Rapier's: the same pose and velocity. A car that starts moving does so with its wheels not spinning.
+
 ## Not built
-Hop, Boost, Chaos, the thruster interlock (SPEC §7.4), events, crashes, courses, observations, rewards and training. A policy trained here must not rely on firing while parked, which the game would cut. PD flies here without the landing forecast and valve state, so it uses its plain allocation.
+Hop, Boost, Chaos, courses, wind in the batch, domain randomization, stages C to F, residual control, Hybrid training and play moments. The single-car `Simulator` still has no interlock, events or observations, and PD flying it (`mujoco_drop`) uses its plain allocation.
 
 ## Consequences
 - Easier: training at scale can build on the C++ core, and scores can be compared across engines.

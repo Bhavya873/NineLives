@@ -178,6 +178,7 @@ class RunCheckpointCallback(BaseCallback):
             stage=stage,
             level=level,
             residual=residual_json(self.config),
+            simulator=self.config.simulator,
         )
 
     def evaluate(self, normalizer: VecNormalize, stages: list[str]) -> float:

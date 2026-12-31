@@ -1,0 +1,93 @@
+// Many cars stepped together on a fixed pool of threads, one mjModel and mjData each, so
+// the threads share nothing and the results do not depend on how many there are. Each
+// step writes every car's state into one row of floats, which the Rust rules read
+// (crates/nl-sim/src/world/external.rs).
+#pragma once
+
+#include <array>
+#include <atomic>
+#include <cstddef>
+#include <exception>
+#include <memory>
+#include <mutex>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "ninelives/simulator.hpp"
+#include "ninelives/thread_pool.hpp"
+
+namespace ninelives {
+
+// Each field of a car's row and its width, in order. Python checks it against Rust's
+// `ROW_FIELDS`.
+inline constexpr std::array<std::pair<std::string_view, std::size_t>, 14> kRowFields{{
+    {"position_m", 3},
+    {"rotation_xyzw", 4},
+    {"linear_velocity_m_s", 3},
+    {"angular_velocity_rad_s", 3},
+    {"linear_velocity_before_step_m_s", 3},
+    {"angular_velocity_before_step_rad_s", 3},
+    {"wheel_contact", kWheelCount},
+    {"suspension_m", kWheelCount},
+    {"valve_openings", kNozzleCount},
+    {"air_kg", 1},
+    {"air_used_kg", 1},
+    {"tank_idle_s", 1},
+    {"contact_count", 1},
+    {"contacts", kMaxBodyContacts * 5},  // position, distance, on the roof
+}};
+
+inline constexpr std::size_t kRowLength = [] {
+    std::size_t total = 0;
+    for (const auto& field : kRowFields) {
+        total += field.second;
+    }
+    return total;
+}();
+
+class Batch {
+public:
+    // `cars` cars at the start of `Simulator`, stepped on `threads` threads (never more
+    // than there are cars).
+    Batch(const SimulatorSetup& setup, std::size_t cars, std::size_t threads);
+
+    std::size_t cars() const { return cars_.size(); }
+    std::size_t threads() const { return pool_.blocks(); }
+    // Resets one car at `pose` with `air_kg` in its tank.
+    void place(std::size_t car, const Pose& pose, float air_kg);
+    // One physics step of the cars marked in `active`, with `throttles` (cars x nozzles).
+    // Writes `rows` (cars x kRowLength); the others' rows are zero. If a car fails, the
+    // rest still step and the first failure by car number is thrown.
+    void step(std::span<const float> throttles, std::span<const bool> active,
+              std::span<float> rows);
+    const Simulator& car(std::size_t index) const { return *cars_.at(index); }
+
+private:
+    struct Job {
+        std::span<const float> throttles;
+        std::span<const bool> active;
+        std::span<float> rows;
+    };
+
+    struct Failure {
+        std::size_t car = 0;
+        std::exception_ptr error;
+    };
+
+    static void step_block(void* batch, std::size_t block) noexcept;
+    void step_car(std::size_t car);
+
+    std::vector<std::unique_ptr<Simulator>> cars_;
+    ThreadPool pool_;
+    // The first car of the next chunk a thread takes.
+    std::atomic<std::size_t> next_car_{0};
+    std::size_t chunk_ = 1;
+    // One slot per thread, so threads never share one: its lowest failed car and why.
+    std::vector<Failure> errors_;
+    Job job_{};
+    std::mutex mutex_;
+};
+
+}  // namespace ninelives

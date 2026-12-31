@@ -20,7 +20,8 @@ use crate::randomization::EpisodeVariation;
 use crate::reward::{RewardConfig, RewardTerms, StepSummary, reward_terms};
 use crate::scenarios::{ScenariosConfig, Stage};
 use crate::vehicle_config::VehicleConfig;
-use crate::world::PlaceCarError;
+use crate::world::external::PhysicsSample;
+use crate::world::{PlaceCarError, World};
 
 /// The ChaCha8 stream of the episode seed that picks the episode's stage from the mix.
 const STAGE_PICK_RNG_STREAM: u64 = 8;
@@ -100,6 +101,14 @@ struct StepEvents {
     crashed: bool,
     succeeded: bool,
     hard_landings: u32,
+}
+
+/// The episode's counters as a control step began, which its reward is measured from.
+#[derive(Debug, Clone, Copy)]
+pub struct ControlStart {
+    saves: u32,
+    hard_landings: u32,
+    air_used_kg: f32,
 }
 
 /// A running training environment. Call `reset` before the first `step`.
@@ -232,6 +241,11 @@ impl TrainingEnv {
         self.step_throttles(throttles_from_action(action))
     }
 
+    /// The running episode's world, e.g. to place another engine's car where it starts.
+    pub fn world(&self) -> Option<&World> {
+        self.episode.as_ref().map(Episode::world)
+    }
+
     /// The noisy car state and the observation a controller saw at the latest `reset`
     /// or `step` (the observation is the one that call returned).
     pub fn controller_view(&self) -> (CarState, Observation) {
@@ -253,25 +267,77 @@ impl TrainingEnv {
     /// One control step with `throttles` (each in 0..1) given directly, e.g. PD's
     /// throttles plus a policy's residual. Returns None like `step`.
     pub fn step_throttles(&mut self, throttles: [f32; NOZZLE_COUNT]) -> Option<StepOutcome> {
-        let mut episode = self.episode.take()?;
-        if episode.status() != EpisodeStatus::Running {
-            self.episode = Some(episode);
-            return None;
+        let start = self.begin_control_step()?;
+        loop {
+            self.episode.as_mut()?.step(throttles);
+            if self.after_physics_step() {
+                break;
+            }
         }
-        let saves_before = episode.saves();
-        let hard_landings_before = episode.hard_landings();
-        let air_before_kg = episode.world().air_used_kg();
-        self.run_to_next_control_step(&mut episode, throttles);
+        self.finish_control_step(start, throttles)
+    }
+
+    /// The first part of a control step: None with no running episode. Then run physics
+    /// steps (for a car another engine moves, `begin_external_step` and
+    /// `finish_external_step`) until one reports the control step done, and close it with
+    /// `finish_control_step`.
+    pub fn begin_control_step(&self) -> Option<ControlStart> {
+        let episode = self.episode.as_ref()?;
+        (episode.status() == EpisodeStatus::Running).then(|| ControlStart {
+            saves: episode.saves(),
+            hard_landings: episode.hard_landings(),
+            air_used_kg: episode.world().air_used_kg(),
+        })
+    }
+
+    /// `Episode::begin_external_step` with the controller's `throttles`.
+    pub fn begin_external_step(
+        &mut self,
+        throttles: [f32; NOZZLE_COUNT],
+    ) -> Option<[f32; NOZZLE_COUNT]> {
+        self.episode.as_mut()?.begin_external_step(throttles)
+    }
+
+    /// Takes the state the other engine reached. True once the control step is done.
+    pub fn finish_external_step(&mut self, sample: &PhysicsSample) -> bool {
+        if let Some(episode) = self.episode.as_mut() {
+            episode.finish_external_step(sample);
+        }
+        self.after_physics_step()
+    }
+
+    /// Counts flight time, and says whether this physics step ended the control step
+    /// (SPEC §7.1: two of them, or fewer if the episode ends).
+    fn after_physics_step(&mut self) -> bool {
+        let Some(episode) = self.episode.as_ref() else {
+            return true;
+        };
+        // How long nothing (wheels, body or roof) has touched anything.
+        if episode.anything_touching() {
+            self.flying_s = 0.0;
+        } else {
+            self.flying_s += PHYSICS_DT_S;
+        }
+        episode.status() != EpisodeStatus::Running || episode.world().is_control_step()
+    }
+
+    /// The outcome of the control step that began with `start`, flown with `throttles`.
+    pub fn finish_control_step(
+        &mut self,
+        start: ControlStart,
+        throttles: [f32; NOZZLE_COUNT],
+    ) -> Option<StepOutcome> {
+        let mut episode = self.episode.take()?;
         self.control_steps += 1;
         let status = episode.status();
         let crashed = matches!(status, EpisodeStatus::Crashed(_));
         let step_events = StepEvents {
-            saved: episode.saves() > saves_before,
+            saved: episode.saves() > start.saves,
             crashed,
             succeeded: status == EpisodeStatus::Succeeded,
-            hard_landings: episode.hard_landings() - hard_landings_before,
+            hard_landings: episode.hard_landings() - start.hard_landings,
         };
-        let air_used_kg = episode.world().air_used_kg() - air_before_kg;
+        let air_used_kg = episode.world().air_used_kg() - start.air_used_kg;
         let summary = self.summarise(&episode, throttles, air_used_kg, step_events);
         self.previous_throttles = throttles;
         self.view = episode.controller_view();
@@ -292,19 +358,6 @@ impl TrainingEnv {
         Some(outcome)
     }
 
-    /// Runs physics steps until the next control step (SPEC §7.1: two of them), or until
-    /// the episode ends.
-    fn run_to_next_control_step(&mut self, episode: &mut Episode, throttles: [f32; NOZZLE_COUNT]) {
-        loop {
-            episode.step(throttles);
-            self.track_flight(episode);
-            let ended = episode.status() != EpisodeStatus::Running;
-            if ended || episode.world().is_control_step() {
-                break;
-            }
-        }
-    }
-
     /// A new episode of `stage` at `level` from `seed`, with a randomized car and world
     /// (SPEC §9.8) when `randomize` is on.
     fn start_episode(&self, stage: Stage, level: u32, seed: u64) -> Result<Episode, PlaceCarError> {
@@ -315,15 +368,6 @@ impl TrainingEnv {
         let variation =
             EpisodeVariation::for_seed(randomization, &config.vehicle, config.mode, seed);
         Episode::start(&variation, &scenarios, stage, seed)
-    }
-
-    /// Counts flight time: how long nothing (wheels, body or roof) has touched anything.
-    fn track_flight(&mut self, episode: &Episode) {
-        if episode.anything_touching() {
-            self.flying_s = 0.0;
-        } else {
-            self.flying_s += PHYSICS_DT_S;
-        }
     }
 
     /// The numbers the reward needs for this control step.
@@ -398,3 +442,7 @@ pub fn randomizes_episode(randomize: bool, randomize_share: f32, seed: u64) -> b
     let mut rng = stream_rng(seed, RANDOMIZE_PICK_RNG_STREAM);
     rng.random::<f32>() < randomize_share
 }
+
+#[cfg(test)]
+#[path = "external_tests.rs"]
+mod external_tests;

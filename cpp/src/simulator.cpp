@@ -70,6 +70,19 @@ Simulator::Simulator(const SimulatorSetup& setup)
     reset();
 }
 
+Simulator::Simulator(const Simulator& other)
+    : vehicle_(other.vehicle_),
+      mode_(other.mode_),
+      model_(other.model_),
+      data_(mj_makeData(&model_.mujoco())),
+      wind_(other.wind_),
+      tank_(mode_) {
+    if (!data_) {
+        throw Error("MuJoCo could not allocate the simulation state");
+    }
+    reset();
+}
+
 void Simulator::reset() {
     const double height_m = static_cast<double>(vehicle_.wheels.suspension_rest_length_m) +
                             static_cast<double>(vehicle_.wheels.radius_m);
@@ -382,6 +395,32 @@ Sensors Simulator::sensors() const {
         reading.suspension_m_s[wheel] = data_->sensordata[ids.wheels[wheel].velocity_sensor];
     }
     return reading;
+}
+
+std::size_t Simulator::body_contacts(
+    std::array<BodyContact, kMaxBodyContacts>& contacts) const {
+    const CarIds& ids = model_.ids();
+    const mjModel& model = model_.mujoco();
+    contacts.fill({});
+    std::size_t count = 0;
+    for (int i = 0; i < data_->ncon; ++i) {
+        const mjContact& contact = data_->contact[i];
+        const bool ground_first = contact.geom[0] == ids.ground_geom;
+        if (!ground_first && contact.geom[1] != ids.ground_geom) {
+            continue;
+        }
+        const int other = ground_first ? contact.geom[1] : contact.geom[0];
+        if (model.geom_bodyid[other] != ids.chassis_body) {
+            continue;
+        }
+        if (count == contacts.size()) {
+            throw Error("the body touches the ground at more than " +
+                        std::to_string(contacts.size()) + " points");
+        }
+        contacts[count] = {to_repo(read3(contact.pos)), contact.dist, other == ids.roof_geom};
+        ++count;
+    }
+    return count;
 }
 
 std::vector<double> Simulator::qpos() const {

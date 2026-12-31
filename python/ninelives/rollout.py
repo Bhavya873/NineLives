@@ -14,11 +14,10 @@ import numpy as np
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecNormalize
 
-from ninelives.env import finished_episode
+from ninelives.env import batched_sim, finished_episode
 from ninelives.eval import evaluate
 from ninelives.export import export_policy
 from ninelives.sim_config import load_sim_config
-from ninelives_sim import BatchedSim
 
 
 def checkpoint_policy_json(model: PPO, normalizer: VecNormalize) -> str:
@@ -45,11 +44,12 @@ def evaluate_fixed_seeds(
     stage: str,
     level: int,
     residual: dict[str, object] | None = None,
+    simulator: str = "rapier",
 ) -> list[dict[str, Any]]:
     """One episode per seed first_seed, first_seed + 1, …; their rows in seed order.
     `residual` is the run's `ResidualSettings.as_sim_json()` (None: no residual)."""
     config = load_sim_config(mode, stage, residual=residual)
-    sim = BatchedSim(episodes, config, first_seed)
+    sim = batched_sim(simulator, episodes, config, first_seed)
     sim.set_stage_and_level(stage, level)
     observations = sim.reset(np.arange(first_seed, first_seed + episodes, dtype=np.uint64))
     rows: list[dict[str, Any] | None] = [None] * episodes

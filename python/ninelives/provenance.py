@@ -20,7 +20,7 @@ def git_sha() -> str:
             ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True
         )
         changed = subprocess.run(
-            ["git", "status", "--porcelain", "--", "configs", "crates", "python"],
+            ["git", "status", "--porcelain", "--", "assets", "configs", "cpp", "crates", "python"],
             cwd=REPO_ROOT,
             capture_output=True,
             text=True,

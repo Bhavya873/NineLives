@@ -174,6 +174,7 @@ class RunTracker:
                     self.config.eval_episodes,
                     self.config.eval_seed,
                     policy_json=policy_json,
+                    simulator=self.config.simulator,
                 )
                 write_report(report, results / "eval")
             self.client.log_artifacts(self.run_id, folder)

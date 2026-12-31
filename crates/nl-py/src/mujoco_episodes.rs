@@ -1,0 +1,494 @@
+//! The training and eval rules for a batch of cars that MuJoCo moves (`cpp/`, ADR-004).
+//! Nothing here simulates: Python steps the C++ batch with the throttles from
+//! `begin_physics_step` and hands its rows to `finish_physics_step`, which runs the same
+//! `nl-sim` rules as `BatchedSim` (`world::external`).
+
+use nl_control::eval::summarise;
+use nl_control::{ControlCtx, Controller, ControllerKind, build_controller};
+use nl_sim::conventions::NOZZLE_COUNT;
+use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus};
+use nl_sim::input::InputFrame;
+use nl_sim::randomization::EpisodeVariation;
+use nl_sim::scenarios::{ScenariosConfig, Stage};
+use nl_sim::training::{ControlStart, StageChoice, throttles_from_action};
+use nl_sim::world::World;
+use nl_sim::world::external::{PhysicsSample, ROW_FIELDS, ROW_LEN};
+use numpy::ndarray::Array2;
+use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use rayon::prelude::*;
+use rayon::{ThreadPool, ThreadPoolBuilder};
+
+use crate::batched_sim::{StepReturn, observations_array, seeds_for_reset, step_return, table};
+use crate::config::{SimConfig, parse_sim_config, parse_stage};
+use crate::env_slot::{EnvSlot, NOT_RESET, SlotControl, SlotStep};
+
+/// Where a car starts, as `cpp/` places it: position 3, rotation (x, y, z, w) 4, linear
+/// velocity 3, angular velocity 3 (world frame), air in kg 1.
+const PLACEMENT_LEN: usize = 14;
+
+/// What `begin_physics_step` returns: the throttles (N × 10) and which cars to step (N).
+type Commands<'py> = (Bound<'py, PyArray2<f32>>, Bound<'py, PyArray1<bool>>);
+
+/// What `placements` returns: which cars start afresh (N) and where (N × 14).
+type Placements<'py> = (Bound<'py, PyArray1<bool>>, Bound<'py, PyArray2<f32>>);
+
+/// The layout of the rows `finish_physics_step` reads: each field's name and width.
+#[pyfunction]
+pub fn mujoco_row_fields() -> Vec<(&'static str, usize)> {
+    ROW_FIELDS.to_vec()
+}
+
+/// One training environment and its control step in progress.
+struct TrainingCar {
+    slot: EnvSlot,
+    start: Option<ControlStart>,
+    throttles: [f32; NOZZLE_COUNT],
+    /// The control step still needs physics steps.
+    running: bool,
+    /// Where the car starts, when an episode began since the last `placements`.
+    placement: Option<[f32; PLACEMENT_LEN]>,
+}
+
+impl TrainingCar {
+    fn record_placement(&mut self) -> Result<(), String> {
+        let world = self.slot.env_mut().world().ok_or(NOT_RESET)?;
+        self.placement = Some(placement(world));
+        Ok(())
+    }
+}
+
+/// `BatchedSim`'s environments for cars MuJoCo moves: flat-ground stages, no
+/// randomization.
+#[pyclass(module = "ninelives_sim")]
+pub struct MujocoEpisodes {
+    cars: Vec<TrainingCar>,
+    scenarios: ScenariosConfig,
+    pool: ThreadPool,
+}
+
+#[pymethods]
+impl MujocoEpisodes {
+    /// As `BatchedSim(n_envs, config_json, seed, threads)`, refusing what the MuJoCo
+    /// simulator does not have yet.
+    #[new]
+    fn new(n_envs: usize, config_json: &str, seed: u64, threads: usize) -> PyResult<Self> {
+        if n_envs == 0 || threads == 0 {
+            return Err(refuse("n_envs and threads must each be at least 1"));
+        }
+        let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
+        check_supported(&config)?;
+        if config.residual.is_some() || config.hybrid {
+            return Err(refuse(
+                "residual control and controller \"hybrid\" are not supported in training",
+            ));
+        }
+        let cars = (0..n_envs)
+            .map(|index| TrainingCar {
+                slot: EnvSlot::new(
+                    config.training.clone(),
+                    config.stage,
+                    seed,
+                    index as u64,
+                    SlotControl::Direct,
+                ),
+                start: None,
+                throttles: [0.0; NOZZLE_COUNT],
+                running: false,
+                placement: None,
+            })
+            .collect();
+        Ok(MujocoEpisodes {
+            cars,
+            scenarios: config.training.scenarios,
+            pool: thread_pool(threads)?,
+        })
+    }
+
+    /// As `BatchedSim.reset`. Place the cars (`placements`) before stepping.
+    #[pyo3(signature = (seeds=None))]
+    fn reset<'py>(
+        &mut self,
+        py: Python<'py>,
+        seeds: Option<PyReadonlyArray1<'py, u64>>,
+    ) -> PyResult<Bound<'py, PyArray2<f32>>> {
+        let seeds = seeds_for_reset("MujocoEpisodes", self.cars.len(), seeds)?;
+        let mut observations = Vec::with_capacity(self.cars.len());
+        for (car, seed) in self.cars.iter_mut().zip(seeds) {
+            car.start = None;
+            car.running = false;
+            observations.push(car.slot.reset(seed).map_err(PyValueError::new_err)?);
+            car.record_placement().map_err(PyValueError::new_err)?;
+        }
+        observations_array(py, &observations)
+    }
+
+    /// The cars whose episodes began since the last call, and where each starts.
+    fn placements<'py>(&mut self, py: Python<'py>) -> PyResult<Placements<'py>> {
+        let placements: Vec<_> = self
+            .cars
+            .iter_mut()
+            .map(|car| car.placement.take())
+            .collect();
+        placements_arrays(py, &placements)
+    }
+
+    /// Starts one control step with `actions` (N × 10 in −1..1). Then call
+    /// `begin_physics_step` and `finish_physics_step` while `stepping`, and `finish_step`.
+    fn start_step(&mut self, actions: PyReadonlyArray2<'_, f32>) -> PyResult<()> {
+        let actions = actions.as_array();
+        let expected = (self.cars.len(), NOZZLE_COUNT);
+        if actions.dim() != expected {
+            let problem = format!(
+                "actions must have shape {expected:?}, not {:?}",
+                actions.dim()
+            );
+            return Err(refuse(&problem));
+        }
+        for (car, row) in self.cars.iter_mut().zip(actions.rows()) {
+            let mut action = [0.0; NOZZLE_COUNT];
+            for (value, given) in action.iter_mut().zip(row) {
+                *value = *given;
+            }
+            car.throttles = throttles_from_action(action);
+            car.start = car.slot.env_mut().begin_control_step();
+            if car.start.is_none() {
+                return Err(PyValueError::new_err(NOT_RESET));
+            }
+            car.running = true;
+        }
+        Ok(())
+    }
+
+    /// The throttles for the C++ cars' next physics step, and which cars take it: a car
+    /// whose episode ended on the first one sits out the second.
+    fn begin_physics_step<'py>(&mut self, py: Python<'py>) -> PyResult<Commands<'py>> {
+        let commands: Vec<_> = self
+            .cars
+            .iter_mut()
+            .map(|car| {
+                car.running
+                    .then(|| car.slot.env_mut().begin_external_step(car.throttles))
+                    .flatten()
+            })
+            .collect();
+        commands_arrays(py, &commands)
+    }
+
+    /// Applies the rules to the state the C++ cars reached (N × the row layout).
+    fn finish_physics_step(
+        &mut self,
+        py: Python<'_>,
+        rows: PyReadonlyArray2<'_, f32>,
+    ) -> PyResult<()> {
+        let rows = row_slice(&rows, self.cars.len())?;
+        let (cars, pool) = (&mut self.cars, &self.pool);
+        py.detach(|| {
+            pool.install(|| {
+                cars.par_iter_mut()
+                    .zip(rows.par_chunks_exact(ROW_LEN))
+                    .enumerate()
+                    .filter(|(_, (car, _))| car.running)
+                    .try_for_each(|(index, (car, row))| {
+                        let sample = read_row(index, row)?;
+                        car.running = !car.slot.env_mut().finish_external_step(&sample);
+                        Ok::<(), String>(())
+                    })
+            })
+        })
+        .map_err(PyValueError::new_err)
+    }
+
+    /// True while a car's control step needs another physics step.
+    fn stepping(&self) -> bool {
+        self.cars.iter().any(|car| car.running)
+    }
+
+    /// Ends the control step: what `BatchedSim.step` returns.
+    fn finish_step<'py>(&mut self, py: Python<'py>) -> PyResult<StepReturn<'py>> {
+        let (cars, pool) = (&mut self.cars, &self.pool);
+        let steps: Result<Vec<SlotStep>, String> =
+            py.detach(|| pool.install(|| cars.par_iter_mut().map(finish_car_step).collect()));
+        step_return(py, &steps.map_err(PyValueError::new_err)?)
+    }
+
+    /// As `BatchedSim.reseed`.
+    fn reseed(&mut self, seed: u64) {
+        for (index, car) in self.cars.iter_mut().enumerate() {
+            car.slot.reseed(seed, index as u64);
+        }
+    }
+
+    /// As `BatchedSim.level_count`.
+    fn level_count(&self, stage: &str) -> PyResult<u32> {
+        Ok(self.scenarios.level_count(flat_stage(stage)?))
+    }
+
+    /// As `BatchedSim.set_stage_and_level`.
+    fn set_stage_and_level(&mut self, stage: &str, level: u32) -> PyResult<()> {
+        let stage = flat_stage(stage)?;
+        for car in &mut self.cars {
+            car.slot.set_stage_and_level(stage, level);
+        }
+        Ok(())
+    }
+
+    /// As `BatchedSim.set_stage_mix`.
+    fn set_stage_mix(&mut self, mix: Vec<(String, f32, u32)>) -> PyResult<()> {
+        let choices = mix
+            .into_iter()
+            .map(|(name, weight, level)| {
+                Ok(StageChoice {
+                    stage: flat_stage(&name)?,
+                    weight,
+                    level,
+                })
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        for car in &mut self.cars {
+            car.slot
+                .set_stage_mix(choices.clone())
+                .map_err(|error| refuse(&error))?;
+        }
+        Ok(())
+    }
+}
+
+/// One car's `finish_step`.
+fn finish_car_step(car: &mut TrainingCar) -> Result<SlotStep, String> {
+    if car.running {
+        return Err("MujocoEpisodes: finish_step needs both physics steps first".to_string());
+    }
+    let start = car.start.take().ok_or(NOT_RESET)?;
+    let outcome = car
+        .slot
+        .env_mut()
+        .finish_control_step(start, car.throttles)
+        .ok_or(NOT_RESET)?;
+    let step = car.slot.close_step(outcome)?;
+    if step.terminal_observation.is_some() {
+        car.record_placement()?;
+    }
+    Ok(step)
+}
+
+/// One evaluation episode and the controller flying it.
+struct Flight {
+    episode: Episode,
+    controller: ControllerKind,
+    throttles: [f32; NOZZLE_COUNT],
+}
+
+/// `run_eval` for cars MuJoCo moves: one car per seed, flown to the end of its episode by
+/// the same controllers on the same `ControlCtx`.
+#[pyclass(module = "ninelives_sim")]
+pub struct MujocoEval {
+    flights: Vec<Flight>,
+}
+
+#[pymethods]
+impl MujocoEval {
+    #[new]
+    #[pyo3(signature = (controller, config_json, episodes, first_seed, policy_json=None))]
+    fn new(
+        controller: &str,
+        config_json: &str,
+        episodes: u64,
+        first_seed: u64,
+        policy_json: Option<&str>,
+    ) -> PyResult<Self> {
+        let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
+        check_supported(&config)?;
+        if episodes == 0 || first_seed.checked_add(episodes - 1).is_none() {
+            return Err(refuse(
+                "episodes must be at least 1 and the seeds must fit in u64",
+            ));
+        }
+        let training = &config.training;
+        let prototype = build_controller(
+            controller,
+            &training.vehicle,
+            training.mode,
+            &config.controllers_toml,
+            policy_json,
+        )
+        .map_err(|error| refuse(&error.to_string()))?;
+        let variation = EpisodeVariation::none(&training.vehicle, training.mode);
+        let flights = (first_seed..=first_seed + (episodes - 1))
+            .map(|seed| {
+                let episode = Episode::start(&variation, &training.scenarios, config.stage, seed)
+                    .map_err(|error| refuse(&format!("episode seed {seed}: {error}")))?;
+                let mut controller = prototype.clone();
+                controller.reset(seed);
+                Ok(Flight {
+                    episode,
+                    controller,
+                    throttles: [0.0; NOZZLE_COUNT],
+                })
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        Ok(MujocoEval { flights })
+    }
+
+    /// Where every car starts; place them once, before the first step.
+    fn placements<'py>(&self, py: Python<'py>) -> PyResult<Placements<'py>> {
+        let placements: Vec<_> = self
+            .flights
+            .iter()
+            .map(|flight| Some(placement(flight.episode.world())))
+            .collect();
+        placements_arrays(py, &placements)
+    }
+
+    /// The controllers act (at 60 Hz) and each running episode starts a physics step;
+    /// the cars marked false have finished.
+    fn begin_physics_step<'py>(&mut self, py: Python<'py>) -> PyResult<Commands<'py>> {
+        let flights = &mut self.flights;
+        let commands: Vec<_> =
+            py.detach(|| flights.par_iter_mut().map(begin_flight_step).collect());
+        commands_arrays(py, &commands)
+    }
+
+    /// Applies the rules to the state the C++ cars reached (N × the row layout).
+    fn finish_physics_step(
+        &mut self,
+        py: Python<'_>,
+        rows: PyReadonlyArray2<'_, f32>,
+    ) -> PyResult<()> {
+        let rows = row_slice(&rows, self.flights.len())?;
+        let flights = &mut self.flights;
+        py.detach(|| {
+            flights
+                .par_iter_mut()
+                .zip(rows.par_chunks_exact(ROW_LEN))
+                .enumerate()
+                .filter(|(_, (flight, _))| flight.episode.status() == EpisodeStatus::Running)
+                .try_for_each(|(index, (flight, row))| {
+                    flight.episode.finish_external_step(&read_row(index, row)?);
+                    Ok::<(), String>(())
+                })
+        })
+        .map_err(PyValueError::new_err)
+    }
+
+    /// True while an episode is still running.
+    fn stepping(&self) -> bool {
+        self.flights
+            .iter()
+            .any(|flight| flight.episode.status() == EpisodeStatus::Running)
+    }
+
+    /// The report `run_eval` returns: `{"summary": …, "episodes": […]}`.
+    fn report(&self) -> PyResult<String> {
+        if self.stepping() {
+            return Err(refuse("some episodes are still running"));
+        }
+        let results: Vec<EpisodeResult> = self
+            .flights
+            .iter()
+            .map(|flight| flight.episode.result())
+            .collect();
+        Ok(serde_json::json!({ "summary": summarise(&results), "episodes": results }).to_string())
+    }
+}
+
+/// The controller's turn and the start of one physics step; None once the episode ended.
+fn begin_flight_step(flight: &mut Flight) -> Option<[f32; NOZZLE_COUNT]> {
+    if flight.episode.status() == EpisodeStatus::Running && flight.episode.world().is_control_step()
+    {
+        let ctx = ControlCtx::for_episode(&mut flight.episode, InputFrame::default());
+        flight.throttles = flight.controller.act(&ctx);
+    }
+    flight.episode.begin_external_step(flight.throttles)
+}
+
+fn refuse(problem: &str) -> PyErr {
+    PyValueError::new_err(format!("MuJoCo episodes: {problem}"))
+}
+
+/// What the MuJoCo simulator does not have yet (ADR-004).
+fn check_supported(config: &SimConfig) -> PyResult<()> {
+    if config.training.randomize {
+        return Err(refuse("domain randomization is not supported yet"));
+    }
+    check_flat_stage(config.stage)
+}
+
+fn flat_stage(name: &str) -> PyResult<Stage> {
+    let stage = parse_stage(name).map_err(PyValueError::new_err)?;
+    check_flat_stage(stage)?;
+    Ok(stage)
+}
+
+fn check_flat_stage(stage: Stage) -> PyResult<()> {
+    if matches!(stage, Stage::A | Stage::B) {
+        return Ok(());
+    }
+    Err(refuse(&format!(
+        "only the flat-ground stages A and B are supported, not {stage:?}"
+    )))
+}
+
+fn thread_pool(threads: usize) -> PyResult<ThreadPool> {
+    ThreadPoolBuilder::new()
+        .num_threads(threads)
+        .build()
+        .map_err(|error| refuse(&format!("threads: {error}")))
+}
+
+/// The car of a freshly started episode, as `cpp/` places it.
+fn placement(world: &World) -> [f32; PLACEMENT_LEN] {
+    let pose = world.chassis_pose();
+    let mut values = pose
+        .position_m
+        .into_iter()
+        .chain(pose.rotation_xyzw)
+        .chain(world.linear_velocity_m_s())
+        .chain(world.angular_velocity_rad_s())
+        .chain([world.air_kg()]);
+    std::array::from_fn(|_| values.next().unwrap_or_default())
+}
+
+fn placements_arrays<'py>(
+    py: Python<'py>,
+    placements: &[Option<[f32; PLACEMENT_LEN]>],
+) -> PyResult<Placements<'py>> {
+    let mask: Vec<bool> = placements.iter().map(Option::is_some).collect();
+    let flat: Vec<f32> = placements
+        .iter()
+        .flat_map(|placement| placement.unwrap_or([0.0; PLACEMENT_LEN]))
+        .collect();
+    Ok((
+        mask.into_pyarray(py),
+        table(py, placements.len(), PLACEMENT_LEN, flat)?,
+    ))
+}
+
+fn commands_arrays<'py>(
+    py: Python<'py>,
+    commands: &[Option<[f32; NOZZLE_COUNT]>],
+) -> PyResult<Commands<'py>> {
+    let active: Vec<bool> = commands.iter().map(Option::is_some).collect();
+    let flat = commands
+        .iter()
+        .flat_map(|command| command.unwrap_or([0.0; NOZZLE_COUNT]))
+        .collect();
+    let throttles = Array2::from_shape_vec((commands.len(), NOZZLE_COUNT), flat)
+        .map_err(|error| refuse(&error.to_string()))?;
+    Ok((throttles.into_pyarray(py), active.into_pyarray(py)))
+}
+
+/// The rows as one contiguous slice, checking the shape.
+fn row_slice<'a>(rows: &'a PyReadonlyArray2<'_, f32>, cars: usize) -> PyResult<&'a [f32]> {
+    let shape = rows.as_array().dim();
+    if shape != (cars, ROW_LEN) {
+        let problem = format!("rows must have shape ({cars}, {ROW_LEN}), not {shape:?}");
+        return Err(refuse(&problem));
+    }
+    rows.as_slice().map_err(|error| refuse(&error.to_string()))
+}
+
+fn read_row(car: usize, row: &[f32]) -> Result<PhysicsSample, String> {
+    PhysicsSample::from_row(row).map_err(|error| format!("car {car}: {error}"))
+}

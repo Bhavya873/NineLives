@@ -7,6 +7,8 @@
 
 use rapier3d::prelude::*;
 
+use crate::world::external::ContactPoint;
+
 /// The chassis motion saved just before a physics step.
 #[derive(Debug, Clone, Copy)]
 pub struct MotionBeforeStep {
@@ -75,7 +77,7 @@ pub struct BodyPose {
 
 /// A contact point counts as touching when the shapes are this close or overlapping.
 /// Rapier also keeps "predicted" points a few centimetres apart; those are ignored.
-const TOUCH_DISTANCE_M: f32 = 0.005;
+pub(crate) const TOUCH_DISTANCE_M: f32 = 0.005;
 
 /// Looks at every touching contact point of the body and roof colliders after a step.
 /// Other bodies are treated as still (true for the ground and course pieces).
@@ -95,14 +97,43 @@ pub fn read_body_contacts(
                 contacts.roof_touching = true;
             }
             for point in points {
-                if !is_roof && is_scrape(&point, scrape, body) {
-                    let fastest = contacts.scrape_speed_m_s.unwrap_or(0.0);
-                    contacts.scrape_speed_m_s = Some(fastest.max(point.approach_m_s));
-                } else {
-                    contacts.impact_speed_m_s = contacts.impact_speed_m_s.max(point.approach_m_s);
-                }
+                contacts.add(&point, is_roof, scrape, body);
             }
         }
+    }
+    contacts
+}
+
+impl BodyContacts {
+    /// Counts one touching point as a scrape or an impact.
+    fn add(&mut self, point: &TouchingPoint, is_roof: bool, scrape: &ScrapeRule, body: &BodyPose) {
+        if !is_roof && is_scrape(point, scrape, body) {
+            let fastest = self.scrape_speed_m_s.unwrap_or(0.0);
+            self.scrape_speed_m_s = Some(fastest.max(point.approach_m_s));
+        } else {
+            self.impact_speed_m_s = self.impact_speed_m_s.max(point.approach_m_s);
+        }
+    }
+}
+
+/// `read_body_contacts` for contact points another engine found on the flat floor, whose
+/// normal is straight down from the car.
+pub(crate) fn sampled_body_contacts(
+    points: &[ContactPoint],
+    before: &MotionBeforeStep,
+    scrape: &ScrapeRule,
+    body: &BodyPose,
+) -> BodyContacts {
+    let mut contacts = BodyContacts::default();
+    for sampled in points.iter().filter(|p| p.distance_m <= TOUCH_DISTANCE_M) {
+        let point_m = Vector::from_array(sampled.position_m);
+        let point = TouchingPoint {
+            point_m,
+            normal: Vector::NEG_Y,
+            approach_m_s: before.velocity_at(point_m).dot(Vector::NEG_Y).max(0.0),
+        };
+        contacts.roof_touching |= sampled.roof;
+        contacts.add(&point, sampled.roof, scrape, body);
     }
     contacts
 }

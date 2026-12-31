@@ -67,6 +67,14 @@ ctest --test-dir build/cpp --output-on-failure
 cmake -S cpp -B build/cpp-sanitize -DPython_EXECUTABLE=$PWD/.venv/bin/python -DNINELIVES_SANITIZE=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/cpp-sanitize -j
 ctest --test-dir build/cpp-sanitize --output-on-failure
+# and under ThreadSanitizer (it cannot see inside the prebuilt MuJoCo library)
+cmake -S cpp -B build/cpp-tsan -DPython_EXECUTABLE=$PWD/.venv/bin/python -DNINELIVES_TSAN=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build/cpp-tsan -j
+ctest --test-dir build/cpp-tsan --output-on-failure
+# training and eval on MuJoCo (also `simulator: mujoco` in a training YAML)
+PYTHONPATH=build/cpp/python pytest python/tests/test_mujoco_batch.py
+PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --stage A --simulator mujoco
+PYTHONPATH=build/cpp/python python -m ninelives.measure_mujoco_batch   # results/mujoco_batch_speed.json
 # drop the car, let PD land it, save the video (needs ninelives_sim and OpenGL)
 PYTHONPATH=build/cpp/python python -m ninelives.mujoco_drop --out build/drop.webp
 # after changing a rule both sims share
@@ -86,7 +94,7 @@ npx playwright test
 
 - `cargo fmt`, `clippy -D warnings` and `cargo test` are clean.
 - If you touched Python: `ruff` and `pytest` pass, including the export parity test.
-- If you touched `cpp/`, the URDF or a config it reads: `ctest` passes, plain and sanitized.
+- If you touched `cpp/`, the URDF or a config it reads: `ctest` passes, plain, sanitized and under ThreadSanitizer, and `test_mujoco_batch.py` passes.
 - If you touched web or wasm: `npm run lint`, `npm run build`, the wasm golden-trace test and Playwright pass.
 - Log any training run in `docs/EXPERIMENTS.md`: date, config, seed, steps, wall time, results, notes.
 - For RL changes, watch a clip or the browser replay, not just the score. Reward hacking shows up in behaviour first.

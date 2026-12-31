@@ -24,7 +24,7 @@ use crate::env_slot::{EnvSlot, SlotControl, SlotStep};
 use crate::hybrid_pd::HybridPd;
 
 /// What `step` returns: observations, rewards, terminated, truncated, info.
-type StepReturn<'py> = (
+pub(crate) type StepReturn<'py> = (
     Bound<'py, PyArray2<f32>>,
     Bound<'py, PyArray1<f32>>,
     Bound<'py, PyArray1<bool>>,
@@ -128,7 +128,7 @@ impl BatchedSim {
         py: Python<'py>,
         seeds: Option<PyReadonlyArray1<'py, u64>>,
     ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-        let seeds = self.seeds_for_reset(seeds)?;
+        let seeds = seeds_for_reset("BatchedSim", self.slots.len(), seeds)?;
         let mut observations = Vec::with_capacity(self.slots.len());
         for (slot, seed) in self.slots.iter_mut().zip(seeds) {
             observations.push(slot.reset(seed).map_err(PyValueError::new_err)?);
@@ -222,26 +222,6 @@ impl BatchedSim {
 }
 
 impl BatchedSim {
-    /// One optional seed per environment, checking the count.
-    fn seeds_for_reset(
-        &self,
-        seeds: Option<PyReadonlyArray1<'_, u64>>,
-    ) -> PyResult<Vec<Option<u64>>> {
-        let count = self.slots.len();
-        let Some(seeds) = seeds else {
-            return Ok(vec![None; count]);
-        };
-        let seeds = seeds.as_array();
-        if seeds.len() != count {
-            let message = format!(
-                "BatchedSim.reset: got {} seeds for {count} envs",
-                seeds.len()
-            );
-            return Err(PyValueError::new_err(message));
-        }
-        Ok(seeds.iter().map(|seed| Some(*seed)).collect())
-    }
-
     /// The actions as one row per environment, checking the shape. A row without a gate
     /// gets a fully open one, which only gated residual control reads.
     fn action_rows(
@@ -268,6 +248,24 @@ impl BatchedSim {
         }
         Ok(rows)
     }
+}
+
+/// One optional seed per environment, checking the count; `caller` names the class in
+/// the error.
+pub(crate) fn seeds_for_reset(
+    caller: &str,
+    count: usize,
+    seeds: Option<PyReadonlyArray1<'_, u64>>,
+) -> PyResult<Vec<Option<u64>>> {
+    let Some(seeds) = seeds else {
+        return Ok(vec![None; count]);
+    };
+    let seeds = seeds.as_array();
+    if seeds.len() != count {
+        let message = format!("{caller}.reset: got {} seeds for {count} envs", seeds.len());
+        return Err(PyValueError::new_err(message));
+    }
+    Ok(seeds.iter().map(|seed| Some(*seed)).collect())
 }
 
 /// Steps the environments in one contiguous block per thread of `pool`, the results in
@@ -339,7 +337,7 @@ fn slot_control(config: &SimConfig) -> PyResult<SlotControl> {
 
 /// Packs the per-environment results into SB3's (obs, reward, terminated, truncated,
 /// info) shape.
-fn step_return<'py>(py: Python<'py>, steps: &[SlotStep]) -> PyResult<StepReturn<'py>> {
+pub(crate) fn step_return<'py>(py: Python<'py>, steps: &[SlotStep]) -> PyResult<StepReturn<'py>> {
     let mut observations = Vec::with_capacity(steps.len());
     let mut rewards = Vec::with_capacity(steps.len());
     let mut terminated = Vec::with_capacity(steps.len());
@@ -397,7 +395,7 @@ fn episode_json(episode: &FinishedEpisode) -> PyResult<String> {
 }
 
 /// Observations as an N × 43 float32 array.
-fn observations_array<'py>(
+pub(crate) fn observations_array<'py>(
     py: Python<'py>,
     observations: &[Observation],
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
@@ -421,7 +419,7 @@ fn reward_terms_array<'py>(
 }
 
 /// A rows × columns float32 array from row-major values.
-fn table(
+pub(crate) fn table(
     py: Python<'_>,
     rows: usize,
     columns: usize,

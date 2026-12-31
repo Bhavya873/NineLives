@@ -1,0 +1,149 @@
+#include "ninelives/batch.hpp"
+
+#include <algorithm>
+#include <string>
+
+#include "ninelives/error.hpp"
+
+namespace ninelives {
+namespace {
+
+// Writes values one after another into a car's row.
+class RowWriter {
+public:
+    explicit RowWriter(float* next) : next_(next) {}
+
+    void put(double value) { *next_++ = static_cast<float>(value); }
+
+    template <typename Values>
+    void put_all(const Values& values) {
+        for (const auto value : values) {
+            put(static_cast<double>(value));
+        }
+    }
+
+private:
+    float* next_;
+};
+
+void write_row(const Simulator& sim, const Pose& before, float* row) {
+    const Pose pose = sim.pose();
+    const Sensors sensors = sim.sensors();
+    std::array<BodyContact, kMaxBodyContacts> contacts{};
+    const std::size_t count = sim.body_contacts(contacts);
+
+    RowWriter writer(row);
+    writer.put_all(pose.position_m);
+    writer.put_all(pose.rotation_xyzw);
+    writer.put_all(pose.linear_velocity_m_s);
+    writer.put_all(pose.angular_velocity_rad_s);
+    writer.put_all(before.linear_velocity_m_s);
+    writer.put_all(before.angular_velocity_rad_s);
+    writer.put_all(sensors.wheel_contact);
+    writer.put_all(sensors.suspension_m);
+    writer.put_all(sim.valves().effective());
+    writer.put(sim.tank().air_kg());
+    writer.put(sim.tank().air_used_kg());
+    writer.put(sim.tank().idle_s());
+    writer.put(static_cast<double>(count));
+    for (const BodyContact& contact : contacts) {
+        writer.put_all(contact.position_m);
+        writer.put(contact.distance_m);
+        writer.put(contact.roof ? 1.0 : 0.0);
+    }
+}
+
+constexpr std::size_t kChunksPerThread = 8;
+
+std::size_t checked_threads(std::size_t cars, std::size_t threads) {
+    if (cars == 0 || threads == 0) {
+        throw Error("a batch needs at least one car and one thread");
+    }
+    return std::min(cars, threads);
+}
+
+}  // namespace
+
+Batch::Batch(const SimulatorSetup& setup, std::size_t cars, std::size_t threads)
+    : pool_(checked_threads(cars, threads)), errors_(pool_.blocks()) {
+    // A few chunks per thread: small enough to even out, large enough to rarely meet.
+    chunk_ = std::max<std::size_t>(1, cars / (pool_.blocks() * kChunksPerThread));
+    // The URDF is compiled once; the other cars copy that model.
+    cars_.reserve(cars);
+    cars_.push_back(std::make_unique<Simulator>(setup));
+    while (cars_.size() < cars) {
+        cars_.push_back(std::make_unique<Simulator>(*cars_.front()));
+    }
+}
+
+void Batch::place(std::size_t car, const Pose& pose, float air_kg) {
+    const std::lock_guard lock(mutex_);
+    if (car >= cars_.size()) {
+        throw Error("there is no car " + std::to_string(car));
+    }
+    cars_[car]->reset(pose);
+    cars_[car]->set_air_kg(air_kg);
+}
+
+void Batch::step(std::span<const float> throttles, std::span<const bool> active,
+                 std::span<float> rows) {
+    const std::lock_guard lock(mutex_);
+    if (throttles.size() != cars() * kNozzleCount || active.size() != cars() ||
+        rows.size() != cars() * kRowLength) {
+        throw Error("a batch step needs one throttle set, one flag and one row per car");
+    }
+    job_ = {throttles, active, rows};
+    next_car_ = 0;
+    std::fill(errors_.begin(), errors_.end(), Failure{});
+    pool_.run(&Batch::step_block, this);
+    const Failure* first = nullptr;
+    for (const Failure& failure : errors_) {
+        if (failure.error && (first == nullptr || failure.car < first->car)) {
+            first = &failure;
+        }
+    }
+    if (first != nullptr) {
+        std::rethrow_exception(first->error);
+    }
+}
+
+// Threads take the next few cars until none are left, so a slow core holds nobody up.
+void Batch::step_block(void* batch, std::size_t block) noexcept {
+    Batch& self = *static_cast<Batch*>(batch);
+    Failure& failure = self.errors_[block];
+    while (true) {
+        const std::size_t begin = self.next_car_.fetch_add(self.chunk_);
+        if (begin >= self.cars()) {
+            return;
+        }
+        const std::size_t end = std::min(begin + self.chunk_, self.cars());
+        for (std::size_t car = begin; car < end; ++car) {
+            try {
+                self.step_car(car);
+            } catch (const std::exception& error) {
+                // This thread's cars only go up, so its first failure is its lowest.
+                if (!failure.error) {
+                    failure = {car, std::make_exception_ptr(Error(
+                                        "car " + std::to_string(car) + ": " + error.what()))};
+                }
+            }
+        }
+    }
+}
+
+void Batch::step_car(std::size_t car) {
+    float* row = job_.rows.data() + car * kRowLength;
+    if (!job_.active[car]) {
+        std::fill_n(row, kRowLength, 0.0F);
+        return;
+    }
+    Controls controls;
+    std::copy_n(job_.throttles.data() + car * kNozzleCount, kNozzleCount,
+                controls.throttles.begin());
+    Simulator& sim = *cars_[car];
+    const Pose before = sim.pose();
+    sim.step(controls);
+    write_row(sim, before, row);
+}
+
+}  // namespace ninelives

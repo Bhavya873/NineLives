@@ -39,6 +39,19 @@ pub struct Car {
     /// The thruster valves and how open they are.
     valves: Valves,
     config: VehicleConfig,
+    /// What the wheels and body touch when another engine moves the car
+    /// (`world::external`); None while Rapier's rays say. Not part of snapshots.
+    #[serde(skip)]
+    external: Option<ExternalWheels>,
+}
+
+/// Contact state reported by an external engine in place of the wheel rays.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ExternalWheels {
+    pub touching: [bool; WHEEL_COUNT],
+    /// How far each spring is pushed in from its rest length, in m.
+    pub compression_m: [f32; WHEEL_COUNT],
+    pub body_touching: bool,
 }
 
 impl Car {
@@ -62,6 +75,7 @@ impl Car {
             steering_angle_rad: 0.0,
             valves: Valves::default(),
             config: config.clone(),
+            external: None,
         }
     }
 
@@ -113,6 +127,31 @@ impl Car {
     /// step casts them again.
     pub fn forget_wheel_rays(&mut self) {
         self.wheels = build_wheels(&self.config, self.chassis);
+        self.external = None;
+    }
+
+    pub(crate) fn set_external_wheels(&mut self, external: ExternalWheels) {
+        self.external = Some(external);
+    }
+
+    pub(crate) fn external_wheels(&self) -> Option<&ExternalWheels> {
+        self.external.as_ref()
+    }
+
+    pub(crate) fn set_valve_openings(&mut self, openings: [f32; NOZZLE_COUNT]) {
+        self.valves.set_openings(openings);
+    }
+
+    /// How far each wheel ray found its spring pushed in, in m; 0 off the ground.
+    #[cfg(test)]
+    pub(crate) fn compression_lengths_m(&self) -> [f32; WHEEL_COUNT] {
+        std::array::from_fn(|index| {
+            let wheel = &self.wheels.wheels()[index];
+            if !wheel.raycast_info().is_in_contact {
+                return 0.0;
+            }
+            wheel.suspension_rest_length - wheel.raycast_info().suspension_length
+        })
     }
 
     /// The raycast wheels, read-only (for `diagnostics`).
@@ -245,6 +284,9 @@ impl Car {
         if !self.is_upright(physics) {
             return touching;
         }
+        if let Some(external) = &self.external {
+            return external.touching;
+        }
         for (index, wheel) in self.wheels.wheels().iter().enumerate() {
             touching[index] = wheel.raycast_info().is_in_contact;
         }
@@ -266,7 +308,10 @@ impl Car {
             if !touching[index] {
                 continue;
             }
-            let pushed_in_m = wheel.suspension_rest_length - wheel.raycast_info().suspension_length;
+            let pushed_in_m = match &self.external {
+                Some(external) => external.compression_m[index],
+                None => wheel.suspension_rest_length - wheel.raycast_info().suspension_length,
+            };
             let travel_m = wheel.max_suspension_travel;
             compressions[index] = (pushed_in_m / travel_m).clamp(0.0, 1.0);
         }

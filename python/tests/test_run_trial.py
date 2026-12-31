@@ -82,6 +82,7 @@ def test_a_malformed_change_is_refused(assignment, message):
         ("seed=5", "cannot change seed"),
         ("mode=arcade", "cannot change mode"),
         ("stages=[A]", "cannot change stages"),
+        ("simulator=mujoco", "cannot change simulator"),
         ("ppo.activation=relu", "only tanh"),
         ("ppo.learning_rate=.nan", "cannot store"),
         ("ppo.n_envs=0", "at least 1"),
@@ -94,7 +95,8 @@ def test_a_malformed_change_is_refused(assignment, message):
 def test_a_trial_that_cannot_be_compared_is_refused_before_training(
     tmp_path, no_training, fake_scores, assignment, message
 ):
-    config = tiny_config(tmp_path)
+    # MuJoCo refuses randomization, which would hide the refusal of the change itself.
+    config = tiny_config(tmp_path, randomize=False)
     original = config.read_bytes()
     if message != "run --baseline":
         run_trial.main(command(tmp_path, config, "--baseline"))
@@ -224,20 +226,33 @@ def test_a_run_without_a_finished_update_adds_no_record(tmp_path):
     assert not (tmp_path / "trials.jsonl").exists()
 
 
-@pytest.mark.parametrize("controller", ["ai", "hybrid"])
-def test_the_policy_is_scored_as_the_configs_controller(tmp_path, monkeypatch, controller):
+@pytest.mark.parametrize(
+    ("controller", "simulator"), [("ai", "rapier"), ("hybrid", "rapier"), ("ai", "mujoco")]
+)
+def test_the_policy_is_scored_as_the_config_says(tmp_path, monkeypatch, controller, simulator):
     scored = []
 
-    def fake_evaluate(used, stage, *_, **__):
-        scored.append((used, stage))
+    def fake_evaluate(used, stage, *_, **options):
+        scored.append((used, stage, options["simulator"]))
         return {"summary": {"success_rate": 0.5}}
 
     monkeypatch.setattr(run_trial, "train_for_minutes", lambda *_: {"policy_json": "{}"})
     monkeypatch.setattr(run_trial, "evaluate", fake_evaluate)
     curriculum = {**BASE["curriculum"], "start_at_hardest": True}
-    config = tiny_config(tmp_path, controller=controller, curriculum=curriculum)
+    config = tiny_config(
+        tmp_path,
+        controller=controller,
+        curriculum=curriculum,
+        simulator=simulator,
+        randomize=False,
+    )
     run_trial.main(command(tmp_path, config, "--baseline"))
-    assert scored == [(controller, "A"), (controller, "B")]
+    assert scored == [(controller, "A", simulator), (controller, "B", simulator)]
+
+    record = read_records(tmp_path / "trials.jsonl").records[0]
+    # A MuJoCo score also depends on MuJoCo and its car model; Rapier's records are as before.
+    mujoco_keys = {"simulator", "mujoco_version", "car_model_hash"} & record.config.keys()
+    assert len(mujoco_keys) == (3 if simulator == "mujoco" else 0)
 
 
 def test_a_tiny_real_baseline_and_change_are_logged_and_leave_the_config(tmp_path, capsys):

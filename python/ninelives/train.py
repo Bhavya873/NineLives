@@ -112,7 +112,14 @@ def pd_baseline(config: TrainConfig) -> dict[str, float]:
     newest stage must match to unlock the next (`curriculum.unlock.beat_pd`)."""
     rates = {}
     for stage in config.stages:
-        report = evaluate("pd", stage, config.mode, config.eval_episodes, config.eval_seed)
+        report = evaluate(
+            "pd",
+            stage,
+            config.mode,
+            config.eval_episodes,
+            config.eval_seed,
+            simulator=config.simulator,
+        )
         rates[stage] = float(report["summary"]["success_rate"])
     log.info(f"PD baseline on the validation seeds: {rates}")
     return rates
@@ -276,6 +283,7 @@ def make_vec_env(config: TrainConfig, moments: MomentFile | None = None) -> Nine
         randomize_share=config.randomize_share,
         survival_bonus=config.survival_bonus,
         play_moments=play,
+        simulator=config.simulator,
     )
     env.play_record = None if play is None else moments.record()
     return env

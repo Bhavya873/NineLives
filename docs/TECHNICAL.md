@@ -30,7 +30,7 @@ never re-implement any of it.
 | `crates/nl-sim` | world, vehicle, thrusters, tank, modes, courses, events, observation, reward, scenarios, episodes, driver bot |
 | `crates/nl-control` | the `Controller` trait, Off, Manual, PD, thruster allocation, AI, Hybrid, the eval runner |
 | `crates/nl-policy` | policy JSON loader and the MLP forward pass |
-| `crates/nl-py` | `BatchedSim` for training, eval helpers, `PdController` for a car from another simulator |
+| `crates/nl-py` | `BatchedSim` for training, eval helpers, `PdController` for a car from another simulator, `MujocoEpisodes` and `MujocoEval` for the rules on MuJoCo cars |
 | `crates/nl-wasm` | `Game` (one player car) and `Crowd` (the training viewer) |
 | `python/ninelives` | Gymnasium/SB3 adapter, training, curriculum, eval, export, charts |
 | `web/` | Vite + TypeScript + three.js game and training viewer |
@@ -357,6 +357,37 @@ ends returns its terminal observation in `info` and its reset observation in `ob
 episode is reported as a JSON row with the same fields as the eval results. Python reads no
 physics files: the TOML texts are passed in as one JSON config.
 
+#### Training and eval on MuJoCo
+
+`simulator: mujoco` in a training YAML, or `--simulator mujoco` for `ninelives.eval`, flies the
+same rules on MuJoCo cars (`adr/004`). The default is `rapier`. Each physics step:
+
+1. Rust (`MujocoEpisodes.begin_physics_step`) applies the thruster interlock and returns the
+   throttles and which cars still step (a car whose episode ended sits out).
+2. C++ (`ninelives_mujoco.Batch.step`) steps those cars on a fixed pool of threads, which take
+   them a few at a time, with the GIL released, one `mjModel` and `mjData` per car, allocating
+   nothing, and writes one row of floats per car: pose, velocities (and the velocities the step
+   started from, which impact speed is judged on), wheel contacts, suspension, valves, tank and
+   body contact points.
+3. Rust (`finish_physics_step`) puts each row into that car's `World` and runs the rules that
+   follow a Rapier step (`crates/nl-sim/src/world/external.rs`).
+
+Observations, rewards and episode ends are therefore one piece of code, and a test feeds Rapier's
+own state, as rows, through this path and requires bit-identical results. The `World` is never stepped by
+Rapier, but its ground queries (height, terrain probes, landing view) still answer from Rapier.
+Both modules declare the row's layout and Python refuses a mismatch; tests on each side find every
+field through that declaration, so C++ cannot write and Rust cannot read in another order.
+
+Each car's MuJoCo arena is 1 MiB (the default is about 15 MB). In the 3,000 violent drops of
+`cpp/tests/test_batch.cpp` a car used at most 42 KB (41,552 bytes, MuJoCo 4.2.0; the test prints
+it). A car with no room left for contacts or constraints, or whose simulation diverges, raises an
+error naming it, which stops the run. A MuJoCo stack overflow instead ends the process.
+
+Supported: stages A and B, no randomization, the policy, PD or Hybrid in eval, and the policy
+alone in training. Everything else is refused with a message.
+
+Speeds are in `results/mujoco_batch_speed.json` (`python -m ninelives.measure_mujoco_batch`).
+
 ### 7.2 Observation
 
 43 values, defined once in `crates/nl-sim/src/obs.rs` (`OBS_SPEC`), each clamped to a stated
@@ -545,6 +576,7 @@ Open `http://<this computer's network address>:5173/bench/` on the phone (Vite p
 |---|---|
 | Rust (`cargo test --workspace`) | sign tests for every nozzle force and torque, valve step response, tank flow, driving (acceleration, power limit, Boost limit, grip, braking), events, courses, observation layout and hash, reward terms, episode rules, PD and Hybrid on flip plates and courses, determinism, the golden trace, snapshot round trips |
 | Python (`pytest python/tests`) | the environment against Gymnasium's checker, config overrides, the curriculum, export parity |
+| C++ (`ctest --test-dir build/cpp`, `python/tests/test_mujoco_batch.py`) | the MuJoCo car against hand-worked values; the batch: identical results on any number of threads, no allocation while stepping, contacts, errors; also run under AddressSanitizer, UndefinedBehaviorSanitizer and ThreadSanitizer (which does not see inside the prebuilt MuJoCo library) |
 | Web (`npm run test:wasm`, Playwright) | the wasm golden trace, the Game API, HUD text and toasts; in a real browser: driving, the Hybrid by default and the `?controller=pd` switch, drop tests, pause, hearts, the training viewer in both arenas |
 
 The lints are clippy with `-D warnings`, ruff, ESLint and Prettier.

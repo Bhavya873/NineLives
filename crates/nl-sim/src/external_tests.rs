@@ -1,0 +1,241 @@
+//! The external-engine path (`world::external`) against the Rapier path: given the same
+//! car state each physics step, both must produce bit-identical observations, rewards
+//! and end flags.
+
+use super::*;
+use crate::modes::ModesConfig;
+use crate::world::external::{
+    ContactPoint, MAX_BODY_CONTACTS, PhysicsSample, ROW_FIELDS, ROW_LEN, SampleError,
+};
+
+const SEEDS: u64 = 300;
+
+fn config() -> TrainingConfig {
+    let text = |name: &str| {
+        let path = format!("{}/../../configs/{name}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(path).expect("config file")
+    };
+    TrainingConfig {
+        vehicle: VehicleConfig::from_toml_str(&text("vehicle.toml")).expect("vehicle"),
+        mode: ModesConfig::from_toml_str(&text("modes.toml"))
+            .expect("modes")
+            .realistic,
+        scenarios: ScenariosConfig::from_toml_str(&text("scenarios.toml")).expect("scenarios"),
+        reward: RewardConfig::from_toml_str(&text("reward.toml")).expect("reward"),
+        randomize: false,
+        randomize_share: 1.0,
+    }
+}
+
+/// Throttles that differ by seed: nothing, everything, or a changing pattern.
+fn throttles(seed: u64, control_step: u32) -> [f32; NOZZLE_COUNT] {
+    match seed % 3 {
+        0 => [0.0; NOZZLE_COUNT],
+        1 => std::array::from_fn(|i| {
+            f32::from((seed + i as u64 + u64::from(control_step / 20)) % 4 == 0)
+        }),
+        _ => [0.3; NOZZLE_COUNT],
+    }
+}
+
+fn bits(outcome: &StepOutcome) -> (Vec<u32>, Vec<u32>, bool, bool) {
+    (
+        outcome.observation.iter().map(|v| v.to_bits()).collect(),
+        outcome
+            .terms
+            .as_array()
+            .iter()
+            .map(|v| v.to_bits())
+            .collect(),
+        outcome.terminated,
+        outcome.truncated,
+    )
+}
+
+/// The sample as a row, each value put where `ROW_FIELDS` says its field is.
+fn row_of(sample: &PhysicsSample) -> [f32; ROW_LEN] {
+    let flag = |on: bool| if on { 1.0 } else { 0.0 };
+    let mut row = [0.0; ROW_LEN];
+    let mut put = |name: &str, values: &[f32]| {
+        let index = ROW_FIELDS
+            .iter()
+            .position(|field| field.0 == name)
+            .expect("a declared field");
+        let start: usize = ROW_FIELDS[..index].iter().map(|field| field.1).sum();
+        assert_eq!(values.len(), ROW_FIELDS[index].1, "{name}");
+        row[start..start + values.len()].copy_from_slice(values);
+    };
+    put("position_m", &sample.position_m);
+    put("rotation_xyzw", &sample.rotation_xyzw);
+    put("linear_velocity_m_s", &sample.linear_velocity_m_s);
+    put("angular_velocity_rad_s", &sample.angular_velocity_rad_s);
+    put(
+        "linear_velocity_before_step_m_s",
+        &sample.linear_velocity_before_step_m_s,
+    );
+    put(
+        "angular_velocity_before_step_rad_s",
+        &sample.angular_velocity_before_step_rad_s,
+    );
+    put("wheel_contact", &sample.wheel_contact.map(flag));
+    put("suspension_m", &sample.suspension_m);
+    put("valve_openings", &sample.valve_openings);
+    put("air_kg", &[sample.air_kg]);
+    put("air_used_kg", &[sample.air_used_kg]);
+    put("tank_idle_s", &[sample.tank_idle_s]);
+    put("contact_count", &[sample.contact_count as f32]);
+    let contacts: Vec<f32> = sample
+        .contacts
+        .iter()
+        .flat_map(|contact| {
+            let [x, y, z] = contact.position_m;
+            [x, y, z, contact.distance_m, flag(contact.roof)]
+        })
+        .collect();
+    put("contacts", &contacts);
+    row
+}
+
+/// What the flown episodes showed, so the comparison is known to cover them.
+#[derive(Default)]
+struct Seen {
+    saves: u32,
+    crashes: u32,
+    hard_landings: u32,
+    timeouts: u32,
+}
+
+/// Flies `seed` in Rapier, feeding each physics step's state, as a row, to a second
+/// environment.
+fn fly_both(seed: u64, rapier: &mut TrainingEnv, mirror: &mut TrainingEnv, seen: &mut Seen) {
+    let first = rapier.reset(seed).expect("reset");
+    let mirrored = mirror.reset(seed).expect("reset");
+    assert_eq!(first, mirrored);
+    let mut control_step = 0;
+    loop {
+        let throttles = throttles(seed, control_step);
+        let start = rapier.begin_control_step().expect("running");
+        let mirror_start = mirror.begin_control_step().expect("running");
+        loop {
+            let commanded = mirror
+                .begin_external_step(throttles)
+                .expect("the mirror runs as long as Rapier does");
+            let episode = rapier.episode.as_mut().expect("running");
+            episode.step(throttles);
+            assert_eq!(
+                commanded,
+                episode.world().commanded_last_step,
+                "seed {seed}"
+            );
+            let row = row_of(&episode.world().physics_sample());
+            let sample = PhysicsSample::from_row(&row).expect("row");
+            let done = rapier.after_physics_step();
+            assert_eq!(mirror.finish_external_step(&sample), done, "seed {seed}");
+            if done {
+                break;
+            }
+        }
+        let outcome = rapier
+            .finish_control_step(start, throttles)
+            .expect("outcome");
+        let other = mirror
+            .finish_control_step(mirror_start, throttles)
+            .expect("outcome");
+        assert_eq!(
+            bits(&outcome),
+            bits(&other),
+            "seed {seed} step {control_step}"
+        );
+        assert_eq!(outcome.finished, other.finished, "seed {seed}");
+        control_step += 1;
+        if let Some(finished) = outcome.finished {
+            seen.saves += finished.result.saves;
+            seen.crashes += u32::from(finished.result.crash_cause.is_some());
+            seen.hard_landings += finished.result.hard_landings;
+            seen.timeouts += u32::from(outcome.truncated);
+            return;
+        }
+    }
+}
+
+#[test]
+fn both_engines_paths_give_identical_observations_and_rewards_from_the_same_state() {
+    let mut rapier = TrainingEnv::new(config(), Stage::A);
+    let mut mirror = TrainingEnv::new(config(), Stage::A);
+    let mut seen = Seen::default();
+
+    for seed in 0..SEEDS {
+        fly_both(seed, &mut rapier, &mut mirror, &mut seen);
+    }
+    // Episodes that run out of time: too short to land and hold.
+    let mut short = config();
+    short.scenarios.episode.time_limit_s = 0.5;
+    let mut rapier = TrainingEnv::new(short.clone(), Stage::A);
+    let mut mirror = TrainingEnv::new(short, Stage::A);
+    fly_both(0, &mut rapier, &mut mirror, &mut seen);
+
+    assert!(seen.saves > 0, "no save was compared");
+    assert!(seen.crashes > 0, "no crash was compared");
+    assert!(seen.hard_landings > 0, "no hard landing was compared");
+    assert!(seen.timeouts > 0, "no time limit was compared");
+}
+
+#[test]
+fn a_row_is_read_field_by_field() {
+    // Every number is its own index, except the flags and the contact count.
+    let mut row: [f32; ROW_LEN] = std::array::from_fn(|index| index as f32);
+    row[19..23].copy_from_slice(&[1.0, 0.0, 0.0, 1.0]);
+    row[40] = 2.0;
+    for contact in 0..MAX_BODY_CONTACTS {
+        row[45 + 5 * contact] = f32::from(contact == 1);
+    }
+
+    let sample = PhysicsSample::from_row(&row).expect("row");
+
+    let expected = PhysicsSample {
+        position_m: [0.0, 1.0, 2.0],
+        rotation_xyzw: [3.0, 4.0, 5.0, 6.0],
+        linear_velocity_m_s: [7.0, 8.0, 9.0],
+        angular_velocity_rad_s: [10.0, 11.0, 12.0],
+        linear_velocity_before_step_m_s: [13.0, 14.0, 15.0],
+        angular_velocity_before_step_rad_s: [16.0, 17.0, 18.0],
+        wheel_contact: [true, false, false, true],
+        suspension_m: [23.0, 24.0, 25.0, 26.0],
+        valve_openings: std::array::from_fn(|nozzle| (27 + nozzle) as f32),
+        air_kg: 37.0,
+        air_used_kg: 38.0,
+        tank_idle_s: 39.0,
+        contact_count: 2,
+        contacts: std::array::from_fn(|contact| {
+            let start = (41 + 5 * contact) as f32;
+            ContactPoint {
+                position_m: [start, start + 1.0, start + 2.0],
+                distance_m: start + 3.0,
+                roof: contact == 1,
+            }
+        }),
+    };
+    assert_eq!(sample, expected);
+}
+
+#[test]
+fn a_bad_row_is_refused() {
+    let mut row = [0.0; ROW_LEN];
+    assert_eq!(
+        PhysicsSample::from_row(&row[1..]),
+        Err(SampleError::WrongLength(ROW_LEN - 1))
+    );
+
+    row[2] = f32::NAN;
+    assert_eq!(
+        PhysicsSample::from_row(&row),
+        Err(SampleError::NotFinite(2))
+    );
+
+    row[2] = 0.0;
+    row[40] = 17.0;
+    assert_eq!(
+        PhysicsSample::from_row(&row),
+        Err(SampleError::BadContactCount)
+    );
+}

@@ -629,3 +629,22 @@ No training. `results/eval_hybrid_{A..E}_{realistic,arcade}.{json,csv}` still he
 - **Limits:** step sizes and gate settings were not tuned. The interval covers the choice of player only, not the fixed set of 500 crashes. About 11 minutes of runs on a shared 8-core Mac (load average 8 to 55); the saves do not depend on the load.
 - **In the browser,** measured at commit `48f7c54`, which still had the wasm `Practice` class and `web/scripts/measure-practice.mjs` (both removed since): in Node, with 10 crashes and 400 steps, two runs, a `Practice.step()` (at most 4 episodes) took 7 ms median, 29 to 30 ms at the 95th percentile and 53 ms at most, at load average 27 to 31. The release wasm with practice in it was 1.11 MB gzipped (budget 2.50 MB).
 
+## 2026-12-30 First training run on MuJoCo
+A check that PPO runs on the MuJoCo batch, not an attempt at a good policy.
+- **Config:** `configs/train/base.yaml` with `total_steps: 200000`, `stages: [A]`, `randomize: false`, `checkpoint.every_steps: 100000` and `simulator: mujoco`; the same again with `simulator: rapier`. Seed 0, 64 cars, at `a66a8ee`.
+- **Steps and wall time:** both ran 229,376 steps (whole rollouts). 12.6 s on MuJoCo, 10.1 s on Rapier, including start-up, on a shared 8-core Mac with other load.
+- **Success on the 200 validation seeds, hardest level,** at 100,000 and 200,000 steps: MuJoCo 3.0% and 3.0% (97% crashes); Rapier 18.5% and 17.0% (81% and 82%).
+- **Notes:** each run was scored on the simulator it trained on. One seed and 200,000 steps say nothing about how well either can learn. No clip was watched.
+
+## 2026-12-30 Handing the MuJoCo batch's cars to threads in chunks
+`python -m ninelives.measure_mujoco_batch` on an 8-core Apple M1 Pro, 6 threads, medians of three 5 s repeats, in car control steps per second. Before: each thread stepped one fixed block of cars. After (`9cdac41`, `results/mujoco_batch_speed.json`): threads take a few cars at a time until none are left.
+
+| Path | Cars | Before | After |
+|---|---:|---:|---:|
+| C++ batch | 64 | 189,703 | 204,210 |
+| C++ batch | 512 | 200,257 | 206,824 |
+| With the Rust rules | 64 | 117,178 | 126,970 |
+| With the Rust rules | 512 | 162,489 | 171,639 |
+
+- **Decision:** kept: 3 to 9% for a few lines, with identical results on any number of threads.
+- **Open:** `mujoco.batch` steps the same car at 356,182 at 512 cars (`mj_step` alone, so it does less per car). On one thread the C++ batch falls from 56,630 at 64 cars to 40,727 at 512, while `mujoco.batch` does not (65,334 and 65,716; `--cars 64 512 --threads 1`, `results/mujoco_batch_speed_1_thread.json`). Arena size (1 MiB or 128 KiB) and one `mjData` per car (`persistent=True`) do not explain it. Untested guess: the batch keeps one `mjModel` per car, because the car's rules write into the model each step.

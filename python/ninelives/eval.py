@@ -2,12 +2,15 @@
 
     python -m ninelives.eval --controller ai --stage A --mode realistic --episodes 1000 --seed 0
     ... --dr   # with domain randomization (SPEC §9.8); off by default
+    ... --simulator mujoco --out results/mujoco   # on MuJoCo (ADR-004): stages A and B
 
 Episodes run in Rust (`ninelives_sim.run_eval`, the same code as the Rust eval runner),
-so the numbers match it exactly. Writes `results/eval_<controller>_<stage>_<mode>.json`
-(summary plus one row per episode) and a `.csv` of the rows; `--out <dir>` writes there
-instead. Every report also carries `physics_hash`, `controller_config_hash`, `policy_hash`
-(None without a policy) and `git_sha`, so a result can be matched to the settings it ran on.
+so the numbers match it exactly; with `--simulator mujoco` the same rules and controllers
+fly cars MuJoCo moves (`ninelives.mujoco_batch`).
+Writes `results/eval_<controller>_<stage>_<mode>.json` (summary plus one row per episode)
+and a `.csv` of the rows; `--out <dir>` writes there instead. Every report also carries
+`physics_hash`, `controller_config_hash`, `policy_hash` (None without a policy) and
+`git_sha`, so a result can be matched to the settings it ran on.
 """
 
 import argparse
@@ -17,9 +20,11 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from ninelives.env import performance_cores
+from ninelives.mujoco_batch import mujoco_provenance, run_mujoco_eval
 from ninelives.provenance import provenance
 from ninelives.run_files import DEFAULT_POLICY_PATH
-from ninelives.sim_config import REPO_ROOT, load_sim_config
+from ninelives.sim_config import REPO_ROOT, SIMULATORS, load_sim_config
 from ninelives.train_config import STAGE_NAMES
 from ninelives_sim import run_eval
 
@@ -39,6 +44,7 @@ def evaluate(
     randomize_mode: bool = True,
     policy_json: str | None = None,
     widened: bool = True,
+    simulator: str = "rapier",
 ) -> dict[str, Any]:
     """The eval report: settings, the SPEC §10 summary and every episode's row.
     `policy` is the exported policy file the AI and Hybrid controllers load; `randomize` gives
@@ -47,11 +53,17 @@ def evaluate(
     `policy_json` (the exported text) replaces the file, e.g. for a checkpoint in training;
     `widened=False` runs the Stage A and F draws as they were before scenarios.toml's
     `[widening]`. Every row also has `preset`, `strength` and `spin_axis` (null where a stage
-    has none)."""
+    has none). A `simulator="mujoco"` report also names it, MuJoCo's version and the car
+    model."""
+    if simulator not in SIMULATORS:
+        raise ValueError(f"simulator must be one of {SIMULATORS}, not {simulator!r}")
     if policy_json is None and controller in ("ai", "hybrid"):
         policy_json = policy.read_text()
     config = load_sim_config(mode, stage, randomize, randomize_mode=randomize_mode, widened=widened)
-    report = json.loads(run_eval(controller, config, episodes, first_seed, policy_json))
+    args = (controller, config, episodes, first_seed, policy_json)
+    mujoco = simulator == "mujoco"
+    threads = min(performance_cores(), episodes)
+    report = json.loads(run_mujoco_eval(*args, threads=threads) if mujoco else run_eval(*args))
     return {
         "controller": controller,
         "stage": stage,
@@ -60,6 +72,7 @@ def evaluate(
         "randomized": randomize,
         "widened": widened,
         **provenance(config, policy_json),
+        **(mujoco_provenance() if mujoco else {}),
         "summary": report["summary"],
         "episodes": report["episodes"],
     }
@@ -99,14 +112,20 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--episodes", type=positive_int, default=1000)
     parser.add_argument("--seed", type=int, default=0, help="first episode seed")
     parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY_PATH, help="for ai")
+    parser.add_argument("--simulator", choices=SIMULATORS, default="rapier")
     parser.add_argument("--dr", action="store_true", help="domain randomization (SPEC §9.8)")
     parser.add_argument(
         "--keep-mode", action="store_true", help="with --dr, keep the mode's preset"
     )
     parser.add_argument(
-        "--out", type=Path, default=RESULTS_DIR, help="the folder to write the results in"
+        "--out",
+        type=Path,
+        default=None,
+        help="the folder to write the results in (default: results/, or results/mujoco/)",
     )
     args = parser.parse_args(argv)
+    # MuJoCo's reports have the same names as Rapier's, so they never share a folder.
+    default_out = RESULTS_DIR / "mujoco" if args.simulator == "mujoco" else RESULTS_DIR
     # progress messages go to the console
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     report = evaluate(
@@ -118,10 +137,11 @@ def main(argv: list[str] | None = None) -> None:
         args.policy,
         args.dr,
         not args.keep_mode,
+        simulator=args.simulator,
     )
     # the result goes to stdout
     print(json.dumps(report["summary"], indent=2))
-    log.info(f"wrote {write_report(report, args.out)}")
+    log.info(f"wrote {write_report(report, args.out or default_out)}")
 
 
 if __name__ == "__main__":
