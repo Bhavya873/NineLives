@@ -1,0 +1,10 @@
+# Where recorded runs and their tables are kept, and how much space they may take
+# (docs/run-analysis.md).
+
+# The folder that holds `recordings/` and `tables/`. A path from the repo root, an absolute
+# path or one starting with "~". Left out, it is `runs/` in the main checkout, which every
+# git worktree shares, so runs outlive the worktree that made them.
+# root = "~/ninelives-runs"
+
+# `python -m ninelives.run_space` reports the space used against this, in GB (10^9 bytes).
+limit_gb = 20

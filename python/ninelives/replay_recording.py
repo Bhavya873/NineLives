@@ -10,6 +10,7 @@ A different git commit alone is reported and the run is compared anyway.
 
 import argparse
 import logging
+import struct
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,7 +65,8 @@ def read_run(path: Path) -> Run:
                     log_time_order=False
                 )
             ]
-    except (McapError, KeyError) as error:
+    # struct.error: the reader's own for a file cut off within its first bytes.
+    except (McapError, KeyError, struct.error) as error:
         raise ValueError(f"{path} is not a complete recording: {error!r}") from error
     missing = [key for key in NEEDED if key not in metadata]
     if missing:
