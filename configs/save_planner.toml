@@ -1,0 +1,41 @@
+# The save planner (`python -m ninelives.save_planner`): which bad starts can be saved.
+# Choices, not measurements. docs/EXPERIMENTS.md says how each was made.
+
+[search]
+method = "smooth"
+guesses = ["pd", "ai", "none"]
+tries_per_start = 990
+population = 33
+# Each group gets one value; a group's nozzles get the same offset.
+nozzle_groups = [
+    ["L_FL"], ["L_FR"], ["L_RL"], ["L_RR"],
+    ["S_FL"], ["S_RL"], ["S_FR"], ["S_RR"],
+    ["B_L", "B_R"],
+]
+smooth_points = 8
+smooth_sigma_first = 0.5
+smooth_sigma_last = 0.1
+cma_step_s = 0.1
+cma_sigma = 0.3
+random_seed = 1
+
+# Only Stage F was used to choose a window.
+[search.window_s]
+A = 6.0
+B = 4.0
+C = 6.0
+D = 6.0
+E = 6.0
+F = 4.0
+
+[study]
+stage = "F"
+mode = "realistic"
+first_seed = 28_900_000
+plot_starts = 20
+plot_tries = 1000
+compare_starts = 100
+keep_margin = 0.2
+
+# The first use.
+[samples]
