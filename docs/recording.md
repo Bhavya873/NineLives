@@ -39,7 +39,7 @@ Each `--eval` is `<label>=<controller>[:<policy file>]`; give two or more, for e
 `success` or `crash_cause` differs between any two evals, and the first `--shared-failures`
 (10) others that failed in all of them. The folder is written whole or not at all, and is
 replaced only with `--replace`. The committed set is the command above on seeds 0 to 999:
-64 recorded seeds, 15 MB.
+69 recorded seeds, 16 MB.
 
 | File | What |
 |---|---|
@@ -72,7 +72,7 @@ publish times are the step's end in simulated time. No file holds a clock time.
 | `/car/thrusters` | `Thrusters` | Per nozzle: the controller's command, the valve command, the valve opening, the thrust (N) |
 | `/car/tank` | `Tank` | Air left and used (kg), seconds idle, thrust gate |
 | `/car/wheels` | `Wheels` | Per wheel: contact, spring compression (m) and speed (m/s), spin (rad/s); steering angle (rad) |
-| `/car/contacts` | `Contacts` | Each point of the car on the ground: part, position (m), force on the car (N), distance (m) |
+| `/car/contacts` | `Contacts` | Each point of the car on the ground: part, position (m), force on the car (N), distance (m): negative on overlap and never positive while the contact pushes; for a fast part not yet at the surface it is not the gap |
 | `/car/sensors` | `Sensors` | Accelerometer (m/s², body frame), gyro (rad/s), orientation |
 | `/car/controller` | `Controller` | Hybrid's AI/PD choice and envelope flag; PD's asked and predicted wrench |
 | `/car/events` | `Event` | The rules' events (take-off, save, hard landing, crash, ...) as JSON |

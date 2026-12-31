@@ -20,6 +20,7 @@ Rules frozen before the stunts/speed/viewer work. Code comments point at them.
 - `001-one-deterministic-physics-core.md`, `002-pyo3-batched-sim.md`, `003-resumable-chunked-training.md`, `004-mujoco-simulator-in-cpp.md`.
 
 ## Research (`research/`)
+- `hard-hits.md`: whether the MuJoCo car bounces off obstacles, the contact settings chosen and the speeds that can be trusted.
 - `cpp-tracks.md`: a measurement from 2026-12-30 of how MuJoCo drove the game's ramps, drops and fast cars, against Rapier.
 - `training-profile.md`: the three largest costs in a training round.
 - `speed-survival.md`: drive values and what makes a car crash at speed.

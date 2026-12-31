@@ -136,6 +136,15 @@ target_link_libraries(ninelives_recorder
   PUBLIC ninelives_proto Threads::Threads
   PRIVATE "${ZSTD_LIBRARY}")
 
+# The hard hits (docs/research/hard-hits.md): the list, the rules and the measurement,
+# used by the report and by its test.
+add_library(ninelives_hard_hits STATIC hard_hits/hits.cpp hard_hits/run.cpp)
+target_include_directories(ninelives_hard_hits PUBLIC hard_hits tests)
+target_link_libraries(ninelives_hard_hits PUBLIC ninelives_core)
+add_executable(hard_hits hard_hits/main.cpp)
+target_link_libraries(hard_hits PRIVATE ninelives_hard_hits)
+set_target_properties(hard_hits PROPERTIES BUILD_RPATH "${MUJOCO_RPATH}")
+
 enable_testing()
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 foreach(name IN ITEMS config actuators trace physics conservation driving batch recorder)
@@ -144,6 +153,11 @@ foreach(name IN ITEMS config actuators trace physics conservation driving batch 
   set_target_properties(test_${name} PROPERTIES BUILD_RPATH "${MUJOCO_RPATH}")
   add_test(NAME ${name} COMMAND test_${name} "${REPO_ROOT}")
 endforeach()
+
+add_executable(test_hard_hits tests/test_hard_hits.cpp)
+target_link_libraries(test_hard_hits PRIVATE ninelives_hard_hits)
+set_target_properties(test_hard_hits PROPERTIES BUILD_RPATH "${MUJOCO_RPATH}")
+add_test(NAME hard_hits COMMAND test_hard_hits "${REPO_ROOT}")
 
 if(NINELIVES_PYTHON)
   execute_process(

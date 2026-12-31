@@ -20,7 +20,9 @@ struct GroundContact {
     Vec3 position_m{};
     // On the car, in the world frame.
     Vec3 force_n{};
-    // Negative when the surfaces overlap.
+    // Negative when the surfaces overlap, and never positive while the contact pushes.
+    // MuJoCo finds a fast part's contact before the surfaces meet, and its number is then
+    // not the gap between them.
     double distance_m = 0.0;
 };
 

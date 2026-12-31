@@ -2,8 +2,10 @@
 // mjSpec before compiling.
 #include "ninelives/car_model.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include "ninelives/error.hpp"
@@ -70,7 +72,24 @@ void set_collisions(mjSpec& spec) {
     }
 }
 
-void add_ground(mjSpec& spec) {
+void set_response(mjsGeom& geom, const ContactResponse& response) {
+    std::copy(response.solref.begin(), response.solref.end(), geom.solref);
+    std::copy(response.solimp.begin(), response.solimp.end(), geom.solimp);
+}
+
+void set_body_contact(mjsGeom& geom, const ContactSettings& contact) {
+    set_response(geom, contact.body);
+    geom.friction[0] = contact.body_friction;
+}
+
+// Car parts never touch each other; fixed geoms accept them all.
+void make_fixed(mjsGeom& geom, const ContactSettings& contact) {
+    set_body_contact(geom, contact);
+    geom.contype = 0;
+    geom.conaffinity = 1;
+}
+
+void add_ground(mjSpec& spec, const ContactSettings& contact) {
     mjsGeom* ground = mjs_addGeom(&body(spec, "world"), nullptr);
     set_name(ground->element, "ground");
     ground->type = mjGEOM_PLANE;
@@ -78,8 +97,73 @@ void add_ground(mjSpec& spec) {
     ground->size[0] = 0.0;
     ground->size[1] = 0.0;
     ground->size[2] = 1.0;
-    ground->contype = 0;
-    ground->conaffinity = 1;
+    make_fixed(*ground, contact);
+}
+
+template <std::size_t N>
+bool all_finite(const std::array<double, N>& values) {
+    return std::all_of(values.begin(), values.end(),
+                       [](double value) { return std::isfinite(value); });
+}
+
+void shape_geom(mjSpec&, mjsGeom& geom, const Box& box, const std::string& name) {
+    const Vec3& half = box.half_size_m;
+    const Quat& q = box.rotation_xyzw;
+    const double length = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    if (!all_finite(box.centre_m) || !all_finite(half) || !all_finite(q) || !(length > 0.0) ||
+        !(*std::min_element(half.begin(), half.end()) > 0.0)) {
+        throw Error(name + ": a box needs finite numbers, positive sizes and a rotation");
+    }
+    const Vec3 centre = to_mujoco(box.centre_m);
+    const Vec3 axis = to_mujoco({q[0] / length, q[1] / length, q[2] / length});
+    geom.type = mjGEOM_BOX;
+    std::copy(centre.begin(), centre.end(), geom.pos);
+    geom.quat[0] = q[3] / length;
+    std::copy(axis.begin(), axis.end(), geom.quat + 1);
+    geom.size[0] = half[0];
+    geom.size[1] = half[2];
+    geom.size[2] = half[1];
+}
+
+void shape_geom(mjSpec& spec, mjsGeom& geom, const Hull& hull, const std::string& name) {
+    if (hull.points_m.size() < 4 ||
+        !std::all_of(hull.points_m.begin(), hull.points_m.end(), all_finite<3>)) {
+        throw Error(name + ": a hull needs at least four finite points");
+    }
+    std::vector<float> vertices;
+    for (const Vec3& point : hull.points_m) {
+        for (const double value : to_mujoco(point)) {
+            vertices.push_back(static_cast<float>(value));
+        }
+    }
+    mjsMesh* mesh = mjs_addMesh(&spec, nullptr);
+    set_name(mesh->element, name);
+    mjs_setFloat(mesh->uservert, vertices.data(), static_cast<int>(vertices.size()));
+    geom.type = mjGEOM_MESH;
+    mjs_setString(geom.meshname, name.c_str());
+}
+
+void add_solids(mjSpec& spec, const Scene& scene) {
+    for (std::size_t i = 0; i < scene.solids.size(); ++i) {
+        const std::string name = "solid_" + std::to_string(i);
+        mjsGeom* geom = mjs_addGeom(&body(spec, "world"), nullptr);
+        set_name(geom->element, name);
+        make_fixed(*geom, scene.contact);
+        geom->margin = scene.contact.early_margin_m;
+        std::visit([&](const auto& solid) { shape_geom(spec, *geom, solid, name); },
+                   scene.solids[i]);
+    }
+}
+
+void set_body_contacts(mjSpec& spec, const ContactSettings& contact) {
+    const mjsBody& chassis = body(spec, "chassis");
+    for (mjsElement* element = mjs_firstChild(&chassis, mjOBJ_GEOM, 0); element != nullptr;
+         element = mjs_nextChild(&chassis, element, 0)) {
+        mjsGeom* geom = mjs_asGeom(element);
+        if (geom->contype != 0) {
+            set_body_contact(*geom, contact);
+        }
+    }
 }
 
 void add_free_joint(mjSpec& spec) {
@@ -89,7 +173,8 @@ void add_free_joint(mjSpec& spec) {
     root->align = mjALIGNFREE_FALSE;
 }
 
-void set_tyre(mjSpec& spec, std::size_t wheel, float friction_slip) {
+void set_tyre(mjSpec& spec, std::size_t wheel, float friction_slip,
+              const ContactResponse& response) {
     // Named: GCC takes a reference returned for a temporary string to be dangling.
     const std::string link_name = wheel_part("wheel", wheel);
     const mjsBody& link = body(spec, link_name);
@@ -102,6 +187,7 @@ void set_tyre(mjSpec& spec, std::size_t wheel, float friction_slip) {
         set_name(element, wheel_part("tyre", wheel));
         geom->condim = 3;
         geom->friction[0] = static_cast<double>(friction_slip);
+        set_response(*geom, response);
         // The tyre's grip decides the contact, whatever the ground's friction.
         geom->priority = 1;
         return;
@@ -178,9 +264,9 @@ void add_imu(mjSpec& spec) {
 void add_wheel_sensors(mjSpec& spec, std::size_t wheel) {
     mjsSensor& contact = add_sensor(spec, wheel_part("contact", wheel), mjSENS_CONTACT,
                                     mjOBJ_GEOM, wheel_part("tyre", wheel));
-    contact.reftype = mjOBJ_GEOM;
-    mjs_setString(contact.refname, "ground");
-    // Report only the number of contacts found between this tyre and the ground.
+    contact.reftype = mjOBJ_BODY;
+    mjs_setString(contact.refname, "world");
+    // Report only the number of contacts found between this tyre and anything fixed.
     contact.intprm[0] = 1 << mjCONDATA_FOUND;
     contact.intprm[1] = 0;
     contact.intprm[2] = 1;
@@ -279,12 +365,18 @@ CarIds find_ids(const mjModel& model) {
 
 }  // namespace
 
-CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double timestep_s) {
+CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double timestep_s,
+                   const Scene& scene) {
     const SpecPtr spec = parse_urdf(urdf);
     set_options(*spec, timestep_s);
     spec->memory = static_cast<mjtSize>(kArenaBytes);
     set_collisions(*spec);
-    add_ground(*spec);
+    if (scene.contact.speculative) {
+        spec->option.enableflags |= mjENBL_SPECULATIVE;
+    }
+    set_body_contacts(*spec, scene.contact);
+    add_ground(*spec, scene.contact);
+    add_solids(*spec, scene);
     add_free_joint(*spec);
     add_imu(*spec);
     for (std::size_t i = 0; i < kNozzleCount; ++i) {
@@ -292,7 +384,7 @@ CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double
     }
     for (std::size_t wheel = 0; wheel < kWheelCount; ++wheel) {
         require_joint(*spec, wheel_part("spin", wheel));
-        set_tyre(*spec, wheel, vehicle.wheels.friction_slip);
+        set_tyre(*spec, wheel, vehicle.wheels.friction_slip, scene.contact.tyre);
         add_suspension(*spec, wheel, vehicle.wheels.max_suspension_force_n);
         add_wheel_sensors(*spec, wheel);
     }
