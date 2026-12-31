@@ -92,9 +92,11 @@ Profile curved_profile(double length_m, double lip_angle_deg);
 std::vector<Solid> slope_pieces(const Profile& profile, double z_min_m, double z_max_m);
 // The same top faces as tilted boxes.
 std::vector<Solid> slope_boxes(const Profile& profile, double z_min_m, double z_max_m);
-// A twisted surface that is flat ground along z = 0 and follows the profile along
-// z = width_m: two triangular prisms for each segment, so each face is flat.
-std::vector<Solid> kicker_prisms(const Profile& profile, double width_m);
+// A twisted surface from the `low` profile along z = z_low_m to the `high` one along
+// z = z_high_m: two triangular prisms for each segment, so each face is flat. Both
+// profiles need the same distances along.
+std::vector<Solid> twisted_prisms(const Profile& low, double z_low_m, const Profile& high,
+                                  double z_high_m);
 
 std::vector<Obstacle> obstacles();
 
@@ -131,5 +133,16 @@ inline constexpr int kStartOffsets = 5;
 
 // Every obstacle and attitude at each of `speeds_m_s`.
 std::vector<Hit> hits(std::span<const double> speeds_m_s);
+
+// ---------------------------------------------------------------------------------------
+// The pieces of configs/pieces.json that MuJoCo training may draw, each at the hardest end
+// of its ranges. A piece is trained on only if all kStartOffsets starts pass at every
+// speed and attitude here (the pit's exit slope stands for ramp_gap). Plates have no
+// solids, so they have no hit.
+
+inline constexpr std::array<double, 8> kPieceSpeedsMS = {5.0,  10.0, 15.0, 18.0,
+                                                         20.0, 25.0, 30.0, 35.0};
+
+std::vector<Hit> piece_hits();
 
 }  // namespace hard_hits

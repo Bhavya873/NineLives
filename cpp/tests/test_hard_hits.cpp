@@ -120,7 +120,8 @@ void a_push_from_a_wall_is_not_grip(const std::string& repo) {
 // z = 2. One hull over the second quad would stand at 0.9 at (3.5, 1.5), not 0.7.
 void a_kicker_has_flat_faces(const std::string& repo) {
     auto setup = no_air(repo);
-    setup.scene.solids = hard_hits::kicker_prisms({{0.0, 0.0}, {2.0, 0.4}, {4.0, 1.2}}, 2.0);
+    setup.scene.solids = hard_hits::twisted_prisms({{0.0, 0.0}, {2.0, 0.0}, {4.0, 0.0}}, 0.0,
+                                                   {{0.0, 0.0}, {2.0, 0.4}, {4.0, 1.2}}, 2.0);
     Simulator sim(setup);
     sim.reset({.position_m = {-50.0, 1.0, 0.0}});
     const mjModel& model = sim.model().mujoco();
