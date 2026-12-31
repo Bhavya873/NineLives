@@ -31,13 +31,28 @@ log = logging.getLogger(__name__)
 TARGET_SLOWDOWN = 0.05
 
 
-def measure_once(episodes: int, record: bool) -> dict[str, Any]:
+def measure_once(
+    episodes: int,
+    record: bool,
+    stage: str = "A",
+    first_seed: int = 0,
+    randomize: bool = False,
+) -> dict[str, Any]:
     """One eval's seconds, physics steps per second, peak memory and, when recording, the
     files' mean size and how often the simulator waited. Call it in a fresh process."""
     with tempfile.TemporaryDirectory() as folder:
         request = RecordRequest("all", Path(folder)) if record else None
         start = time.perf_counter()
-        report = evaluate("pd", "A", "realistic", episodes, 0, simulator="mujoco", record=request)
+        report = evaluate(
+            "pd",
+            stage,
+            "realistic",
+            episodes,
+            first_seed,
+            randomize=randomize,
+            simulator="mujoco",
+            record=request,
+        )
         seconds = time.perf_counter() - start
         step_s = load_mujoco_module().PHYSICS_DT_S
         steps = sum(round(row["duration_s"] / step_s) for row in report["episodes"])
