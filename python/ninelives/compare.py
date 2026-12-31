@@ -66,6 +66,15 @@ def wilson_interval(successes: int, episodes: int) -> tuple[float, float]:
     return max(0.0, centre - half), min(1.0, centre + half)
 
 
+def paired_difference_interval(cell: PairedCell) -> tuple[float, float]:
+    """95% interval (Wald) of candidate minus baseline success rate over paired episodes:
+    only the episodes one of the two won carry the difference. Zero width when none do."""
+    n = cell.episodes
+    gain = cell.only_candidate - cell.only_baseline
+    spread = math.sqrt(cell.only_candidate + cell.only_baseline - gain * gain / n)
+    return (gain - Z_95 * spread) / n, (gain + Z_95 * spread) / n
+
+
 def mcnemar_p(only_baseline: int, only_candidate: int) -> float:
     """Exact two-sided McNemar p-value: a fair-coin binomial test on the discordant pairs."""
     discordant = only_baseline + only_candidate

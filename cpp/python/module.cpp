@@ -188,14 +188,15 @@ void add_batch(py::module_& module) {
     py::class_<Batch>(module, "Batch")
         .def(py::init([](const std::string& urdf, const std::string& vehicle_toml,
                          const std::string& modes_toml, const std::string& scenarios_toml,
-                         const std::string& mode, std::size_t cars, std::size_t threads) {
-                 return std::make_unique<Batch>(
-                     ninelives::SimulatorSetup{urdf, vehicle_toml, modes_toml, scenarios_toml,
-                                               mode},
-                     cars, threads);
+                         const std::string& mode, std::size_t cars, std::size_t threads,
+                         int mujoco_steps_per_tick) {
+                 ninelives::SimulatorSetup setup{urdf, vehicle_toml, modes_toml,
+                                                 scenarios_toml, mode};
+                 setup.mujoco_steps_per_tick = mujoco_steps_per_tick;
+                 return std::make_unique<Batch>(setup, cars, threads);
              }),
              py::kw_only(), "urdf"_a, "vehicle_toml"_a, "modes_toml"_a, "scenarios_toml"_a,
-             "mode"_a, "cars"_a, "threads"_a)
+             "mode"_a, "cars"_a, "threads"_a, "mujoco_steps_per_tick"_a = 1)
         .def_property_readonly("cars", &Batch::cars)
         .def_property_readonly("threads", &Batch::threads)
         .def("place", &place_cars, "mask"_a.noconvert(), "placements"_a.noconvert(),
