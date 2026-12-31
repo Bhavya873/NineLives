@@ -311,6 +311,69 @@ def robustness_svg(report: dict) -> str:
     return "\n".join(parts)
 
 
+FORCE_KINDS = [("wind", "Wind only"), ("shoves", "Shoves only"), ("both", "Wind and shoves")]
+FORCE_LINES = [line for line in SWEEP_LINES if line[0] in ("pd", "hybrid")]
+FORCE_PANEL_WIDTH = 190
+
+
+def force_panel(report: dict, stage: str, kind: str, x0: float, y0: float) -> list[str]:
+    """One stage and kind of force: success against strength, a line per controller from
+    the point with no force."""
+    strengths = report["config"]["strengths"]
+    width = FORCE_PANEL_WIDTH - 34
+    bottom = y0 + SWEEP_PLOT_HEIGHT
+
+    def x_of(strength: float) -> float:
+        return x0 + width * strength
+
+    parts = [
+        f'<text x="{x_of(strength):.1f}" y="{bottom + 14}" text-anchor="middle" fill="#555">'
+        f"{strength:g}</text>"
+        for strength in strengths
+    ]
+    for controller, _, color in FORCE_LINES:
+        rates = sweep_rates(report, stage, controller, kind)
+        rates |= sweep_rates(report, stage, controller, "none")
+        line = " ".join(
+            f"{x_of(s):.1f},{bottom - SWEEP_PLOT_HEIGHT * rates[s]:.1f}" for s in strengths
+        )
+        parts.append(f'<polyline points="{line}" fill="none" stroke="{color}" stroke-width="1.8"/>')
+    return parts
+
+
+def outside_forces_svg(report: dict) -> str:
+    """The outside-force sweep (`ninelives.outside_force_sweep`): a row per kind of force,
+    a panel per stage."""
+    stages = report["config"]["stages"]
+    width = SWEEP_LEFT + len(stages) * FORCE_PANEL_WIDTH
+    height = SWEEP_TOP + len(FORCE_KINDS) * SWEEP_ROW_HEIGHT + 30
+    episodes = report["config"]["episodes"]
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+        'font-family="system-ui, sans-serif" font-size="11">',
+        '<rect width="100%" height="100%" fill="#ffffff"/>',
+        f'<text x="{SWEEP_LEFT}" y="18" font-weight="600">Success on MuJoCo against the '
+        f"strength of outside forces, {episodes} episodes per point</text>",
+    ]
+    for row, (kind, title) in enumerate(FORCE_KINDS):
+        y0 = SWEEP_TOP + row * SWEEP_ROW_HEIGHT + 16
+        for column, stage in enumerate(stages):
+            x0 = SWEEP_LEFT + column * FORCE_PANEL_WIDTH
+            parts.append(f'<text x="{x0}" y="{y0 - 8}">Stage {stage}: {title}</text>')
+            parts += percent_grid(x0, FORCE_PANEL_WIDTH - 34, y0, labelled=column == 0)
+            parts += force_panel(report, stage, kind, x0, y0)
+    for index, (_, name, color) in enumerate(FORCE_LINES):
+        x = SWEEP_LEFT + index * 90
+        parts.append(f'<rect x="{x}" y="{height - 19}" width="10" height="10" fill="{color}"/>')
+        parts.append(f'<text x="{x + 14}" y="{height - 10}">{name}</text>')
+    parts.append(
+        f'<text x="{SWEEP_LEFT + 200}" y="{height - 10}" fill="#555">Across: strength, 0 '
+        "(none) to 1 (storm wind, full shoves).</text>"
+    )
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
 TRIES_WIDTH, TRIES_HEIGHT = 640, 340
 TRIES_PLOT = (60, 40, 600, 280)  # left, top, right, bottom
 TRIES_LINES = (("smooth", "Smooth control points", "#1f77b4"), ("cma", "Step CMA-ES", "#d62728"))

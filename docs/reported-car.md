@@ -10,8 +10,13 @@ python -m ninelives.measure_reported_car         # results/reported_car.json
 ```
 
 Its files are `configs/vehicle_reported.toml`, `configs/modes_reported.toml` and
-`assets/car/car_reported.urdf`. It flies on MuJoCo only, without `--dr` (the random tank
-sizes are drawn for the current car). No policy has been trained on it.
+`assets/car/car_reported.urdf`. It flies on MuJoCo only. No policy has been trained on it.
+
+It can be randomized (`--dr`, and `random_car` in a [training setup](training-setup.md)),
+recorded (`--record`) and replayed like the current car. The ranges are the current car's,
+except the tank: its range is the same share of this car's tank as `[randomization]`
+`tank_capacity_kg` is of the current car's, so 150 to 350 kg of 260 kg becomes 144 to
+337 kg of 250 kg.
 
 ## Confidence
 

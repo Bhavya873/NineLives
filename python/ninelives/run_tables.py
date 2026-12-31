@@ -52,6 +52,8 @@ def read_report(path: Path) -> dict[str, Any]:
             raise ValueError(f"{path} is a {simulator} report; only MuJoCo runs are tabled")
         if report.get("boost"):
             raise ValueError(f"{path} held Boost, which the tables do not record")
+        if report.get("outside_forces"):
+            raise ValueError(f"{path} flew outside forces, which the tables do not record")
         report.setdefault("car", DEFAULT_CAR)
         fingerprint.from_report(report)  # Refuses a damaged one.
         rows = report["episodes"]
@@ -116,6 +118,8 @@ def checked_run(path: Path, report: dict[str, Any], row: dict[str, Any]) -> Run:
     }
     metadata = {**EARLIER_DEFAULTS, **run.metadata}
     differing = [key for key, value in expected.items() if metadata[key] != value]
+    if json.loads(metadata["outside_forces"])["strength"] != 0:
+        differing.append("outside_forces")
     if json.loads(run.metadata["result"]) != row:
         differing.append("result")
     if differing:

@@ -376,7 +376,7 @@ impl TrainingEnv {
     }
 
     /// A new episode of `stage` at `level` from `seed`, with a randomized car and world
-    /// (SPEC §9.8) when `randomize` is on.
+    /// (SPEC §9.8) when `randomize` is on, and the scenarios' outside forces.
     fn start_episode(&self, stage: Stage, level: u32, seed: u64) -> Result<Episode, PlaceCarError> {
         let config = &self.config;
         let scenarios = config.scenarios.at_level(stage, level);
@@ -384,7 +384,9 @@ impl TrainingEnv {
         let randomization = randomized.then_some(&scenarios.randomization);
         let variation =
             EpisodeVariation::for_seed(randomization, &config.vehicle, config.mode, seed);
-        Episode::start(&variation, &scenarios, stage, seed)
+        let mut episode = Episode::start(&variation, &scenarios, stage, seed)?;
+        episode.add_outside_forces(&scenarios);
+        Ok(episode)
     }
 
     /// The numbers the reward needs for this control step.

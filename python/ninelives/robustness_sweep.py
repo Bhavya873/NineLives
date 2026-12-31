@@ -74,15 +74,17 @@ class SweepConfig:
 Fly = Callable[[str, str, dict[str, Any] | None], dict[str, float]]
 
 
-def require(passed: bool, problem: str) -> None:
+def require(passed: bool, problem: str, config: str = "robustness sweep config") -> None:
     if not passed:
-        raise ValueError(f"robustness sweep config: {problem}")
+        raise ValueError(f"{config}: {problem}")
 
 
-def check_keys(table: dict[str, Any], wanted: set[str], where: str) -> None:
+def check_keys(
+    table: dict[str, Any], wanted: set[str], where: str, config: str = "robustness sweep config"
+) -> None:
     missing, unknown = wanted - set(table), set(table) - wanted
-    require(not missing, f"{where} lacks {sorted(missing)}")
-    require(not unknown, f"{where} has unknown settings {sorted(unknown)}")
+    require(not missing, f"{where} lacks {sorted(missing)}", config)
+    require(not unknown, f"{where} has unknown settings {sorted(unknown)}", config)
 
 
 def check_values(axis: Axis, values: object) -> None:

@@ -7,7 +7,8 @@ crates/nl-py/src/config.rs).
 
 import json
 import re
-from dataclasses import dataclass
+import tomllib
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from ninelives.toml_edit import set_toml_value
@@ -53,6 +54,38 @@ def car_files(car: str) -> CarFiles:
 
 
 @dataclass(frozen=True)
+class OutsideForces:
+    """scenarios.toml's `[outside_forces]`: wind and shoves on MuJoCo cars, in training and
+    evals. `strength` 0 is none; 1 is the storm wind and shoves of the `[chaos]` sizes."""
+
+    strength: float = 0.0
+    wind: bool = True
+    shoves: bool = True
+
+    def __post_init__(self) -> None:
+        number = isinstance(self.strength, (int, float)) and not isinstance(self.strength, bool)
+        if not (number and 0.0 <= self.strength <= 1.0):
+            raise ValueError(f"outside forces strength must be from 0 to 1, not {self.strength!r}")
+        for name in ("wind", "shoves"):
+            value = getattr(self, name)
+            if not isinstance(value, bool):
+                raise ValueError(f"outside forces {name} must be true or false, not {value!r}")
+
+    @classmethod
+    def of(cls, scenarios_toml: str) -> "OutsideForces":
+        """The setting in a scenarios.toml's text; none if the text has no such table."""
+        table = tomllib.loads(scenarios_toml).get("outside_forces", {})
+        return cls(**{name: table[name] for name in asdict(cls()) if name in table})
+
+    def write(self, scenarios_toml: str) -> str:
+        """`scenarios_toml` with its `[outside_forces]` set to this."""
+        values = asdict(replace(self, strength=float(self.strength)))
+        for name, value in values.items():
+            scenarios_toml = set_toml_value(scenarios_toml, f"outside_forces.{name}", value)
+        return scenarios_toml
+
+
+@dataclass(frozen=True)
 class SimInputs:
     """The texts that make a car and its world, read once so that training, the PD bar,
     evals and tracking of one run all fly the same ones."""
@@ -70,18 +103,23 @@ class SimInputs:
 
     @classmethod
     def read(cls, car: str = DEFAULT_CAR) -> "SimInputs":
-        """The files of the repo's `configs/` and the URDF of `car` (`CARS`)."""
+        """The files of the repo's `configs/` and the URDF of `car` (`CARS`), with the
+        random tank range in the car's own size."""
         if not CONFIGS_DIR.is_dir():
             raise FileNotFoundError(
                 f"configs folder not found at {CONFIGS_DIR}: install ninelives from the repo "
                 "checkout with `pip install -e python` so it can find configs/*.toml"
             )
         files = car_files(car)
+        modes_toml = files.modes.read_text()
+        scenarios_toml = scenarios_text(True)
+        if car != DEFAULT_CAR:
+            scenarios_toml = scaled_tank_range(scenarios_toml, modes_toml)
         return cls(
             car=car,
             vehicle_toml=files.vehicle.read_text(),
-            modes_toml=files.modes.read_text(),
-            scenarios_toml=scenarios_text(True),
+            modes_toml=modes_toml,
+            scenarios_toml=scenarios_toml,
             reward_toml=(CONFIGS_DIR / "reward.toml").read_text(),
             controllers_toml=(CONFIGS_DIR / "controllers.toml").read_text(),
             pieces_json=(CONFIGS_DIR / "pieces.json").read_text(),
@@ -103,6 +141,7 @@ def load_sim_config(
     change: dict[str, float] | None = None,
     car: str = DEFAULT_CAR,
     inputs: SimInputs | None = None,
+    outside_forces: OutsideForces | None = None,
 ) -> str:
     """The sim config JSON for `mode` ("realistic" or "arcade") and `stage`; `randomize`
     turns on SPEC §9.8 domain randomization for BatchedSim episodes (training only);
@@ -117,14 +156,18 @@ def load_sim_config(
     result before the widening was made with; `change` (e.g. `{"mass_factor": 1.2}`, MuJoCo
     eval only, not with `randomize`) makes one fixed change to the plain car: see
     `nl_sim::randomization::CarChange`. `car` picks the vehicle and modes configs
-    (`CARS`); `inputs` (a training setup's texts) is used instead of the files."""
+    (`CARS`); `inputs` (a training setup's texts) is used instead of the files;
+    `outside_forces` (MuJoCo only) replaces the scenarios text's `[outside_forces]`."""
     inputs = inputs or SimInputs.read(car)
+    scenarios_toml = (
+        inputs.scenarios_toml if widened else scenarios_text(False, inputs.scenarios_toml)
+    )
+    if outside_forces is not None:
+        scenarios_toml = outside_forces.write(scenarios_toml)
     config = {
         "vehicle_toml": inputs.vehicle_toml,
         "modes_toml": inputs.modes_toml,
-        "scenarios_toml": inputs.scenarios_toml
-        if widened
-        else scenarios_text(False, inputs.scenarios_toml),
+        "scenarios_toml": scenarios_toml,
         "reward_toml": override_reward_weights(inputs.reward_toml, reward_overrides or {}),
         "controllers_toml": inputs.controllers_toml,
         "pieces_json": inputs.pieces_json,
@@ -154,6 +197,21 @@ def scenarios_text(widened: bool, text: str | None = None) -> str:
     if not separator or count != 1:
         raise ValueError("scenarios.toml has no [widening] enabled = true to switch off")
     return head + separator + rest
+
+
+def scaled_tank_range(scenarios_toml: str, modes_toml: str) -> str:
+    """`scenarios_toml` with the random tank range, which is sized for the current car,
+    scaled to the car of `modes_toml`: each end stays the same share of the car's own
+    Realistic tank."""
+    current_toml = CARS[DEFAULT_CAR].modes.read_text()
+    share = _tank_kg(modes_toml) / _tank_kg(current_toml)
+    drawn_kg = tomllib.loads(scenarios_toml)["randomization"]["tank_capacity_kg"]
+    scaled_kg = [end_kg * share for end_kg in drawn_kg]
+    return set_toml_value(scenarios_toml, "randomization.tank_capacity_kg", scaled_kg)
+
+
+def _tank_kg(modes_toml: str) -> float:
+    return tomllib.loads(modes_toml)["realistic"]["tank_capacity_kg"]
 
 
 def override_reward_weights(reward_toml: str, overrides: dict[str, float]) -> str:

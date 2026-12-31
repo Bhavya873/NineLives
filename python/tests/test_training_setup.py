@@ -13,7 +13,14 @@ import yaml
 from ninelives import setup_loader, setup_parts, train, training_setup
 from ninelives.eval import evaluate
 from ninelives.setup_loader import effective_values, load_setup, preset_names
-from ninelives.sim_config import CARS, CONFIGS_DIR, REPO_ROOT, SimInputs, load_sim_config
+from ninelives.sim_config import (
+    CARS,
+    CONFIGS_DIR,
+    REPO_ROOT,
+    OutsideForces,
+    SimInputs,
+    load_sim_config,
+)
 from ninelives.toml_edit import set_toml_value, toml_leaves
 from ninelives.train_config import (
     STAGE_NAMES,
@@ -113,10 +120,21 @@ def test_a_preset_holds_only_values_of_its_part_that_differ_from_base(tmp_path, 
 
 @pytest.mark.parametrize(("part", "preset"), PRESETS)
 def test_every_preset_loads(tmp_path, part, preset):
-    parts = {part: preset}
-    if part == "car":
-        parts["random_car"] = "none"
-    load_setup(setup_file(tmp_path, {"parts": parts}))
+    load_setup(setup_file(tmp_path, {"parts": {part: preset}}))
+
+
+@pytest.mark.parametrize(("preset", "strength"), [("half", 0.5), ("full", 1.0)])
+def test_a_wind_preset_sets_the_strength_of_the_outside_forces(tmp_path, preset, strength):
+    setup = load_setup(setup_file(tmp_path, {"parts": {"wind": preset}}))
+
+    assert OutsideForces.of(setup.config.inputs.scenarios_toml) == OutsideForces(strength)
+
+
+def test_a_setup_may_train_the_reported_car_on_random_cars(tmp_path):
+    setup = load_setup(setup_file(tmp_path, {"parts": {"car": "reported"}}))
+
+    assert setup.config.randomize
+    assert setup.config.inputs.car == "reported"
 
 
 def test_a_setup_may_train_stages_c_and_e_in_a_changed_wind(tmp_path):
@@ -302,7 +320,8 @@ WRONG_VALUES = [
     ("obstacles.approach.max_roll_deg", "12.0", "compiled into the simulator"),
     ("obstacles.pieces_json", "x", "compiled into the simulator"),
     ("air.realistic.boost_ff", "0.5", "no driver presses Boost"),
-    ("car.name", "reported", "needs random_car: none"),
+    ("wind.outside_forces.strength", "1.5", "outside_forces.strength` must be from 0 to 1"),
+    ("wind.outside_forces.shoves", "'no'", "wind.outside_forces.shoves must be true or false"),
     ("wind.wind.off.mean_speed_m_s", "1.0", "wind.wind.storm only"),
     ("wind.wind.breeze.mean_speed_m_s", "5.0", "wind.wind.storm only"),
 ]

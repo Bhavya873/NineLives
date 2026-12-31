@@ -296,6 +296,7 @@ def test_a_trial_refuses_a_world_setting(tmp_path, scored, assignment):
 
 WORLDS = {
     "reported car": ({"car": "reported", "random_car": "none"}, {}),
+    "random reported cars": ({"car": "reported"}, {}),
     "start height": ({"random_car": "none"}, {"stages.stage_a.height_m": [2.0, 3.0]}),
 }
 

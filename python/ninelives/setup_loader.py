@@ -226,11 +226,6 @@ def load_parts(path: Path, raw: dict[str, Any], assignments: Sequence[str]) -> S
     }
     check_weights(path, listed, weights)
     config = build_config(path, base, inputs, known, changes)
-    if car != DEFAULT_CAR and config.randomize:
-        raise ValueError(
-            f"{path}: car.name {car} needs random_car: none (random cars' tank sizes are "
-            "drawn for the current car)"
-        )
     check_simulator_texts(path, config, sources)
     return Setup(path, config, raw, has_parts=True, sources=sources)
 

@@ -1,0 +1,4 @@
+# Wind and shoves at half strength on every stage, in training and evals (scenarios.toml
+# [outside_forces]).
+outside_forces:
+  strength: 0.5

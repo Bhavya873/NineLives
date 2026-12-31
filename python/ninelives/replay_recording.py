@@ -24,6 +24,7 @@ from mcap_protobuf.decoder import DecoderFactory
 from ninelives.eval import evaluate
 from ninelives.recording import EARLIER_DEFAULTS, SCHEMA_VERSION, RecordRequest
 from ninelives.run_files import DEFAULT_POLICY_PATH
+from ninelives.sim_config import OutsideForces
 
 log = logging.getLogger(__name__)
 
@@ -141,6 +142,7 @@ def fly_again(metadata: dict[str, str], policy: Path) -> Run:
             randomize_mode=metadata["randomize_mode"] == "true",
             car=metadata["car"],
             boost=metadata["boost"] == "true",
+            outside_forces=OutsideForces(**json.loads(metadata["outside_forces"])),
             widened=metadata["widened"] == "true",
             simulator="mujoco",
             record=RecordRequest((seed,), Path(folder)),

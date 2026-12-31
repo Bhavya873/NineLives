@@ -31,7 +31,7 @@ A file without `parts` names every value itself and trains as it always did.
 
 | To change | Set (in `set:`, a preset or `--set`) | Preset that ships |
 |---|---|---|
-| the car | `car.name` (`current`, `reported`); the reported car needs `random_car: none` | `car: reported` |
+| the car | `car.name` (`current`, `reported`) | `car: reported` |
 | drag, springs, engine, valves, nozzle force, save and crash rules | `car.<table>.<key>` of `vehicle.toml`, nozzles by name: `car.thrusters.nozzles.L_FL.max_force_n` | |
 | the mode and its air tank | `air.mode`, `air.randomize_mode`, `air.realistic.<key>`, `air.arcade.<key>` | |
 | the random air draws | `air.randomization.thrust_scale`, `.tank_capacity_kg`, `.unlimited_air_probability` | |
@@ -39,6 +39,7 @@ A file without `parts` names every value itself and trains as it always did.
 | sensor noise | `sensors.randomization.noise.<key>`, `sensors.randomization.vary.sensor_noise` | |
 | random cars | `random_car.randomize`, `random_car.randomize_share`, `random_car.randomization.<key>` | `random_car: none`, `half` |
 | wind | `wind.randomization.wind_strength`, `wind.wind.storm.<key>` | |
+| wind and shoves on every stage | `wind.outside_forces.strength` (0 to 1), `.wind`, `.shoves`, `.touchdown_lead_s` | `wind: half`, `full` |
 | the flight stage's plate | `obstacles.stage_f.<key>`, `obstacles.widening.stage_f.<key>` | |
 | the stages and their order | `stages.list`, `stages.weights.<stage>` | `stages: flight` |
 | start states, success rules, the driver bot | `stages.stage_a.<key>`, `.stage_b`, `.stage_c`, `.stage_d`, `.stage_e`, `.stage_f`, `.episode`, `.widening`, `.driver_bot` | |
@@ -52,6 +53,10 @@ A file without `parts` names every value itself and trains as it always did.
 A key is the value's place in its file, so `show` lists every name there is.
 
 Some values are shown but cannot be set, and the refusal says why: the car's shape, mass and nozzle places (they are in the URDF, which training does not rebuild), `pieces.json` and `approach.toml` (compiled into the simulator), what no training driver presses (Boost), the wind levels training does not draw from (`wind.off`, `wind.breeze`) and what MuJoCo does not have (residual control, the Hybrid controller, play moments).
+
+A random reported car is drawn like the current one, and its tank is the same share of its own size as the current car's range is of the current tank.
+
+`wind.outside_forces` is a world setting ([adr/004](adr/004-mujoco-simulator-in-cpp.md#outside-forces)): a training run's own evals fly with it too. Above strength 0 its wind replaces the one `wind.randomization` draws.
 
 ## Examples
 

@@ -11,7 +11,15 @@ import pytest
 
 from ninelives import car_urdf, eval, measure_reported_car
 from ninelives.car_config import load_vehicle
-from ninelives.sim_config import CARS, DEFAULT_CAR, REPO_ROOT, car_files, load_sim_config
+from ninelives.sim_config import (
+    CARS,
+    DEFAULT_CAR,
+    REPO_ROOT,
+    SimInputs,
+    car_files,
+    load_sim_config,
+    scenarios_text,
+)
 
 REPORTED = CARS["reported"]
 DOC_PATH = REPO_ROOT / "docs" / "reported-car.md"
@@ -124,16 +132,31 @@ def test_an_unknown_car_is_refused():
         load_sim_config(car="truck")
 
 
-@pytest.mark.parametrize(
-    ("options", "message"),
-    [
-        ({"simulator": "rapier"}, "mujoco"),
-        ({"simulator": "mujoco", "randomize": True}, "tank sizes"),
-    ],
-)
-def test_what_the_reported_car_does_not_support_is_refused(options, message):
-    with pytest.raises(ValueError, match=message):
-        eval.evaluate("pd", "A", "realistic", 1, 0, car="reported", **options)
+def test_the_reported_car_is_refused_on_rapier():
+    with pytest.raises(ValueError, match="mujoco"):
+        eval.evaluate("pd", "A", "realistic", 1, 0, car="reported", simulator="rapier")
+
+
+def test_the_reported_car_flies_random_cars():
+    pytest.importorskip("ninelives_mujoco")
+    plain = eval.evaluate("pd", "A", "realistic", 8, 0, simulator="mujoco", car="reported")
+    drawn = eval.evaluate(
+        "pd", "A", "realistic", 8, 0, simulator="mujoco", car="reported", randomize=True
+    )
+
+    assert drawn["randomized"]
+    assert drawn["episodes"] != plain["episodes"]
+
+
+def test_only_the_reported_cars_tank_range_is_scaled():
+    drawn_kg = {
+        car: tomllib.loads(SimInputs.read(car).scenarios_toml)["randomization"]["tank_capacity_kg"]
+        for car in CARS
+    }
+
+    assert SimInputs.read().scenarios_toml == scenarios_text(True)
+    assert drawn_kg["current"] == [150.0, 350.0]
+    assert drawn_kg["reported"] == pytest.approx([150.0 * 250 / 260, 350.0 * 250 / 260])
 
 
 def test_the_reported_cars_report_is_named_after_it(tmp_path):

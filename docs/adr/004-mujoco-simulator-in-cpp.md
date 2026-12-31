@@ -68,7 +68,7 @@ Added 2026-12-31. The rules stay in Rust; the C++ car gets what they decide.
 
 - **Hop and Boost** reach the car as part of the throttle command, added to the controller's once. A caller can hold either button per car (`hold_buttons`); the driver bot presses only Hop. `eval --boost` holds Boost for whole episodes, and a recording keeps that in its `boost` metadata. In training nothing holds Boost.
 - **A Chaos knock** is one change of velocity and spin of the MuJoCo body (Δv = J/m, Δω = I⁻¹L), applied on the knock's own step.
-- **Wind** is set on every placement: the drawn level and direction, and the episode's seed for the gusts. An episode without wind is calm, and calm results are what they were before wind was added.
+- **Wind** is set on every placement: the drawn level and direction, and the episode's seed for the gusts. An episode without wind is calm, and calm results are what they were before wind was added. Outside forces (below) can set it instead.
 - **Hard hits:** Stage C drives at 5 to 25 m/s, inside the speeds [hard hits](../research/hard-hits.md) trusts for boxes. It never threw the car at a row of parked cars, and it does not cover wind, spin or thrust at the hit. The limits are unchanged.
 
 ### All six stages
@@ -85,6 +85,22 @@ Seeds 1,500,000 to 1,500,999, plain cars, calm, at commit `30e4561` (`results/mu
 | F, flip plate | 25.0% | 37.6% | out of bounds 228, 129 |
 
 The Hybrid is below PD on A and E, above it on F and the same elsewhere. The policy was trained in Rapier. **Realistic Stage C has no parked cars:** none of its 1,000 episodes draws a row, because the hop it predicts cannot clear one; 475 of 1,000 Arcade episodes do. The draw is a shared rule, the same on Rapier, and was not changed here. So the Realistic row measures a hop on an empty track.
+
+## Outside forces
+Added 2026-12-31. `[outside_forces]` in `configs/scenarios.toml` puts wind and sudden shoves on a car on every stage, in training and evals, with one strength from 0 to 1 (`eval --outside-forces`, `--no-wind`, `--no-shoves`; setup presets `wind: half` and `wind: full`). The rules are in `crates/nl-sim/src/outside_forces.rs`. `cpp/` did not change: the wind is a placement's wind and a shove travels in the command row like a Chaos knock. Scores by strength are in [EXPERIMENTS.md](../EXPERIMENTS.md).
+
+- **One scale.** Strength 1 is the `[wind.storm]` wind and shoves up to the `[chaos]` sizes; everything between scales straight. A shove whose size off the centre of mass would exceed the angular limit is shrunk whole, so its point and direction stay what they were.
+- **Strength 0 adds nothing.** Stage E's knocks and `--dr`'s wind are as before, and a test compares whole runs with rows saved from the code before the setting.
+- **Above 0 this wind replaces `--dr`'s**, so a strength means one wind and `--no-wind` means calm air. **Stage E keeps its knocks at full size**, with the shoves on top: scaling them would have made a low strength an easier Stage E than none.
+- **Shoves are aimed at moments, not drawn at a rate.** At most one timed, one in a flip and one just before a touchdown, so that both hard moments are reached on every stage. The config says how each moment is found.
+- **Nothing is told to the controller.** Neither the wind nor the shoves are in the observation.
+- **Own random streams** (17, wind direction; 18, shoves), with every value drawn whatever the strength and switches, so no older draw moves.
+- **MuJoCo only.** The Rapier runners refuse a strength above 0, and the game has no outside forces.
+
+Known limits:
+- The touchdown forecast is the Rust `World`'s landing view: a free fall of the centre of mass to the height it rests at on its wheels. With thrusters braking, the real lead is longer. A car coming down on its nose or side can touch before the forecast is short enough, and then gets that shove later or not at all.
+- A car that starts tipped past the flip angle, as on Stage B, gets its flip shove on the first step, at rest on its side or near it.
+- The forecast is computed on every step a car is in the air until its touchdown shove lands, which costs training and eval speed.
 
 ## Not built
 Ramps and bumps in Stage D's generated courses, corkscrews, half loops and floor gaps on any course, residual control, Hybrid training and play moments. The single-car `Simulator` still has no interlock, events or observations, and PD flying it (`mujoco_drop`) uses its plain allocation.

@@ -68,6 +68,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.legacy {
         scenarios = scenarios.legacy();
     }
+    if scenarios.active_outside_forces().is_some() {
+        return Err(
+            "this runner flies on Rapier: set outside_forces.strength to 0, or \
+                    use `python -m ninelives.eval --simulator mujoco`"
+                .into(),
+        );
+    }
     let stage = Stage::from_name(&args.stage).ok_or("--stage must be A, B, C, D, E or F")?;
     let mode = modes
         .by_name(&args.mode)

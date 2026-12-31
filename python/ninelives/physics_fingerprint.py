@@ -34,7 +34,13 @@ from ninelives import fingerprint
 from ninelives.env import performance_cores
 from ninelives.fingerprint import PhysicsFingerprint
 from ninelives.mujoco_batch import MujocoCars
-from ninelives.sim_config import CARS, DEFAULT_CAR, SimInputs, load_sim_config
+from ninelives.sim_config import (
+    CARS,
+    DEFAULT_CAR,
+    OutsideForces,
+    SimInputs,
+    load_sim_config,
+)
 from ninelives_sim import MujocoEval, mujoco_command_fields, mujoco_row_fields, nozzle_names
 
 log = logging.getLogger(__name__)
@@ -333,6 +339,13 @@ def physics_fingerprint(config_json: str, urdf: str, threads: int) -> PhysicsFin
     for name in ("change", "residual", "controller"):
         config.pop(name, None)
     config.update(stage="A", randomize=False, randomize_mode=True, randomize_share=1.0)
+    # The flights set their own wind, and no shove may move them.
+    forces = OutsideForces.of(config["scenarios_toml"])
+    config["scenarios_toml"] = (
+        replace(forces, strength=0.0).write(config["scenarios_toml"])
+        if forces.strength > 0
+        else config["scenarios_toml"]
+    )
     flights, skipped = flight_plan(config)
     batches: dict[tuple[str, str | None, bool], list[Flight]] = {}
     for flight in flights:

@@ -219,6 +219,12 @@ def boosted(report: Path, recordings: Path) -> None:
     report.write_text(json.dumps(content))
 
 
+def forced(report: Path, recordings: Path) -> None:
+    content = json.loads(report.read_text())
+    content["outside_forces"] = {"strength": 0.5, "wind": True, "shoves": True}
+    report.write_text(json.dumps(content))
+
+
 def randomized(report: Path, recordings: Path) -> None:
     content = json.loads(report.read_text())
     content["randomized"] = True
@@ -232,6 +238,7 @@ def randomized(report: Path, recordings: Path) -> None:
         (other_commit, "differs from the report in git_sha"),
         (randomized, "differs from the report in randomized"),
         (boosted, "held Boost"),
+        (forced, "flew outside forces"),
         (lambda _, folder: (folder / "seed_9.mcap").touch(), "that the report does not"),
         (lambda _, folder: (folder / "seed_1.mcap.partial").touch(), "unfinished"),
         (lambda _, folder: (folder / "extra.mcap").touch(), "not named"),
