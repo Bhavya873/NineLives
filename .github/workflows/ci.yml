@@ -1,5 +1,6 @@
 # Continuous integration: one job per language (SPEC §12), plus a docker job that builds
-# and smoke-tests the deploy image.
+# and smoke-tests the deploy image. scripts/check.sh holds the check commands, so this
+# machine runs the same ones, and the table of which changed paths need which job.
 # Training never runs in CI. rust-toolchain.toml picks the Rust version, components and
 # targets; python/tests/test_rust_version.py keeps the versions here equal to it.
 name: CI
@@ -20,7 +21,34 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Decides which jobs a change can break. A job skips only if this one answered exactly
+  # `false` for it, and a skipped job counts as passed. A paths filter would instead leave
+  # a required job waiting for ever.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      rust: ${{ steps.jobs.outputs.rust }}
+      python: ${{ steps.jobs.outputs.python }}
+      mujoco: ${{ steps.jobs.outputs.mujoco }}
+      web: ${{ steps.jobs.outputs.web }}
+      docker: ${{ steps.jobs.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Choose the jobs
+        id: jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check.sh --github-jobs
+
   rust:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -30,20 +58,17 @@ jobs:
           toolchain: 1.99.1
       - uses: Swatinem/rust-cache@v2
       - name: Format
-        run: cargo fmt --all -- --check
+        run: scripts/check.sh --step rust-format
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: scripts/check.sh --step rust-clippy
       - name: Test
-        run: cargo test --workspace --locked
+        run: scripts/check.sh --step rust-test
       - name: Speed-sweep guard (one seed, no crashes)
-        # A clean entry on any covered piece up to 200 km/h never crashes
-        # (docs/contracts/survival.md). 768 runs, release build: a regression in the
-        # physics, the pieces or the crash rules shows up here as crashed > 0.
-        run: |
-          cargo run --release --locked -q -p nl-control --example speed_sweep -- --seeds 1 --out target/sweep_ci
-          python3 -c "import json; t = json.load(open('target/sweep_ci.json'))['totals']; print(t); assert t['runs'] == 768 and t['crashed'] == 0, t"
+        run: scripts/check.sh --step rust-speed-sweep
 
   python:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.python != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -63,17 +88,16 @@ jobs:
           .venv/bin/pip install -r python/requirements-dev.lock
           .venv/bin/pip install -e python
       - name: Build the Rust module
-        # Release: the env tests run hundreds of physics steps, far too slow unoptimised.
-        run: VIRTUAL_ENV=.venv .venv/bin/maturin develop --release -m crates/nl-py/Cargo.toml
+        run: scripts/check.sh --step python-module
       - name: Ruff
-        run: |
-          .venv/bin/ruff check python
-          .venv/bin/ruff format --check python
+        run: scripts/check.sh --step python-ruff
       - name: Pytest
-        run: .venv/bin/pytest python/tests
+        run: scripts/check.sh --step python-pytest
 
   mujoco:
     # The C++ simulator (cpp/): tests, the same tests under the sanitizers, and what uses it.
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.mujoco != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -97,42 +121,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libprotobuf-dev protobuf-compiler libzstd-dev
       - name: Build the Rust module (the demo's PD)
-        run: VIRTUAL_ENV=.venv .venv/bin/maturin develop --release -m crates/nl-py/Cargo.toml
+        run: scripts/check.sh --step python-module
       - name: Build
         id: build
-        run: |
-          cmake -S cpp -B build/cpp -DPython_EXECUTABLE=$PWD/.venv/bin/python
-          cmake --build build/cpp -j "$(nproc)"
+        run: scripts/check.sh --step cpp-build
       - name: Test
-        run: ctest --test-dir build/cpp --output-on-failure
+        run: scripts/check.sh --step cpp-test
       # From here each step runs whenever the build worked, so one failure hides no other.
       # The job still fails if any of them does.
       - name: Test under AddressSanitizer and UndefinedBehaviorSanitizer
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: |
-          cmake -S cpp -B build/cpp-sanitize -DPython_EXECUTABLE=$PWD/.venv/bin/python \
-            -DNINELIVES_SANITIZE=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=Debug
-          cmake --build build/cpp-sanitize -j "$(nproc)"
-          ctest --test-dir build/cpp-sanitize --output-on-failure
+        run: scripts/check.sh --step cpp-sanitize
       - name: Test under ThreadSanitizer
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           # TSan cannot map its memory with the runner's default address randomisation.
           sudo sysctl vm.mmap_rnd_bits=28
-          cmake -S cpp -B build/cpp-tsan -DPython_EXECUTABLE=$PWD/.venv/bin/python \
-            -DNINELIVES_TSAN=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          cmake --build build/cpp-tsan -j "$(nproc)"
-          ctest --test-dir build/cpp-tsan --output-on-failure
+          scripts/check.sh --step cpp-tsan
       - name: Python tests, where a missing module fails instead of skipping
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        env:
-          NINELIVES_REQUIRE_MODULES: '1'
-        run: PYTHONPATH=$PWD/build/cpp/python .venv/bin/pytest python/tests
+        run: scripts/check.sh --step mujoco-pytest
       - name: Flight check (PD and the shipped AI against the baseline, CONTRIBUTING.md)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: >
-          PYTHONPATH=$PWD/build/cpp/python
-          .venv/bin/python -m ninelives.flight_check --out build/flight_check/linux.json
+        run: scripts/check.sh --step flight-check
       # Kept when the check fails too: it is how the Linux baseline is made.
       - name: Save the flight check report
         if: ${{ !cancelled() }}
@@ -142,6 +153,8 @@ jobs:
           path: build/flight_check/linux.json
 
   web:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.web != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -167,13 +180,13 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - name: Lint
-        run: npm run lint
+        run: ../scripts/check.sh --step web-lint
       - name: Build wasm
-        run: npm run wasm
+        run: ../scripts/check.sh --step web-wasm
       - name: Wasm tests (golden trace and Game API)
-        run: npm run test:wasm
+        run: ../scripts/check.sh --step web-test-wasm
       - name: Build
-        run: npm run build
+        run: ../scripts/check.sh --step web-build
       - name: Cache the Playwright browser
         uses: actions/cache@v4
         with:
@@ -182,16 +195,15 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
       - name: Playwright smoke test
-        run: npm run test:e2e
+        run: ../scripts/check.sh --step web-e2e
       - name: "Release wasm size (SPEC 11.7, at most 2.5 MB gzipped)"
-        run: |
-          npm run wasm:release
-          npm run build
-          npm run size
+        run: ../scripts/check.sh --step web-wasm-size
 
   docker:
     # Builds both images Railway builds, and checks that the game is served with sharing off,
     # on, and with the sharing server away.
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docker != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
