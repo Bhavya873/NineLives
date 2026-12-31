@@ -72,7 +72,7 @@ Added 2026-12-31. The rules stay in Rust; the C++ car gets what they decide.
 - **Hard hits:** Stage C drives at 5 to 25 m/s, inside the speeds [hard hits](../research/hard-hits.md) trusts for boxes. It never threw the car at a row of parked cars, and it does not cover wind, spin or thrust at the hit. The limits are unchanged.
 
 ### All six stages
-Seeds 1,500,000 to 1,500,999, plain cars, calm, at commit `31343e2` (`results/mujoco/all_stages/`):
+Seeds 1,500,000 to 1,500,999, plain cars, calm, at commit `30e4561` (`results/mujoco/all_stages/`):
 
 | Stage | PD | Shipped Hybrid | Most crashes (PD, Hybrid) |
 |---|---|---|---|
