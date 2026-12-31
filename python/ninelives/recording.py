@@ -59,8 +59,11 @@ def read_baseline(path: Path, header: dict[str, Any], seeds: range) -> dict[int,
         rows = {
             row["seed"]: {key: row[key] for key in OUTCOME_FIELDS} for row in report["episodes"]
         }
+        # A report that names no simulator is a Rapier one.
         differing = [
-            key for key in ("controller", "stage", "mode", "widened") if report[key] != header[key]
+            key
+            for key in ("simulator", "controller", "stage", "mode", "widened")
+            if report.get(key, "rapier" if key == "simulator" else None) != header[key]
         ]
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise ValueError(f"cannot read the baseline report {path}: {error!r}") from error

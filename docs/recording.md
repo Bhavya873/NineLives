@@ -20,8 +20,8 @@ python -m ninelives.measure_recording                   # results/recording_spee
 Files go to `--record-dir`, by default `runs/recordings/<controller>_<stage>_<mode>/`
 (git-ignored), one `seed_<n>.mcap` per run. A folder that already holds recordings is
 refused, so nothing is overwritten. `changed` keeps the runs whose `success` or
-`crash_cause` differs from the baseline report's, which must be of the same controller,
-stage, mode, `widened` setting and seeds. The eval's report is the same with or without recording.
+`crash_cause` differs from the baseline report's, which must be of the same simulator
+(MuJoCo), controller, stage, mode, `widened` setting and seeds. The eval's report is the same with or without recording.
 
 ## Topics
 
@@ -81,7 +81,8 @@ files; another machine or build may not.
 A run's file is `seed_<n>.mcap.partial` until every kept file is completely written; only
 then are they renamed to `.mcap`. A write that fails (a full disk, a permission) ends the
 eval with the file's name and the system's reason, writes no report and deletes the partial
-files. A killed process leaves only `.partial` files.
+files. A killed process leaves only `.partial` files. If renaming itself fails partway, the
+files already renamed stay: each of them is complete.
 
 ## Cost
 

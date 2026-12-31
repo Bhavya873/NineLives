@@ -285,6 +285,7 @@ def test_each_choice_keeps_its_runs(tmp_path):
     ("changes", "message"),
     [
         ({"mode": "arcade"}, "another mode"),
+        ({"simulator": "rapier"}, "another simulator"),
         ({"widened": "other"}, "another widened"),
         ({"episodes": []}, "does not hold exactly the seeds"),
         ({"episodes": None}, "cannot read the baseline"),
@@ -428,8 +429,9 @@ def eval_command(tmp_path: Path, episodes: int) -> list[str]:
     ]
 
 
-# Full before the first file is written, and filling during the flight.
-@pytest.mark.parametrize("limit_bytes", [100, 20_000])
+# 10 bytes: the first write, as each file is created, fails (it is 34 bytes).
+# 20,000: the disk fills during the flight.
+@pytest.mark.parametrize("limit_bytes", [10, 20_000])
 def test_a_full_disk_is_a_clear_error_and_leaves_nothing(tmp_path, limit_bytes):
     # No file may grow past the limit, as on a full disk.
     script = (
