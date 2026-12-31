@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "ninelives/error.hpp"
+#include "ninelives/real_air.hpp"
 
 namespace ninelives {
 namespace {
@@ -379,6 +380,16 @@ CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double
     add_solids(*spec, scene);
     add_free_joint(*spec);
     add_imu(*spec);
+    if (real_air().adds_mass()) {
+        mjsBody* air = mjs_addBody(mjs_findBody(spec.get(), "chassis"), nullptr);
+        set_name(air->element, "air");
+        air->mass = 1.0;
+        air->explicitinertial = 1;
+        // Per kg: a solid 1.2 m long, 1.0 m wide, 0.6 m high, at the car's centre of mass.
+        air->inertia[0] = (1.0 + 0.36) / 12.0;
+        air->inertia[1] = (1.44 + 0.36) / 12.0;
+        air->inertia[2] = (1.44 + 1.0) / 12.0;
+    }
     for (std::size_t i = 0; i < kNozzleCount; ++i) {
         add_thruster(*spec, i);
     }
@@ -399,7 +410,10 @@ CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double
     ids_ = find_ids(*model_);
     scene_xml_ = save_xml(*spec);
 
-    const double mass_kg = model_->body_subtreemass[ids_.chassis_body];
+    double mass_kg = model_->body_subtreemass[ids_.chassis_body];
+    if (real_air().adds_mass()) {
+        mass_kg -= 1.0;
+    }
     if (std::abs(mass_kg - static_cast<double>(vehicle.dry_mass_kg)) > kMassToleranceKg) {
         throw Error("the car URDF weighs " + std::to_string(mass_kg) +
                     " kg but vehicle.toml says " + std::to_string(vehicle.dry_mass_kg) +

@@ -8,6 +8,48 @@ use serde::{Deserialize, Serialize};
 
 use crate::modes::ModeParams;
 
+/// EXPERIMENT: the real tank as the controller knows it (NL_AIR_AWARE=1).
+pub(crate) struct AwareAir {
+    rows: Vec<(f32, f32)>,
+    /// Added to the mass PD plans with: a full tank and its shell.
+    pub(crate) extra_kg: f32,
+}
+
+pub(crate) fn aware_air() -> &'static AwareAir {
+    static LOADED: std::sync::OnceLock<AwareAir> = std::sync::OnceLock::new();
+    LOADED.get_or_init(|| {
+        let on = std::env::var("NL_AIR_AWARE").is_ok_and(|v| v == "1");
+        let text = if on { std::env::var("NL_AIR_TABLE").ok() } else { None };
+        let rows = text
+            .map(|path| {
+                std::fs::read_to_string(path).unwrap().lines().map(|line| {
+                    let mut v = line.split_whitespace().map(|x| x.parse::<f32>().unwrap());
+                    (v.next().unwrap(), v.next().unwrap())
+                }).collect()
+            })
+            .unwrap_or_default();
+        let extra_kg = if on {
+            std::env::var("NL_AIR_EXTRA_KG").map_or(0.0, |v| v.parse().unwrap())
+        } else {
+            0.0
+        };
+        AwareAir { rows, extra_kg }
+    })
+}
+
+impl AwareAir {
+    fn at(&self, fill: f32) -> Option<(f32, f32)> {
+        if self.rows.is_empty() {
+            return None;
+        }
+        let x = fill.clamp(0.0, 1.0) * (self.rows.len() - 1) as f32;
+        let i = (x as usize).min(self.rows.len() - 2);
+        let f = x - i as f32;
+        let (a, b) = (self.rows[i], self.rows[i + 1]);
+        Some((a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f))
+    }
+}
+
 /// How much air is left and how much has been used.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct AirTank {
@@ -65,6 +107,9 @@ impl AirTank {
         if mode.unlimited_air {
             return 1.0;
         }
+        if let Some((gate, _)) = aware_air().at(self.air_kg / mode.tank_capacity_kg) {
+            return gate;
+        }
         let fade_start_kg = mode.empty_fade_fraction * mode.tank_capacity_kg;
         (self.air_kg / fade_start_kg).clamp(0.0, 1.0)
     }
@@ -78,6 +123,9 @@ impl AirTank {
         dt_s: f32,
         mode: &ModeParams,
     ) {
+        let exhaust_speed_m_s = aware_air()
+            .at(self.air_kg / mode.tank_capacity_kg)
+            .map_or(exhaust_speed_m_s, |(_, speed)| speed);
         let mut used_kg = total_force_n / exhaust_speed_m_s * dt_s;
         if used_kg > 0.0 {
             self.idle_s = 0.0;

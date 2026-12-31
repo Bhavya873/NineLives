@@ -6,6 +6,7 @@
 #include <string>
 
 #include "ninelives/error.hpp"
+#include "ninelives/real_air.hpp"
 
 namespace ninelives {
 namespace {
@@ -137,6 +138,7 @@ void Simulator::reset(const Pose& pose) {
     wind_.restart();
     valves_.close_all();
     tank_ = AirTank(mode_);
+    update_air_mass();
     steering_angle_rad_ = 0.0F;
     roll_correction_n_m_ = {};
     for (const int equality : ids.steering_equality) {
@@ -165,6 +167,31 @@ void Simulator::step(const Controls& controls,
     }
 }
 
+// The air's and the tank's weight, updated whenever it has changed by 1 kg.
+void Simulator::update_air_mass() {
+    const RealAir& air = real_air();
+    if (!air.adds_mass()) {
+        return;
+    }
+    const double wanted =
+        std::max(0.1, (air.weighs ? static_cast<double>(tank_.air_kg()) : 0.0) + air.shell_kg);
+    if (std::abs(wanted - carried_kg_) < 1.0) {
+        return;
+    }
+    mjModel& model = model_.mujoco();
+    const int body = mj_name2id(&model, mjOBJ_BODY, "air");
+    const double ratio = wanted / model.body_mass[body];
+    model.body_mass[body] *= ratio;
+    for (int i = 0; i < 3; ++i) {
+        model.body_inertia[3 * body + i] *= ratio;
+    }
+    if (!scratch_) {
+        scratch_.reset(mj_makeData(&model));
+    }
+    mj_setConst(&model, scratch_.get());
+    carried_kg_ = wanted;
+}
+
 void Simulator::advance(const Throttles& throttles, double pedal, double steer, float dt_s) {
     drive(pedal, steer, dt_s);
     apply_body_forces();
@@ -179,6 +206,7 @@ void Simulator::advance(const Throttles& throttles, double pedal, double steer, 
     }
     tank_.use_air(thrust_n, vehicle_.thrusters.exhaust_speed_m_s, dt_s);
     tank_.refill(wheels_down, dt_s);
+    update_air_mass();
 }
 
 void Simulator::drive(double pedal, double steer, float dt_s) {

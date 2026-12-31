@@ -197,7 +197,7 @@ pub(crate) fn read_car_model(physics: &PhysicsWorld, car: &Car) -> CarModel {
         nozzle_wrenches[index] = [fx, fy, fz, tx, ty, tz];
     }
     CarModel {
-        mass_kg: body.mass(),
+        mass_kg: body.mass() + crate::tank::aware_air().extra_kg,
         principal_inertia_kg_m2: inertia_body_kg_m2,
         nozzle_wrenches,
         exhaust_speed_m_s: car.exhaust_speed_m_s(),

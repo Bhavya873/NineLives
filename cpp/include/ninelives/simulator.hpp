@@ -119,7 +119,10 @@ public:
     float steering_angle_rad() const { return steering_angle_rad_; }
     const Valves& valves() const { return valves_; }
     const AirTank& tank() const { return tank_; }
-    void set_air_kg(float air_kg) { tank_.set_air_kg(air_kg); }
+    void set_air_kg(float air_kg) {
+        tank_.set_air_kg(air_kg);
+        update_air_mass();
+    }
     void set_wind_direction(float yaw_rad) { wind_.set_direction(yaw_rad); }
     // MuJoCo's generalised positions and the scene they belong to, for renderers.
     std::vector<double> qpos() const;
@@ -144,6 +147,7 @@ private:
     void set_suspension(std::size_t wheel);
     void set_wheel_drive(std::size_t wheel, const WheelCommand& command, bool touching);
     void check_health() const;
+    void update_air_mass();
 
     bool is_upright() const;
     std::array<bool, kWheelCount> wheels_touching() const;
@@ -158,6 +162,8 @@ private:
     Valves valves_;
     AirTank tank_;
     float steering_angle_rad_ = 0.0F;
+    double carried_kg_ = 1.0;
+    DataPtr scratch_;
     // Torque for the next step, from the tyre forces of the last one (MuJoCo axes).
     Vec3 roll_correction_n_m_{};
 };
