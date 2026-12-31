@@ -1,11 +1,13 @@
 # Gate 2: can MuJoCo drive the tracks?
 
+> **Note, 2026-12-30:** the verdict "the game stays on Rapier" is replaced. See [ADR-004](../adr/004-mujoco-simulator-in-cpp.md). The measurements below stand, including the failures. The comparisons with Rust are a record, not a pass mark.
+
 The test program, its Rust reference and the raw results (`cpp/spikes/tracks/`, `crates/nl-sim/examples/gate2_reference.rs`,
 `results/cpp_gate2.json`) are on the branch `day/cpp-migration`, not here.
 
 Spike for gate 2 of `docs/plans/cpp-migration.md`, run 2026-12-30. Code: `cpp/spikes/tracks/`. Rust reference: `crates/nl-sim/examples/gate2_reference.rs`. All numbers: `results/cpp_gate2.json`. Rebuild with `MUJOCO_DIR=... sh cpp/spikes/tracks/run.sh <build directory>`, using the MuJoCo 4.2.0 build from gate 1.
 
-The verdict is in the plan: the game stays on Rapier. Tolerances are the plan's, unchanged. A follow-up the same day tried contact settings taken from Rapier and one maths library for both builds (see the three sections before "Not tested"). The table below is for MuJoCo's default contact settings.
+The verdict is in the plan: the game stays on Rapier (replaced 2026-12-30, see the note above). Tolerances are the plan's, unchanged. A follow-up the same day tried contact settings taken from Rapier and one maths library for both builds (see the three sections before "Not tested"). The table below is for MuJoCo's default contact settings.
 
 ## The plan's table
 

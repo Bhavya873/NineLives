@@ -1,6 +1,6 @@
 # Contributing to Nine Lives
 
-Nine Lives is a browser driving game where an AI fires a car's 10 cold-gas thrusters automatically, so the car always lands on its wheels. One Rust physics sim (Rapier) is used for both RL training (Python, PPO) and the game (wasm + three.js).
+Nine Lives is a browser driving game where an AI fires a car's 10 cold-gas thrusters automatically, so the car always lands on its wheels. Today one Rust physics sim (Rapier) is used for both default RL training (Python, PPO) and the game (wasm + three.js). Both will move to MuJoCo, and Rapier will be removed ([ADR-004](docs/adr/004-mujoco-simulator-in-cpp.md)).
 
 Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project builds. This file covers how to work on it. Decisions and experiment logs live in [`docs/DECISIONS.md`](docs/DECISIONS.md) and [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md).
 
@@ -24,7 +24,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 ## Golden rules
 
 1. **Physics lives in `crates/nl-sim`.** Thruster forces, the air tank, events, observations and rewards are never re-implemented in Python or TypeScript. Python and the browser call into Rust. The one second copy is `cpp/`, the MuJoCo simulator (ADR-004): a change to a rule it repeats changes both.
-2. **Determinism.** Rapier runs with `enhanced-determinism`. Use only a seeded `ChaCha8Rng`; no system time, `thread_rng` or `HashMap` iteration in sim logic. The golden-trace test must pass on native and wasm.
+2. **Determinism.** While Rapier is here, it runs with `enhanced-determinism`. Use only a seeded `ChaCha8Rng`; no system time, `thread_rng` or `HashMap` iteration in sim logic. The golden-trace test must pass on native and wasm.
 3. **Conventions** (SPEC section 4): SI units; world +Y up; car body frame +X forward, +Y up, +Z right; `dt = 1/120`, control at 60 Hz; nozzle order `L_FL L_FR L_RL L_RR S_FL S_RL S_FR S_RR B_L B_R`; wheel order `FL FR RL RR`.
 4. **The observation layout** is defined once in Rust (`ObsSpec`, 41 values in v1). Any change bumps the schema hash. Python, the exporter and the browser all check the hash.
 5. **Write the sign test first.** When you add or change a force, torque or frame transform, write the unit test that pins its sign before the code.
@@ -122,7 +122,7 @@ Readable beats clever, everywhere. A new teammate should follow any file without
 
 ## Gotchas
 
-- Rapier's vehicle and query APIs change between releases. Read the docs for the pinned version (`DynamicRayCastVehicleController::update_vehicle` takes the query pipeline).
+- While Rapier is here: its vehicle and query APIs change between releases. Read the docs for the pinned version (`DynamicRayCastVehicleController::update_vehicle` takes the query pipeline).
 - Raycast wheel rays point "down" in the body frame, so on an inverted car they point up. Count wheel contact only when the car is upright enough (SPEC section 7.3).
 - SB3 expects actions in [-1, 1]; the sim maps them to throttles in [0, 1].
 - Export VecNormalize statistics with the policy, or the browser policy will act on unnormalized inputs.
