@@ -11,6 +11,14 @@
 
 namespace ninelives {
 
+// One episode's wind: how strong and gusty, where it blows towards (as `set_direction`)
+// and the seed of its gusts.
+struct WindSetting {
+    WindLevelConfig level{0.0F, 0.0F, 1.0F};
+    float direction_yaw_rad = 0.0F;
+    std::uint64_t seed = 0;
+};
+
 class Wind {
 public:
     Wind(const WindLevelConfig& level, std::uint64_t seed);

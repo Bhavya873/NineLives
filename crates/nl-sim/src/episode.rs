@@ -20,7 +20,7 @@ use crate::course::CourseSpec;
 use crate::driver_bot::{BotView, DriverBot};
 use crate::events::{CrashCause, SimEvent};
 use crate::forecast::LandingView;
-use crate::input::{BUTTON_CHAOS, InputFrame};
+use crate::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, InputFrame};
 use crate::landing::LandingQuality;
 use crate::modes::ModesConfig;
 use crate::obs::{Observation, PREV_ACTION_INDEX, observe};
@@ -142,6 +142,15 @@ struct Tally {
     knocks_done: usize,
 }
 
+/// Driver buttons a caller holds down (none by default).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HeldButtons {
+    /// A Hop starts on the step it goes down, if the Hop rules allow it.
+    pub hop: bool,
+    /// Boost pushes while it is held.
+    pub boost: bool,
+}
+
 /// A running episode: the world plus the numbers gathered so far.
 pub struct Episode {
     world: World,
@@ -156,6 +165,8 @@ pub struct Episode {
     tally: Tally,
     /// What success means, the driver, the knocks and the rows not to touch.
     stage: StageStart,
+    /// The buttons the caller holds, on top of the driver bot's.
+    held: HeldButtons,
     /// Throttles on their way to the valves, one per control step of latency.
     delayed_throttles: VecDeque<[f32; NOZZLE_COUNT]>,
     /// What the controller asked for on the latest control step (the observation's
@@ -328,6 +339,7 @@ impl Episode {
             tally: Tally::default(),
             step_events: Vec::new(),
             stage: stage_start,
+            held: HeldButtons::default(),
             delayed_throttles: VecDeque::from(delayed_throttles),
             commanded_throttles: [0.0; NOZZLE_COUNT],
             applied_throttles: [0.0; NOZZLE_COUNT],
@@ -440,6 +452,16 @@ impl Episode {
     /// The driver bot, if this episode has one (Stages C, D and E on C or D).
     pub fn driver(&self) -> Option<&DriverBot> {
         self.stage.driver.as_ref()
+    }
+
+    /// The seed the episode was started from.
+    pub fn seed(&self) -> u64 {
+        self.seed
+    }
+
+    /// Holds exactly these buttons from the next physics step on.
+    pub fn hold_buttons(&mut self, held: HeldButtons) {
+        self.held = held;
     }
 
     /// True once the car's body has touched a car row (Stage C).
@@ -564,14 +586,20 @@ impl Episode {
         }
     }
 
-    /// This step's driver input: the bot's (or none), plus the Chaos button on a knock
-    /// step. A knock restarts the four-wheels-down hold, so success after knocks means
-    /// the car settled after the last one.
+    /// This step's driver input: the bot's (or none), plus what the caller holds and the
+    /// Chaos button on a knock step. A knock restarts the four-wheels-down hold, so
+    /// success after knocks means the car settled after the last one.
     fn driver_input(&mut self) -> InputFrame {
         let mut input = match self.stage.driver.as_mut() {
             Some(bot) => bot.input(&BotView::of(&self.world)),
             None => InputFrame::default(),
         };
+        if self.held.hop {
+            input.buttons |= BUTTON_HOP;
+        }
+        if self.held.boost {
+            input.buttons |= BUTTON_BOOST;
+        }
         let next_knock = self.stage.knock_steps.get(self.tally.knocks_done);
         if next_knock == Some(&self.steps) {
             input.buttons |= BUTTON_CHAOS;

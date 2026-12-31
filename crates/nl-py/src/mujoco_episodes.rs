@@ -5,8 +5,8 @@
 //! course solids the car's world holds (`nl_sim::course_solids`).
 //!
 //! A randomised or changed car is drawn here once (`nl_sim::randomization`) and handed to
-//! `cpp/` with its placement, so both sides use the same car. The wind stays calm: `cpp/`
-//! does not blow it yet.
+//! `cpp/` with its placement, so both sides use the same car. So is each episode's wind:
+//! its level, direction and gust seed, which `cpp/` blows with its own generator.
 
 use std::collections::BTreeMap;
 
@@ -16,10 +16,10 @@ use nl_sim::car_state::WRENCH_SIZE;
 use nl_sim::conventions::{NOZZLE_COUNT, NOZZLE_NAMES};
 use nl_sim::course::CourseSpec;
 use nl_sim::course_solids::{CourseSolids, course_solids};
-use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus};
+use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus, HeldButtons};
 use nl_sim::input::InputFrame;
 use nl_sim::randomization::EpisodeVariation;
-use nl_sim::scenarios::{ScenariosConfig, Stage};
+use nl_sim::scenarios::ScenariosConfig;
 use nl_sim::training::{ControlStart, StageChoice, throttles_from_action};
 use nl_sim::world::external::{
     COMMAND_FIELDS, COMMAND_LEN, PhysicsCommand, PhysicsSample, ROW_FIELDS, ROW_LEN,
@@ -57,6 +57,10 @@ const CAR_FIELDS: [(&str, usize); 10] = [
 ];
 const CAR_LEN: usize = NOZZLE_COUNT + 13;
 
+/// A car's wind as `cpp/` sets it: mean speed and gust size in m/s, the gusts' time
+/// constant in s, and the direction it blows towards in rad.
+const WIND_LEN: usize = 4;
+
 /// What `begin_physics_step` returns: the commands (N × `COMMAND_LEN`, laid out as
 /// `COMMAND_FIELDS`) and which cars to step (N).
 type Commands<'py> = (Bound<'py, PyArray2<f32>>, Bound<'py, PyArray1<bool>>);
@@ -66,22 +70,27 @@ type Commands<'py> = (Bound<'py, PyArray2<f32>>, Bound<'py, PyArray1<bool>>);
 type CarCourse = (usize, Vec<[f32; 10]>, Vec<Vec<[f32; 3]>>);
 
 /// What `placements` returns: which cars start afresh (N), where (N × `PLACEMENT_LEN`),
-/// which of them are not the plain car (N), what those are (N × `CAR_LEN`) and the solids
-/// of the cars whose course has any; the other marked cars are on flat ground.
+/// which of them are not the plain car (N), what those are (N × `CAR_LEN`), the solids
+/// of the cars whose course has any (the other marked cars are on flat ground), each
+/// car's wind (N × `WIND_LEN`) and the seed of its gusts (N).
 type Placements<'py> = (
     Bound<'py, PyArray1<bool>>,
     Bound<'py, PyArray2<f32>>,
     Bound<'py, PyArray1<bool>>,
     Bound<'py, PyArray2<f32>>,
     Vec<CarCourse>,
+    Bound<'py, PyArray2<f32>>,
+    Bound<'py, PyArray1<u64>>,
 );
 
-/// Where an episode's car starts, what it is unless it is the plain car, and what solids
-/// its course has unless it has none.
+/// Where an episode's car starts, what it is unless it is the plain car, what solids its
+/// course has unless it has none, and its wind.
 struct Placement {
     pose: [f32; PLACEMENT_LEN],
     car: Option<[f32; CAR_LEN]>,
     course: Option<CourseSolids>,
+    wind: [f32; WIND_LEN],
+    seed: u64,
 }
 
 #[pyfunction]
@@ -133,6 +142,8 @@ struct TrainingCar {
     running: bool,
     /// Where the car starts, when an episode began since the last `placements`.
     placement: Option<Placement>,
+    /// The buttons the caller holds, kept across episodes.
+    held: HeldButtons,
 }
 
 impl TrainingCar {
@@ -143,7 +154,7 @@ impl TrainingCar {
     }
 }
 
-/// `BatchedSim`'s environments for cars MuJoCo moves: stages A, B, D and F, no wind.
+/// `BatchedSim`'s environments for cars MuJoCo moves.
 #[pyclass(module = "ninelives_sim")]
 pub struct MujocoEpisodes {
     cars: Vec<TrainingCar>,
@@ -164,8 +175,7 @@ impl MujocoEpisodes {
         }
         let mut config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
         config.refuse_change().map_err(PyValueError::new_err)?;
-        check_supported_stage(config.stage)?;
-        limit_to_mujoco(&mut config)?;
+        keep_trusted_pieces(&mut config)?;
         if config.residual.is_some() || config.hybrid {
             return Err(refuse(
                 "residual control and controller \"hybrid\" are not supported in training",
@@ -184,6 +194,7 @@ impl MujocoEpisodes {
                 throttles: [0.0; NOZZLE_COUNT],
                 running: false,
                 placement: None,
+                held: HeldButtons::default(),
             })
             .collect();
         let plain = EpisodeVariation::none(&config.training.vehicle, config.training.mode);
@@ -242,11 +253,24 @@ impl MujocoEpisodes {
                 *value = *given;
             }
             car.throttles = throttles_from_action(action);
+            car.slot.env_mut().hold_buttons(car.held);
             car.start = car.slot.env_mut().begin_control_step();
             if car.start.is_none() {
                 return Err(PyValueError::new_err(NOT_RESET));
             }
             car.running = true;
+        }
+        Ok(())
+    }
+
+    /// Sets the (Hop, Boost) buttons each car holds down from the next `start_step` on; a
+    /// car keeps them across episodes. A Hop starts when its button goes down.
+    fn hold_buttons(&mut self, held: Vec<(bool, bool)>) -> PyResult<()> {
+        if held.len() != self.cars.len() {
+            return Err(refuse("hold_buttons needs one (hop, boost) pair per car"));
+        }
+        for (car, (hop, boost)) in self.cars.iter_mut().zip(held) {
+            car.held = HeldButtons { hop, boost };
         }
         Ok(())
     }
@@ -317,12 +341,13 @@ impl MujocoEpisodes {
 
     /// As `BatchedSim.level_count`.
     fn level_count(&self, stage: &str) -> PyResult<u32> {
-        Ok(self.scenarios.level_count(supported_stage(stage)?))
+        let stage = parse_stage(stage).map_err(PyValueError::new_err)?;
+        Ok(self.scenarios.level_count(stage))
     }
 
     /// As `BatchedSim.set_stage_and_level`.
     fn set_stage_and_level(&mut self, stage: &str, level: u32) -> PyResult<()> {
-        let stage = supported_stage(stage)?;
+        let stage = parse_stage(stage).map_err(PyValueError::new_err)?;
         for car in &mut self.cars {
             car.slot.set_stage_and_level(stage, level);
         }
@@ -335,7 +360,7 @@ impl MujocoEpisodes {
             .into_iter()
             .map(|(name, weight, level)| {
                 Ok(StageChoice {
-                    stage: supported_stage(&name)?,
+                    stage: parse_stage(&name).map_err(PyValueError::new_err)?,
                     weight,
                     level,
                 })
@@ -386,10 +411,11 @@ pub struct MujocoEval {
 #[pymethods]
 impl MujocoEval {
     /// As `run_eval`. With `course_json` (SPEC §7.11), every episode runs on that course
-    /// instead of its stage's own.
+    /// instead of its stage's own. With `boost`, every car holds Boost all the way.
     #[new]
     #[pyo3(signature = (
-        controller, config_json, episodes, first_seed, policy_json=None, course_json=None
+        controller, config_json, episodes, first_seed, policy_json=None, course_json=None,
+        boost=false
     ))]
     fn new(
         controller: &str,
@@ -398,10 +424,10 @@ impl MujocoEval {
         first_seed: u64,
         policy_json: Option<&str>,
         course_json: Option<&str>,
+        boost: bool,
     ) -> PyResult<Self> {
         let mut config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
-        check_supported_stage(config.stage)?;
-        limit_to_mujoco(&mut config)?;
+        keep_trusted_pieces(&mut config)?;
         let course = course_json
             .map(CourseSpec::from_json_str)
             .transpose()
@@ -425,13 +451,14 @@ impl MujocoEval {
             .map(|seed| {
                 let variation = eval_variation(&config, seed)?;
                 let (scenarios, stage) = (&training.scenarios, config.stage);
-                let episode = match &course {
+                let mut episode = match &course {
                     Some(course) => {
                         Episode::start_on_course(&variation, scenarios, stage, course, seed)
                     }
                     None => Episode::start(&variation, scenarios, stage, seed),
                 }
                 .map_err(|error| refuse(&format!("episode seed {seed}: {error}")))?;
+                episode.hold_buttons(HeldButtons { hop: false, boost });
                 let mut controller = prototype.clone();
                 controller.reset(seed);
                 Ok(Flight {
@@ -683,12 +710,10 @@ fn refuse(problem: &str) -> PyErr {
     PyValueError::new_err(format!("MuJoCo episodes: {problem}"))
 }
 
-/// Keeps episodes to what `cpp/` can fly: no drawn wind, which it does not blow yet, and
-/// only the course pieces whose hits can be trusted (docs/research/hard-hits.md). A course
-/// given by hand is not filtered.
-fn limit_to_mujoco(config: &mut SimConfig) -> PyResult<()> {
+/// Keeps generated courses to the pieces whose hits can be trusted
+/// (docs/research/hard-hits.md). A course given by hand is not filtered.
+fn keep_trusted_pieces(config: &mut SimConfig) -> PyResult<()> {
     let scenarios = &mut config.training.scenarios;
-    scenarios.randomization = scenarios.randomization.without_wind();
     *scenarios = scenarios
         .with_trusted_pieces_only()
         .map_err(|error| refuse(&error.to_string()))?;
@@ -710,21 +735,6 @@ fn eval_variation(config: &SimConfig, seed: u64) -> PyResult<EpisodeVariation> {
             .map_err(|error| refuse(&error.to_string()))?;
     }
     Ok(variation)
-}
-
-fn supported_stage(name: &str) -> PyResult<Stage> {
-    let stage = parse_stage(name).map_err(PyValueError::new_err)?;
-    check_supported_stage(stage)?;
-    Ok(stage)
-}
-
-fn check_supported_stage(stage: Stage) -> PyResult<()> {
-    if matches!(stage, Stage::A | Stage::B | Stage::D | Stage::F) {
-        return Ok(());
-    }
-    Err(refuse(&format!(
-        "only stages A, B, D and F are supported, not {stage:?}"
-    )))
 }
 
 fn thread_pool(threads: usize) -> PyResult<ThreadPool> {
@@ -749,6 +759,13 @@ fn placement(episode: &Episode, plain: &EpisodeVariation) -> Result<Placement, S
         .transpose()
         .map_err(|error| error.to_string())?
         .filter(|solids| !solids.is_empty());
+    let level = world.wind_level();
+    let wind = [
+        level.mean_speed_m_s,
+        level.gust_std_m_s,
+        level.gust_time_constant_s,
+        world.wind_direction_yaw_rad(),
+    ];
     let pose = world.chassis_pose();
     let mut values = pose
         .position_m
@@ -761,6 +778,8 @@ fn placement(episode: &Episode, plain: &EpisodeVariation) -> Result<Placement, S
         pose: std::array::from_fn(|_| values.next().unwrap_or_default()),
         car: car_row(variation, plain),
         course,
+        wind,
+        seed: episode.seed(),
     })
 }
 
@@ -819,12 +838,22 @@ fn placements_arrays<'py>(
             Some(car_course(car, solids))
         })
         .collect();
+    let winds = placements
+        .iter()
+        .flat_map(|placement| placement.as_ref().map_or([0.0; WIND_LEN], |p| p.wind))
+        .collect();
+    let seeds: Vec<u64> = placements
+        .iter()
+        .map(|placement| placement.as_ref().map_or(0, |p| p.seed))
+        .collect();
     Ok((
         mask.into_pyarray(py),
         table(py, placements.len(), PLACEMENT_LEN, poses)?,
         drawn.into_pyarray(py),
         table(py, placements.len(), CAR_LEN, rows)?,
         courses,
+        table(py, placements.len(), WIND_LEN, winds)?,
+        seeds.into_pyarray(py),
     ))
 }
 

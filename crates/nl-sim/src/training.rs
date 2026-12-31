@@ -11,7 +11,7 @@ use crate::actuator_model::ActuatorState;
 use crate::car_state::{CarState, Touchdown};
 use crate::conventions::{NOZZLE_COUNT, PHYSICS_DT_S};
 use crate::driving_stages::{pick_weighted, stream_rng};
-use crate::episode::{Episode, EpisodeResult, EpisodeStatus};
+use crate::episode::{Episode, EpisodeResult, EpisodeStatus, HeldButtons};
 use crate::forecast::LandingView;
 use crate::modes::ModeParams;
 use crate::obs::{OBS_DIM, Observation};
@@ -298,6 +298,13 @@ impl TrainingEnv {
     /// The running episode, for an engine that moves its car; None before a reset.
     pub fn episode(&self) -> Option<&Episode> {
         self.episode.as_ref()
+    }
+
+    /// `Episode::hold_buttons` on the running episode.
+    pub fn hold_buttons(&mut self, held: HeldButtons) {
+        if let Some(episode) = self.episode.as_mut() {
+            episode.hold_buttons(held);
+        }
     }
 
     /// `Episode::begin_external_step` with the controller's `throttles`.

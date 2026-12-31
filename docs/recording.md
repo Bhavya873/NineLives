@@ -13,6 +13,8 @@ on each car's own course. Training, Rapier and the game are not recorded.
 # build cpp/ first (CONTRIBUTING.md); it needs protobuf and zstd from the system
 python -m ninelives.eval --controller pd --stage A --simulator mujoco --record all
 python -m ninelives.eval ... --stage F --dr --record all # randomized cars on their courses
+python -m ninelives.eval ... --stage E --dr --record all # Chaos knocks in wind
+python -m ninelives.eval ... --stage C --boost --record all # Boost held all the way
 python -m ninelives.eval ... --record failed            # runs that did not succeed
 python -m ninelives.eval ... --record 3,17,40           # these seeds
 python -m ninelives.eval ... --record changed --baseline results/mujoco/eval_pd_A_realistic.json
@@ -43,8 +45,7 @@ python -m ninelives.build_run_triage --eval PD=pd --eval "Hybrid (PD + AI)=hybri
 
 Each `--eval` is `<label>=<controller>[:<policy file>]`; give two or more, for example
 `--eval New=hybrid:runs/new/policy.json`. `--stage`, `--mode`, `--seed` (first seed),
-`--episodes`, `--car`, `--dr` and `--keep-mode` apply to all of them; MuJoCo flies stages
-A, B, D and F. It records every seed whose
+`--episodes`, `--car`, `--dr` and `--keep-mode` apply to all of them. It records every seed whose
 `success` or `crash_cause` differs between any two evals, and the first `--shared-failures`
 (10) others that failed in all of them. The folder is written whole or not at all, and is
 replaced only with `--replace`. The committed set is the command above on seeds 0 to 999:
@@ -112,7 +113,8 @@ start), `physics_hash`, `car_model_hash` (`physics_hash` does not cover the MuJo
 `mujoco_version` and `git_sha` (with `-dirty` if code or configs differ from the commit).
 
 It also holds what is needed to draw the car again: `car` (`current` or `reported`),
-`randomized` and `randomize_mode` (false with `--keep-mode`). A randomized run has `drawn`,
+`randomized`, `randomize_mode` (false with `--keep-mode`) and `boost` (true with `--boost`,
+which holds Boost for the whole run). A randomized run has `drawn`,
 a JSON object of every value the run drew:
 
 | Name | What |
@@ -124,7 +126,7 @@ a JSON object of every value the run drew:
 | `tyre_friction_slip`, `ground_friction` | Tyre grip; friction of the ground |
 | `thrust_scale`, `unlimited_air`, `tank_capacity_kg` | The mode's thrust scale and tank (the preset's with `--keep-mode`) |
 | `noise_gravity_dir`, `noise_spin_rad_s`, `noise_speed_m_s`, `noise_height_m` | Standard deviations of the noise on what the controller sees |
-| `wind_strength`, `wind_direction_yaw_rad` | The wind. MuJoCo does not blow it yet, so the strength is always 0 (calm) |
+| `wind_strength`, `wind_direction_yaw_rad` | The wind: its strength as a fraction of the Storm level, and where it blows towards. The gusts come from `seed` |
 
 ## Versioning
 
@@ -132,7 +134,8 @@ Our schemas are the package `ninelives.recording.v1` (`cpp/proto/`), and each fi
 them, so a reader needs none of this repo. A field may be added within v1. Changing what a
 field means takes a new package, v2, and `replay_recording` refuses a version it does not
 read. Files from before randomized cars and courses were recorded lack `car`, `randomized`,
-`randomize_mode` and `/world/course`; they are read as the current car, not randomized. `foxglove.FrameTransform` is Foxglove's published schema, copied unchanged.
+`randomize_mode` and `/world/course`; they are read as the current car, not randomized. A file
+without `boost` flew without it. `foxglove.FrameTransform` is Foxglove's published schema, copied unchanged.
 
 ## Flying a run again
 

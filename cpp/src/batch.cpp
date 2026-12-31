@@ -51,6 +51,7 @@ void write_row(const Simulator& sim, const Pose& before, float* row) {
         writer.put(contact.distance_m);
         writer.put(contact.roof ? 1.0 : 0.0);
         writer.put_all(contact.normal);
+        writer.put(contact.solid ? 1.0 : 0.0);
     }
 }
 
@@ -78,12 +79,14 @@ Batch::Batch(const SimulatorSetup& setup, std::size_t cars, std::size_t threads)
 }
 
 void Batch::place(std::size_t car, const Pose& pose, float air_kg,
-                  const std::optional<DrawnCar>& drawn, std::span<const Solid> course) {
+                  const std::optional<DrawnCar>& drawn, std::span<const Solid> course,
+                  const WindSetting& wind) {
     const std::lock_guard lock(mutex_);
     if (car >= cars_.size()) {
         throw Error("there is no car " + std::to_string(car));
     }
     try {
+        cars_[car]->set_wind(wind);
         cars_[car]->reset(pose, drawn, course);
     } catch (const Error& error) {
         throw Error("car " + std::to_string(car) + ": " + error.what());

@@ -45,7 +45,6 @@ from ninelives.sim_config import (
 )
 from ninelives.toml_edit import set_toml_value
 from ninelives.train_config import (
-    MUJOCO_STAGES,
     STAGE_NAMES,
     YAML_PATHS,
     PlayMomentsSettings,
@@ -295,11 +294,8 @@ def chosen_car(path: Path, layers: list[Layer]) -> str:
 
 
 def base_values() -> dict[str, Any]:
-    """base.yaml's training settings, on MuJoCo with the stages it has."""
+    """base.yaml's training settings, on MuJoCo."""
     values = train_values(read_train_config(yaml.safe_load(BASE_PATH.read_text()), BASE_PATH))
-    values["stages"] = [stage for stage in values["stages"] if stage in MUJOCO_STAGES]
-    for stage in set(STAGE_NAMES) - set(MUJOCO_STAGES):
-        values.pop(f"curriculum.stage_weights.{stage}", None)
     values["simulator"] = "mujoco"
     return values
 
@@ -335,14 +331,6 @@ def check_on_mujoco(name: str, value: Any) -> None:  # noqa: ANN401
     """The values MuJoCo training cannot run (ADR-004)."""
     if name == "controller.kind" and value != "ai":
         raise ValueError(f"controller.kind must be ai: MuJoCo has no {value!r} controller")
-    if name != "stages.list":
-        return
-    for stage in value:
-        if stage not in MUJOCO_STAGES:
-            raise ValueError(
-                f"stages.list: stage {stage!r} is not on MuJoCo "
-                f"({', '.join(MUJOCO_STAGES)}){closest(stage, MUJOCO_STAGES)}"
-            )
 
 
 def check_weights(path: Path, stages: list[str], weights: dict[str, Any]) -> None:

@@ -5,6 +5,8 @@
 use super::*;
 use crate::contacts::{BodyPose, MotionBeforeStep, ScrapeRule, sampled_body_contacts};
 use crate::conventions::WHEEL_COUNT;
+use crate::course::PieceSpec;
+use crate::episode::course_for_stage;
 use crate::modes::ModesConfig;
 use crate::world::external::{
     COMMAND_FIELDS, COMMAND_LEN, ContactPoint, MAX_BODY_CONTACTS, PhysicsCommand, PhysicsSample,
@@ -94,7 +96,8 @@ fn row_of(sample: &PhysicsSample) -> [f32; ROW_LEN] {
         .flat_map(|contact| {
             let [x, y, z] = contact.position_m;
             let [nx, ny, nz] = contact.normal;
-            [x, y, z, contact.distance_m, flag(contact.roof), nx, ny, nz]
+            let (roof, solid) = (flag(contact.roof), flag(contact.solid));
+            [x, y, z, contact.distance_m, roof, nx, ny, nz, solid]
         })
         .collect();
     put("contacts", &contacts);
@@ -166,6 +169,16 @@ fn fly_both(seed: u64, rapier: &mut TrainingEnv, mirror: &mut TrainingEnv, seen:
 
 #[test]
 fn both_engines_paths_give_identical_observations_and_rewards_from_the_same_state() {
+    // Stage C (Hop, car rows) and Stage E (knocks), with fewer seeds: their episodes are
+    // long.
+    for stage in [Stage::C, Stage::E] {
+        let mut rapier = TrainingEnv::new(config(), stage);
+        let mut mirror = TrainingEnv::new(config(), stage);
+        for seed in (0..SEEDS / 10).filter(|&seed| !has_a_kick_plate(stage, seed)) {
+            fly_both(seed, &mut rapier, &mut mirror, &mut Seen::default());
+        }
+    }
+
     let mut rapier = TrainingEnv::new(config(), Stage::A);
     let mut mirror = TrainingEnv::new(config(), Stage::A);
     let mut seen = Seen::default();
@@ -193,7 +206,8 @@ fn a_row_is_read_field_by_field() {
     row[19..23].copy_from_slice(&[1.0, 0.0, 0.0, 1.0]);
     row[40] = 2.0;
     for contact in 0..MAX_BODY_CONTACTS {
-        row[45 + 8 * contact] = f32::from(contact == 1);
+        row[45 + 9 * contact] = f32::from(contact == 1);
+        row[49 + 9 * contact] = f32::from(contact == 2);
     }
 
     let sample = PhysicsSample::from_row(&row).expect("row");
@@ -213,12 +227,13 @@ fn a_row_is_read_field_by_field() {
         tank_idle_s: 39.0,
         contact_count: 2,
         contacts: std::array::from_fn(|contact| {
-            let start = (41 + 8 * contact) as f32;
+            let start = (41 + 9 * contact) as f32;
             ContactPoint {
                 position_m: [start, start + 1.0, start + 2.0],
                 distance_m: start + 3.0,
                 roof: contact == 1,
                 normal: [start + 5.0, start + 6.0, start + 7.0],
+                solid: contact == 2,
             }
         }),
     };
@@ -392,10 +407,80 @@ fn a_sampled_contact_is_judged_along_its_own_normal() {
             distance_m: 0.0,
             roof: false,
             normal,
+            solid: true,
         };
         sampled_body_contacts(&[point], &before, &rule, &body).impact_speed_m_s
     };
 
     assert_eq!(into_a_wall([1.0, 0.0, 0.0]), 20.0);
     assert_eq!(into_a_wall([0.0, -1.0, 0.0]), 1.0);
+}
+
+/// A kick plate's push is already in the state Rapier's car reached, so the mirror here
+/// would take it twice; the kick plate has a test of its own.
+fn has_a_kick_plate(stage: Stage, seed: u64) -> bool {
+    let variation = EpisodeVariation::none(&config().vehicle, config().mode);
+    course_for_stage(&variation, &config().scenarios, stage, seed)
+        .expect("course")
+        .is_some_and(|course| {
+            course
+                .pieces
+                .iter()
+                .any(|piece| matches!(piece, PieceSpec::KickPlate { .. }))
+        })
+}
+
+/// Arcade, the mode whose Hop is high enough for Stage C to draw car rows.
+fn arcade() -> ModeParams {
+    ModesConfig::from_toml_str(crate::modes::DEFAULT_MODES_TOML)
+        .expect("modes")
+        .arcade
+}
+
+/// A Stage C seed with a car row, and a point over its first parked car.
+fn a_row_and_a_point_over_it(scenarios: &ScenariosConfig) -> (u64, [f32; 3]) {
+    let variation = EpisodeVariation::none(&config().vehicle, arcade());
+    (0..100)
+        .find_map(|seed| {
+            let course =
+                course_for_stage(&variation, scenarios, Stage::C, seed).expect("course")?;
+            course.pieces.iter().find_map(|piece| match piece {
+                PieceSpec::CarRow { pos, .. } => Some((seed, [pos[0] + 2.0, 2.0, pos[2]])),
+                _ => None,
+            })
+        })
+        .expect("a seed with a row")
+}
+
+#[test]
+fn over_a_row_a_solid_contact_fails_the_episode_and_the_ground_does_not() {
+    let (seed, position_m) = a_row_and_a_point_over_it(&config().scenarios);
+    for (solid, status) in [
+        (false, EpisodeStatus::Running),
+        (true, EpisodeStatus::HitObstacle),
+    ] {
+        let mut arcade_config = config();
+        arcade_config.mode = arcade();
+        let mut env = TrainingEnv::new(arcade_config, Stage::C);
+        env.reset(seed).expect("reset");
+        env.begin_external_step([0.0; NOZZLE_COUNT])
+            .expect("running");
+        let mut sample = PhysicsSample {
+            position_m,
+            rotation_xyzw: [0.0, 0.0, 0.0, 1.0],
+            air_kg: 260.0,
+            contact_count: 1,
+            ..PhysicsSample::default()
+        };
+        sample.contacts[0] = ContactPoint {
+            position_m,
+            normal: [0.0, -1.0, 0.0],
+            solid,
+            ..ContactPoint::default()
+        };
+
+        env.finish_external_step(&sample);
+
+        assert_eq!(env.episode().expect("episode").status(), status);
+    }
 }

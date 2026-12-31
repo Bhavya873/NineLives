@@ -87,17 +87,6 @@ pub struct VaryParts {
     pub stuck_nozzle: bool,
 }
 
-impl RandomizationConfig {
-    /// The same ranges with every episode's wind at zero strength, for an engine that
-    /// does not blow it. The wind is drawn from the same numbers, so no other draw moves.
-    pub fn without_wind(self) -> RandomizationConfig {
-        RandomizationConfig {
-            wind_strength: [0.0, 0.0],
-            ..self
-        }
-    }
-}
-
 /// Standard deviations of the Gaussian noise added to observation rows (SPEC §9.8).
 #[derive(Debug, Clone, Copy, PartialEq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -140,6 +140,7 @@ def fly_again(metadata: dict[str, str], policy: Path) -> Run:
             randomize=metadata["randomized"] == "true",
             randomize_mode=metadata["randomize_mode"] == "true",
             car=metadata["car"],
+            boost=metadata["boost"] == "true",
             widened=metadata["widened"] == "true",
             simulator="mujoco",
             record=RecordRequest((seed,), Path(folder)),

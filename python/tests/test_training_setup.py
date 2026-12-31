@@ -119,6 +119,21 @@ def test_every_preset_loads(tmp_path, part, preset):
     load_setup(setup_file(tmp_path, {"parts": parts}))
 
 
+def test_a_setup_may_train_stages_c_and_e_in_a_changed_wind(tmp_path):
+    changes = {
+        "stages.list": ["C", "E"],
+        "wind.wind.storm.mean_speed_m_s": 9.0,
+        "stages.stage_c.time_limit_s": 9.0,
+    }
+    path = setup_file(tmp_path, {"parts": {}, "set": changes}, "windy.yaml")
+
+    setup = load_setup(path)
+
+    assert setup.config.stages == ["C", "E"]
+    scenarios = tomllib.loads(setup.config.inputs.scenarios_toml)
+    assert scenarios["wind"]["storm"]["mean_speed_m_s"] == 9.0
+
+
 def test_the_committed_example_is_a_setup_with_parts():
     setup = load_setup(TRAIN_DIR / "example.yaml")
     assert setup.has_parts
@@ -128,7 +143,7 @@ def test_the_committed_example_is_a_setup_with_parts():
 def test_a_setup_without_presets_is_base_on_mujoco(tmp_path):
     base = load_train_config(TRAIN_DIR / "base.yaml")
     config = load_setup(plain(tmp_path)).config
-    assert config.stages == [stage for stage in base.stages if stage in ("A", "B", "D", "F")]
+    assert config.stages == base.stages
     assert config.simulator == "mujoco"
     assert config.ppo == base.ppo
 
@@ -280,18 +295,16 @@ WRONG_VALUES = [
     ("car.air_drag.air_density_kg_m3", "-1", "air_drag.air_density_kg_m3"),
     ("car.name", "reportd", "did you mean reported"),
     ("air.mode", "arcad", "arcade"),
-    ("stages.list", "[A, C]", "stage 'C' is not on MuJoCo"),
     ("stages.list", "[A, F]", "set stages.weights.F"),
     ("controller.kind", "hybrid", "controller.kind must be ai"),
     ("car.chassis.dry_mass_kg", "1900.0", "URDF"),
     ("car.wheels.friction_slip", "2.0", "URDF"),
     ("obstacles.approach.max_roll_deg", "12.0", "compiled into the simulator"),
     ("obstacles.pieces_json", "x", "compiled into the simulator"),
-    ("wind.wind.storm.mean_speed_m_s", "9.0", "MuJoCo has no wind"),
-    ("stages.stage_c.time_limit_s", "9.0", "stages C and E are not on MuJoCo"),
+    ("air.realistic.boost_ff", "0.5", "no driver presses Boost"),
     ("car.name", "reported", "needs random_car: none"),
-    ("stages.weights.C", "0.5", "stages C and E are not on MuJoCo"),
-    ("stages.weights.E", "0.3", "stages C and E are not on MuJoCo"),
+    ("wind.wind.off.mean_speed_m_s", "1.0", "wind.wind.storm only"),
+    ("wind.wind.breeze.mean_speed_m_s", "5.0", "wind.wind.storm only"),
 ]
 
 

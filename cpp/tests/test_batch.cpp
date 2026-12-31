@@ -222,6 +222,7 @@ struct Twin {
             flat.push_back(contact.distance_m);
             flat.push_back(contact.roof ? 1.0 : 0.0);
             flat.insert(flat.end(), contact.normal.begin(), contact.normal.end());
+            flat.push_back(contact.solid ? 1.0 : 0.0);
         }
         holds(row, "contacts", flat);
     }
@@ -303,7 +304,7 @@ void a_car_on_its_roof_reports_the_contacts(const std::string& repo) {
     }
 
     check::that(field(twin.row, "contact_count")[0] > 0.0F, "the roof never touched");
-    const std::span<const float> first = field(twin.row, "contacts").first(8);
+    const std::span<const float> first = field(twin.row, "contacts").first(9);
     check::near(first[1], 0.0, 0.05, "contact height");
     check::near(first[3], 0.0, 0.05, "contact distance");
     check::that(first[4] == 1.0F, "the contact is not marked as the roof");

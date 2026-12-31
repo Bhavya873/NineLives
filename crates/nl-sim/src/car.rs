@@ -52,6 +52,8 @@ pub(crate) struct ExternalWheels {
     /// How far each spring is pushed in from its rest length, in m.
     pub compression_m: [f32; WHEEL_COUNT],
     pub body_touching: bool,
+    /// The body or roof box touches a course solid.
+    pub body_on_solid: bool,
 }
 
 impl Car {
