@@ -1,6 +1,6 @@
 {
-  "what": "PD eval, stage A, realistic, 1000 episodes on MuJoCo",
-  "git_sha": "33dc6aaa9cbf526670bb403fc18dc1de8a353b0b",
+  "what": "PD eval, realistic, 1000 episodes on MuJoCo",
+  "first_seed": 28620000,
   "machine": {
     "cpu": "Apple M1 Pro",
     "logical_cores": 8,
@@ -14,84 +14,401 @@
     "stable_baselines3": "2.9.2",
     "rayon_num_threads": null,
     "load_average_at_start": [
-      4.8330078125,
-      4.212890625,
-      5.0302734375
+      4.5029296875,
+      6.02880859375,
+      7.9990234375
     ]
   },
-  "seconds_without": 1.173752374947071,
-  "seconds_with": 1.8873702080454677,
-  "slowdown": 0.6079798842840052,
-  "target_slowdown": 0.05,
-  "meets_target": false,
-  "bytes_per_run": 214945.119,
-  "without": [
-    {
-      "seconds": 1.173752374947071,
-      "steps_per_second": 213586.78827917593,
-      "peak_memory_bytes": 656801792
+  "cases": {
+    "stage_a_before": {
+      "stage": "A",
+      "randomized": false,
+      "git_sha": "106aa572ed9be36429030a5a8a6f860daee17b5a",
+      "seconds_without": 1.4874726249836385,
+      "seconds_with": 2.320029875030741,
+      "slowdown": 0.5597126535732113,
+      "target_slowdown": 0.05,
+      "meets_target": false,
+      "bytes_per_run": 219459.341,
+      "without": [
+        {
+          "seconds": 2.3707737911026925,
+          "steps_per_second": 107997.2289894905,
+          "peak_memory_bytes": 649035776,
+          "load_average": [
+            4.5029296875,
+            6.02880859375,
+            7.9990234375
+          ]
+        },
+        {
+          "seconds": 1.4874726249836385,
+          "steps_per_second": 172128.88203762154,
+          "peak_memory_bytes": 649199616,
+          "load_average": [
+            7.5546875,
+            6.578125,
+            8.12646484375
+          ]
+        },
+        {
+          "seconds": 1.7166031249798834,
+          "steps_per_second": 149153.28783582427,
+          "peak_memory_bytes": 649019392,
+          "load_average": [
+            11.0732421875,
+            7.4404296875,
+            8.3896484375
+          ]
+        },
+        {
+          "seconds": 1.4307533749379218,
+          "steps_per_second": 178952.57455612088,
+          "peak_memory_bytes": 648642560,
+          "load_average": [
+            9.775390625,
+            7.4638671875,
+            8.36328125
+          ]
+        },
+        {
+          "seconds": 1.4059890410862863,
+          "steps_per_second": 182104.54883928705,
+          "peak_memory_bytes": 648724480,
+          "load_average": [
+            8.61181640625,
+            7.33837890625,
+            8.2958984375
+          ]
+        }
+      ],
+      "with": [
+        {
+          "seconds": 2.688955959165469,
+          "steps_per_second": 95217.99683155182,
+          "peak_memory_bytes": 1111965696,
+          "bytes_per_run": 219459.341,
+          "bytes_per_step": 857.1391673859638,
+          "waits": 12,
+          "load_average": [
+            4.54248046875,
+            6.01171875,
+            7.9814453125
+          ]
+        },
+        {
+          "seconds": 2.7072491250000894,
+          "steps_per_second": 94574.59885594812,
+          "peak_memory_bytes": 1270218752,
+          "bytes_per_run": 219459.341,
+          "bytes_per_step": 857.1391673859638,
+          "waits": 6,
+          "load_average": [
+            7.83056640625,
+            6.6513671875,
+            8.14306640625
+          ]
+        },
+        {
+          "seconds": 2.320029875030741,
+          "steps_per_second": 110359.35474607087,
+          "peak_memory_bytes": 1318535168,
+          "bytes_per_run": 219459.341,
+          "bytes_per_step": 857.1391673859638,
+          "waits": 9,
+          "load_average": [
+            10.34619140625,
+            7.35009765625,
+            8.35205078125
+          ]
+        },
+        {
+          "seconds": 2.087607500143349,
+          "steps_per_second": 122646.13917243485,
+          "peak_memory_bytes": 1295761408,
+          "bytes_per_run": 219459.341,
+          "bytes_per_step": 857.1391673859638,
+          "waits": 9,
+          "load_average": [
+            9.775390625,
+            7.4638671875,
+            8.36328125
+          ]
+        },
+        {
+          "seconds": 2.2548204998020083,
+          "steps_per_second": 113550.94563956738,
+          "peak_memory_bytes": 1287716864,
+          "bytes_per_run": 219459.341,
+          "bytes_per_step": 857.1391673859638,
+          "waits": 25,
+          "load_average": [
+            8.322265625,
+            7.29931640625,
+            8.2763671875
+          ]
+        }
+      ]
     },
-    {
-      "seconds": 1.1840575840324163,
-      "steps_per_second": 211727.878255908,
-      "peak_memory_bytes": 657047552
+    "stage_a_after": {
+      "stage": "A",
+      "randomized": false,
+      "git_sha": "14032e2be1faed070fe07e6c7cfc962c197986e8",
+      "seconds_without": 1.459511541062966,
+      "seconds_with": 2.2550574170891196,
+      "slowdown": 0.5450767970267336,
+      "target_slowdown": 0.05,
+      "meets_target": false,
+      "bytes_per_run": 222210.695,
+      "without": [
+        {
+          "seconds": 1.4021418751217425,
+          "steps_per_second": 182604.2032856121,
+          "peak_memory_bytes": 649461760,
+          "load_average": [
+            4.5791015625,
+            5.99462890625,
+            7.9638671875
+          ]
+        },
+        {
+          "seconds": 1.7868077501188964,
+          "steps_per_second": 143292.97596955407,
+          "peak_memory_bytes": 648937472,
+          "load_average": [
+            7.83056640625,
+            6.6513671875,
+            8.14306640625
+          ]
+        },
+        {
+          "seconds": 1.4971130001358688,
+          "steps_per_second": 171020.49075571695,
+          "peak_memory_bytes": 649805824,
+          "load_average": [
+            10.318359375,
+            7.39404296875,
+            8.361328125
+          ]
+        },
+        {
+          "seconds": 1.365812666947022,
+          "steps_per_second": 187461.28674609173,
+          "peak_memory_bytes": 649986048,
+          "load_average": [
+            9.552734375,
+            7.4560546875,
+            8.35498046875
+          ]
+        },
+        {
+          "seconds": 1.459511541062966,
+          "steps_per_second": 175426.49906935822,
+          "peak_memory_bytes": 649068544,
+          "load_average": [
+            8.45654296875,
+            7.34375,
+            8.2861328125
+          ]
+        }
+      ],
+      "with": [
+        {
+          "seconds": 2.4623427079059184,
+          "steps_per_second": 103981.0580297918,
+          "peak_memory_bytes": 1306525696,
+          "bytes_per_run": 222210.695,
+          "bytes_per_step": 867.8850908267165,
+          "waits": 10,
+          "load_average": [
+            4.5791015625,
+            5.99462890625,
+            7.9638671875
+          ]
+        },
+        {
+          "seconds": 2.315510166110471,
+          "steps_per_second": 110574.76825078414,
+          "peak_memory_bytes": 1296007168,
+          "bytes_per_run": 222210.695,
+          "bytes_per_step": 867.8850908267165,
+          "waits": 16,
+          "load_average": [
+            8.1640625,
+            6.73974609375,
+            8.16552734375
+          ]
+        },
+        {
+          "seconds": 2.2550574170891196,
+          "steps_per_second": 113539.01592913696,
+          "peak_memory_bytes": 1313701888,
+          "bytes_per_run": 222210.695,
+          "bytes_per_step": 867.8850908267165,
+          "waits": 17,
+          "load_average": [
+            10.318359375,
+            7.39404296875,
+            8.361328125
+          ]
+        },
+        {
+          "seconds": 2.1518059170339257,
+          "steps_per_second": 118987.03222868928,
+          "peak_memory_bytes": 1305231360,
+          "bytes_per_run": 222210.695,
+          "bytes_per_step": 867.8850908267165,
+          "waits": 6,
+          "load_average": [
+            9.552734375,
+            7.4560546875,
+            8.35498046875
+          ]
+        },
+        {
+          "seconds": 2.1575025420170277,
+          "steps_per_second": 118672.86133560406,
+          "peak_memory_bytes": 1291763712,
+          "bytes_per_run": 222210.695,
+          "bytes_per_step": 867.8850908267165,
+          "waits": 6,
+          "load_average": [
+            8.45654296875,
+            7.34375,
+            8.2861328125
+          ]
+        }
+      ]
     },
-    {
-      "seconds": 1.1759817919228226,
-      "steps_per_second": 213181.872136038,
-      "peak_memory_bytes": 656719872
-    },
-    {
-      "seconds": 1.1708606670144945,
-      "steps_per_second": 214114.28965261887,
-      "peak_memory_bytes": 656687104
-    },
-    {
-      "seconds": 1.1646762499585748,
-      "steps_per_second": 215251.23398791451,
-      "peak_memory_bytes": 656834560
+    "stage_f_random_cars_after": {
+      "stage": "F",
+      "randomized": true,
+      "git_sha": "14032e2be1faed070fe07e6c7cfc962c197986e8",
+      "seconds_without": 4.230288875056431,
+      "seconds_with": 5.738320874981582,
+      "slowdown": 0.3564844020031692,
+      "target_slowdown": 0.05,
+      "meets_target": false,
+      "bytes_per_run": 687868.431,
+      "without": [
+        {
+          "seconds": 4.566307625034824,
+          "steps_per_second": 189164.21558291587,
+          "peak_memory_bytes": 662323200,
+          "load_average": [
+            6.3125,
+            6.3095703125,
+            8.0517578125
+          ]
+        },
+        {
+          "seconds": 4.912188834045082,
+          "steps_per_second": 175844.6242972899,
+          "peak_memory_bytes": 662323200,
+          "load_average": [
+            8.55126953125,
+            6.84326171875,
+            8.19384765625
+          ]
+        },
+        {
+          "seconds": 4.230288875056431,
+          "steps_per_second": 204189.8379784944,
+          "peak_memory_bytes": 662323200,
+          "load_average": [
+            10.04150390625,
+            7.43017578125,
+            8.3623046875
+          ]
+        },
+        {
+          "seconds": 4.010356166865677,
+          "steps_per_second": 215387.85186630822,
+          "peak_memory_bytes": 661897216,
+          "load_average": [
+            8.86767578125,
+            7.3486328125,
+            8.3115234375
+          ]
+        },
+        {
+          "seconds": 4.0583040420897305,
+          "steps_per_second": 212843.09678168304,
+          "peak_memory_bytes": 662323200,
+          "load_average": [
+            8.259765625,
+            7.3212890625,
+            8.2724609375
+          ]
+        }
+      ],
+      "with": [
+        {
+          "seconds": 6.428563500056043,
+          "steps_per_second": 134366.2546060982,
+          "peak_memory_bytes": 1297629184,
+          "bytes_per_run": 687868.431,
+          "bytes_per_step": 796.3449469889393,
+          "waits": 69,
+          "load_average": [
+            7.16796875,
+            6.48681640625,
+            8.10400390625
+          ]
+        },
+        {
+          "seconds": 7.058003125013784,
+          "steps_per_second": 122383.34054269962,
+          "peak_memory_bytes": 1316405248,
+          "bytes_per_run": 687868.431,
+          "bytes_per_step": 796.3449469889393,
+          "waits": 51,
+          "load_average": [
+            11.0732421875,
+            7.4404296875,
+            8.3896484375
+          ]
+        },
+        {
+          "seconds": 5.738320874981582,
+          "steps_per_second": 150528.70322501307,
+          "peak_memory_bytes": 1304444928,
+          "bytes_per_run": 687868.431,
+          "bytes_per_step": 796.3449469889393,
+          "waits": 85,
+          "load_average": [
+            10.2783203125,
+            7.5224609375,
+            8.38916015625
+          ]
+        },
+        {
+          "seconds": 5.713419292122126,
+          "steps_per_second": 151184.77322170537,
+          "peak_memory_bytes": 1331625984,
+          "bytes_per_run": 687868.431,
+          "bytes_per_step": 796.3449469889393,
+          "waits": 66,
+          "load_average": [
+            8.61181640625,
+            7.33837890625,
+            8.2958984375
+          ]
+        },
+        {
+          "seconds": 5.626013125060126,
+          "steps_per_second": 153533.5913370747,
+          "peak_memory_bytes": 1406779392,
+          "bytes_per_run": 687868.431,
+          "bytes_per_step": 796.3449469889393,
+          "waits": 61,
+          "load_average": [
+            8.73193359375,
+            7.4443359375,
+            8.30419921875
+          ]
+        }
+      ]
     }
-  ],
-  "with": [
-    {
-      "seconds": 1.8901809169910848,
-      "steps_per_second": 132631.74849901546,
-      "peak_memory_bytes": 1269710848,
-      "bytes_per_run": 214945.119,
-      "bytes_per_step": 857.3866524663141,
-      "waits": 25
-    },
-    {
-      "seconds": 1.8873702080454677,
-      "steps_per_second": 132829.26631528165,
-      "peak_memory_bytes": 1277100032,
-      "bytes_per_run": 214945.119,
-      "bytes_per_step": 857.3866524663141,
-      "waits": 23
-    },
-    {
-      "seconds": 1.8744688341394067,
-      "steps_per_second": 133743.48798661077,
-      "peak_memory_bytes": 1261223936,
-      "bytes_per_run": 214945.119,
-      "bytes_per_step": 857.3866524663141,
-      "waits": 14
-    },
-    {
-      "seconds": 1.87428337498568,
-      "steps_per_second": 133756.7218201012,
-      "peak_memory_bytes": 1271119872,
-      "bytes_per_run": 214945.119,
-      "bytes_per_step": 857.3866524663141,
-      "waits": 15
-    },
-    {
-      "seconds": 1.9381970830727369,
-      "steps_per_second": 129345.97941018146,
-      "peak_memory_bytes": 1264779264,
-      "bytes_per_run": 214945.119,
-      "bytes_per_step": 857.3866524663141,
-      "waits": 15
-    }
-  ]
+  }
 }

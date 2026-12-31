@@ -158,11 +158,21 @@ The simulator thread copies a fixed-size record per car and step into a bounded 
 writer thread serialises, compresses and writes. A full queue makes the simulator wait,
 and the eval logs how often.
 
-**The goal of at most 5% slower is missed.** On an Apple M1 Pro (6 performance cores), the PD
-eval of 1,000 runs on stage A took 1.17 s without recording and 1.89 s with `--record all`,
-61% longer (medians of 5 runs each in fresh processes, taking turns;
-`results/recording_speed.json`). A run's file is 215 kB on average, about 857 bytes a step,
-and peak memory rose from 0.66 GB to about 1.3 GB.
+**The goal of at most 5% slower is missed.** PD evals of 1,000 runs (seeds 28,620,000 to
+28,620,999) on an Apple M1 Pro (6 performance cores), without recording and with
+`--record all`, medians of 5 runs each in fresh processes, all cases taking turns
+(`results/recording_speed.json`):
+
+| Eval | Without | With | Slower | A run's file | Bytes a step | Peak memory |
+|---|---|---|---|---|---|---|
+| Stage A, before random cars and courses were recorded | 1.49 s | 2.32 s | 56% | 219 kB | 857 | 0.65 to 1.29 GB |
+| Stage A, now | 1.46 s | 2.26 s | 55% | 222 kB | 868 | 0.65 to 1.31 GB |
+| Stage F, random cars (`--dr`), now | 4.23 s | 5.74 s | 36% | 688 kB | 796 | 0.66 to 1.32 GB |
+
+Other programs were running (load average 4.5 to 11), so single times vary; the two Stage A
+rows differ by less than that. "Before" is commit `106aa57`, built in a second checkout
+and given to `--before`. A Stage F run lasts longer than a Stage A drop, so its file is
+larger.
 
 Compressing and writing run beside the simulator but share its cores. Recording fewer runs
 (`--record` with seeds) costs less. `--record failed` and `changed` record every run and
