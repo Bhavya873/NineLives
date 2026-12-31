@@ -58,9 +58,7 @@ def test_the_reported_configs_differ_from_the_current_ones_only_where_documented
         ],
         "wheels.friction_slip": 1.26,
         "drive.max_engine_power_w": 1000000.0,
-        **{
-            f"thrusters.nozzles.{name}.max_force_n": force for name, force in nozzle_forces.items()
-        },
+        **{f"thrusters.nozzles.{name}.max_force_n": force for name, force in nozzle_forces.items()},
     }
     assert changed_settings(car_files(DEFAULT_CAR).modes, REPORTED.modes) == {
         "realistic.tank_capacity_kg": 250.0,
@@ -79,7 +77,7 @@ def test_the_doc_states_the_value_of_every_changed_setting():
         if name.startswith("thrusters.nozzles."):
             setting = name.split(".")[2]
         rows = [line for line in doc.splitlines() if line.startswith("|") and setting in line]
-        shown = f"{value:g}" if isinstance(value, float) else None
+        shown = f"{value:.12g}" if isinstance(value, float) else None
         assert rows, f"{name} is not in the doc's tables"
         if shown is not None:
             assert any(shown in re.sub(r"(?<=\d),(?=\d)", "", row) for row in rows), name
