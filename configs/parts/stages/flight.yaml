@@ -1,0 +1,7 @@
+# Drops, the course and the flight stage, mostly flights (flight-r5.yaml without Stage E,
+# which MuJoCo does not have).
+list: [A, D, F]
+weights:
+  A: 0.2
+  D: 0.15
+  F: 0.45

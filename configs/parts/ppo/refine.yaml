@@ -1,0 +1,2 @@
+# A smaller learning rate, to refine a trained policy (flight-r5.yaml).
+learning_rate: 1.0e-4

@@ -1,0 +1,7 @@
+# A setup made of parts (docs/training-setup.md): base.yaml on MuJoCo, with the presets
+# named under `parts` and the single values under `set`.
+parts:
+  ppo: refine
+  reward: strict_heading
+set:
+  run.total_steps: 12_000_000

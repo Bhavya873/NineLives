@@ -7,7 +7,6 @@ in `runs/<id>/mlflow_run_id`.
 """
 
 import argparse
-import dataclasses
 import json
 import logging
 import numbers
@@ -32,8 +31,15 @@ from ninelives.onnx_policy import write_onnx
 from ninelives.play_moments import MomentFile, trained_on_moments
 from ninelives.provenance import provenance
 from ninelives.run_files import RunState, load_model_and_normalizer
-from ninelives.sim_config import CONFIGS_DIR, load_sim_config
-from ninelives.train_config import TrainConfig
+from ninelives.saved_settings import (
+    SETTINGS_FILE,
+    copy_toml_configs,
+    saved_text,
+    settings_hash,
+    start_record,
+)
+from ninelives.sim_config import load_sim_config
+from ninelives.train_config import TrainConfig, config_fields
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +74,9 @@ class RunTracker:
         """Creates the MLflow run, or marks the resumed one as running again. A failure
         here still closes the run, since `__exit__` is not called for it."""
         self.started_at = time.monotonic()
-        sim_config = load_sim_config(self.config.mode, self.config.stages[0])
+        sim_config = load_sim_config(
+            self.config.mode, self.config.stages[0], inputs=self.config.inputs
+        )
         self.code_version = provenance(sim_config, None)
         del self.code_version["policy_hash"]
         if self.moments is not None:
@@ -113,12 +121,21 @@ class RunTracker:
 
     def log_settings(self) -> None:
         """Saves the settings and code version of the run's first start as params."""
-        settings = {**dataclasses.asdict(self.config), **self.code_version}
+        settings = self.settings_and_version()
         if self.args.init_from is not None:
             settings["init_from"] = str(self.args.init_from)
             settings["keep_curriculum"] = self.args.keep_curriculum
         params = [Param(name, value) for name, value in flattened(settings).items()]
         self.client.log_batch(self.run_id, params=params)
+
+    def settings_and_version(self) -> dict[str, Any]:
+        """The run's settings, their hash and the code version. The simulator texts are
+        logged as the settings file, not here."""
+        return {
+            **config_fields(self.config),
+            "settings_hash": settings_hash(self.config),
+            **self.code_version,
+        }
 
     def reopen_run(self, run: Run) -> None:
         """Continues `run`. Its params stay those of its first start; the tags describing
@@ -138,8 +155,10 @@ class RunTracker:
         with tempfile.TemporaryDirectory() as folder:
             start = Path(folder)
             shutil.copy(self.args.config, start / "config.yaml")
-            shutil.copytree(CONFIGS_DIR, start / "configs", ignore=shutil.ignore_patterns("train"))
-            settings = {**dataclasses.asdict(self.config), **self.code_version}
+            copy_toml_configs(start / "configs")
+            record = start_record(self.config, self.args.init_from, self.args.keep_curriculum)
+            (start / SETTINGS_FILE).write_text(saved_text(self.config, record))
+            settings = self.settings_and_version()
             (start / "settings.json").write_text(json.dumps(settings, indent=2))
             # The time keeps starts apart: a chunk that dies before its first checkpoint
             # leaves the next resume at the same step.
@@ -175,6 +194,7 @@ class RunTracker:
                     self.config.eval_seed,
                     policy_json=policy_json,
                     simulator=self.config.simulator,
+                    inputs=self.config.inputs,
                 )
                 write_report(report, results / "eval")
             self.client.log_artifacts(self.run_id, folder)

@@ -2,14 +2,19 @@
 
     python -m ninelives.train --config configs/train/base.yaml --run-id <name>
     python -m ninelives.train --config configs/train/base.yaml --run-id <name> --resume
+    python -m ninelives.train --config configs/train/example.yaml --run-id <name> \
+        --set ppo.gamma=0.995          # change settings, as often as needed
+    python -m ninelives.train --config runs/<name>/settings.yaml --run-id <again>
     ... --max-minutes 60   # save and stop after an hour of wall time
     ... --mlflow [DIR]     # also track the run in a local MLflow store (run_tracking.py)
 
 A config with `play_moments` starts a share of its episodes from shared play moments; the
 run records that file's hash and count in runs/<name>/play_moments.jsonl, as does a run
 warm-started from one that did. `ninelives.promote` then requires the `play` eval cell.
-Everything lands in runs/<name>/ (see run_files.py). A run always saves `latest/` when
-it stops, even on Ctrl-C, so `--resume` loses at most the last rollout.
+A `--config` may name every value, be made of parts, or be a run's saved settings
+(docs/training-setup.md). Everything lands in runs/<name>/ (see run_files.py). A run
+always saves `latest/` when it stops, even on Ctrl-C, so `--resume` loses at most the
+last rollout.
 """
 
 import argparse
@@ -21,6 +26,7 @@ import shutil
 from pathlib import Path
 
 import torch
+import yaml
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.utils import LinearSchedule
@@ -46,8 +52,18 @@ from ninelives.play_moments import (
 )
 from ninelives.rollout_buffer import RustRolloutBuffer
 from ninelives.run_files import RUNS_DIR, RunState, load_checkpoint, save_checkpoint
-from ninelives.sim_config import CONFIGS_DIR
-from ninelives.train_config import TrainConfig, load_train_config
+from ninelives.saved_settings import (
+    SETTINGS_FILE,
+    StartRecord,
+    copy_toml_configs,
+    differing_settings,
+    read_saved,
+    saved_text,
+    start_record,
+)
+from ninelives.setup_loader import Setup, load_setup
+from ninelives.setup_values import check_range
+from ninelives.train_config import TrainConfig
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +75,13 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     """The command line (`argv`, or the real one when None)."""
     parser = argparse.ArgumentParser(description="Train the Nine Lives policy with PPO.")
     parser.add_argument("--config", type=Path, required=True, help="training YAML")
+    parser.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        metavar="PART.KEY=VALUE",
+        help="change one setting (repeatable)",
+    )
     parser.add_argument("--run-id", required=True, help="folder name under runs/")
     parser.add_argument("--resume", action="store_true", help="continue runs/<id>/latest")
     parser.add_argument("--max-minutes", type=float, default=None, help="stop after this")
@@ -119,6 +142,7 @@ def pd_baseline(config: TrainConfig) -> dict[str, float]:
             config.eval_episodes,
             config.eval_seed,
             simulator=config.simulator,
+            inputs=config.inputs,
         )
         rates[stage] = float(report["summary"]["success_rate"])
     log.info(f"PD baseline on the validation seeds: {rates}")
@@ -231,10 +255,14 @@ def resume_run(config: TrainConfig, env: NineLivesVecEnv, run_dir: Path) -> tupl
 
 
 def load_config_for_run(args: argparse.Namespace) -> TrainConfig:
-    """Loads the YAML config, applies the --total-steps override and rejects flag
-    combinations that do not work together."""
-    config = load_train_config(args.config)
+    """Loads the setup with its `--set` changes, applies the --total-steps override, takes
+    over what saved settings started from and rejects flag combinations that do not work
+    together."""
+    setup = load_setup(args.config, args.set)
+    apply_saved_start(args, setup)
+    config = setup.config
     if args.total_steps is not None:
+        check_range("run.total_steps", args.total_steps)
         config.total_steps = args.total_steps
     if args.keep_curriculum and config.controller == "hybrid":
         raise SystemExit(
@@ -242,6 +270,19 @@ def load_config_for_run(args: argparse.Namespace) -> TrainConfig:
             "at its hardest level, the levels its checkpoints are scored on)"
         )
     return config
+
+
+def apply_saved_start(args: argparse.Namespace, setup: Setup) -> None:
+    """A run started again from saved settings starts from the same checkpoint."""
+    if setup.start is None or setup.start.init_from is None:
+        return
+    if args.init_from is not None or args.keep_curriculum:
+        raise ValueError(
+            f"{args.config} already says which checkpoint to start from; leave out "
+            "--init-from and --keep-curriculum"
+        )
+    args.init_from = Path(setup.start.init_from)
+    args.keep_curriculum = setup.start.keep_curriculum
 
 
 def load_play_moments(config: TrainConfig) -> MomentFile | None:
@@ -284,22 +325,46 @@ def make_vec_env(config: TrainConfig, moments: MomentFile | None = None) -> Nine
         survival_bonus=config.survival_bonus,
         play_moments=play,
         simulator=config.simulator,
+        inputs=config.inputs,
     )
     env.play_record = None if play is None else moments.record()
     return env
 
 
 def start_model(
-    args: argparse.Namespace, config: TrainConfig, env: NineLivesVecEnv, run_dir: Path
+    args: argparse.Namespace,
+    config: TrainConfig,
+    env: NineLivesVecEnv,
+    run_dir: Path,
+    start: StartRecord | None,
 ) -> tuple[PPO, RunState]:
-    """Resumes the run in `run_dir`, or creates the run folder and a new model."""
-    if args.resume:
+    """Resumes the run in `run_dir`, or creates the run folder and a new model. `start`
+    is what a new run starts from (None on a resume)."""
+    if start is None:
+        warn_of_changed_settings(config, run_dir)
         return resume_run(config, env, run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy(args.config, run_dir / "config.yaml")
     # The TOML configs too: the reward and scenarios are part of what was trained.
-    shutil.copytree(CONFIGS_DIR, run_dir / "configs", ignore=shutil.ignore_patterns("train"))
+    copy_toml_configs(run_dir / "configs")
+    (run_dir / SETTINGS_FILE).write_text(saved_text(config, start))
     return new_run(config, env, run_dir, args.init_from, args.keep_curriculum)
+
+
+def warn_of_changed_settings(config: TrainConfig, run_dir: Path) -> None:
+    """A resume may run on other settings than the run started with; say which. The
+    saved file keeps the first start's."""
+    path = run_dir / SETTINGS_FILE
+    if not path.is_file():
+        return
+    try:
+        saved, _ = read_saved(path, yaml.safe_load(path.read_text()))
+    except (OSError, ValueError, yaml.YAMLError) as error:
+        log.warning(f"cannot compare with the run's saved settings: {error}")
+        return
+    changed = differing_settings(saved, config)
+    if changed:
+        log.warning(f"these differ from what the run started with: {', '.join(changed)}")
 
 
 def learn_and_save(
@@ -349,12 +414,15 @@ def train(argv: list[str] | None = None) -> RunState:
     if not args.resume and (run_dir / "latest").exists():
         raise SystemExit(f"{run_dir} already has a run; pass --resume or pick a new --run-id")
     moments = load_play_moments(config)
+    start = None
+    if not args.resume:
+        start = start_record(config, args.init_from, args.keep_curriculum)
     tracking = contextlib.nullcontext()
     if args.mlflow is not None:
         tracking = load_mlflow_module("run_tracking").RunTracker(args, config, run_dir, moments)
     with tracking as tracker:
         env = make_vec_env(config, moments)
-        model, state = start_model(args, config, env, run_dir)
+        model, state = start_model(args, config, env, run_dir, start)
         # Before learn(): it resets every env, and those first episodes must already run
         # the curriculum's stages and levels.
         env.set_stage_mix(state.curriculum.mix())

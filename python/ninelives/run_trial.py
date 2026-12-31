@@ -3,14 +3,15 @@
     python -m ninelives.run_trial --baseline --minutes 2
     python -m ninelives.run_trial --set ppo.learning_rate=1.0e-4 --minutes 2 --margin 1
 
-The change is applied to a copy of the config; the file itself is only read. The copy trains
+The config is a file that names every value or a setup made of parts
+(docs/training-setup.md). The one change is applied to what was read from it; no file is
+changed. It may not be a world setting. The changed settings train
 for `--minutes`, the policy of the last update finished in time is scored on every stage on
 the search seeds, and keep_rule.py compares it with the best kept record of the unchanged
 config. `--baseline` trains the unchanged config and logs it as kept, to be that first best.
 """
 
 import argparse
-import copy
 import sys
 import tempfile
 import time
@@ -31,8 +32,10 @@ from ninelives.keep_rule import Scores, Verdict, keep_or_revert
 from ninelives.measure_speed import at_least
 from ninelives.mujoco_batch import mujoco_provenance
 from ninelives.provenance import provenance
+from ninelives.saved_settings import saved_text, settings_hash, start_record
+from ninelives.setup_loader import Setup, effective_values, load_setup
 from ninelives.sim_config import REPO_ROOT, load_sim_config
-from ninelives.train_config import TrainConfig, load_train_config
+from ninelives.train_config import TrainConfig
 from ninelives.trial_log import (
     TrialRecord,
     append_record,
@@ -41,46 +44,30 @@ from ninelives.trial_log import (
 )
 
 BASELINE_CHANGE = "baseline: no change"
+TRIAL_SETTINGS_DIR = "trial_settings"
 # A score under another of these says nothing about whether the change is better.
 FIXED_SETTINGS = ("seed", "mode", "stages", "simulator")
 
 
-def changed_settings(raw: dict[str, Any], assignment: str) -> dict[str, Any]:
-    """A copy of the config's YAML `raw` with `section.key=value` applied, the value read
-    as YAML. Raises ValueError if the assignment cannot be applied."""
-    key_path, separator, text = assignment.partition("=")
-    keys = key_path.split(".")
-    if not separator or not all(keys) or not text.strip():
-        raise ValueError(f"--set needs section.key=value, not {assignment!r}")
-    try:
-        value = yaml.safe_load(text)
-    except yaml.YAMLError as error:
-        raise ValueError(f"--set {assignment!r}: the value is not valid YAML") from error
-    changed = copy.deepcopy(raw)
-    section = changed
-    for depth, key in enumerate(keys[:-1], start=1):
-        section = section.get(key)
-        if not isinstance(section, dict):
-            raise ValueError(f"--set: {'.'.join(keys[:depth])} is not a section of the config")
-    section[keys[-1]] = value
-    return changed
-
-
-def load_settings(raw: dict[str, Any]) -> TrainConfig:
-    """`raw` checked and converted as a config file would be."""
-    with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / "changed-config.yaml"
-        path.write_text(yaml.safe_dump(raw, sort_keys=False))
-        return load_train_config(path)
-
-
-def check_change(original: TrainConfig, changed: TrainConfig) -> None:
+def check_change(original: Setup, changed: Setup) -> None:
     """Raises ValueError if the change does nothing or makes the scores incomparable."""
-    if changed == original:
+    before, after = original.config, changed.config
+    if after == before:
         raise ValueError("--set changes nothing: check the setting's name and value")
     for name in FIXED_SETTINGS:
-        if getattr(changed, name) != getattr(original, name):
+        if getattr(after, name) != getattr(before, name):
             raise ValueError(f"--set cannot change {name}: the scores would not be comparable")
+    old, new = effective_values(original), effective_values(changed)
+    world = [
+        name
+        for name, (setting, value) in new.items()
+        if setting.world and (name not in old or old[name][1] != value)
+    ]
+    if world:
+        raise ValueError(
+            f"--set cannot change {', '.join(world)}: a world setting changes what an eval "
+            "episode is, so the scores would not be comparable"
+        )
 
 
 def check_scorable(config: TrainConfig) -> None:
@@ -91,21 +78,22 @@ def check_scorable(config: TrainConfig) -> None:
         raise ValueError("only tanh policies can be scored: export supports no other")
 
 
-def record_config(
-    raw: dict[str, Any], config: TrainConfig, minutes: float, episodes: int
-) -> dict[str, Any]:
+def record_config(setup: Setup, minutes: float, episodes: int) -> dict[str, Any]:
     """The record's `config`: everything that must match for two scores to be compared,
     apart from the seeds."""
-    hashes = provenance(load_sim_config(config.mode, config.stages[0]), None)
+    config = setup.config
+    sim_config = load_sim_config(config.mode, config.stages[0], inputs=config.inputs)
+    hashes = provenance(sim_config, None)
     settings = {
-        "train": raw,
+        "train": setup.raw,
+        "settings_hash": settings_hash(config),
         "minutes": minutes,
         "episodes": episodes,
         "controller": config.controller,
         "physics_hash": hashes["physics_hash"],
         "controller_config_hash": hashes["controller_config_hash"],
         # The hashes above cover the Rapier car only.
-        **(mujoco_provenance() if config.simulator == "mujoco" else {}),
+        **(mujoco_provenance(config.inputs.urdf) if config.simulator == "mujoco" else {}),
     }
     if not survives_json(settings):
         raise ValueError("the changed config holds a value the log cannot store")
@@ -121,6 +109,17 @@ def check_appendable(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryFile(dir=path.parent):
         return
+
+
+def save_trial_settings(log_path: Path, config: TrainConfig) -> None:
+    """Keeps the trial's full settings beside the log, once per hash."""
+    path = log_path.parent / TRIAL_SETTINGS_DIR / f"{settings_hash(config)}.yaml"
+    if path.exists():
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_suffix(".partial")
+    partial.write_text(saved_text(config, start_record(config)))
+    partial.replace(path)
 
 
 def read_log(path: Path) -> list[TrialRecord]:
@@ -156,6 +155,7 @@ def train_and_score_stages(config: TrainConfig, minutes: float, episodes: int) -
             EVAL_SEED,
             policy_json=policy_json,
             simulator=config.simulator,
+            inputs=config.inputs,
         )["summary"]
         for stage in config.stages
     }
@@ -167,27 +167,29 @@ def run_trial(args: argparse.Namespace) -> tuple[TrialRecord, str]:
     if training or scoring fails, and OSError if the record cannot be written after all."""
     started_utc = datetime.now(UTC).isoformat(timespec="seconds")
     started = time.monotonic()
-    original = load_train_config(args.config)
-    original_raw = yaml.safe_load(args.config.read_text())
+    if args.set is not None and len(args.set) > 1:
+        raise ValueError("--set may be given once: a trial tries one change")
+    original = load_setup(args.config)
     records = read_log(args.log)
-    seeds = {"train": original.seed, "eval_first_seed": EVAL_SEED}
+    seeds = {"train": original.config.seed, "eval_first_seed": EVAL_SEED}
 
     if args.baseline:
-        raw, config, best = original_raw, original, None
+        setup, best = original, None
     else:
-        raw = changed_settings(original_raw, args.set)
-        config = load_settings(raw)
-        check_change(original, config)
-        unchanged = record_config(original_raw, original, args.minutes, args.episodes)
+        setup = load_setup(args.config, args.set)
+        check_change(original, setup)
+        unchanged = record_config(original, args.minutes, args.episodes)
         best = best_scores(records, unchanged, seeds)
         if best is None:
             raise ValueError(
                 f"{args.log} has no kept score of the unchanged config to beat: run "
                 "--baseline with the same --config, --log, --minutes and --episodes first"
             )
+    config = setup.config
     check_scorable(config)
     check_appendable(args.log)
-    settings = record_config(raw, config, args.minutes, args.episodes)
+    settings = record_config(setup, args.minutes, args.episodes)
+    save_trial_settings(args.log, config)
 
     scores = train_and_score_stages(config, args.minutes, args.episodes)
     if best is None:
@@ -195,7 +197,7 @@ def run_trial(args: argparse.Namespace) -> tuple[TrialRecord, str]:
     else:
         verdict = keep_or_revert(best, scores, args.margin)
     record = TrialRecord(
-        change=BASELINE_CHANGE if args.baseline else args.set,
+        change=BASELINE_CHANGE if args.baseline else args.set[0],
         config=settings,
         seeds=seeds,
         started_utc=started_utc,
@@ -211,7 +213,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     """The command line (`argv`, or the real one when None)."""
     parser = argparse.ArgumentParser(description="Run one training experiment and log it.")
     change = parser.add_mutually_exclusive_group(required=True)
-    change.add_argument("--set", metavar="SECTION.KEY=VALUE", help="the one setting to change")
+    change.add_argument(
+        "--set", action="append", metavar="PART.KEY=VALUE", help="the one setting to change"
+    )
     change.add_argument(
         "--baseline", action="store_true", help="train the unchanged config, as the first best"
     )

@@ -17,7 +17,7 @@ from stable_baselines3.common.vec_env import VecNormalize
 from ninelives.env import batched_sim, finished_episode
 from ninelives.eval import evaluate
 from ninelives.export import export_policy
-from ninelives.sim_config import load_sim_config
+from ninelives.sim_config import SimInputs, load_sim_config
 
 
 def checkpoint_policy_json(model: PPO, normalizer: VecNormalize) -> str:
@@ -26,12 +26,19 @@ def checkpoint_policy_json(model: PPO, normalizer: VecNormalize) -> str:
 
 
 def evaluate_hybrid(
-    policy_json: str, episodes: int, first_seed: int, mode: str, stage: str
+    policy_json: str,
+    episodes: int,
+    first_seed: int,
+    mode: str,
+    stage: str,
+    inputs: SimInputs | None = None,
 ) -> list[dict[str, Any]]:
     """Scores the policy as it ships (DECISIONS 2026-10-21, D4): run by the Rust Hybrid
     controller (PD until the gate hands over), the code the game and the eval runner use.
     Each stage runs at its hardest level; rows in seed order."""
-    report = evaluate("hybrid", stage, mode, episodes, first_seed, policy_json=policy_json)
+    report = evaluate(
+        "hybrid", stage, mode, episodes, first_seed, policy_json=policy_json, inputs=inputs
+    )
     return report["episodes"]
 
 
@@ -45,11 +52,14 @@ def evaluate_fixed_seeds(
     level: int,
     residual: dict[str, object] | None = None,
     simulator: str = "rapier",
+    inputs: SimInputs | None = None,
 ) -> list[dict[str, Any]]:
     """One episode per seed first_seed, first_seed + 1, …; their rows in seed order.
-    `residual` is the run's `ResidualSettings.as_sim_json()` (None: no residual)."""
-    config = load_sim_config(mode, stage, residual=residual)
-    sim = batched_sim(simulator, episodes, config, first_seed)
+    `residual` is the run's `ResidualSettings.as_sim_json()` (None: no residual);
+    `inputs` the car and texts it trains on."""
+    inputs = inputs or SimInputs.read()
+    config = load_sim_config(mode, stage, residual=residual, inputs=inputs)
+    sim = batched_sim(simulator, episodes, config, first_seed, None, inputs.urdf)
     sim.set_stage_and_level(stage, level)
     observations = sim.reset(np.arange(first_seed, first_seed + episodes, dtype=np.uint64))
     rows: list[dict[str, Any] | None] = [None] * episodes

@@ -61,11 +61,12 @@ def car_urdf(car: str = DEFAULT_CAR) -> str:
 class MujocoCars:
     """The C++ cars and the array their state comes back in."""
 
-    def __init__(self, cars: int, config_json: str, threads: int, car: str = DEFAULT_CAR) -> None:
+    def __init__(self, cars: int, config_json: str, threads: int, urdf: str | None = None) -> None:
+        """`urdf` is the car model; without it, the default car's."""
         self.module = load_mujoco_module()
         config = json.loads(config_json)
         self.batch = self.module.Batch(
-            urdf=car_urdf(car),
+            urdf=urdf or car_urdf(),
             vehicle_toml=config["vehicle_toml"],
             modes_toml=config["modes_toml"],
             scenarios_toml=config["scenarios_toml"],
@@ -100,9 +101,11 @@ class MujocoBatchedSim:
     """`ninelives_sim.BatchedSim`'s interface over MuJoCo cars. It flies stages A, B, D
     and F, with randomization (calm wind) but no residual or Hybrid control."""
 
-    def __init__(self, n_envs: int, config_json: str, seed: int, threads: int) -> None:
+    def __init__(
+        self, n_envs: int, config_json: str, seed: int, threads: int, urdf: str | None = None
+    ) -> None:
         self.episodes = MujocoEpisodes(n_envs, config_json, seed, threads)
-        self.cars = MujocoCars(n_envs, config_json, threads)
+        self.cars = MujocoCars(n_envs, config_json, threads, urdf)
         self.num_envs = n_envs
 
     def action_size(self) -> int:
@@ -148,13 +151,13 @@ def run_mujoco_eval(
     *,
     threads: int,
     recording: RunRecording | None = None,
-    car: str = DEFAULT_CAR,
+    urdf: str | None = None,
 ) -> str:
     """`ninelives_sim.run_eval` on MuJoCo: the same report, as JSON. With `recording`,
-    also writes its runs; if that fails, this raises and returns no report. `car` names
-    the URDF and must be the car `config_json` was built for."""
+    also writes its runs; if that fails, this raises and returns no report. `urdf` must
+    be of the car `config_json` was built for (without it, the default car)."""
     flights = MujocoEval(controller, config_json, episodes, first_seed, policy_json)
-    cars = MujocoCars(episodes, config_json, threads, car)
+    cars = MujocoCars(episodes, config_json, threads, urdf)
     cars.place(flights)
     recorder = None if recording is None else recording.open(cars.module, cars.batch, flights)
     cars.fly(flights, recorder)
@@ -164,12 +167,12 @@ def run_mujoco_eval(
     return report
 
 
-def mujoco_provenance(car: str = DEFAULT_CAR) -> dict[str, str]:
+def mujoco_provenance(urdf: str | None = None) -> dict[str, str]:
     """What a MuJoCo result must record besides the Rapier one's hashes."""
     import mujoco
 
     return {
         "simulator": "mujoco",
         "mujoco_version": mujoco.__version__,
-        "car_model_hash": text_hash([car_urdf(car)]),
+        "car_model_hash": text_hash([urdf or car_urdf()]),
     }

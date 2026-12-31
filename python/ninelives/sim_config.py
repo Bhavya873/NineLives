@@ -10,6 +10,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from ninelives.toml_edit import set_toml_value
+
 # python/ninelives/sim_config.py -> the repo root is three levels up.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIGS_DIR = REPO_ROOT / "configs"
@@ -50,6 +52,44 @@ def car_files(car: str) -> CarFiles:
     return CARS[car]
 
 
+@dataclass(frozen=True)
+class SimInputs:
+    """The texts that make a car and its world, read once so that training, the PD bar,
+    evals and tracking of one run all fly the same ones."""
+
+    car: str
+    vehicle_toml: str
+    modes_toml: str
+    scenarios_toml: str
+    reward_toml: str
+    controllers_toml: str
+    pieces_json: str
+    # Built into the Rust module; kept to say what a run was trained with.
+    approach_toml: str
+    urdf: str
+
+    @classmethod
+    def read(cls, car: str = DEFAULT_CAR) -> "SimInputs":
+        """The files of the repo's `configs/` and the URDF of `car` (`CARS`)."""
+        if not CONFIGS_DIR.is_dir():
+            raise FileNotFoundError(
+                f"configs folder not found at {CONFIGS_DIR}: install ninelives from the repo "
+                "checkout with `pip install -e python` so it can find configs/*.toml"
+            )
+        files = car_files(car)
+        return cls(
+            car=car,
+            vehicle_toml=files.vehicle.read_text(),
+            modes_toml=files.modes.read_text(),
+            scenarios_toml=scenarios_text(True),
+            reward_toml=(CONFIGS_DIR / "reward.toml").read_text(),
+            controllers_toml=(CONFIGS_DIR / "controllers.toml").read_text(),
+            pieces_json=(CONFIGS_DIR / "pieces.json").read_text(),
+            approach_toml=(CONFIGS_DIR / "approach.toml").read_text(),
+            urdf=files.urdf.read_text(),
+        )
+
+
 def load_sim_config(
     mode: str = "realistic",
     stage: str = "A",
@@ -62,6 +102,7 @@ def load_sim_config(
     widened: bool = True,
     change: dict[str, float] | None = None,
     car: str = DEFAULT_CAR,
+    inputs: SimInputs | None = None,
 ) -> str:
     """The sim config JSON for `mode` ("realistic" or "arcade") and `stage`; `randomize`
     turns on SPEC §9.8 domain randomization for BatchedSim episodes (training only);
@@ -76,22 +117,17 @@ def load_sim_config(
     result before the widening was made with; `change` (e.g. `{"mass_factor": 1.2}`, MuJoCo
     eval only, not with `randomize`) makes one fixed change to the plain car: see
     `nl_sim::randomization::CarChange`. `car` picks the vehicle and modes configs
-    (`CARS`)."""
-    if not CONFIGS_DIR.is_dir():
-        raise FileNotFoundError(
-            f"configs folder not found at {CONFIGS_DIR}: install ninelives from the repo "
-            "checkout with `pip install -e python` so it can find configs/*.toml"
-        )
-    files = car_files(car)
+    (`CARS`); `inputs` (a training setup's texts) is used instead of the files."""
+    inputs = inputs or SimInputs.read(car)
     config = {
-        "vehicle_toml": files.vehicle.read_text(),
-        "modes_toml": files.modes.read_text(),
-        "scenarios_toml": scenarios_text(widened),
-        "reward_toml": override_reward_weights(
-            (CONFIGS_DIR / "reward.toml").read_text(), reward_overrides or {}
-        ),
-        "controllers_toml": (CONFIGS_DIR / "controllers.toml").read_text(),
-        "pieces_json": (CONFIGS_DIR / "pieces.json").read_text(),
+        "vehicle_toml": inputs.vehicle_toml,
+        "modes_toml": inputs.modes_toml,
+        "scenarios_toml": inputs.scenarios_toml
+        if widened
+        else scenarios_text(False, inputs.scenarios_toml),
+        "reward_toml": override_reward_weights(inputs.reward_toml, reward_overrides or {}),
+        "controllers_toml": inputs.controllers_toml,
+        "pieces_json": inputs.pieces_json,
         "mode": mode,
         "stage": stage,
         "randomize": randomize,
@@ -107,9 +143,10 @@ def load_sim_config(
     return json.dumps(config)
 
 
-def scenarios_text(widened: bool) -> str:
-    """scenarios.toml's text, with `[widening]` switched off unless `widened`."""
-    text = (CONFIGS_DIR / "scenarios.toml").read_text()
+def scenarios_text(widened: bool, text: str | None = None) -> str:
+    """scenarios.toml's text (`text`, else the file's), with `[widening]` switched off
+    unless `widened`."""
+    text = (CONFIGS_DIR / "scenarios.toml").read_text() if text is None else text
     if widened:
         return text
     head, separator, rest = text.partition("[widening]")
@@ -125,16 +162,11 @@ def override_reward_weights(reward_toml: str, overrides: dict[str, float]) -> st
     checks every value; a name that isn't in its table is an error."""
     for name, value in overrides.items():
         section, _, key = name.rpartition(".")
-        reward_toml = set_table_entry(reward_toml, section or "weights", key, value)
+        section = section or "weights"
+        try:
+            reward_toml = set_toml_value(reward_toml, f"{section}.{key}", value)
+        except ValueError as error:
+            raise ValueError(
+                f"reward_overrides: `{key}` is not a [{section}] entry of reward.toml"
+            ) from error
     return reward_toml
-
-
-def set_table_entry(toml: str, section: str, key: str, value: float) -> str:
-    """`toml` with `key` in the `[section]` table set to `value`."""
-    head, separator, rest = toml.partition(f"[{section}]")
-    table, next_header, tail = rest.partition("\n[")
-    pattern = re.compile(rf"^{re.escape(key)}\s*=.*$", re.MULTILINE)
-    table, count = pattern.subn(f"{key} = {value!r}", table)
-    if not separator or count != 1:
-        raise ValueError(f"reward_overrides: `{key}` is not a [{section}] entry of reward.toml")
-    return head + separator + table + next_header + tail
