@@ -5,7 +5,7 @@
 #   docker build -t ninelives .
 #   docker run --rm -p 8080:8080 -e PORT=8080 ninelives
 
-FROM rust:1-bookworm AS build
+FROM rust:1.99.1-bookworm AS build
 ARG NODE_MAJOR=22
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl gnupg \

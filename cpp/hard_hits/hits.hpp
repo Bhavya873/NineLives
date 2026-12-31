@@ -113,7 +113,7 @@ struct Attitude {
     // Where the car's centre of mass crosses the obstacle, sideways.
     double lateral_m = 0.0;
     // Height of the centre of mass. Without one the car skims the ground.
-    std::optional<double> height_m;
+    std::optional<double> height_m = std::nullopt;
 };
 
 struct Hit {

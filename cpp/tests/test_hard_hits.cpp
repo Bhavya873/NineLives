@@ -92,8 +92,9 @@ void a_push_from_a_wall_is_not_grip(const std::string& repo) {
     // The lower body's underside is 0.45 m below the centre of mass, the tyres' 0.64 m.
     const double ledge_top_m = kHeightM - 0.5;
     auto setup = no_air(repo);
-    setup.scene.solids = {
-        Box{.centre_m = {0.0, ledge_top_m - 0.5, 2.0}, .half_size_m = {5.0, 0.5, 1.0}}};
+    // Named: GCC 13 crashes on the box written inside the list.
+    const Box ledge{.centre_m = {0.0, ledge_top_m - 0.5, 2.0}, .half_size_m = {5.0, 0.5, 1.0}};
+    setup.scene.solids = {ledge};
     Simulator sim(setup);
     sim.reset({.position_m = {0.0, kHeightM, 0.0}, .linear_velocity_m_s = {0.0, 0.0, 2.0}});
 

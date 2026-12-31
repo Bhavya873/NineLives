@@ -27,12 +27,12 @@ SpecPtr parse_urdf(const std::string& urdf) {
     return spec;
 }
 
-mjsBody& body(mjSpec& spec, const std::string& name) {
+mjsBody* body(mjSpec& spec, const std::string& name) {
     mjsBody* found = mjs_findBody(&spec, name.c_str());
     if (found == nullptr) {
         throw Error("car URDF has no link \"" + name + "\"");
     }
-    return *found;
+    return found;
 }
 
 void require_joint(const mjSpec& spec, const std::string& name) {
@@ -91,7 +91,7 @@ void make_fixed(mjsGeom& geom, const ContactSettings& contact) {
 }
 
 void add_ground(mjSpec& spec, const ContactSettings& contact) {
-    mjsGeom* ground = mjs_addGeom(&body(spec, "world"), nullptr);
+    mjsGeom* ground = mjs_addGeom(body(spec, "world"), nullptr);
     set_name(ground->element, "ground");
     ground->type = mjGEOM_PLANE;
     // A plane is infinite for contacts; the sizes only set how much is drawn.
@@ -149,7 +149,7 @@ void add_solids(mjSpec& spec, std::span<const Solid> solids, std::string_view ki
                 const ContactSettings& contact) {
     for (std::size_t i = 0; i < solids.size(); ++i) {
         const std::string name = std::string(kind) + "_" + std::to_string(i);
-        mjsGeom* geom = mjs_addGeom(&body(spec, "world"), nullptr);
+        mjsGeom* geom = mjs_addGeom(body(spec, "world"), nullptr);
         set_name(geom->element, name);
         make_fixed(*geom, contact);
         geom->margin = contact.early_margin_m;
@@ -159,9 +159,9 @@ void add_solids(mjSpec& spec, std::span<const Solid> solids, std::string_view ki
 }
 
 void set_body_contacts(mjSpec& spec, const ContactSettings& contact) {
-    const mjsBody& chassis = body(spec, "chassis");
-    for (mjsElement* element = mjs_firstChild(&chassis, mjOBJ_GEOM, 0); element != nullptr;
-         element = mjs_nextChild(&chassis, element, 0)) {
+    const mjsBody* chassis = body(spec, "chassis");
+    for (mjsElement* element = mjs_firstChild(chassis, mjOBJ_GEOM, 0); element != nullptr;
+         element = mjs_nextChild(chassis, element, 0)) {
         mjsGeom* geom = mjs_asGeom(element);
         if (geom->contype != 0) {
             set_body_contact(*geom, contact);
@@ -170,7 +170,7 @@ void set_body_contacts(mjSpec& spec, const ContactSettings& contact) {
 }
 
 void add_free_joint(mjSpec& spec) {
-    mjsJoint* root = mjs_addFreeJoint(&body(spec, "chassis"));
+    mjsJoint* root = mjs_addFreeJoint(body(spec, "chassis"));
     set_name(root->element, "root");
     // Keep the joint at the chassis frame, which is the car's centre of mass.
     root->align = mjALIGNFREE_FALSE;
@@ -178,11 +178,10 @@ void add_free_joint(mjSpec& spec) {
 
 void set_tyre(mjSpec& spec, std::size_t wheel, float friction_slip,
               const ContactResponse& response) {
-    // Named: GCC takes a reference returned for a temporary string to be dangling.
     const std::string link_name = wheel_part("wheel", wheel);
-    const mjsBody& link = body(spec, link_name);
-    mjsElement* element = mjs_firstChild(&link, mjOBJ_GEOM, 0);
-    for (; element != nullptr; element = mjs_nextChild(&link, element, 0)) {
+    const mjsBody* link = body(spec, link_name);
+    mjsElement* element = mjs_firstChild(link, mjOBJ_GEOM, 0);
+    for (; element != nullptr; element = mjs_nextChild(link, element, 0)) {
         mjsGeom* geom = mjs_asGeom(element);
         if (geom->contype == 0) {
             continue;
@@ -201,7 +200,7 @@ void set_tyre(mjSpec& spec, std::size_t wheel, float friction_slip,
 // One actuator per thruster: its control is the push in newtons along the nozzle's +X.
 void add_thruster(mjSpec& spec, std::size_t nozzle) {
     const std::string name(kNozzleNames[nozzle]);
-    mjsSite* site = mjs_addSite(&body(spec, name), nullptr);
+    mjsSite* site = mjs_addSite(body(spec, name), nullptr);
     set_name(site->element, "thrust_" + name);
     mjsActuator* actuator = mjs_addActuator(&spec, nullptr);
     set_name(actuator->element, name);
@@ -246,18 +245,18 @@ void add_steering_hold(mjSpec& spec, std::size_t wheel) {
     }
 }
 
-mjsSensor& add_sensor(mjSpec& spec, const std::string& name, mjtSensor type, mjtObj object_type,
+mjsSensor* add_sensor(mjSpec& spec, const std::string& name, mjtSensor type, mjtObj object_type,
                       const std::string& object) {
     mjsSensor* sensor = mjs_addSensor(&spec);
     set_name(sensor->element, name);
     sensor->type = type;
     sensor->objtype = object_type;
     mjs_setString(sensor->objname, object.c_str());
-    return *sensor;
+    return sensor;
 }
 
 void add_imu(mjSpec& spec) {
-    mjsSite* imu = mjs_addSite(&body(spec, "chassis"), nullptr);
+    mjsSite* imu = mjs_addSite(body(spec, "chassis"), nullptr);
     set_name(imu->element, "imu");
     add_sensor(spec, "accelerometer", mjSENS_ACCELEROMETER, mjOBJ_SITE, "imu");
     add_sensor(spec, "gyro", mjSENS_GYRO, mjOBJ_SITE, "imu");
@@ -265,14 +264,14 @@ void add_imu(mjSpec& spec) {
 }
 
 void add_wheel_sensors(mjSpec& spec, std::size_t wheel) {
-    mjsSensor& contact = add_sensor(spec, wheel_part("contact", wheel), mjSENS_CONTACT,
+    mjsSensor* contact = add_sensor(spec, wheel_part("contact", wheel), mjSENS_CONTACT,
                                     mjOBJ_GEOM, wheel_part("tyre", wheel));
-    contact.reftype = mjOBJ_BODY;
-    mjs_setString(contact.refname, "world");
+    contact->reftype = mjOBJ_BODY;
+    mjs_setString(contact->refname, "world");
     // Report only the number of contacts found between this tyre and anything fixed.
-    contact.intprm[0] = 1 << mjCONDATA_FOUND;
-    contact.intprm[1] = 0;
-    contact.intprm[2] = 1;
+    contact->intprm[0] = 1 << mjCONDATA_FOUND;
+    contact->intprm[1] = 0;
+    contact->intprm[2] = 1;
     const std::string joint = wheel_part("suspension", wheel);
     add_sensor(spec, wheel_part("position", wheel), mjSENS_JOINTPOS, mjOBJ_JOINT, joint);
     add_sensor(spec, wheel_part("velocity", wheel), mjSENS_JOINTVEL, mjOBJ_JOINT, joint);

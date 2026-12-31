@@ -1,0 +1,53 @@
+"""CI and the Docker images build with the Rust version rust-toolchain.toml pins."""
+
+import re
+import tomllib
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+RUST_IMAGE = re.compile(r"^FROM\s+(?:--\S+\s+)*rust(?::(\S+))?(?=\s|$)", re.MULTILINE)
+
+
+def pinned_version() -> str:
+    toolchain = tomllib.loads((REPO / "rust-toolchain.toml").read_text())
+    return toolchain["toolchain"]["channel"]
+
+
+def workflow_versions() -> list[tuple[str, str | None]]:
+    """(file, version) for every step that installs Rust; None if it names no version."""
+    versions = []
+    for path in sorted((REPO / ".github" / "workflows").glob("*.yml")):
+        for job in yaml.safe_load(path.read_text())["jobs"].values():
+            for step in job.get("steps", []):
+                if step.get("uses", "").startswith("dtolnay/rust-toolchain@"):
+                    version = step.get("with", {}).get("toolchain")
+                    versions.append((path.name, version))
+    return versions
+
+
+def image_versions() -> list[tuple[str, str | None]]:
+    """(file, version) for every Rust base image; the tag's `-bookworm` part is dropped."""
+    versions = []
+    for path in [REPO / "Dockerfile", *sorted((REPO / "deploy").glob("*Dockerfile"))]:
+        for tag in RUST_IMAGE.findall(path.read_text()):
+            versions.append((path.name, tag.split("-")[0] or None))
+    return versions
+
+
+def test_the_pin_is_an_exact_version():
+    assert re.fullmatch(r"\d+\.\d+\.\d+", pinned_version()), (
+        f'rust-toolchain.toml has channel "{pinned_version()}"; pin an exact x.y.z'
+    )
+
+
+def test_ci_and_docker_use_the_pinned_version():
+    pinned = pinned_version()
+    in_workflows, in_images = workflow_versions(), image_versions()
+    assert in_workflows, "no workflow step installs Rust; this check has nothing to read"
+    assert in_images, "no Dockerfile has a Rust base image; this check has nothing to read"
+    different = [
+        f"{file} uses {version}" for file, version in in_workflows + in_images if version != pinned
+    ]
+    assert not different, f"rust-toolchain.toml pins {pinned}, but: {'; '.join(different)}"

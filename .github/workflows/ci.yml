@@ -1,6 +1,7 @@
 # Continuous integration: one job per language (SPEC §12), plus a docker job that builds
 # and smoke-tests the deploy image.
-# Training never runs in CI. rust-toolchain.toml picks the Rust components and targets.
+# Training never runs in CI. rust-toolchain.toml picks the Rust version, components and
+# targets; python/tests/test_rust_version.py keeps the versions here equal to it.
 name: CI
 
 on:
@@ -8,11 +9,12 @@ on:
   push:
     branches: [main, nightly]
 
-# A newer commit on a branch cancels the older run. Every run on main has a group of its
-# own, so none of them is cancelled, not even one still waiting to start.
+# A newer commit on a pull request cancels the older run. On nightly the run in progress
+# finishes and only the newest commit waits. Every run on main has a group of its own, so
+# none of them is cancelled, not even one still waiting to start.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -23,7 +25,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
       - uses: Swatinem/rust-cache@v2
       - name: Format
         run: cargo fmt --all -- --check
@@ -44,7 +48,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-python@v5
         with:
@@ -72,7 +78,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-python@v5
         with:
@@ -90,19 +98,24 @@ jobs:
           sudo apt-get install -y libprotobuf-dev protobuf-compiler libzstd-dev
       - name: Build the Rust module (the demo's PD)
         run: VIRTUAL_ENV=.venv .venv/bin/maturin develop --release -m crates/nl-py/Cargo.toml
-      - name: Build and test
+      - name: Build
         id: build
         run: |
           cmake -S cpp -B build/cpp -DPython_EXECUTABLE=$PWD/.venv/bin/python
           cmake --build build/cpp -j "$(nproc)"
-          ctest --test-dir build/cpp --output-on-failure
+      - name: Test
+        run: ctest --test-dir build/cpp --output-on-failure
+      # From here each step runs whenever the build worked, so one failure hides no other.
+      # The job still fails if any of them does.
       - name: Test under AddressSanitizer and UndefinedBehaviorSanitizer
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           cmake -S cpp -B build/cpp-sanitize -DPython_EXECUTABLE=$PWD/.venv/bin/python \
             -DNINELIVES_SANITIZE=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=Debug
           cmake --build build/cpp-sanitize -j "$(nproc)"
           ctest --test-dir build/cpp-sanitize --output-on-failure
       - name: Test under ThreadSanitizer
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           # TSan cannot map its memory with the runner's default address randomisation.
           sudo sysctl vm.mmap_rnd_bits=28
@@ -111,12 +124,11 @@ jobs:
           cmake --build build/cpp-tsan -j "$(nproc)"
           ctest --test-dir build/cpp-tsan --output-on-failure
       - name: Python tests, where a missing module fails instead of skipping
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           NINELIVES_REQUIRE_MODULES: '1'
         run: PYTHONPATH=$PWD/build/cpp/python .venv/bin/pytest python/tests
       - name: Flight check (PD and the shipped AI against the baseline, CONTRIBUTING.md)
-        # Last, and run whenever the build worked: a failing test does not hide the report,
-        # and a failing check does not skip the tests.
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: >
           PYTHONPATH=$PWD/build/cpp/python
@@ -137,7 +149,9 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
       - uses: Swatinem/rust-cache@v2
       - name: Read the wasm-bindgen version from Cargo.lock
         id: bindgen
