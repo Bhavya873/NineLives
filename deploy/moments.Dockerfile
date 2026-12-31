@@ -5,7 +5,7 @@
 #   docker run --rm -p 8090:8090 -e MOMENTS_TOKEN="$(openssl rand -hex 32)" \
 #     -v moments:/data ninelives-moments
 
-FROM rust:1-alpine AS build
+FROM rust:1.99.1-alpine AS build
 WORKDIR /app
 COPY rust-toolchain.toml Cargo.toml Cargo.lock ./
 COPY crates crates

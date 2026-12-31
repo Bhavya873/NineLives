@@ -113,7 +113,7 @@ ninelives/
 ├── CONTRIBUTING.md
 ├── SPEC.md
 ├── Cargo.toml                 # workspace
-├── rust-toolchain.toml        # stable, with wasm32-unknown-unknown target
+├── rust-toolchain.toml        # pinned version, with wasm32-unknown-unknown target
 ├── crates/
 │   ├── nl-sim/                # world, vehicle, thrusters, tank, modes, courses, events, obs, reward, scenarios, driver bot
 │   ├── nl-control/            # Controller trait, Off, Manual, Pd, thruster allocation
