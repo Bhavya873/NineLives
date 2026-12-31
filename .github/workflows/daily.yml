@@ -1,6 +1,7 @@
-# The checks that are not run on every change: known holes in the locked packages, and the C++
-# tests under the sanitizers with the day's seed. `scripts/check.sh daily` runs both here.
-# GitHub runs schedules only from the default branch, so pushes to nightly start this: each job
+# The checks that are not run on every change: known holes in the locked packages, the C++ tests
+# under the sanitizers with the day's seed, and the deploy images, which ci.yml builds on nightly
+# only when a file that shapes them changed. `scripts/check.sh daily` runs the first two here.
+# GitHub runs schedules only from the default branch, so pushes to nightly start this: each check
 # runs until it has passed once that day (UTC), and no push means no run.
 name: Daily
 
@@ -76,3 +77,41 @@ jobs:
       - name: Mark the day as passed
         if: steps.passed.outputs.cache-hit != 'true'
         run: touch .daily-passed
+
+  # A called workflow cannot be a step, so the day's entry is read before it and written after.
+  docker-due:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      date: ${{ steps.today.outputs.date }}
+      passed: ${{ steps.passed.outputs.cache-hit }}
+    steps:
+      - name: Today's date
+        id: today
+        run: echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+      - name: Has it passed today?
+        id: passed
+        uses: actions/cache/restore@v4
+        with:
+          path: .daily-passed
+          key: daily-docker-${{ steps.today.outputs.date }}
+
+  docker-images:
+    needs: docker-due
+    if: needs.docker-due.outputs.passed != 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/docker.yml
+
+  docker-passed:
+    needs: [docker-due, docker-images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mark the day as passed
+        run: touch .daily-passed
+      - uses: actions/cache/save@v4
+        with:
+          path: .daily-passed
+          key: daily-docker-${{ needs.docker-due.outputs.date }}

@@ -1,0 +1,53 @@
+# Installs Ubuntu packages without `apt-get update` when the cache holds their files. The key
+# names the runner's image, so a new image downloads them again.
+name: Install Ubuntu packages
+description: Ubuntu packages from the cache, or from the network when it has none.
+inputs:
+  key:
+    description: What names this set of packages.
+    required: true
+  install:
+    description: The command that installs them from the network, run at the top of the repository.
+    required: true
+  save:
+    description: Whether this job writes the cache, `true` or `false`. One job per key does.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - id: image
+      shell: bash
+      run: echo "name=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@v4
+      id: cache
+      with:
+        path: ~/.cache/ninelives-debs
+        key: debs-${{ steps.image.outputs.name }}-${{ inputs.key }}
+    - id: install
+      shell: bash
+      env:
+        INSTALL: ${{ inputs.install }}
+      run: |
+        debs="$HOME/.cache/ninelives-debs"
+        if [ -d "$debs" ]; then
+          if sudo dpkg --install "$debs"/*.deb; then
+            exit 0
+          fi
+          echo "the cached packages do not install here: using the network"
+          sudo apt-get update
+          sudo apt-get install -y --fix-broken
+          rm -rf "$debs"
+        fi
+        sudo apt-get clean
+        bash -euc "$INSTALL"
+        # Nothing is there if the image already had every package.
+        if ls /var/cache/apt/archives/*.deb > /dev/null 2>&1; then
+          mkdir -p "$debs"
+          cp /var/cache/apt/archives/*.deb "$debs"
+          echo "downloaded=true" >> "$GITHUB_OUTPUT"
+        fi
+    - uses: actions/cache/save@v4
+      if: inputs.save == 'true' && steps.cache.outputs.cache-hit != 'true' && steps.install.outputs.downloaded == 'true'
+      with:
+        path: ~/.cache/ninelives-debs
+        key: ${{ steps.cache.outputs.cache-primary-key }}

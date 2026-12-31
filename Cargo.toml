@@ -65,3 +65,10 @@ inherits = "release"
 opt-level = "s"
 lto = true
 codegen-units = 1
+
+# The browser tests on GitHub (web/scripts/build-wasm.mjs --e2e): `dev` with its debug assertions
+# and overflow checks, but optimised, because the unoptimised wasm made every page slow.
+[profile.wasm-e2e]
+inherits = "dev"
+opt-level = 2
+debug = false

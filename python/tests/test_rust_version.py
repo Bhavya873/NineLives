@@ -16,14 +16,17 @@ def pinned_version() -> str:
 
 
 def workflow_versions() -> list[tuple[str, str | None]]:
-    """(file, version) for every step that installs Rust; None if it names no version."""
+    """(file, version) for every step that installs Rust, in a workflow or an action of this
+    repository; None if it names no version."""
+    github = REPO / ".github"
     versions = []
-    for path in sorted((REPO / ".github" / "workflows").glob("*.yml")):
-        for job in yaml.safe_load(path.read_text())["jobs"].values():
+    for path in sorted([*github.glob("workflows/*.yml"), *github.glob("actions/*/action.yml")]):
+        content = yaml.safe_load(path.read_text())
+        for job in content.get("jobs", {"action": content.get("runs")}).values():
             for step in job.get("steps", []):
                 if step.get("uses", "").startswith("dtolnay/rust-toolchain@"):
                     version = step.get("with", {}).get("toolchain")
-                    versions.append((path.name, version))
+                    versions.append((str(path.relative_to(github)), version))
     return versions
 
 
@@ -45,7 +48,7 @@ def test_the_pin_is_an_exact_version():
 def test_ci_and_docker_use_the_pinned_version():
     pinned = pinned_version()
     in_workflows, in_images = workflow_versions(), image_versions()
-    assert in_workflows, "no workflow step installs Rust; this check has nothing to read"
+    assert in_workflows, "no workflow or action installs Rust; this check has nothing to read"
     assert in_images, "no Dockerfile has a Rust base image; this check has nothing to read"
     different = [
         f"{file} uses {version}" for file, version in in_workflows + in_images if version != pinned
