@@ -9,6 +9,8 @@ rollout.py         runs a policy on fixed seeds
 eval.py            fixed-seed evaluation report (python -m ninelives.eval)
 compare.py         paired comparison against the M7 bar
 measure_speed.py   training steps per second and memory (python -m ninelives.measure_speed)
+mirror.py          the left-right mirror of states, observations, nozzles, wind and cars
+measure_mirror.py  flies mirrored pairs on MuJoCo (python -m ninelives.measure_mirror)
 profile_round.py   where a training round's time goes (python -m ninelives.profile_round)
 export.py          policy, viewer checkpoint and ONNX export
 onnx_policy.py     the ONNX graph of a policy file
