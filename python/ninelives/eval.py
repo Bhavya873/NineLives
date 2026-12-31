@@ -11,6 +11,9 @@ Writes `results/eval_<controller>_<stage>_<mode>.json` (summary plus one row per
 and a `.csv` of the rows; `--out <dir>` writes there instead. Every report also carries
 `physics_hash`, `controller_config_hash`, `policy_hash` (None without a policy) and
 `git_sha`, so a result can be matched to the settings it ran on.
+
+On MuJoCo, `--record all|failed|changed|<seeds>` also writes each chosen run as an MCAP
+file (docs/recording.md) in `--record-dir`; "changed" needs `--baseline <report.json>`.
 """
 
 import argparse
@@ -23,6 +26,12 @@ from typing import Any
 from ninelives.env import performance_cores
 from ninelives.mujoco_batch import mujoco_provenance, run_mujoco_eval
 from ninelives.provenance import provenance
+from ninelives.recording import (
+    DEFAULT_RECORD_ROOT,
+    RecordRequest,
+    RunRecording,
+    parse_choice,
+)
 from ninelives.run_files import DEFAULT_POLICY_PATH
 from ninelives.sim_config import REPO_ROOT, SIMULATORS, load_sim_config
 from ninelives.train_config import STAGE_NAMES
@@ -45,6 +54,7 @@ def evaluate(
     policy_json: str | None = None,
     widened: bool = True,
     simulator: str = "rapier",
+    record: RecordRequest | None = None,
 ) -> dict[str, Any]:
     """The eval report: settings, the SPEC §10 summary and every episode's row.
     `policy` is the exported policy file the AI and Hybrid controllers load; `randomize` gives
@@ -54,17 +64,15 @@ def evaluate(
     `widened=False` runs the Stage A and F draws as they were before scenarios.toml's
     `[widening]`. Every row also has `preset`, `strength` and `spin_axis` (null where a stage
     has none). A `simulator="mujoco"` report also names it, MuJoCo's version and the car
-    model."""
+    model. `record` (MuJoCo only) writes the runs it chooses; the report is the same."""
     if simulator not in SIMULATORS:
         raise ValueError(f"simulator must be one of {SIMULATORS}, not {simulator!r}")
+    if record is not None and simulator != "mujoco":
+        raise ValueError('only simulator "mujoco" records runs')
     if policy_json is None and controller in ("ai", "hybrid"):
         policy_json = policy.read_text()
     config = load_sim_config(mode, stage, randomize, randomize_mode=randomize_mode, widened=widened)
-    args = (controller, config, episodes, first_seed, policy_json)
-    mujoco = simulator == "mujoco"
-    threads = min(performance_cores(), episodes)
-    report = json.loads(run_mujoco_eval(*args, threads=threads) if mujoco else run_eval(*args))
-    return {
+    header = {
         "controller": controller,
         "stage": stage,
         "mode": mode,
@@ -72,10 +80,21 @@ def evaluate(
         "randomized": randomize,
         "widened": widened,
         **provenance(config, policy_json),
-        **(mujoco_provenance() if mujoco else {}),
-        "summary": report["summary"],
-        "episodes": report["episodes"],
+        **(mujoco_provenance() if simulator == "mujoco" else {}),
     }
+    args = (controller, config, episodes, first_seed, policy_json)
+    if simulator == "mujoco":
+        recording = None
+        if record is not None:
+            seeds = range(first_seed, first_seed + episodes)
+            scenarios_toml = json.loads(config)["scenarios_toml"]
+            recording = RunRecording(record, header, scenarios_toml, seeds)
+        threads = min(performance_cores(), episodes)
+        text = run_mujoco_eval(*args, threads=threads, recording=recording)
+    else:
+        text = run_eval(*args)
+    report = json.loads(text)
+    return {**header, "summary": report["summary"], "episodes": report["episodes"]}
 
 
 def write_report(report: dict[str, Any], results_dir: Path = RESULTS_DIR) -> Path:
@@ -103,6 +122,18 @@ def positive_int(text: str) -> int:
     return value
 
 
+def record_request(args: argparse.Namespace) -> RecordRequest | None:
+    """The recording the command line asks for, if any."""
+    if args.record is None:
+        if args.record_dir is not None or args.baseline is not None:
+            raise ValueError("--record-dir and --baseline need --record")
+        return None
+    directory = args.record_dir
+    if directory is None:
+        directory = DEFAULT_RECORD_ROOT / f"{args.controller}_{args.stage}_{args.mode}"
+    return RecordRequest(parse_choice(args.record), directory, args.baseline)
+
+
 def main(argv: list[str] | None = None) -> None:
     """The command line (see the module docstring)."""
     parser = argparse.ArgumentParser(description="Evaluate a controller on fixed seeds.")
@@ -123,22 +154,37 @@ def main(argv: list[str] | None = None) -> None:
         default=None,
         help="the folder to write the results in (default: results/, or results/mujoco/)",
     )
+    parser.add_argument(
+        "--record", help="with mujoco, write runs as MCAP: all, failed, changed or seeds"
+    )
+    parser.add_argument(
+        "--record-dir",
+        type=Path,
+        default=None,
+        help="an empty folder for --record (default: runs/recordings/<run>)",
+    )
+    parser.add_argument("--baseline", type=Path, help="the report --record changed compares with")
     args = parser.parse_args(argv)
     # MuJoCo's reports have the same names as Rapier's, so they never share a folder.
     default_out = RESULTS_DIR / "mujoco" if args.simulator == "mujoco" else RESULTS_DIR
     # progress messages go to the console
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    report = evaluate(
-        args.controller,
-        args.stage,
-        args.mode,
-        args.episodes,
-        args.seed,
-        args.policy,
-        args.dr,
-        not args.keep_mode,
-        simulator=args.simulator,
-    )
+    try:
+        report = evaluate(
+            args.controller,
+            args.stage,
+            args.mode,
+            args.episodes,
+            args.seed,
+            args.policy,
+            args.dr,
+            not args.keep_mode,
+            simulator=args.simulator,
+            record=record_request(args),
+        )
+    except ValueError as error:
+        # Refused arguments and failed recordings (the C++ module's errors are ValueErrors).
+        parser.error(str(error))
     # the result goes to stdout
     print(json.dumps(report["summary"], indent=2))
     log.info(f"wrote {write_report(report, args.out or default_out)}")

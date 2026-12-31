@@ -5,6 +5,7 @@
 
 use nl_control::eval::summarise;
 use nl_control::{ControlCtx, Controller, ControllerKind, build_controller};
+use nl_sim::car_state::WRENCH_SIZE;
 use nl_sim::conventions::NOZZLE_COUNT;
 use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus};
 use nl_sim::input::InputFrame;
@@ -38,6 +39,29 @@ type Placements<'py> = (Bound<'py, PyArray1<bool>>, Bound<'py, PyArray2<f32>>);
 #[pyfunction]
 pub fn mujoco_row_fields() -> Vec<(&'static str, usize)> {
     ROW_FIELDS.to_vec()
+}
+
+/// The layout of a car's control row, which a recording keeps: each field's name and
+/// width, in order. `cpp/` declares the same list, and Python compares the two.
+const CONTROL_FIELDS: [(&str, usize); 9] = [
+    ("commanded_throttles", NOZZLE_COUNT),
+    ("ai_in_control", 1),
+    ("policy_out_of_envelope", 1),
+    ("has_allocation", 1),
+    ("requested_wrench", WRENCH_SIZE),
+    ("predicted_wrench", WRENCH_SIZE),
+    ("saturated", NOZZLE_COUNT),
+    ("iterations", 1),
+    ("thrusters_locked", 1),
+];
+const CONTROL_LEN: usize = 2 * NOZZLE_COUNT + 2 * WRENCH_SIZE + 5;
+
+/// The control rows (N × `CONTROL_LEN`) and each car's events as (car, JSON).
+type ControlRecords<'py> = (Bound<'py, PyArray2<f32>>, Vec<(usize, String)>);
+
+#[pyfunction]
+pub fn mujoco_control_fields() -> Vec<(&'static str, usize)> {
+    CONTROL_FIELDS.to_vec()
 }
 
 /// One training environment and its control step in progress.
@@ -372,6 +396,21 @@ impl MujocoEval {
         .map_err(PyValueError::new_err)
     }
 
+    /// What the controllers did and what happened on the latest step, for a recording.
+    fn control_records<'py>(&self, py: Python<'py>) -> PyResult<ControlRecords<'py>> {
+        let mut rows = Vec::with_capacity(self.flights.len() * CONTROL_LEN);
+        let mut events = Vec::new();
+        for (car, flight) in self.flights.iter().enumerate() {
+            rows.extend(control_row(flight));
+            for event in flight.episode.step_events() {
+                let json =
+                    serde_json::to_string(event).map_err(|error| refuse(&error.to_string()))?;
+                events.push((car, json));
+            }
+        }
+        Ok((table(py, self.flights.len(), CONTROL_LEN, rows)?, events))
+    }
+
     /// True while an episode is still running.
     fn stepping(&self) -> bool {
         self.flights
@@ -391,6 +430,39 @@ impl MujocoEval {
             .collect();
         Ok(serde_json::json!({ "summary": summarise(&results), "episodes": results }).to_string())
     }
+}
+
+/// One flight's control row, laid out as `CONTROL_FIELDS`.
+fn control_row(flight: &Flight) -> [f32; CONTROL_LEN] {
+    let (ai_in_control, out_of_envelope, allocation) = match &flight.controller {
+        ControllerKind::Pd(pd) => (false, false, pd.last_allocation()),
+        ControllerKind::Hybrid(hybrid) => (
+            hybrid.ai_in_control(),
+            hybrid.policy_out_of_envelope(),
+            hybrid.pd_allocation(),
+        ),
+        _ => (false, false, None),
+    };
+    let flag = |value: bool| f32::from(u8::from(value));
+    let requested = allocation.map_or([0.0; WRENCH_SIZE], |a| a.requested_wrench);
+    let predicted = allocation.map_or([0.0; WRENCH_SIZE], |a| a.predicted_wrench);
+    let saturated = allocation.map_or([false; NOZZLE_COUNT], |a| a.saturated);
+    let values = flight
+        .throttles
+        .into_iter()
+        .chain([ai_in_control, out_of_envelope, allocation.is_some()].map(flag))
+        .chain(requested)
+        .chain(predicted)
+        .chain(saturated.map(flag))
+        .chain([
+            allocation.map_or(0.0, |a| a.iterations as f32),
+            flag(allocation.is_some_and(|a| a.thrusters_locked)),
+        ]);
+    let mut row = [0.0; CONTROL_LEN];
+    for (slot, value) in row.iter_mut().zip(values) {
+        *slot = value;
+    }
+    row
 }
 
 /// The controller's turn and the start of one physics step; None once the episode ended.

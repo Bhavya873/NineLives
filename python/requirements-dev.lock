@@ -132,6 +132,8 @@ joblib==1.6.0
     # via scikit-learn
 kiwisolver==1.5.1
     # via matplotlib
+lz4==4.4.5
+    # via mcap
 mako==1.4.3
     # via alembic
 markdown==3.11.1
@@ -145,6 +147,12 @@ markupsafe==3.0.4
 matplotlib==3.11.2
     # via mlflow
 maturin==1.15.0
+    # via ninelives (python/pyproject.toml)
+mcap==1.7.0
+    # via
+    #   ninelives (python/pyproject.toml)
+    #   mcap-protobuf-support
+mcap-protobuf-support==0.6.0
     # via ninelives (python/pyproject.toml)
 ml-dtypes==0.7.0
     # via onnx
@@ -242,6 +250,7 @@ propcache==0.5.4
 protobuf==7.36.2
     # via
     #   databricks-sdk
+    #   mcap-protobuf-support
     #   mlflow-skinny
     #   mlflow-tracing
     #   onnx
@@ -378,3 +387,5 @@ werkzeug==3.1.9
     #   tensorboard
 yarl==1.25.1
     # via aiohttp
+zstandard==0.26.0
+    # via mcap

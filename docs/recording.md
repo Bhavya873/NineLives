@@ -1,0 +1,88 @@
+# Recorded runs
+
+`python -m ninelives.eval --simulator mujoco --record ...` writes each chosen run of an eval
+to its own [MCAP](https://mcap.dev) file of protobuf messages in zstd chunks, which the
+official MCAP libraries and other robotics tools can open. The recorder is C++
+(`cpp/src/recorder.cpp`). Only MuJoCo evals are recorded: not training, Rapier or the game.
+
+## Commands
+
+```bash
+# build cpp/ first (CONTRIBUTING.md); it needs protobuf and zstd from the system
+python -m ninelives.eval --controller pd --stage A --simulator mujoco --record all
+python -m ninelives.eval ... --record failed            # runs that did not succeed
+python -m ninelives.eval ... --record 3,17,40           # these seeds
+python -m ninelives.eval ... --record changed --baseline results/mujoco/eval_pd_A_realistic.json
+python -m ninelives.replay_recording runs/recordings/pd_A_realistic/seed_3.mcap
+python -m ninelives.measure_recording                   # results/recording_speed.json
+```
+
+Files go to `--record-dir`, by default `runs/recordings/<controller>_<stage>_<mode>/`
+(git-ignored), one `seed_<n>.mcap` per run. A folder that already holds recordings is
+refused, so nothing is overwritten. `changed` keeps the runs whose `success` or
+`crash_cause` differs from the baseline report's, which must be of the same controller,
+stage, mode and seeds. The eval's report is the same with or without recording.
+
+## Topics
+
+One message per physics step (1/120 s) on each topic, except `/car/events` and
+`/world/obstacles`. A message's `sequence` is its step, counted from 1, and its log and
+publish times are the step's end in simulated time. No file holds a clock time.
+
+| Topic | Schema | What |
+|---|---|---|
+| `/tf` | `foxglove.FrameTransform` | The car's pose, frame `car` in `world` |
+| `/car/velocity` | `Velocity` | Linear (m/s) and angular (rad/s) velocity, world frame |
+| `/car/thrusters` | `Thrusters` | Per nozzle: the controller's command, the valve command, the valve opening, the thrust (N) |
+| `/car/tank` | `Tank` | Air left and used (kg), seconds idle, thrust gate |
+| `/car/wheels` | `Wheels` | Per wheel: contact, spring compression (m) and speed (m/s), spin (rad/s); steering angle (rad) |
+| `/car/contacts` | `Contacts` | Each point of the car on the ground: part, position (m), force on the car (N), distance (m) |
+| `/car/sensors` | `Sensors` | Accelerometer (m/s², body frame), gyro (rad/s), orientation |
+| `/car/controller` | `Controller` | Hybrid's AI/PD choice and envelope flag; PD's asked and predicted wrench |
+| `/car/events` | `Event` | The rules' events (take-off, save, hard landing, crash, ...) as JSON |
+| `/world/obstacles` | `Obstacles` | Once, at time 0: the fixed obstacles (on stages A and B, the ground plane) |
+
+Vectors use the repo's axes (SPEC §4): world +Y up; car body +X forward, +Y up, +Z right.
+Nozzles are `L_FL L_FR L_RL L_RR S_FL S_RL S_FR S_RR B_L B_R`, wheels `FL FR RL RR`.
+
+The pose, velocities, valves and tank are those at the **end** of the step. The contacts,
+forces and sensors describe its **start**: MuJoCo evaluates them there, then moves the car.
+
+There is no sensor noise: the sensors are MuJoCo's own readings of the simulated car.
+
+## Metadata
+
+The metadata record `run` holds `schema_version`, `seed`, `controller`, `stage`, `mode`,
+`widened`, `result` (the run's report row as JSON), `policy_hash` ("none" without a
+policy), `controller_config_hash`, `generator_config_hash` (scenarios.toml, which draws the
+start), `physics_hash`, `car_model_hash` (`physics_hash` does not cover the MuJoCo car),
+`mujoco_version` and `git_sha` (with `-dirty` if code or configs differ from the commit).
+
+## Versioning
+
+Our schemas are the package `ninelives.recording.v1` (`cpp/proto/`), and each file carries
+them, so a reader needs none of this repo. A field may be added within v1. Changing what a
+field means takes a new package, v2, and `replay_recording` refuses a version it does not
+read. `foxglove.FrameTransform` is Foxglove's published schema, copied unchanged.
+
+## Flying a run again
+
+`replay_recording` flies the seed with the recorded controller and compares every message
+of every step, byte for byte. It exits non-zero at the first difference, naming the step
+and topic. It refuses a run if the policy, a config, the car model or MuJoCo differs, and
+says which. A different git commit is only reported. Pass `--policy` if the run used a
+policy other than `models/policy.json`. The same build on the same machine gives identical
+files; another machine or build may not.
+
+## Failure
+
+A run's file is `seed_<n>.mcap.partial` until every kept file is completely written; only
+then are they renamed to `.mcap`. A write that fails (a full disk, a permission) ends the
+eval with the file's name and the system's reason, writes no report and deletes the partial
+files. A killed process leaves only `.partial` files.
+
+## Cost
+
+The simulator thread copies a fixed-size record per car and step into a bounded queue; one
+writer thread serialises, compresses and writes. A full queue makes the simulator wait,
+and the eval logs how often.

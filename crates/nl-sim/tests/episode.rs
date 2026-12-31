@@ -9,6 +9,7 @@ mod common;
 use common::{realistic, vehicle};
 use nl_sim::conventions::NOZZLE_COUNT;
 use nl_sim::episode::{Episode, EpisodeStatus, quiet_throttle_sum};
+use nl_sim::events::SimEvent;
 use nl_sim::randomization::EpisodeVariation;
 use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 
@@ -149,4 +150,21 @@ fn the_quiet_sum_skips_nozzles_under_the_deadband_but_counts_real_firing() {
 
     assert_eq!(quiet_throttle_sum(&trickle, 0.02), 0.0);
     assert!((quiet_throttle_sum(&one_firing, 0.02) - 0.06).abs() < 1e-6);
+}
+
+#[test]
+fn a_steps_events_are_the_ones_of_that_step_only() {
+    // Dropped from high and level: the wheels are off the ground from the first step.
+    let mut episode = level_drop(3.0);
+
+    episode.step(NO_THRUST);
+    let first = episode.step_events().to_vec();
+    episode.step(NO_THRUST);
+    let second = episode.step_events().to_vec();
+
+    assert_eq!(first, vec![SimEvent::AirborneStart]);
+    assert!(
+        second.is_empty(),
+        "the first step's event was kept: {second:?}"
+    );
 }

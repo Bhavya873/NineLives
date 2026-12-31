@@ -13,10 +13,12 @@ from typing import Any
 
 import numpy as np
 
+from ninelives.recording import RunRecording
 from ninelives.sim_config import REPO_ROOT
 from ninelives_sim import (
     MujocoEpisodes,
     MujocoEval,
+    mujoco_control_fields,
     mujoco_row_fields,
     nozzle_names,
     text_hash,
@@ -29,17 +31,20 @@ BUILD_HINT = (
 
 
 def load_mujoco_module() -> ModuleType:
-    """`ninelives_mujoco`, checked against the Rust rules' row layout."""
+    """`ninelives_mujoco`, checked against the Rust rules' row layouts."""
     try:
         import ninelives_mujoco
     except ImportError as error:
         raise ImportError(f"{BUILD_HINT} ({error})") from error
-    theirs = [tuple(field) for field in ninelives_mujoco.ROW_FIELDS]
-    if theirs != mujoco_row_fields():
-        raise ImportError(
-            "ninelives_mujoco and ninelives_sim disagree on the layout of a car's row: "
-            "rebuild both from the same checkout"
-        )
+    for name, theirs, ours in (
+        ("state", ninelives_mujoco.ROW_FIELDS, mujoco_row_fields()),
+        ("control", ninelives_mujoco.CONTROL_FIELDS, mujoco_control_fields()),
+    ):
+        if [tuple(field) for field in theirs] != ours:
+            raise ImportError(
+                f"ninelives_mujoco and ninelives_sim disagree on the layout of a car's {name} "
+                "row: rebuild both from the same checkout"
+            )
     return ninelives_mujoco
 
 
@@ -52,9 +57,9 @@ class MujocoCars:
     """The C++ cars and the array their state comes back in."""
 
     def __init__(self, cars: int, config_json: str, threads: int) -> None:
-        module = load_mujoco_module()
+        self.module = load_mujoco_module()
         config = json.loads(config_json)
-        self.batch = module.Batch(
+        self.batch = self.module.Batch(
             urdf=car_urdf(),
             vehicle_toml=config["vehicle_toml"],
             modes_toml=config["modes_toml"],
@@ -70,12 +75,19 @@ class MujocoCars:
         """Puts the cars whose episodes just began where the rules start them."""
         self.batch.place(*rules.placements())
 
-    def fly(self, rules: MujocoEpisodes | MujocoEval) -> None:
-        """Physics steps until the rules need no more."""
+    def fly(
+        self,
+        rules: MujocoEpisodes | MujocoEval,
+        recorder: Any = None,  # noqa: ANN401 - ninelives_mujoco.Recorder
+    ) -> None:
+        """Physics steps until the rules need no more. A `recorder` (eval only) is given
+        every step once the rules have judged it."""
         while rules.stepping():
             throttles, active = rules.begin_physics_step()
-            self.batch.step(throttles, active, self.rows)
+            self.batch.step(throttles, active, self.rows, recorder)
             rules.finish_physics_step(self.rows)
+            if recorder is not None:
+                recorder.push(active, *rules.control_records())
 
 
 class MujocoBatchedSim:
@@ -129,13 +141,19 @@ def run_mujoco_eval(
     policy_json: str | None = None,
     *,
     threads: int,
+    recording: RunRecording | None = None,
 ) -> str:
-    """`ninelives_sim.run_eval` on MuJoCo: the same report, as JSON."""
+    """`ninelives_sim.run_eval` on MuJoCo: the same report, as JSON. With `recording`,
+    also writes its runs; if that fails, this raises and returns no report."""
     flights = MujocoEval(controller, config_json, episodes, first_seed, policy_json)
     cars = MujocoCars(episodes, config_json, threads)
     cars.place(flights)
-    cars.fly(flights)
-    return flights.report()
+    recorder = None if recording is None else recording.open(cars.module, cars.batch)
+    cars.fly(flights, recorder)
+    report = flights.report()
+    if recording is not None:
+        recording.finish(json.loads(report)["episodes"])
+    return report
 
 
 def mujoco_provenance() -> dict[str, str]:

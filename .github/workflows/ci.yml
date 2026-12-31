@@ -75,6 +75,10 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r python/requirements-dev.lock
           .venv/bin/pip install -e python
+      - name: Install protobuf and zstd (the recorder, docs/recording.md)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libprotobuf-dev protobuf-compiler libzstd-dev
       - name: Build the Rust module (the demo's PD)
         run: VIRTUAL_ENV=.venv .venv/bin/maturin develop --release -m crates/nl-py/Cargo.toml
       - name: Build and test
@@ -96,11 +100,11 @@ jobs:
             -DNINELIVES_TSAN=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo
           cmake --build build/cpp-tsan -j "$(nproc)"
           ctest --test-dir build/cpp-tsan --output-on-failure
-      - name: Test training on MuJoCo, the drop demo's flight and the browser bench's scene
+      - name: Test training on MuJoCo, recordings, the drop demo's flight and the browser bench's scene
         run: >
           PYTHONPATH=build/cpp/python .venv/bin/pytest
           python/tests/test_mujoco_batch.py python/tests/test_mujoco_drop.py
-          python/tests/test_mujoco_bench_scene.py
+          python/tests/test_mujoco_bench_scene.py python/tests/test_recording.py
 
   web:
     runs-on: ubuntu-latest
