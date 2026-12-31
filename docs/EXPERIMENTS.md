@@ -798,3 +798,110 @@ Cost of a drawn car: placing one takes 33.5 µs against 12.3 µs for the plain c
 - **Scores, seeds 1,500,000 to 1,500,999:** PD 93.7%, shipped Hybrid 93.7% (the same episodes: nothing tilted past the Hybrid's 120° gate). 52 runs left the course and 11 crashed on impact; why was not traced. No training was run.
 - **Speed:** 47,520 and 52,725 car control steps per second at 64 and 512 cars, 2.4 and 2.9 times slower than Stage A. A reset compiles the course, 1.39 ms a car (`results/mujoco_stage_d_speed.json`).
 
+
+## 2026-12-31 Which bad starts can be saved
+
+More training cannot land a start that physics does not allow. `python -m ninelives.save_planner` (`configs/save_planner.toml`) gives every start one of three labels, so later tests can count only the fair ones:
+
+- **savable:** PD, the AI, the Hybrid or a search landed it, and the same throttles land it again in a fresh one-car simulator.
+- **impossible:** the physical limit below rules it out.
+- **unknown:** neither. No landing found proves nothing.
+
+It flies the eval's own episodes on MuJoCo (stages A to F, both modes): the same rules, valve lag, air tank and thruster lock, the plain car, no noise. `label` takes a sample from the config, or `--stage`, `--mode`, `--first-seed`, `--count` and `--preset`; other code can call `save_planner.label_sample`. `replay` flies every landing of a label file again and fails if one does not land. Nothing was trained and no controller, physics or scenario setting changed.
+
+### The search
+
+The planner knows the full state and searches offline, one start at a time. A try is a guess's throttle table (what PD or the AI commanded on that start, or nothing) plus offsets on 9 nozzle groups (each lift and side nozzle alone, the two boost nozzles together), clamped to 0..1. The offsets cover one window, which begins where the guess's longest flight did and no earlier than the thrusters unlock. A try is scored by how far it was from landing: tilt, spin, fall and sideways speed at touchdown, tilt at the end, heading error, missing wheels-down time, crash and leaving the course. A landing scores 0. The three guesses are searched side by side. A start that a controller lands is not searched.
+
+The Hybrid is not a guess of its own (it is PD until the tilt gate hands over). The stunt planner is left out: it starts no stunt on a car spinning faster than 1.5 rad/s, and the weakest Stage F plate spins the car faster than 3.5 rad/s (tested from the configs).
+
+Two ways of choosing the offsets were compared:
+- **Smooth:** 8 control points per group joined by a Catmull-Rom curve; noise around the best try so far, shrinking from 0.02 to 0.005 of full throttle.
+- **Step CMA-ES:** one value per group per 0.1 s, `cma` with a diagonal covariance, first step 0.03.
+
+**Settings** were tried on the first 20 Stage F starts from seed 28,900,000 that PD, the AI and the Hybrid all lose (`results/save_planner/tuning/`, 990 to 1,000 tries a start, both searches). The window on Stage F is 4 s. The other stages' windows were not tuned.
+
+| File | Smooth noise, points | CMA-ES step | Window | Landed, smooth | Landed, CMA-ES |
+|---|---|---|---|---|---|
+| a | 0.5 to 0.1, 8 | 0.3 | 4 s | 2 | 4 |
+| b | 0.2 to 0.05, 8 | 0.1 | 4 s | 5 | 5 |
+| c | 0.1 to 0.02, 8 | 0.05 | 4 s | 6 | 7 |
+| d | 0.3 to 0.1, 10 | 0.5 | 4 s | 0 | 0 |
+| e | 0.2 to 0.05, 8 | 0.1 | 6 s | 5 | 6 |
+| f | 0.2 to 0.05, 6 | 0.2 | 3 s | 4 | 2 |
+| g | 0.05 to 0.01, 8 | 0.02 | 4 s | 9 | 7 |
+| h | 0.1 to 0.02, 8 | 0.05 | 6 s | 5 | 7 |
+| i | 0.1 to 0.02, 10 | 0.03 | 4 s | 6 | 8 |
+| j | 0.02 to 0.005, 8 | 0.01 | 4 s | 10 | 5 |
+| k | 0.05 to 0.01, 10 | 0.03 | 6 s | 9 | 8 |
+| l | 0.02 to 0.005, 10 | 0.02 | 4 s | 9 | 7 |
+
+Small noise matters more than anything else: a near miss is wrecked by large offsets. Each search took its own best setting (smooth from j, CMA-ES's step from i). The smooth noise is at the small end of what was tried.
+
+**Budget.** Landings against tries with those settings, both searches (`tries.json`):
+
+![Starts landed against tries per start](images/save-planner-tries.svg)
+
+Smooth had 10 of 20 by 693 tries and CMA-ES 8, and neither gained after that. The budget is **990 tries per start** (10 rounds of 33 for each of 3 guesses), committed before the first use.
+
+**Comparison** on the next 100 lost starts, at most 990 tries each (`comparison.json`):
+
+| Search | Landed of 100 | Simulator runs | Failed replays |
+|---|---|---|---|
+| Smooth | 41 | 72,666 | 0 |
+| Step CMA-ES | 37 | 75,141 | 0 |
+
+The rule was to keep the smooth search only if it found 20% more landings (44.4 here). It did not, so **CMA-ES labels the starts**, although it landed 4 fewer. 31 starts were landed by both and 47 by at least one, so what one search misses the other often finds: "unknown" is partly a matter of how hard one looked.
+
+### The physical limit
+
+A car in the air cannot shed angular momentum faster than the torque on it, nor by more than the air in its tank can push. A start is impossible only if
+
+    |I·ω₀| − I_max·ω_land  >  min(τ_max·T, r_max·v_e·m_air)
+
+- `I·ω₀`: the car's angular momentum when the thrusters unlock, after the plate's push.
+- `I_max·ω_land`: the most a touchdown may still carry: 3,250 kg·m² × 13.3 rad/s = 43,333 N·m·s. ω_land is the 6 m/s crash speed over the 0.45 m body half height. **This is an assumption**, on the generous side: a car spinning faster than that is taken to hit its body or roof too hard.
+- `τ_max`: the largest torque of any of the 2¹⁰ open and shut nozzle choices (41,011 N·m in Realistic) plus the most air drag can add (18,367 N·m: the drag at 110 m/s on the largest face at the centre of pressure's distance).
+- `T`: the longest the car can stay up. All its air is taken to push it upwards at once (600 m/s × m_air / mass, 87 m/s on a full tank, which is more than full lift can buy), it rises without drag and falls against the largest drag, and the time left in the episode caps it.
+- `r_max·v_e·m_air`: the longest nozzle lever (1.81 m) times the air's whole impulse. Left out with unlimited air.
+
+Also assumed: nothing touches the car before it lands (a bounce could take spin out), and the wheels' own angular momentum is ignored. The limit is only applied where no further push can come: stages A, B and F (F after its one plate). On C, D and E a start is savable or unknown.
+
+**Worked by hand** (`python/tests/test_save_planner.py`): a made-up car with I_max 2,000 kg·m², ω_land 5 rad/s, τ_max 10,000 N·m, r_max 2 m and v_e 500 m/s, spinning at 20 rad/s about an axis with I = 1,000 kg·m². It carries 20,000 N·m·s and may keep 10,000, so 10,000 must go. The air gives 2 × 500 = 1,000 N·m·s per kg: 9.9 kg is impossible, 10.1 kg is not. The torque gives 10,000 N·m·s per second: 0.99 s left is impossible, 1.01 s is not.
+
+**It rules out nothing on the current stages.** The strongest Stage F plate carries about 40,000 N·m·s and the hardest scripted drop (10 rad/s) about 32,500, both under the 43,333 a touchdown is allowed to keep. So the impossible group is empty. It was not tightened to fill it: a lower ω_land would need evidence about which touchdowns crash.
+
+### First use, Realistic
+
+`label --sample roll_flip | stage_f | stage_d`, one file each in `results/save_planner/`:
+- **roll_flip:** all 241 mixed roll and flip plates among Stage F seeds 4,000,000 to 4,000,999.
+- **stage_f:** 200 Stage F seeds from 5,100,000.
+- **stage_d:** 200 Stage D seeds from 5,100,000.
+
+| Sample | Starts | Savable | Impossible | Unknown | Landed by a controller | Only by the search |
+|---|---|---|---|---|---|---|
+| roll_flip | 241 | 104 | 0 | 137 | 38 | 66 |
+| stage_f | 200 | 147 | 0 | 53 | 99 | 48 |
+| stage_d | 200 | 196 | 0 | 4 | 195 | 1 |
+
+Every landing was flown again from its label file with `replay`, and all 447 landed again.
+
+The three ran side by side, one thread each, in 3,084 s of wall time (51 minutes) on an Apple M1 Pro that other work kept busy.
+
+**Against the savable group** (starts landed, and their share of the savable ones):
+
+| Sample | PD | AI (shipped) | Hybrid |
+|---|---|---|---|
+| roll_flip | 8 (7.7%) | 30 (28.8%) | 10 (9.6%) |
+| stage_f | 50 (34.0%) | 79 (53.7%) | 70 (47.6%) |
+| stage_d | 185 (94.4%) | 142 (72.4%) | 185 (94.4%) |
+
+"Savable" includes the controllers' own landings and is only what was found, so these shares are upper estimates.
+
+### The unknown group, and whether more training looks worth it
+
+**Unknown means no proof either way.** The limit does not rule the start out and no landing was found with 990 tries around three guesses, offsets of a few percent on 9 groups, one window. It does not mean the start is hopeless: in the comparison above, each search landed starts the other missed, and the smooth search landed 4 more than the one that labels.
+
+**More training looks worth it for the flight stage.** On roll_flip the AI loses 74 of the 104 starts that can be saved, and on the Stage F sample 68 of 147. Those are starts with a known set of nozzle commands that lands them. The shipped policy was trained in other physics than it flies here, so training on MuJoCo is the first thing to try. On Stage D there is little to gain for PD and the Hybrid: 11 of 196.
+
+Two cautions. The planner knows the full state and replays one start's commands exactly; a controller sees less and must work on every start, so it need not reach the savable group. And the D and F samples are 200 starts each, so their shares are good to several points only.
