@@ -807,7 +807,7 @@ More training cannot land a start that physics does not allow. `python -m nineli
 - **impossible:** the physical limit below rules it out.
 - **unknown:** neither. No landing found proves nothing.
 
-It flies the eval's own episodes on MuJoCo (stages A to F, both modes): the same rules, valve lag, air tank and thruster lock, the plain car, no noise. `label` takes a sample from the config, or `--stage`, `--mode`, `--first-seed`, `--count` and `--preset`; other code can call `save_planner.label_sample`. `replay` flies every landing of a label file again and fails if one does not land. Nothing was trained and no controller, physics or scenario setting changed.
+It flies the eval's own episodes on MuJoCo (stages A to F, both modes): the same rules, valve lag, air tank and thruster lock, the plain car, no noise. `label` takes a sample from the config, or `--stage`, `--mode`, `--first-seed`, `--count` and `--preset`; other code can call `save_planner.label_sample`. While a run goes, the rows so far are in `<output>.partial`, which a finished run removes. `replay` flies every landing of a label file again and fails if one does not land. Nothing was trained and no controller, physics or scenario setting changed.
 
 ### The search
 
@@ -855,19 +855,20 @@ The rule was to keep the smooth search only if it found 20% more landings (44.4 
 
 ### The physical limit
 
-A car in the air cannot shed angular momentum faster than the torque on it, nor by more than the air in its tank can push. A start is impossible only if
+A car in the air sheds angular momentum no faster than the torque on it. The thrusters also give no more than the air in their tank can push; air drag uses no air, so it counts on top, for as long as the car is up. A start is impossible only if
 
-    |I·ω₀| − I_max·ω_land  >  min(τ_max·T, r_max·v_e·m_air)
+    |I·ω₀| − I_max·ω_land  >  min(τ_thr·T, r_max·v_e·m_air) + τ_drag·T
 
 - `I·ω₀`: the car's angular momentum when the thrusters unlock, after the plate's push.
 - `I_max·ω_land`: the most a touchdown may still carry: 3,250 kg·m² × 13.3 rad/s = 43,333 N·m·s. ω_land is the 6 m/s crash speed over the 0.45 m body half height. **This is an assumption**, on the generous side: a car spinning faster than that is taken to hit its body or roof too hard.
-- `τ_max`: the largest torque of any of the 2¹⁰ open and shut nozzle choices (41,011 N·m in Realistic) plus the most air drag can add (18,367 N·m: the drag at 110 m/s on the largest face at the centre of pressure's distance).
+- `τ_thr`: the largest torque of any of the 2¹⁰ open and shut nozzle choices (41,011 N·m in Realistic).
+- `τ_drag`: the most air drag can add (18,367 N·m: the drag at 110 m/s on the largest face at the centre of pressure's distance).
 - `T`: the longest the car can stay up. All its air is taken to push it upwards at once (600 m/s × m_air / mass, 87 m/s on a full tank, which is more than full lift can buy), it rises without drag and falls against the largest drag, and the time left in the episode caps it.
-- `r_max·v_e·m_air`: the longest nozzle lever (1.81 m) times the air's whole impulse. Left out with unlimited air.
+- `r_max·v_e·m_air`: the longest nozzle lever (1.81 m) times the air's whole impulse. With unlimited air only `τ_thr·T` bounds the thrusters.
 
-Also assumed: nothing touches the car before it lands (a bounce could take spin out), and the wheels' own angular momentum is ignored. The limit is only applied where no further push can come: stages A, B and F (F after its one plate). On C, D and E a start is savable or unknown.
+Also assumed: the car moves through the air at no more than 110 m/s (the boost driving limit, which nothing enforces in flight: Arcade's double thrust and unlimited air could exceed it), nothing touches the car before it lands (a bounce could take spin out), and the wheels' own angular momentum is ignored. The limit is only applied where no further push can come: stages A, B and F (F after its one plate). On C, D and E a start is savable or unknown.
 
-**Worked by hand** (`python/tests/test_save_planner.py`): a made-up car with I_max 2,000 kg·m², ω_land 5 rad/s, τ_max 10,000 N·m, r_max 2 m and v_e 500 m/s, spinning at 20 rad/s about an axis with I = 1,000 kg·m². It carries 20,000 N·m·s and may keep 10,000, so 10,000 must go. The air gives 2 × 500 = 1,000 N·m·s per kg: 9.9 kg is impossible, 10.1 kg is not. The torque gives 10,000 N·m·s per second: 0.99 s left is impossible, 1.01 s is not.
+**Worked by hand** (`python/tests/test_save_planner.py`): a made-up car with I_max 2,000 kg·m², ω_land 5 rad/s, τ_thr 10,000 N·m, r_max 2 m and v_e 500 m/s, spinning at 20 rad/s about an axis with I = 1,000 kg·m². It carries 20,000 N·m·s and may keep 10,000, so 10,000 must go. The air gives 2 × 500 = 1,000 N·m·s per kg: 9.9 kg is impossible, 10.1 kg is not. The torque gives 10,000 N·m·s per second: 0.99 s left is impossible, 1.01 s is not. With τ_drag 500 N·m and 4 s left, drag takes 2,000, so 7.9 kg of air is impossible and 8.1 kg is not.
 
 **It rules out nothing on the current stages.** The strongest Stage F plate carries about 40,000 N·m·s and the hardest scripted drop (10 rad/s) about 32,500, both under the 43,333 a touchdown is allowed to keep. So the impossible group is empty. It was not tightened to fill it: a lower ω_land would need evidence about which touchdowns crash.
 

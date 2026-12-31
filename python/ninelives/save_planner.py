@@ -19,8 +19,10 @@ are how the search was chosen. Trains nothing.
 import argparse
 import json
 import logging
+import sys
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -136,8 +138,14 @@ def header(flyer: Flyer) -> dict[str, Any]:
     }
 
 
-def label_sample(flyer: Flyer, search: SearchSettings, sample: Sample) -> dict[str, Any]:
-    """The labels of every start of `sample`, and what each controller landed."""
+def label_sample(
+    flyer: Flyer,
+    search: SearchSettings,
+    sample: Sample,
+    save: Callable[[dict[str, Any]], None] | None = None,
+) -> dict[str, Any]:
+    """The labels of every start of `sample`, and what each controller landed. `save` gets
+    the report of the starts labelled so far after each one."""
     begun = time.monotonic()
     made_with = header(flyer)
     starts = [
@@ -149,11 +157,23 @@ def label_sample(flyer: Flyer, search: SearchSettings, sample: Sample) -> dict[s
         raise RuntimeError(
             f"the sample should hold {sample.expected} starts, but holds {len(starts)}"
         )
-    rows = []
+    rows: list[dict[str, Any]] = []
     for number, start in enumerate(starts, start=1):
         rows.append(label_start(flyer, search, start))
         counts = Counter(row["label"] for row in rows)
         log.info(f"{number}/{len(starts)} seed {start.seed}: {dict(counts)}")
+        if save is not None:
+            save(label_report(made_with, sample, search, rows, begun))
+    return label_report(made_with, sample, search, rows, begun)
+
+
+def label_report(
+    made_with: dict[str, Any],
+    sample: Sample,
+    search: SearchSettings,
+    rows: list[dict[str, Any]],
+    begun: float,
+) -> dict[str, Any]:
     counts = Counter(row["label"] for row in rows)
     return {
         **made_with,
@@ -165,7 +185,7 @@ def label_sample(flyer: Flyer, search: SearchSettings, sample: Sample) -> dict[s
         },
         "replay_failures": sum(row["replay_failures"] for row in rows),
         "seconds": round(time.monotonic() - begun),
-        "starts": rows,
+        "starts": list(rows),
     }
 
 
@@ -210,6 +230,10 @@ def sample_of(args: argparse.Namespace, config: PlannerConfig) -> Sample:
 def write(path: Path, report: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=1) + "\n")
+
+
+def write_result(path: Path, report: dict[str, Any]) -> None:
+    write(path, report)
     log.info(f"wrote {path}")
 
 
@@ -217,8 +241,12 @@ def run_label(args: argparse.Namespace, config: PlannerConfig, policy_json: str)
     sample = sample_of(args, config)
     name = args.sample or f"{sample.stage}_{sample.mode}_{sample.first_seed}"
     flyer = Flyer(sample.stage, sample.mode, policy_json, args.threads)
-    report = label_sample(flyer, config.search, sample)
-    write(args.out or RESULTS_DIR / f"{name}.json", report)
+    out = args.out or RESULTS_DIR / f"{name}.json"
+    # A run that fails keeps the rows it had here.
+    partial = out.with_name(f"{out.name}.partial")
+    report = label_sample(flyer, config.search, sample, save=lambda so_far: write(partial, so_far))
+    write_result(out, report)
+    partial.unlink(missing_ok=True)
 
 
 def run_study(args: argparse.Namespace, config: PlannerConfig, policy_json: str) -> None:
@@ -229,7 +257,7 @@ def run_study(args: argparse.Namespace, config: PlannerConfig, policy_json: str)
     result = (run_tries if args.command == "tries" else run_compare)(flyer, config)
     result["seconds"] = round(time.monotonic() - begun)
     name = "tries.json" if args.command == "tries" else "comparison.json"
-    write(args.out or RESULTS_DIR / name, made_with | result)
+    write_result(args.out or RESULTS_DIR / name, made_with | result)
     if args.command == "tries":
         args.chart.parent.mkdir(parents=True, exist_ok=True)
         args.chart.write_text(save_tries_svg(result) + "\n")
@@ -291,8 +319,10 @@ def main(argv: list[str] | None = None) -> None:
             run_replay(args, policy_json)
         else:
             run_study(args, config, policy_json)
-    except (ValueError, OSError, RuntimeError) as error:
+    except (ValueError, OSError) as error:
         parser.error(str(error))
+    except RuntimeError as error:
+        sys.exit(f"save planner failed: {error}")
 
 
 if __name__ == "__main__":

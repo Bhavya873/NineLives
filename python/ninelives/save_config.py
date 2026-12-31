@@ -6,6 +6,7 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import TypeVar
 
+from ninelives.save_flights import CONTROL_STEPS_PER_S
 from ninelives.sim_config import CONFIGS_DIR
 from ninelives.train_config import STAGE_NAMES
 from ninelives_sim import nozzle_names
@@ -95,6 +96,14 @@ def whole(value: object, least: int) -> bool:
     return type(value) is int and value >= least
 
 
+def names(value: object, where: str) -> tuple[str, ...]:
+    require(
+        isinstance(value, list) and all(isinstance(name, str) for name in value),
+        f"{where} must be a list of names",
+    )
+    return tuple(value)
+
+
 def check_search(search: SearchSettings) -> None:
     require(search.method in METHODS, f"search.method must be one of {METHODS}")
     require(
@@ -105,9 +114,9 @@ def check_search(search: SearchSettings) -> None:
     )
     require(whole(search.population, 2), "search.population must be at least 2")
     check_tries(search, search.tries_per_start, "search.tries_per_start")
-    names = [name for group in search.nozzle_groups for name in group]
+    grouped = [name for group in search.nozzle_groups for name in group]
     require(
-        bool(names) and set(names) <= set(nozzle_names()) and len(set(names)) == len(names),
+        bool(grouped) and set(grouped) <= set(nozzle_names()) and len(set(grouped)) == len(grouped),
         "search.nozzle_groups must name existing nozzles, each at most once",
     )
     require(
@@ -126,6 +135,13 @@ def check_search(search: SearchSettings) -> None:
         f"search.window_s needs exactly the stages {STAGE_NAMES}",
     )
     require(all(map(positive, search.window_s.values())), "search.window_s must be above 0")
+    hold_steps = round(search.cma_step_s * CONTROL_STEPS_PER_S)
+    require(hold_steps >= 1, "search.cma_step_s must be at least one control step")
+    shortest = max(hold_steps, search.smooth_points)
+    require(
+        all(round(s * CONTROL_STEPS_PER_S) >= shortest for s in search.window_s.values()),
+        f"search.window_s must each be at least {shortest} control steps",
+    )
 
 
 def check_tries(search: SearchSettings, tries: object, where: str) -> None:
@@ -145,11 +161,14 @@ def load_planner_config(path: Path = CONFIG_PATH) -> PlannerConfig:
         table = tomllib.load(file)
     require(set(table) == {"search", "study", "samples"}, "needs [search], [study] and [samples]")
     search = build(SearchSettings, table["search"], "search")
+    require(isinstance(search.nozzle_groups, list), "search.nozzle_groups must be a list")
     search = SearchSettings(
         **{
             **vars(search),
-            "guesses": tuple(search.guesses),
-            "nozzle_groups": tuple(tuple(group) for group in search.nozzle_groups),
+            "guesses": names(search.guesses, "search.guesses"),
+            "nozzle_groups": tuple(
+                names(group, "each of search.nozzle_groups") for group in search.nozzle_groups
+            ),
         }
     )
     check_search(search)
@@ -159,10 +178,19 @@ def load_planner_config(path: Path = CONFIG_PATH) -> PlannerConfig:
     require(whole(study.plot_starts, 1), "study.plot_starts must be at least 1")
     require(whole(study.compare_starts, 1), "study.compare_starts must be at least 1")
     require(positive(study.keep_margin), "study.keep_margin must be above 0")
+    require(isinstance(table["samples"], dict), "samples must be a table")
     samples = {}
     for name, entry in table["samples"].items():
         sample = build(Sample, entry, f"samples.{name}")
         check_starts(sample, f"samples.{name}")
         require(whole(sample.count, 1), f"samples.{name}.count must be at least 1")
+        require(
+            sample.preset is None or isinstance(sample.preset, str),
+            f"samples.{name}.preset must be a name",
+        )
+        require(
+            sample.expected is None or whole(sample.expected, 1),
+            f"samples.{name}.expected must be at least 1",
+        )
         samples[name] = sample
     return PlannerConfig(search, study, samples)

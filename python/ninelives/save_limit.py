@@ -1,9 +1,10 @@
 """The physical limit that rules a start out, whatever the thrusters do.
 
-A car in the air cannot shed angular momentum faster than the torque on it, nor by more
-than the air in its tank can push. A start is impossible only if
+A car in the air sheds angular momentum no faster than the torque on it. The thrusters
+also give no more than the air in their tank can push; air drag uses no air. A start is
+impossible only if
 
-    |I·w0| − I_max·w_land  >  min(t_max · T, r_max · v_e · m_air)
+    |I·w0| − I_max·w_land  >  min(t_thr · T, r_max · v_e · m_air) + t_drag · T
 
 so it still spins faster than any landing allows when it reaches the ground. Every term is
 taken on the generous side (docs/EXPERIMENTS.md, "Which bad starts can be saved").
@@ -25,8 +26,10 @@ class CarLimits:
 
     mass_kg: float
     inertia_kg_m2: tuple[float, float, float]
-    # The largest torque of any open and shut nozzles, plus the most that air drag can add.
-    max_torque_n_m: float
+    # The largest torque of any open and shut nozzles.
+    max_thruster_torque_n_m: float
+    # The most torque air drag can add; it lasts however much air is left.
+    max_drag_torque_n_m: float
     # The longest lever of any one nozzle about the centre of mass.
     max_lever_m: float
     exhaust_speed_m_s: float
@@ -59,7 +62,8 @@ def car_limits(vehicle: dict[str, Any], mode: dict[str, Any]) -> CarLimits:
     return CarLimits(
         mass_kg=mass_kg,
         inertia_kg_m2=tuple(vehicle["chassis"]["inertia_kg_m2"]),
-        max_torque_n_m=float(thruster_torque) + drag_lever_m * drag_n_per_m2_s2 * top_speed_m_s**2,
+        max_thruster_torque_n_m=float(thruster_torque),
+        max_drag_torque_n_m=drag_lever_m * drag_n_per_m2_s2 * top_speed_m_s**2,
         max_lever_m=float(np.linalg.norm(levers, axis=1).max()),
         exhaust_speed_m_s=thrusters["exhaust_speed_m_s"],
         unlimited_air=mode["unlimited_air"],
@@ -105,8 +109,9 @@ def is_impossible(car: CarLimits, state: AirState) -> bool:
         *(i * w for i, w in zip(car.inertia_kg_m2, state.spin_body_rad_s, strict=True))
     )
     excess = momentum - max(car.inertia_kg_m2) * car.landing_spin_rad_s
-    angular_impulse = car.max_torque_n_m * time_to_ground_s(car, state)
+    aloft_s = time_to_ground_s(car, state)
+    of_the_thrusters = car.max_thruster_torque_n_m * aloft_s
     if not car.unlimited_air:
         of_the_air = car.max_lever_m * car.exhaust_speed_m_s * state.air_kg
-        angular_impulse = min(angular_impulse, of_the_air)
-    return excess > angular_impulse
+        of_the_thrusters = min(of_the_thrusters, of_the_air)
+    return excess > of_the_thrusters + car.max_drag_torque_n_m * aloft_s
