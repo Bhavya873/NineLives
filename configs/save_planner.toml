@@ -2,7 +2,8 @@
 # Choices, not measurements. docs/EXPERIMENTS.md says how each was made.
 
 [search]
-method = "smooth"
+# Kept by `compare` (results/save_planner/comparison.json): "smooth" did not land a fifth more.
+method = "cma"
 guesses = ["pd", "ai", "none"]
 tries_per_start = 990
 population = 33
@@ -38,5 +39,27 @@ plot_tries = 1000
 compare_starts = 100
 keep_margin = 0.2
 
-# The first use.
-[samples]
+# The first use: `label --sample <name>`. The budget is search.tries_per_start for every
+# start no controller lands; the sizes were set from measured speeds so that all three
+# together stay within 60 minutes (docs/EXPERIMENTS.md).
+
+# Every mixed plate among Stage F's seeds 4,000,000 to 4,000,999.
+[samples.roll_flip]
+stage = "F"
+mode = "realistic"
+first_seed = 4_000_000
+count = 1000
+preset = "roll_flip"
+expected = 241
+
+[samples.stage_f]
+stage = "F"
+mode = "realistic"
+first_seed = 5_100_000
+count = 200
+
+[samples.stage_d]
+stage = "D"
+mode = "realistic"
+first_seed = 5_100_000
+count = 200

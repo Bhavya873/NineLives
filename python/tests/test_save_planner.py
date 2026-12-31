@@ -13,7 +13,7 @@ import pytest
 
 from ninelives import save_planner, save_search, save_study
 from ninelives.charts import save_tries_svg
-from ninelives.save_config import CONFIG_PATH, load_planner_config
+from ninelives.save_config import CONFIG_PATH, Sample, load_planner_config
 from ninelives.save_flights import Flyer, Probe
 from ninelives.save_limit import AirState, CarLimits, car_limits, is_impossible, time_to_ground_s
 from ninelives.save_search import Found, Guess, SearchResult, Shape
@@ -364,6 +364,27 @@ def test_the_air_state_of_a_stage_f_start_is_the_car_after_its_plate(mujoco):
     assert probe.release_step > 0
     assert np.linalg.norm(probe.state.spin_body_rad_s) > 3.0
     assert probe.state.vertical_speed_m_s > 5.0
+
+
+def test_a_sample_is_labelled_and_its_label_file_replays(mujoco):
+    flyer = mujoco("F")
+    settings = dataclasses.replace(load_planner_config().search, tries_per_start=99)
+    sample = Sample("F", "realistic", 1_500_000, 6)
+
+    report = json.loads(json.dumps(save_planner.label_sample(flyer, settings, sample)))
+
+    assert sum(report["labels"].values()) == 6
+    assert report["labels"]["savable"] > 0
+    assert save_planner.replay(flyer, report) == report["labels"]["savable"]
+    with pytest.raises(ValueError, match="another physics_hash"):
+        save_planner.replay(flyer, report | {"physics_hash": "0"})
+
+
+def test_a_sample_without_the_expected_starts_is_refused(mujoco):
+    sample = Sample("F", "realistic", 4_000_000, 8, preset="roll_flip", expected=9)
+
+    with pytest.raises(RuntimeError, match="should hold 9 starts"):
+        save_planner.label_sample(mujoco("F"), load_planner_config().search, sample)
 
 
 def label_files():

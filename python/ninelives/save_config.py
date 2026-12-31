@@ -122,7 +122,7 @@ def check_search(search: SearchSettings) -> None:
     )
     require(whole(search.random_seed, 0), "search.random_seed must be 0 or more")
     require(
-        set(search.window_s) == set(STAGE_NAMES),
+        isinstance(search.window_s, dict) and set(search.window_s) == set(STAGE_NAMES),
         f"search.window_s needs exactly the stages {STAGE_NAMES}",
     )
     require(all(map(positive, search.window_s.values())), "search.window_s must be above 0")
