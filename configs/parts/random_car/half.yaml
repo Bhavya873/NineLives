@@ -1,0 +1,2 @@
+# Half the episodes draw a random car, half fly the plain one (flight-r4.yaml).
+randomize_share: 0.5

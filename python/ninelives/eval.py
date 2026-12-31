@@ -39,6 +39,7 @@ from ninelives.sim_config import (
     DEFAULT_CAR,
     REPO_ROOT,
     SIMULATORS,
+    SimInputs,
     car_files,
     load_sim_config,
 )
@@ -64,6 +65,7 @@ def evaluate(
     simulator: str = "rapier",
     record: RecordRequest | None = None,
     car: str = DEFAULT_CAR,
+    inputs: SimInputs | None = None,
 ) -> dict[str, Any]:
     """The eval report: settings, the SPEC §10 summary and every episode's row.
     `policy` is the exported policy file the AI and Hybrid controllers load; `randomize` gives
@@ -75,16 +77,21 @@ def evaluate(
     has none). A `simulator="mujoco"` report also names it, MuJoCo's version and the car
     model; its randomized episodes have calm wind. `record` (MuJoCo only) writes the runs
     it chooses; the report is the same. A `car` other than the default (`sim_config.CARS`)
-    is named in the report; it flies on MuJoCo only, without `randomize`."""
+    is named in the report; it flies on MuJoCo only, without `randomize`. `inputs` (a
+    training setup's car and texts) is flown instead of `car`'s files."""
     if simulator not in SIMULATORS:
         raise ValueError(f"simulator must be one of {SIMULATORS}, not {simulator!r}")
     if record is not None and simulator != "mujoco":
         raise ValueError('only simulator "mujoco" records runs')
+    if inputs is not None and car not in (DEFAULT_CAR, inputs.car):
+        raise ValueError(f"car {car!r} was asked for, but the inputs are of {inputs.car!r}")
+    car = car if inputs is None else inputs.car
     check_car(car, simulator, randomize)
+    inputs = inputs or SimInputs.read(car)
     if policy_json is None and controller in ("ai", "hybrid"):
         policy_json = policy.read_text()
     config = load_sim_config(
-        mode, stage, randomize, randomize_mode=randomize_mode, widened=widened, car=car
+        mode, stage, randomize, randomize_mode=randomize_mode, widened=widened, inputs=inputs
     )
     header = {
         "controller": controller,
@@ -95,7 +102,7 @@ def evaluate(
         "widened": widened,
         **({} if car == DEFAULT_CAR else {"car": car}),
         **provenance(config, policy_json),
-        **(mujoco_provenance(car) if simulator == "mujoco" else {}),
+        **(mujoco_provenance(inputs.urdf) if simulator == "mujoco" else {}),
     }
     args = (controller, config, episodes, first_seed, policy_json)
     if simulator == "mujoco":
@@ -105,7 +112,7 @@ def evaluate(
             scenarios_toml = json.loads(config)["scenarios_toml"]
             recording = RunRecording(record, header, scenarios_toml, seeds, randomize_mode)
         threads = min(performance_cores(), episodes)
-        text = run_mujoco_eval(*args, threads=threads, recording=recording, car=car)
+        text = run_mujoco_eval(*args, threads=threads, recording=recording, urdf=inputs.urdf)
     else:
         text = run_eval(*args)
     report = json.loads(text)

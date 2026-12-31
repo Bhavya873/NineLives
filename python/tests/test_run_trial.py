@@ -4,6 +4,7 @@ import pytest
 import yaml
 
 from ninelives import run_trial
+from ninelives.setup_loader import changed_settings
 from ninelives.sim_config import REPO_ROOT
 from ninelives.trial_log import TrialRecord, read_records
 
@@ -51,7 +52,7 @@ def fake_scores(monkeypatch):
 
 
 def test_a_change_applies_to_a_copy():
-    changed = run_trial.changed_settings(BASE, "curriculum.unlock.beat_pd=false")
+    changed = changed_settings(BASE, "curriculum.unlock.beat_pd=false")
     assert changed["curriculum"]["unlock"]["beat_pd"] is False
     assert BASE["curriculum"]["unlock"]["beat_pd"] is True
 
@@ -70,14 +71,17 @@ def test_a_change_applies_to_a_copy():
 )
 def test_a_malformed_change_is_refused(assignment, message):
     with pytest.raises(ValueError, match=message):
-        run_trial.changed_settings(BASE, assignment)
+        changed_settings(BASE, assignment)
 
 
 @pytest.mark.parametrize(
     ("assignment", "message"),
     [
-        ("ppo.learning_rat=1.0e-4", "unknown ppo settings"),
-        ("learning_rate=1.0e-4", "changes nothing"),
+        (
+            "ppo.learning_rat=1.0e-4",
+            "unknown setting ppo.learning_rat; did you mean ppo.learning_rate",
+        ),
+        ("learning_rate=1.0e-4", "unknown setting learning_rate; did you mean ppo.learning_rate"),
         ("ppo.learning_rate=3.0e-4", "changes nothing"),
         ("seed=5", "cannot change seed"),
         ("mode=arcade", "cannot change mode"),

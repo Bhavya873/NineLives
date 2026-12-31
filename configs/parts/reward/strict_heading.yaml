@@ -1,0 +1,3 @@
+# A save that turns the car loses its quality sooner (flight-r5.yaml).
+shape:
+  save_heading_scale_deg: 30.0

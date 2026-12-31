@@ -130,6 +130,7 @@ def train_and_score(
         EVAL_SEED,
         policy_json=scored.pop("policy_json"),
         simulator=config.simulator,
+        inputs=config.inputs,
     )
     return {"seed": seed, **scored, "eval": report["summary"]}
 

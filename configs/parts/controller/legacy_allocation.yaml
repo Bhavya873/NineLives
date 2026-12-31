@@ -1,0 +1,3 @@
+# The nozzle allocation without the actuator predictor (controllers.toml).
+allocation:
+  model: legacy

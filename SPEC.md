@@ -128,6 +128,10 @@ ninelives/
 │   ├── ninelives/
 │   │   ├── env.py             # single Gymnasium env (for checks) + SB3 VecEnv adapter over BatchedSim
 │   │   ├── train.py           # PPO training + curriculum callback
+│   │   ├── setup_parts.py     # every training setting: its part, world or learning, refused or not
+│   │   ├── setup_loader.py    # setups made of parts and --set → one run's settings
+│   │   ├── saved_settings.py  # a run's full settings and their hash
+│   │   ├── training_setup.py  # list, check, show and diff setups
 │   │   ├── rollout_buffer.py  # SB3's rollout buffer with the minibatch row copy in Rust
 │   │   ├── run_tracking.py    # train --mlflow: local MLflow store
 │   │   ├── model_registry.py  # registered policies and the champion, in that store
@@ -156,7 +160,8 @@ ninelives/
 │   ├── modes.toml             # realistic, arcade
 │   ├── reward.toml            # reward weights
 │   ├── scenarios.toml         # stage spawn distributions, domain randomization
-│   └── train/*.yaml           # PPO hyperparameters per run
+│   ├── parts/<part>/*.yaml    # presets of training setups (docs/training-setup.md)
+│   └── train/*.yaml           # training setups, one per run
 ├── assets/car/car.urdf        # generated car description for MuJoCo (never edited by hand)
 ├── assets/car/car_reported.urdf  # the second car (docs/reported-car.md), generated too
 ├── courses/
