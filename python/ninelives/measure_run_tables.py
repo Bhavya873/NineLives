@@ -244,6 +244,8 @@ def measure_question(root: Path, question: str, seed: int, repeats: int) -> dict
 def measure(episodes: int, repeats: int) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder).resolve()
+        # Read before the work, so that the load average is the one it started with.
+        machine = machine_details()
         record(root, episodes)
         report = read_report(root / "report" / "eval_pd_A_realistic.json")
         # The question about one run uses the first failed one, which every layout holds.
@@ -256,7 +258,7 @@ def measure(episodes: int, repeats: int) -> dict[str, Any]:
             "what": f"PD eval, stage A, realistic, {episodes} recorded runs on MuJoCo",
             "git_sha": git_sha(),
             "machine": {
-                **machine_details(),
+                **machine,
                 "duckdb": version("duckdb"),
                 "pyarrow": version("pyarrow"),
             },
