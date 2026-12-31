@@ -50,9 +50,9 @@ test('it opens on the changed runs and plays the first', async ({ page }) => {
   await expect(page.locator('#what')).toContainText('MuJoCo recordings');
   const first = await page.locator('#body tr').first().getAttribute('data-seed');
   expect(await seedOf(page)).toBe(Number(first));
-  await expect(page.locator('#count')).toContainText('54 runs');
-  await expect(page.locator('#starts tr', { hasText: 'All' })).toContainText('728 (72.8%)');
-  await expect(page.locator('#starts tr', { hasText: 'All' })).toContainText('720 (72.0%)');
+  await expect(page.locator('#count')).toContainText('59 runs');
+  await expect(page.locator('#starts tr', { hasText: 'All' })).toContainText('729 (72.9%)');
+  await expect(page.locator('#starts tr', { hasText: 'All' })).toContainText('719 (71.9%)');
 
   const before = await clockStep(page);
   await page.click('#play');

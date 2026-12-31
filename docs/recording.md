@@ -39,7 +39,7 @@ Each `--eval` is `<label>=<controller>[:<policy file>]`; give two or more, for e
 `success` or `crash_cause` differs between any two evals, and the first `--shared-failures`
 (10) others that failed in all of them. The folder is written whole or not at all, and is
 replaced only with `--replace`. The committed set is the command above on seeds 0 to 999:
-64 recorded seeds, 15 MB.
+69 recorded seeds, 16 MB.
 
 | File | What |
 |---|---|
