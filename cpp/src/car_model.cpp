@@ -363,6 +363,133 @@ CarIds find_ids(const mjModel& model) {
     return ids;
 }
 
+// What a point mass adds to the inertia about the origin (parallel-axis rule).
+std::array<double, 9> point_inertia(double mass_kg, const Vec3& at) {
+    const double square = at[0] * at[0] + at[1] * at[1] + at[2] * at[2];
+    std::array<double, 9> inertia{};
+    for (std::size_t row = 0; row < 3; ++row) {
+        for (std::size_t column = 0; column < 3; ++column) {
+            inertia[3 * row + column] =
+                mass_kg * ((row == column ? square : 0.0) - at[row] * at[column]);
+        }
+    }
+    return inertia;
+}
+
+// The car's bodies, without `skipped` (-1 for none).
+MassProperties car_mass_properties(const mjModel& model, int chassis_body, int skipped) {
+    const DataPtr data(mj_makeData(&model));
+    if (!data) {
+        throw Error("MuJoCo could not allocate the data to weigh the car");
+    }
+    mj_kinematics(&model, data.get());
+
+    MassProperties total;
+    std::array<double, 9> about_origin{};
+    for (int body_id = 0; body_id < model.nbody; ++body_id) {
+        if (model.body_rootid[body_id] != chassis_body || body_id == skipped) {
+            continue;
+        }
+        const double mass_kg = model.body_mass[body_id];
+        Vec3 at{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            at[k] = data->xipos[3 * body_id + static_cast<int>(k)] -
+                    data->xpos[3 * chassis_body + static_cast<int>(k)];
+            total.centre_m[k] += mass_kg * at[k];
+        }
+        total.mass_kg += mass_kg;
+        const mjtNum* axes = data->ximat + 9 * body_id;
+        const mjtNum* principal = model.body_inertia + 3 * body_id;
+        const std::array<double, 9> offset = point_inertia(mass_kg, at);
+        for (std::size_t row = 0; row < 3; ++row) {
+            for (std::size_t column = 0; column < 3; ++column) {
+                for (std::size_t k = 0; k < 3; ++k) {
+                    about_origin[3 * row + column] +=
+                        axes[3 * row + k] * principal[k] * axes[3 * column + k];
+                }
+                about_origin[3 * row + column] += offset[3 * row + column];
+            }
+        }
+    }
+    for (double& axis : total.centre_m) {
+        axis /= total.mass_kg;
+    }
+    const std::array<double, 9> shift = point_inertia(total.mass_kg, total.centre_m);
+    for (std::size_t i = 0; i < 9; ++i) {
+        total.inertia_kg_m2[i] = about_origin[i] - shift[i];
+    }
+    return total;
+}
+
+void require_drawn(bool passed, const char* problem) {
+    if (!passed) {
+        throw Error(std::string("drawn car: ") + problem);
+    }
+}
+
+bool above_zero(float value) { return std::isfinite(value) && value > 0.0F; }
+
+bool zero_or_more(float value) { return std::isfinite(value) && value >= 0.0F; }
+
+void check_drawn_car(const DrawnCar& car) {
+    require_drawn(above_zero(car.mass_kg), "mass_kg must be above zero");
+    require_drawn(std::all_of(car.center_of_mass_m.begin(), car.center_of_mass_m.end(),
+                              [](float value) { return std::isfinite(value); }),
+                  "center_of_mass_m must be finite");
+    require_drawn(std::all_of(car.inertia_kg_m2.begin(), car.inertia_kg_m2.end(), above_zero),
+                  "inertia_kg_m2 must be above zero");
+    require_drawn(std::all_of(car.max_force_n.begin(), car.max_force_n.end(), zero_or_more),
+                  "max_force_n must be zero or more");
+    require_drawn(above_zero(car.valve_time_constant_s),
+                  "valve_time_constant_s must be above zero");
+    require_drawn(above_zero(car.friction_slip), "friction_slip must be above zero");
+    require_drawn(zero_or_more(car.ground_friction), "ground_friction must be zero or more");
+    require_drawn(above_zero(car.thrust_scale), "thrust_scale must be above zero");
+    require_drawn(above_zero(car.tank_capacity_kg), "tank_capacity_kg must be above zero");
+}
+
+// A body's inertial frame, as mjModel holds it.
+struct Inertial {
+    double mass_kg;
+    Vec3 centre_m;
+    std::array<double, 3> principal_kg_m2;
+    std::array<double, 4> quat;
+};
+
+// What the chassis link must be for the whole car to be `car`.
+Inertial chassis_inertial(const DrawnCar& car, const MassProperties& rest) {
+    const double whole_kg = static_cast<double>(car.mass_kg);
+    Inertial chassis{};
+    chassis.mass_kg = whole_kg - rest.mass_kg;
+    require_drawn(chassis.mass_kg > 0.0, "the wheels and hubs outweigh mass_kg");
+    const Vec3 whole_centre =
+        to_mujoco({car.center_of_mass_m[0], car.center_of_mass_m[1], car.center_of_mass_m[2]});
+    for (std::size_t k = 0; k < 3; ++k) {
+        chassis.centre_m[k] =
+            (whole_kg * whole_centre[k] - rest.mass_kg * rest.centre_m[k]) / chassis.mass_kg;
+    }
+    // Every tensor about the chassis origin, then the chassis' moved to its own centre.
+    const std::array<double, 9> whole_shift = point_inertia(whole_kg, whole_centre);
+    const std::array<double, 9> rest_shift = point_inertia(rest.mass_kg, rest.centre_m);
+    const std::array<double, 9> own_shift = point_inertia(chassis.mass_kg, chassis.centre_m);
+    std::array<double, 9> tensor{};
+    for (std::size_t i = 0; i < 9; ++i) {
+        tensor[i] = whole_shift[i] - rest.inertia_kg_m2[i] - rest_shift[i] - own_shift[i];
+    }
+    // MuJoCo's x, y, z are roll, pitch and yaw.
+    tensor[0] += static_cast<double>(car.inertia_kg_m2[0]);
+    tensor[4] += static_cast<double>(car.inertia_kg_m2[2]);
+    tensor[8] += static_cast<double>(car.inertia_kg_m2[1]);
+
+    std::array<double, 9> axes{};
+    mju_eig3(chassis.principal_kg_m2.data(), axes.data(), chassis.quat.data(), tensor.data());
+    std::array<double, 3> sorted = chassis.principal_kg_m2;
+    std::sort(sorted.begin(), sorted.end());
+    require_drawn(sorted[0] > 0.0 && sorted[2] <= sorted[0] + sorted[1],
+                  "the chassis would need an impossible inertia");
+    return chassis;
+}
+
 }  // namespace
 
 CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double timestep_s,
@@ -398,6 +525,11 @@ CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double
     }
     ids_ = find_ids(*model_);
     scene_xml_ = save_xml(*spec);
+    rest_ = car_mass_properties(*model_, ids_.chassis_body, ids_.chassis_body);
+    compiled_ = std::shared_ptr<const mjModel>(mj_copyModel(nullptr, model_.get()), ModelDeleter{});
+    if (!compiled_) {
+        throw Error("MuJoCo could not copy the car model");
+    }
 
     const double mass_kg = model_->body_subtreemass[ids_.chassis_body];
     if (std::abs(mass_kg - static_cast<double>(vehicle.dry_mass_kg)) > kMassToleranceKg) {
@@ -408,12 +540,45 @@ CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double
 }
 
 CarModel::CarModel(const CarModel& other)
-    : model_(mj_copyModel(nullptr, other.model_.get())),
+    : compiled_(other.compiled_),
+      model_(mj_copyModel(nullptr, compiled_.get())),
+      rest_(other.rest_),
       ids_(other.ids_),
       scene_xml_(other.scene_xml_) {
     if (!model_) {
         throw Error("MuJoCo could not copy the car model");
     }
+}
+
+void CarModel::restore() { mj_copyModel(model_.get(), compiled_.get()); }
+
+void CarModel::apply(const DrawnCar& car, mjData& scratch) {
+    check_drawn_car(car);
+    const Inertial chassis = chassis_inertial(car, rest_);
+    restore();
+    mjModel& model = *model_;
+    const int body_id = ids_.chassis_body;
+    model.body_mass[body_id] = chassis.mass_kg;
+    std::copy(chassis.centre_m.begin(), chassis.centre_m.end(), model.body_ipos + 3 * body_id);
+    std::copy(chassis.principal_kg_m2.begin(), chassis.principal_kg_m2.end(),
+              model.body_inertia + 3 * body_id);
+    std::copy(chassis.quat.begin(), chassis.quat.end(), model.body_iquat + 4 * body_id);
+    // MuJoCo takes the larger friction of two geoms of equal priority, so the ground and
+    // the body both need it. The tyres have priority, so theirs decides their contacts.
+    for (int geom = 0; geom < model.ngeom; ++geom) {
+        const bool body_box = model.geom_bodyid[geom] == body_id && model.geom_contype[geom] != 0;
+        if (model.geom_bodyid[geom] == 0 || body_box) {
+            model.geom_friction[3 * geom] = static_cast<double>(car.ground_friction);
+        }
+    }
+    for (const WheelIds& wheel : ids_.wheels) {
+        model.geom_friction[3 * wheel.tyre_geom] = static_cast<double>(car.friction_slip);
+    }
+    mj_setConst(&model, &scratch);
+}
+
+MassProperties CarModel::mass_properties() const {
+    return car_mass_properties(*model_, ids_.chassis_body, -1);
 }
 
 }  // namespace ninelives

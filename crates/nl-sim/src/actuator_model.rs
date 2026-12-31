@@ -12,8 +12,9 @@ use crate::car_state::{WRENCH_SIZE, Wrench};
 use crate::conventions::{NOZZLE_COUNT, PHYSICS_DT_S, PHYSICS_STEPS_PER_CONTROL_STEP};
 use crate::hop_boost::{HopBoost, combine_throttles};
 use crate::modes::ModeParams;
+use crate::randomization::StuckNozzle;
 use crate::tank::AirTank;
-use crate::thrusters::{Valves, safe_throttle, scaled_push_n};
+use crate::thrusters::{Valves, full_throttle_force_body_n, safe_throttle, scaled_push_n};
 
 /// Everything that decides what the nozzles push next, copied out of a `World`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -80,6 +81,11 @@ struct IntervalSums {
 }
 
 impl ActuatorState {
+    /// Gives a stuck nozzle the push it had while healthy: the controller is not told.
+    pub(crate) fn assume_healthy(&mut self, stuck: &StuckNozzle) {
+        self.full_push_body_n[stuck.index] = full_throttle_force_body_n(&stuck.healthy).to_array();
+    }
+
     /// Predicts one control interval with the controller holding `controller_throttles`
     /// (0..1, nozzle order). The driver is assumed to press nothing new and keep holding
     /// what they hold; the car's speed, wheel contact and interlock are taken as they are

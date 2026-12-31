@@ -71,11 +71,11 @@ pub struct ContactPoint {
 /// The car after one physics step of an external engine, in the repo's axes.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct PhysicsSample {
-    /// The chassis frame's position (the centre of mass), world frame.
+    /// The chassis frame's position, world frame.
     pub position_m: [f32; 3],
     /// Unit quaternion (x, y, z, w).
     pub rotation_xyzw: [f32; 4],
-    /// World frame.
+    /// The centre of mass's, world frame.
     pub linear_velocity_m_s: [f32; 3],
     /// World frame.
     pub angular_velocity_rad_s: [f32; 3],

@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -100,6 +101,12 @@ public:
     // from the beginning. A wind direction set by the caller stays.
     void reset();
     void reset(const Pose& pose);
+    // `reset` as `car` from now on, or as the configs' car without one. Throws, keeping
+    // the car it was, on one that cannot be built.
+    void reset(const Pose& pose, const std::optional<DrawnCar>& car);
+    // The car as the next step moves it: its mass properties and frictions read back from
+    // the MuJoCo model, the rest from what the step uses.
+    DrawnCar current_car() const;
     // One physics tick of 1/120 s. Throws if the simulation diverges. `after_mujoco_step`,
     // if given, sees the car after each of the tick's MuJoCo steps.
     void step(const Controls& controls, const std::function<void()>& after_mujoco_step = {});
@@ -149,8 +156,22 @@ private:
     std::array<bool, kWheelCount> wheels_touching() const;
     Vec3 to_body(const Vec3& world_mujoco) const;
 
+    void set_car(const std::optional<DrawnCar>& car);
+    // The centre of mass's velocity, world frame (MuJoCo axes).
+    Vec3 com_velocity() const;
+    // How much faster the centre of mass moves than the chassis origin, world frame.
+    Vec3 com_lever_velocity() const;
+
+    // The configs' car. A drawn car changes only the members after `plain_mode_`, and the
+    // model; the springs stay those of this car, however heavy the drawn one is.
     VehicleConfig vehicle_;
+    ModeConfig plain_mode_;
+    ThrusterConfig thrusters_;
+    float friction_slip_;
     ModeConfig mode_;
+    // From the chassis origin to the centre of mass, body frame (MuJoCo axes).
+    Vec3 com_m_{};
+    bool drawn_ = false;
     int steps_per_tick_;
     CarModel model_;
     DataPtr data_;

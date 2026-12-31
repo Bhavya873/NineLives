@@ -166,6 +166,151 @@ def curve_svg(curve_json: Path) -> str:
     return "\n".join(parts)
 
 
+SWEEP_LINES = [("pd", "PD", "#2e86ab"), ("ai", "AI", "#76b041"), ("hybrid", "Hybrid", "#e4572e")]
+SWEEP_AXES = [
+    ("delay_control_steps", "Control delay (steps of 1/60 s)"),
+    ("mass_factor", "Dry mass (x plain)"),
+    ("tyre_grip_factor", "Tyre grip (x plain)"),
+]
+SWEEP_PANEL_WIDTH = 270
+SWEEP_STUCK_WIDTH = 400
+SWEEP_PLOT_HEIGHT = 150
+SWEEP_ROW_HEIGHT = 210
+SWEEP_LEFT = 44
+SWEEP_TOP = 40
+
+
+def percent_grid(x0: float, width: float, y0: float, labelled: bool) -> list[str]:
+    """Gridlines at 0, 50 and 100% success for a panel whose plot starts at (x0, y0)."""
+    parts = []
+    for tick in (0, 0.5, 1.0):
+        y = y0 + SWEEP_PLOT_HEIGHT * (1 - tick)
+        parts.append(f'<line x1="{x0}" x2="{x0 + width}" y1="{y:.1f}" y2="{y:.1f}" stroke="#ddd"/>')
+        if labelled:
+            parts.append(
+                f'<text x="{x0 - 6}" y="{y + 4:.1f}" text-anchor="end" fill="#555">{tick:.0%}</text>'
+            )
+    return parts
+
+
+def sweep_rates(report: dict, stage: str, controller: str, axis: str) -> dict:
+    """Success rate by value; an axis' plain value comes from the plain car's point."""
+    return {
+        p["value"]: p["success_rate"]
+        for p in report["points"]
+        if (p["stage"], p["controller"], p["axis"]) == (stage, controller, axis)
+    }
+
+
+def sweep_line_panel(report: dict, stage: str, axis: str, x0: float, y0: float) -> list[str]:
+    """One stage and axis: a line per controller, ringed where it starts to fail, and a
+    dashed line at the plain car."""
+    values = report["config"]["values"][axis]
+    width = SWEEP_PANEL_WIDTH - 24
+    plain = 0 if axis == "delay_control_steps" else 1.0
+
+    def x_of(value: float) -> float:
+        return x0 + width * (value - values[0]) / (values[-1] - values[0])
+
+    def y_of(rate: float) -> float:
+        return y0 + SWEEP_PLOT_HEIGHT * (1 - rate)
+
+    bottom = y0 + SWEEP_PLOT_HEIGHT
+    parts = [
+        f'<line x1="{x_of(plain):.1f}" x2="{x_of(plain):.1f}" y1="{y0}" y2="{bottom}" '
+        'stroke="#999" stroke-dasharray="3 3"/>'
+    ]
+    parts += [
+        f'<text x="{x_of(value):.1f}" y="{bottom + 14}" text-anchor="middle" fill="#555">'
+        f"{value:g}</text>"
+        for value in values
+    ]
+    for controller, _, color in SWEEP_LINES:
+        rates = sweep_rates(report, stage, controller, axis)
+        rates[plain] = sweep_rates(report, stage, controller, "plain")[0]
+        line = " ".join(f"{x_of(v):.1f},{y_of(rates[v]):.1f}" for v in values)
+        parts.append(f'<polyline points="{line}" fill="none" stroke="{color}" stroke-width="1.8"/>')
+        parts += [
+            f'<circle cx="{x_of(row["fails_at"]):.1f}" cy="{y_of(rates[row["fails_at"]]):.1f}" '
+            f'r="4" fill="#fff" stroke="{color}" stroke-width="1.8"/>'
+            for row in report["failures"]
+            if (row["stage"], row["controller"], row["axis"]) == (stage, controller, axis)
+            and row["fails_at"] is not None
+        ]
+    return parts
+
+
+def sweep_stuck_panel(report: dict, stage: str, x0: float, y0: float) -> list[str]:
+    """One stage: success with each nozzle stuck, a bar per controller, and a tick at the
+    plain car's success."""
+    names = report["config"]["stuck_nozzles"]
+    group_w = (SWEEP_STUCK_WIDTH - 20) / len(names)
+    bar_w = (group_w - 6) / len(SWEEP_LINES)
+    bottom = y0 + SWEEP_PLOT_HEIGHT
+    parts = []
+    for index, name in enumerate(names):
+        group_x = x0 + index * group_w
+        parts.append(
+            f'<text x="{group_x + group_w / 2:.1f}" y="{bottom + 14}" text-anchor="middle" '
+            f'fill="#555">{name}</text>'
+        )
+        for bar, (controller, _, color) in enumerate(SWEEP_LINES):
+            height = (
+                SWEEP_PLOT_HEIGHT * sweep_rates(report, stage, controller, "stuck_nozzle")[name]
+            )
+            plain = sweep_rates(report, stage, controller, "plain")[0]
+            x = group_x + 3 + bar * bar_w
+            y_plain = bottom - SWEEP_PLOT_HEIGHT * plain
+            parts.append(
+                f'<rect x="{x:.1f}" y="{bottom - height:.1f}" width="{bar_w - 1:.1f}" '
+                f'height="{height:.1f}" fill="{color}"/>'
+            )
+            parts.append(
+                f'<line x1="{x:.1f}" x2="{x + bar_w - 1:.1f}" y1="{y_plain:.1f}" '
+                f'y2="{y_plain:.1f}" stroke="#222"/>'
+            )
+    return parts
+
+
+def robustness_svg(report: dict) -> str:
+    """The robustness sweep (`ninelives.robustness_sweep`): a row per stage, a panel per
+    thing changed."""
+    stages = report["config"]["stages"]
+    width = SWEEP_LEFT + len(SWEEP_AXES) * SWEEP_PANEL_WIDTH + SWEEP_STUCK_WIDTH
+    height = SWEEP_TOP + len(stages) * SWEEP_ROW_HEIGHT + 30
+    episodes = report["config"]["episodes"]
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+        'font-family="system-ui, sans-serif" font-size="11">',
+        '<rect width="100%" height="100%" fill="#ffffff"/>',
+        f'<text x="{SWEEP_LEFT}" y="18" font-weight="600">Success on MuJoCo with one thing '
+        f"changed, {episodes} episodes per point</text>",
+    ]
+    for row, stage in enumerate(stages):
+        y0 = SWEEP_TOP + row * SWEEP_ROW_HEIGHT + 16
+        titles = [title for _, title in SWEEP_AXES] + ["One nozzle stuck shut"]
+        for column, title in enumerate(titles):
+            x0 = SWEEP_LEFT + column * SWEEP_PANEL_WIDTH
+            stuck = column == len(SWEEP_AXES)
+            panel_width = (SWEEP_STUCK_WIDTH if stuck else SWEEP_PANEL_WIDTH) - 20
+            parts.append(f'<text x="{x0}" y="{y0 - 8}">Stage {stage}: {title}</text>')
+            parts += percent_grid(x0, panel_width, y0, labelled=column == 0)
+            if stuck:
+                parts += sweep_stuck_panel(report, stage, x0, y0)
+            else:
+                parts += sweep_line_panel(report, stage, SWEEP_AXES[column][0], x0, y0)
+    for index, (_, name, color) in enumerate(SWEEP_LINES):
+        x = SWEEP_LEFT + index * 90
+        parts.append(f'<rect x="{x}" y="{height - 19}" width="10" height="10" fill="{color}"/>')
+        parts.append(f'<text x="{x + 14}" y="{height - 10}">{name}</text>')
+    parts.append(
+        f'<text x="{SWEEP_LEFT + 280}" y="{height - 10}" fill="#555">Ring: where it starts to '
+        "fail. Dashed line and black ticks: the plain car.</text>"
+    )
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", type=Path, default=Path("."), help="repo root")

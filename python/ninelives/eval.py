@@ -4,6 +4,8 @@
     ... --dr   # with domain randomization (SPEC §9.8); off by default
     ... --simulator mujoco --out results/mujoco   # on MuJoCo (ADR-004): stages A and B
 
+With `--simulator mujoco --dr` the episodes draw the same cars with calm wind.
+
 Episodes run in Rust (`ninelives_sim.run_eval`, the same code as the Rust eval runner),
 so the numbers match it exactly; with `--simulator mujoco` the same rules and controllers
 fly cars MuJoCo moves (`ninelives.mujoco_batch`).
@@ -14,6 +16,7 @@ and a `.csv` of the rows; `--out <dir>` writes there instead. Every report also 
 
 On MuJoCo, `--record all|failed|changed|<seeds>` also writes each chosen run as an MCAP
 file (docs/recording.md) in `--record-dir`; "changed" needs `--baseline <report.json>`.
+Randomized runs (`--dr`) are not recorded.
 """
 
 import argparse
@@ -64,11 +67,16 @@ def evaluate(
     `widened=False` runs the Stage A and F draws as they were before scenarios.toml's
     `[widening]`. Every row also has `preset`, `strength` and `spin_axis` (null where a stage
     has none). A `simulator="mujoco"` report also names it, MuJoCo's version and the car
-    model. `record` (MuJoCo only) writes the runs it chooses; the report is the same."""
+    model; its randomized episodes have calm wind. `record` (MuJoCo only, not with
+    `randomize`) writes the runs it chooses; the report is the same."""
     if simulator not in SIMULATORS:
         raise ValueError(f"simulator must be one of {SIMULATORS}, not {simulator!r}")
     if record is not None and simulator != "mujoco":
         raise ValueError('only simulator "mujoco" records runs')
+    if record is not None and randomize:
+        raise ValueError(
+            "a recording does not say which car each run drew, so randomized runs are not recorded"
+        )
     if policy_json is None and controller in ("ai", "hybrid"):
         policy_json = policy.read_text()
     config = load_sim_config(mode, stage, randomize, randomize_mode=randomize_mode, widened=widened)

@@ -1,0 +1,48 @@
+//! A stuck nozzle (domain randomization, SPEC §9.8) is a fault the controller is not told
+//! about: from the same state, PD plans with the same actuator model and asks for the same
+//! throttles with and without it.
+
+// Test helpers may panic on bad setup; that is a test failure, not a library bug.
+#![allow(clippy::unwrap_used)]
+
+use nl_control::config::DEFAULT_CONTROLLERS_TOML;
+use nl_control::{ControlCtx, Controller, build_controller};
+use nl_sim::conventions::NOZZLE_COUNT;
+use nl_sim::episode::Episode;
+use nl_sim::input::InputFrame;
+use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_sim::randomization::{CarChange, EpisodeVariation};
+use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
+use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+
+#[test]
+fn pd_is_not_told_which_nozzle_is_stuck() {
+    let vehicle = VehicleConfig::from_toml_str(DEFAULT_VEHICLE_TOML).unwrap();
+    let mode = ModesConfig::from_toml_str(DEFAULT_MODES_TOML)
+        .unwrap()
+        .realistic;
+    let scenarios = ScenariosConfig::from_toml_str(DEFAULT_SCENARIOS_TOML).unwrap();
+    let pd = build_controller("pd", &vehicle, mode, DEFAULT_CONTROLLERS_TOML, None).unwrap();
+    // What PD is told the valves would do, and what it then asks for.
+    let plan = |variation: &EpisodeVariation| {
+        let mut episode = Episode::start(variation, &scenarios, Stage::A, 4).unwrap();
+        let told = episode
+            .actuator_state()
+            .unwrap()
+            .predict([1.0; NOZZLE_COUNT]);
+        let throttles = pd.clone().act(&ControlCtx::for_episode(
+            &mut episode,
+            InputFrame::default(),
+        ));
+        (told, throttles)
+    };
+    let healthy = EpisodeVariation::none(&vehicle, mode);
+    let wanted = plan(&healthy);
+
+    for nozzle in 0..NOZZLE_COUNT {
+        let mut stuck = healthy.clone();
+        stuck.apply(CarChange::StuckNozzle(nozzle)).unwrap();
+
+        assert_eq!(plan(&stuck), wanted, "nozzle {nozzle} stuck");
+    }
+}

@@ -5,6 +5,7 @@
 #include <pybind11/stl/filesystem.h>
 
 #include <initializer_list>
+#include <optional>
 #include <string>
 
 #include "ninelives/batch.hpp"
@@ -41,11 +42,55 @@ void require_shape(const py::array& array, std::initializer_list<py::ssize_t> sh
 // in the world frame, air in kg (crates/nl-py/src/mujoco_episodes.rs).
 constexpr py::ssize_t kPlacementLength = 14;
 
+// A car's row laid out as `kCarFields`.
+ninelives::DrawnCar read_car(const float* next) {
+    const auto take = [&next](auto& values) {
+        for (float& value : values) {
+            value = *next++;
+        }
+    };
+    ninelives::DrawnCar car{};
+    car.mass_kg = *next++;
+    take(car.center_of_mass_m);
+    take(car.inertia_kg_m2);
+    take(car.max_force_n);
+    car.valve_time_constant_s = *next++;
+    car.friction_slip = *next++;
+    car.ground_friction = *next++;
+    car.thrust_scale = *next++;
+    car.unlimited_air = *next++ != 0.0F;
+    car.tank_capacity_kg = *next++;
+    return car;
+}
+
+py::dict car_dict(const ninelives::Batch& batch, std::size_t index) {
+    if (index >= batch.cars()) {
+        throw ninelives::Error("there is no car " + std::to_string(index));
+    }
+    const ninelives::DrawnCar car = batch.car(index).current_car();
+    return py::dict(
+        "mass_kg"_a = car.mass_kg, "center_of_mass_m"_a = car.center_of_mass_m,
+        "inertia_kg_m2"_a = car.inertia_kg_m2, "max_force_n"_a = car.max_force_n,
+        "valve_time_constant_s"_a = car.valve_time_constant_s,
+        "friction_slip"_a = car.friction_slip, "ground_friction"_a = car.ground_friction,
+        "thrust_scale"_a = car.thrust_scale, "unlimited_air"_a = car.unlimited_air,
+        "tank_capacity_kg"_a = car.tank_capacity_kg);
+}
+
 void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
-                const Table<float>& placements) {
+                const Table<float>& placements, const std::optional<Table<bool>>& drawn,
+                const std::optional<Table<float>>& drawn_cars) {
     const auto cars = static_cast<py::ssize_t>(batch.cars());
+    constexpr auto kCarWidth = static_cast<py::ssize_t>(ninelives::kCarLength);
     require_shape(mask, {cars}, "mask");
     require_shape(placements, {cars, kPlacementLength}, "placements");
+    if (drawn.has_value() != drawn_cars.has_value()) {
+        throw ninelives::Error("give both drawn and cars, or neither");
+    }
+    if (drawn) {
+        require_shape(*drawn, {cars}, "drawn");
+        require_shape(*drawn_cars, {cars, kCarWidth}, "cars");
+    }
     for (py::ssize_t car = 0; car < cars; ++car) {
         if (!mask.data()[car]) {
             continue;
@@ -55,7 +100,11 @@ void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
                                    {v[3], v[4], v[5], v[6]},
                                    {v[7], v[8], v[9]},
                                    {v[10], v[11], v[12]}};
-        batch.place(static_cast<std::size_t>(car), pose, v[13]);
+        std::optional<ninelives::DrawnCar> drawn_car;
+        if (drawn && drawn->data()[car]) {
+            drawn_car = read_car(drawn_cars->data() + car * kCarWidth);
+        }
+        batch.place(static_cast<std::size_t>(car), pose, v[13], drawn_car);
     }
 }
 
@@ -80,6 +129,7 @@ void step_batch(ninelives::Batch& batch, const Table<float>& throttles,
 void add_batch(py::module_& module) {
     using ninelives::Batch;
     module.attr("ROW_FIELDS") = ninelives::kRowFields;
+    module.attr("CAR_FIELDS") = ninelives::kCarFields;
     py::class_<Batch>(module, "Batch")
         .def(py::init([](const std::string& urdf, const std::string& vehicle_toml,
                          const std::string& modes_toml, const std::string& scenarios_toml,
@@ -94,7 +144,10 @@ void add_batch(py::module_& module) {
         .def_property_readonly("cars", &Batch::cars)
         .def_property_readonly("threads", &Batch::threads)
         .def("place", &place_cars, "mask"_a.noconvert(), "placements"_a.noconvert(),
-             "Resets the marked cars at their placements.")
+             "drawn"_a.noconvert() = py::none(), "cars"_a.noconvert() = py::none(),
+             "Resets the marked cars at their placements, those marked in `drawn` as their "
+             "row of `cars`, the others as the configs' car.")
+        .def("car", &car_dict, "index"_a, "One car as its MuJoCo model holds it now.")
         .def("step", &step_batch, "throttles"_a.noconvert(), "active"_a.noconvert(),
              "rows"_a.noconvert(), "recorder"_a = nullptr,
              "One physics step of the active cars, written into rows (and sampled for "

@@ -358,6 +358,7 @@ impl ScenariosConfig {
             ("valve_time_constant_s", ranges.valve_time_constant_s),
             ("thrust_scale", ranges.thrust_scale),
             ("tank_capacity_kg", ranges.tank_capacity_kg),
+            ("tyre_grip_factor", ranges.tyre_grip_factor),
         ];
         for (field, [low, high]) in positive_ranges {
             if !(low.is_finite() && high.is_finite() && 0.0 < low && low <= high) {
@@ -379,6 +380,12 @@ impl ScenariosConfig {
         if !(0.0..=1.0).contains(&ranges.unlimited_air_probability) {
             return Err(bad_randomization(
                 "unlimited_air_probability",
+                "between 0 and 1",
+            ));
+        }
+        if !(0.0..=1.0).contains(&ranges.stuck_nozzle_probability) {
+            return Err(bad_randomization(
+                "stuck_nozzle_probability",
                 "between 0 and 1",
             ));
         }

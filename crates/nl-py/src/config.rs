@@ -4,13 +4,14 @@
 
 use nl_control::ResidualSettings;
 use nl_sim::modes::ModesConfig;
+use nl_sim::randomization::CarChange;
 use nl_sim::reward::RewardConfig;
 use nl_sim::scenarios::{ScenariosConfig, Stage};
 use nl_sim::training::TrainingConfig;
 use nl_sim::vehicle_config::VehicleConfig;
 use serde::Deserialize;
 
-/// The fields of the config JSON. Every field but `pieces_json` is required.
+/// The fields of the config JSON. Those without a serde default are required.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SimConfigJson {
@@ -46,6 +47,10 @@ struct SimConfigJson {
     /// hands over; each AI stretch is one episode). Without it, the policy flies always.
     #[serde(default)]
     controller: Option<String>,
+    /// One fixed change to the plain car, for a MuJoCo eval (`ninelives.robustness_sweep`),
+    /// e.g. `{"mass_factor": 1.2}`. Not with `randomize`.
+    #[serde(default)]
+    change: Option<CarChange>,
 }
 
 /// Serde default for `randomize_mode`.
@@ -90,6 +95,18 @@ pub struct SimConfig {
     pub residual: Option<ResidualSettings>,
     /// Train under the Hybrid gate (config `"controller": "hybrid"`).
     pub hybrid: bool,
+    /// One fixed change to the plain car; only `MujocoEval` applies it.
+    pub change: Option<CarChange>,
+}
+
+impl SimConfig {
+    /// For the runners that cannot apply a `change`: refuses it instead of ignoring it.
+    pub fn refuse_change(&self) -> Result<(), String> {
+        match self.change {
+            Some(_) => Err("sim config JSON: change works only for a MuJoCo eval".to_string()),
+            None => Ok(()),
+        }
+    }
 }
 
 /// Parses the config JSON. The error says which part is wrong.
@@ -113,6 +130,9 @@ pub fn parse_sim_config(json: &str) -> Result<SimConfig, String> {
     };
     let hybrid = parse_hybrid(fields.controller.as_deref(), residual.is_some())?;
     check_randomize_share(fields.randomize_share)?;
+    if fields.change.is_some() && fields.randomize {
+        return Err("sim config JSON: change cannot be used with randomize".to_string());
+    }
     Ok(SimConfig {
         training: TrainingConfig {
             vehicle,
@@ -127,6 +147,7 @@ pub fn parse_sim_config(json: &str) -> Result<SimConfig, String> {
         controllers_toml: fields.controllers_toml,
         residual,
         hybrid,
+        change: fields.change,
     })
 }
 

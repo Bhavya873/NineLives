@@ -11,10 +11,18 @@ import yaml
 
 from ninelives.env import NineLivesVecEnv, batched_sim
 from ninelives.eval import evaluate
+from ninelives.recording import RecordRequest, parse_choice
 from ninelives.sim_config import CONFIGS_DIR, load_sim_config
 from ninelives.train import train
 from ninelives.train_config import load_train_config
-from ninelives_sim import BatchedSim, MujocoEpisodes, MujocoEval, mujoco_row_fields
+from ninelives_sim import (
+    BatchedSim,
+    MujocoEpisodes,
+    MujocoEval,
+    mujoco_car_fields,
+    mujoco_row_fields,
+    run_eval,
+)
 
 ninelives_mujoco = pytest.importorskip("ninelives_mujoco")
 
@@ -48,7 +56,7 @@ def test_the_cars_start_where_the_first_observations_say():
     episodes.set_stage_and_level("A", episodes.level_count("A") - 1)
     observations = episodes.reset(np.arange(CARS, dtype=np.uint64))
 
-    mask, placements = episodes.placements()
+    mask, placements, *_ = episodes.placements()
 
     assert mask.all()
     rotation = placements[:, 3:7]
@@ -82,9 +90,10 @@ def test_a_placed_car_reads_back_as_its_row():
     assert row[37] == 100.0
 
 
-def fly(threads: int, steps: int = 400) -> list[np.ndarray]:
+def fly(threads: int, steps: int = 400, randomize: bool = False) -> list[np.ndarray]:
     """Every output of `steps` control steps with seeded random actions, resets included."""
-    sim = batched_sim("mujoco", CARS, load_sim_config(), 7, threads=threads)
+    config = load_sim_config(randomize=randomize)
+    sim = batched_sim("mujoco", CARS, config, 7, threads=threads)
     actions = np.random.default_rng(1).uniform(-1.5, 0.5, (steps, CARS, 10)).astype(np.float32)
     outputs = [sim.reset()]
     episodes = 0
@@ -97,8 +106,9 @@ def fly(threads: int, steps: int = 400) -> list[np.ndarray]:
     return outputs
 
 
-def test_the_same_seed_gives_the_same_result_on_1_and_8_threads():
-    one, eight = fly(1), fly(8)
+@pytest.mark.parametrize("randomize", [False, True])
+def test_the_same_seed_gives_the_same_result_on_1_and_8_threads(randomize):
+    one, eight = fly(1, randomize=randomize), fly(8, randomize=randomize)
 
     for expected, actual in zip(one, eight, strict=True):
         np.testing.assert_array_equal(actual, expected)
@@ -197,7 +207,6 @@ def test_a_tracked_mujoco_run_stores_eval_reports_from_mujoco(tmp_path):
 @pytest.mark.parametrize(
     ("changes", "message"),
     [
-        ({"randomize": True}, "randomize"),
         ({"stages": ["A", "C"]}, "stage other than A and B"),
         ({"simulator": "bullet"}, "simulator must be"),
     ],
@@ -210,8 +219,6 @@ def test_a_config_mujoco_cannot_train_is_refused(tmp_path, changes, message):
 
 
 def test_what_mujoco_lacks_is_refused_by_the_sim_too():
-    with pytest.raises(ValueError, match="randomization"):
-        batched_sim("mujoco", 1, load_sim_config(randomize=True), 0)
     with pytest.raises(ValueError, match="stages A and B"):
         batched_sim("mujoco", 1, load_sim_config(stage="D"), 0)
     env = NineLivesVecEnv(1, simulator="mujoco")
@@ -219,6 +226,98 @@ def test_what_mujoco_lacks_is_refused_by_the_sim_too():
         env.set_stage_and_level("C", 0)
     with pytest.raises(ValueError, match="play moments"):
         env.sim.set_play_moments("", 0.5)
+
+
+def drawn_cars(config: str, seeds: int = CARS) -> tuple[list[dict], np.ndarray, np.ndarray]:
+    """The MuJoCo cars of the eval episodes 0 to `seeds`, as their models hold them, with
+    the rows the Rust rules drew and which of them are not the plain car."""
+    flights = MujocoEval("off", config, seeds, 0)
+    cars = MujocoCars(seeds, config, threads=2)
+    _, _, drawn, rows = flights.placements()
+    cars.place(flights)
+    return [cars.batch.car(index) for index in range(seeds)], drawn, rows
+
+
+def car_fields(row: np.ndarray) -> dict[str, np.ndarray]:
+    ends = np.cumsum([width for _, width in mujoco_car_fields()])[:-1]
+    return dict(zip([name for name, _ in mujoco_car_fields()], np.split(row, ends), strict=True))
+
+
+def test_the_mujoco_car_holds_the_values_the_rust_rules_drew():
+    cars, drawn, rows = drawn_cars(load_sim_config(randomize=True))
+
+    assert drawn.all()
+    for car, row in zip(cars, rows, strict=True):
+        for name, values in car_fields(row).items():
+            # Read back from the model's mass properties, frictions and nozzle forces.
+            np.testing.assert_allclose(np.ravel(car[name]), values, rtol=1e-5, atol=1e-6)
+    masses = {round(car["mass_kg"]) for car in cars}
+    assert len(masses) > CARS // 2, "the cars are all alike"
+
+
+def test_the_same_seed_gives_the_same_car():
+    config = load_sim_config(randomize=True)
+
+    np.testing.assert_array_equal(drawn_cars(config)[2], drawn_cars(config)[2])
+
+
+def test_without_randomization_every_car_is_the_plain_one():
+    cars, drawn, _ = drawn_cars(load_sim_config())
+
+    assert not drawn.any()
+    assert all(car == cars[0] for car in cars)
+
+
+@pytest.mark.parametrize(
+    ("change", "name", "expected"),
+    [
+        ({"mass_factor": 1.5}, "mass_kg", lambda plain: 1.5 * plain),
+        ({"tyre_grip_factor": 0.5}, "friction_slip", lambda plain: 0.5 * plain),
+        ({"stuck_nozzle": "L_RL"}, "max_force_n", lambda plain: [*plain[:2], 0.0, *plain[3:]]),
+    ],
+)
+def test_a_fixed_change_reaches_the_mujoco_car_and_nothing_else_moves(change, name, expected):
+    plain = drawn_cars(load_sim_config(), 1)[0][0]
+
+    car = drawn_cars(load_sim_config(change=change), 1)[0][0]
+
+    np.testing.assert_allclose(car.pop(name), expected(plain.pop(name)), rtol=1e-5)
+    for field, value in plain.items():
+        np.testing.assert_allclose(car[field], value, rtol=1e-3, atol=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("config", "message"),
+    [
+        (lambda: load_sim_config(change={"mass_factor": 0.0}), "factor"),
+        (lambda: load_sim_config(change={"delay_steps": 61}), "delay"),
+        (lambda: load_sim_config(change={"stuck_nozzle": "TOP"}), "no nozzle"),
+        (lambda: load_sim_config(change={"wings": 2}), "unknown variant"),
+        (lambda: load_sim_config(randomize=True, change={"mass_factor": 1.1}), "randomize"),
+    ],
+)
+def test_a_change_that_cannot_be_flown_is_refused(config, message):
+    with pytest.raises(ValueError, match=message):
+        MujocoEval("off", config(), 1, 0)
+
+
+def test_only_a_mujoco_eval_takes_a_fixed_change():
+    config = load_sim_config(change={"mass_factor": 1.1})
+
+    for run in (
+        lambda: run_eval("off", config, 1, 0),
+        lambda: BatchedSim(1, config, 0),
+        lambda: MujocoEpisodes(1, config, 0, 1),
+    ):
+        with pytest.raises(ValueError, match="MuJoCo eval"):
+            run()
+
+
+def test_a_randomized_run_is_not_recorded(tmp_path):
+    request = RecordRequest(parse_choice("all"), tmp_path / "runs", None)
+
+    with pytest.raises(ValueError, match="randomized"):
+        evaluate("pd", "A", "realistic", 1, 0, randomize=True, simulator="mujoco", record=request)
 
 
 def test_bad_arrays_and_calls_out_of_order_are_refused():

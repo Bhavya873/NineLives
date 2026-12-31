@@ -2,6 +2,10 @@
 //! Nothing here simulates: Python steps the C++ batch with the throttles from
 //! `begin_physics_step` and hands its rows to `finish_physics_step`, which runs the same
 //! `nl-sim` rules as `BatchedSim` (`world::external`).
+//!
+//! A randomised or changed car is drawn here once (`nl_sim::randomization`) and handed to
+//! `cpp/` with its placement, so both sides use the same car. The wind stays calm: `cpp/`
+//! does not blow it yet.
 
 use nl_control::eval::summarise;
 use nl_control::{ControlCtx, Controller, ControllerKind, build_controller};
@@ -29,11 +33,46 @@ use crate::env_slot::{EnvSlot, NOT_RESET, SlotControl, SlotStep};
 /// velocity 3, angular velocity 3 (world frame), air in kg 1.
 const PLACEMENT_LEN: usize = 14;
 
+/// The layout of a drawn car's row, which `cpp/` applies to its MuJoCo model: each
+/// field's name and width, in order. Vectors are in the body frame; the inertia is roll,
+/// yaw, pitch about the centre of mass. Python compares it with `cpp/`'s list.
+const CAR_FIELDS: [(&str, usize); 10] = [
+    ("mass_kg", 1),
+    ("center_of_mass_m", 3),
+    ("inertia_kg_m2", 3),
+    ("max_force_n", NOZZLE_COUNT),
+    ("valve_time_constant_s", 1),
+    ("friction_slip", 1),
+    ("ground_friction", 1),
+    ("thrust_scale", 1),
+    ("unlimited_air", 1),
+    ("tank_capacity_kg", 1),
+];
+const CAR_LEN: usize = NOZZLE_COUNT + 13;
+
 /// What `begin_physics_step` returns: the throttles (N × 10) and which cars to step (N).
 type Commands<'py> = (Bound<'py, PyArray2<f32>>, Bound<'py, PyArray1<bool>>);
 
-/// What `placements` returns: which cars start afresh (N) and where (N × 14).
-type Placements<'py> = (Bound<'py, PyArray1<bool>>, Bound<'py, PyArray2<f32>>);
+/// What `placements` returns: which cars start afresh (N), where (N × 14), which of them
+/// are not the plain car (N) and what those are (N × `CAR_LEN`).
+type Placements<'py> = (
+    Bound<'py, PyArray1<bool>>,
+    Bound<'py, PyArray2<f32>>,
+    Bound<'py, PyArray1<bool>>,
+    Bound<'py, PyArray2<f32>>,
+);
+
+/// Where an episode's car starts and, unless it is the plain car, what it is.
+#[derive(Clone, Copy)]
+struct Placement {
+    pose: [f32; PLACEMENT_LEN],
+    car: Option<[f32; CAR_LEN]>,
+}
+
+#[pyfunction]
+pub fn mujoco_car_fields() -> Vec<(&'static str, usize)> {
+    CAR_FIELDS.to_vec()
+}
 
 /// The layout of the rows `finish_physics_step` reads: each field's name and width.
 #[pyfunction]
@@ -72,23 +111,26 @@ struct TrainingCar {
     /// The control step still needs physics steps.
     running: bool,
     /// Where the car starts, when an episode began since the last `placements`.
-    placement: Option<[f32; PLACEMENT_LEN]>,
+    placement: Option<Placement>,
 }
 
 impl TrainingCar {
-    fn record_placement(&mut self) -> Result<(), String> {
-        let world = self.slot.env_mut().world().ok_or(NOT_RESET)?;
-        self.placement = Some(placement(world));
+    fn record_placement(&mut self, plain: &EpisodeVariation) -> Result<(), String> {
+        let env = self.slot.env_mut();
+        let world = env.world().ok_or(NOT_RESET)?;
+        let variation = env.variation().ok_or(NOT_RESET)?;
+        self.placement = Some(placement(world, variation, plain));
         Ok(())
     }
 }
 
-/// `BatchedSim`'s environments for cars MuJoCo moves: flat-ground stages, no
-/// randomization.
+/// `BatchedSim`'s environments for cars MuJoCo moves: flat-ground stages, no wind.
 #[pyclass(module = "ninelives_sim")]
 pub struct MujocoEpisodes {
     cars: Vec<TrainingCar>,
     scenarios: ScenariosConfig,
+    /// The car and world without randomization, which `cpp/` already has.
+    plain: EpisodeVariation,
     pool: ThreadPool,
 }
 
@@ -101,8 +143,10 @@ impl MujocoEpisodes {
         if n_envs == 0 || threads == 0 {
             return Err(refuse("n_envs and threads must each be at least 1"));
         }
-        let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
-        check_supported(&config)?;
+        let mut config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
+        config.refuse_change().map_err(PyValueError::new_err)?;
+        check_flat_stage(config.stage)?;
+        calm_wind(&mut config);
         if config.residual.is_some() || config.hybrid {
             return Err(refuse(
                 "residual control and controller \"hybrid\" are not supported in training",
@@ -123,8 +167,10 @@ impl MujocoEpisodes {
                 placement: None,
             })
             .collect();
+        let plain = EpisodeVariation::none(&config.training.vehicle, config.training.mode);
         Ok(MujocoEpisodes {
             cars,
+            plain,
             scenarios: config.training.scenarios,
             pool: thread_pool(threads)?,
         })
@@ -143,12 +189,13 @@ impl MujocoEpisodes {
             car.start = None;
             car.running = false;
             observations.push(car.slot.reset(seed).map_err(PyValueError::new_err)?);
-            car.record_placement().map_err(PyValueError::new_err)?;
+            car.record_placement(&self.plain)
+                .map_err(PyValueError::new_err)?;
         }
         observations_array(py, &observations)
     }
 
-    /// The cars whose episodes began since the last call, and where each starts.
+    /// The cars whose episodes began since the last call, where each starts and what it is.
     fn placements<'py>(&mut self, py: Python<'py>) -> PyResult<Placements<'py>> {
         let placements: Vec<_> = self
             .cars
@@ -231,9 +278,14 @@ impl MujocoEpisodes {
 
     /// Ends the control step: what `BatchedSim.step` returns.
     fn finish_step<'py>(&mut self, py: Python<'py>) -> PyResult<StepReturn<'py>> {
-        let (cars, pool) = (&mut self.cars, &self.pool);
-        let steps: Result<Vec<SlotStep>, String> =
-            py.detach(|| pool.install(|| cars.par_iter_mut().map(finish_car_step).collect()));
+        let (cars, pool, plain) = (&mut self.cars, &self.pool, &self.plain);
+        let steps: Result<Vec<SlotStep>, String> = py.detach(|| {
+            pool.install(|| {
+                cars.par_iter_mut()
+                    .map(|car| finish_car_step(car, plain))
+                    .collect()
+            })
+        });
         step_return(py, &steps.map_err(PyValueError::new_err)?)
     }
 
@@ -280,7 +332,7 @@ impl MujocoEpisodes {
 }
 
 /// One car's `finish_step`.
-fn finish_car_step(car: &mut TrainingCar) -> Result<SlotStep, String> {
+fn finish_car_step(car: &mut TrainingCar, plain: &EpisodeVariation) -> Result<SlotStep, String> {
     if car.running {
         return Err("MujocoEpisodes: finish_step needs both physics steps first".to_string());
     }
@@ -292,7 +344,7 @@ fn finish_car_step(car: &mut TrainingCar) -> Result<SlotStep, String> {
         .ok_or(NOT_RESET)?;
     let step = car.slot.close_step(outcome)?;
     if step.terminal_observation.is_some() {
-        car.record_placement()?;
+        car.record_placement(plain)?;
     }
     Ok(step)
 }
@@ -309,6 +361,7 @@ struct Flight {
 #[pyclass(module = "ninelives_sim")]
 pub struct MujocoEval {
     flights: Vec<Flight>,
+    plain: EpisodeVariation,
 }
 
 #[pymethods]
@@ -322,8 +375,9 @@ impl MujocoEval {
         first_seed: u64,
         policy_json: Option<&str>,
     ) -> PyResult<Self> {
-        let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
-        check_supported(&config)?;
+        let mut config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
+        check_flat_stage(config.stage)?;
+        calm_wind(&mut config);
         if episodes == 0 || first_seed.checked_add(episodes - 1).is_none() {
             return Err(refuse(
                 "episodes must be at least 1 and the seeds must fit in u64",
@@ -338,9 +392,10 @@ impl MujocoEval {
             policy_json,
         )
         .map_err(|error| refuse(&error.to_string()))?;
-        let variation = EpisodeVariation::none(&training.vehicle, training.mode);
+        let plain = EpisodeVariation::none(&training.vehicle, training.mode);
         let flights = (first_seed..=first_seed + (episodes - 1))
             .map(|seed| {
+                let variation = eval_variation(&config, seed)?;
                 let episode = Episode::start(&variation, &training.scenarios, config.stage, seed)
                     .map_err(|error| refuse(&format!("episode seed {seed}: {error}")))?;
                 let mut controller = prototype.clone();
@@ -352,7 +407,7 @@ impl MujocoEval {
                 })
             })
             .collect::<PyResult<Vec<_>>>()?;
-        Ok(MujocoEval { flights })
+        Ok(MujocoEval { flights, plain })
     }
 
     /// Where every car starts; place them once, before the first step.
@@ -360,7 +415,10 @@ impl MujocoEval {
         let placements: Vec<_> = self
             .flights
             .iter()
-            .map(|flight| Some(placement(flight.episode.world())))
+            .map(|flight| {
+                let episode = &flight.episode;
+                Some(placement(episode.world(), episode.variation(), &self.plain))
+            })
             .collect();
         placements_arrays(py, &placements)
     }
@@ -493,12 +551,27 @@ fn refuse(problem: &str) -> PyErr {
     PyValueError::new_err(format!("MuJoCo episodes: {problem}"))
 }
 
-/// What the MuJoCo simulator does not have yet (ADR-004).
-fn check_supported(config: &SimConfig) -> PyResult<()> {
-    if config.training.randomize {
-        return Err(refuse("domain randomization is not supported yet"));
+/// Stops randomized episodes drawing wind, which `cpp/` does not blow yet.
+fn calm_wind(config: &mut SimConfig) {
+    let randomization = &mut config.training.scenarios.randomization;
+    *randomization = randomization.without_wind();
+}
+
+/// The car and world of the eval episode with `seed`: randomized as `run_eval` does, or
+/// the plain one with the config's fixed change.
+fn eval_variation(config: &SimConfig, seed: u64) -> PyResult<EpisodeVariation> {
+    let training = &config.training;
+    let randomization = training
+        .randomize
+        .then_some(&training.scenarios.randomization);
+    let mut variation =
+        EpisodeVariation::for_seed(randomization, &training.vehicle, training.mode, seed);
+    if let Some(change) = config.change {
+        variation
+            .apply(change)
+            .map_err(|error| refuse(&error.to_string()))?;
     }
-    check_flat_stage(config.stage)
+    Ok(variation)
 }
 
 fn flat_stage(name: &str) -> PyResult<Stage> {
@@ -524,7 +597,7 @@ fn thread_pool(threads: usize) -> PyResult<ThreadPool> {
 }
 
 /// The car of a freshly started episode, as `cpp/` places it.
-fn placement(world: &World) -> [f32; PLACEMENT_LEN] {
+fn placement(world: &World, variation: &EpisodeVariation, plain: &EpisodeVariation) -> Placement {
     let pose = world.chassis_pose();
     let mut values = pose
         .position_m
@@ -533,21 +606,64 @@ fn placement(world: &World) -> [f32; PLACEMENT_LEN] {
         .chain(world.linear_velocity_m_s())
         .chain(world.angular_velocity_rad_s())
         .chain([world.air_kg()]);
-    std::array::from_fn(|_| values.next().unwrap_or_default())
+    Placement {
+        pose: std::array::from_fn(|_| values.next().unwrap_or_default()),
+        car: car_row(variation, plain),
+    }
+}
+
+/// `variation`'s car laid out as `CAR_FIELDS`, or None for the plain car and ground.
+fn car_row(variation: &EpisodeVariation, plain: &EpisodeVariation) -> Option<[f32; CAR_LEN]> {
+    let EpisodeVariation {
+        vehicle,
+        mode,
+        ground_friction,
+        ..
+    } = variation;
+    if *vehicle == plain.vehicle && *mode == plain.mode && *ground_friction == plain.ground_friction
+    {
+        return None;
+    }
+    let chassis = &vehicle.chassis;
+    let mut values = [chassis.dry_mass_kg]
+        .into_iter()
+        .chain(chassis.center_of_mass_offset_m)
+        .chain(chassis.inertia_kg_m2)
+        .chain(vehicle.thrusters.nozzles.iter().map(|n| n.max_force_n))
+        .chain([
+            vehicle.thrusters.valve_time_constant_s,
+            vehicle.wheels.friction_slip,
+            *ground_friction,
+            mode.thrust_scale,
+            f32::from(u8::from(mode.unlimited_air)),
+            mode.tank_capacity_kg,
+        ]);
+    Some(std::array::from_fn(|_| values.next().unwrap_or_default()))
 }
 
 fn placements_arrays<'py>(
     py: Python<'py>,
-    placements: &[Option<[f32; PLACEMENT_LEN]>],
+    placements: &[Option<Placement>],
 ) -> PyResult<Placements<'py>> {
     let mask: Vec<bool> = placements.iter().map(Option::is_some).collect();
-    let flat: Vec<f32> = placements
+    let poses = placements
         .iter()
-        .flat_map(|placement| placement.unwrap_or([0.0; PLACEMENT_LEN]))
+        .flat_map(|placement| placement.map_or([0.0; PLACEMENT_LEN], |p| p.pose))
+        .collect();
+    let cars: Vec<Option<[f32; CAR_LEN]>> = placements
+        .iter()
+        .map(|placement| placement.and_then(|p| p.car))
+        .collect();
+    let drawn: Vec<bool> = cars.iter().map(Option::is_some).collect();
+    let rows = cars
+        .iter()
+        .flat_map(|car| car.unwrap_or([0.0; CAR_LEN]))
         .collect();
     Ok((
         mask.into_pyarray(py),
-        table(py, placements.len(), PLACEMENT_LEN, flat)?,
+        table(py, placements.len(), PLACEMENT_LEN, poses)?,
+        drawn.into_pyarray(py),
+        table(py, placements.len(), CAR_LEN, rows)?,
     ))
 }
 

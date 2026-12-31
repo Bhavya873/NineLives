@@ -10,6 +10,7 @@
 #include <exception>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -47,6 +48,29 @@ inline constexpr std::size_t kRowLength = [] {
     return total;
 }();
 
+// Each field of a drawn car's row and its width, in order, as `DrawnCar`. Python checks
+// it against Rust's `CAR_FIELDS`.
+inline constexpr std::array<std::pair<std::string_view, std::size_t>, 10> kCarFields{{
+    {"mass_kg", 1},
+    {"center_of_mass_m", 3},
+    {"inertia_kg_m2", 3},
+    {"max_force_n", kNozzleCount},
+    {"valve_time_constant_s", 1},
+    {"friction_slip", 1},
+    {"ground_friction", 1},
+    {"thrust_scale", 1},
+    {"unlimited_air", 1},
+    {"tank_capacity_kg", 1},
+}};
+
+inline constexpr std::size_t kCarLength = [] {
+    std::size_t total = 0;
+    for (const auto& field : kCarFields) {
+        total += field.second;
+    }
+    return total;
+}();
+
 class Batch {
 public:
     // `cars` cars at the start of `Simulator`, stepped on `threads` threads (never more
@@ -55,8 +79,10 @@ public:
 
     std::size_t cars() const { return cars_.size(); }
     std::size_t threads() const { return pool_.blocks(); }
-    // Resets one car at `pose` with `air_kg` in its tank.
-    void place(std::size_t car, const Pose& pose, float air_kg);
+    // Resets one car at `pose` with `air_kg` in its tank, as `drawn` or, without one, as
+    // the configs' car.
+    void place(std::size_t car, const Pose& pose, float air_kg,
+               const std::optional<DrawnCar>& drawn = std::nullopt);
     // One physics step of the cars marked in `active`, with `throttles` (cars x nozzles).
     // Writes `rows` (cars x kRowLength); the others' rows are zero. If a car fails, the
     // rest still step and the first failure by car number is thrown. `samples` is empty,

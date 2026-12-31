@@ -342,7 +342,6 @@ def check_simulator(path: Path, config: TrainConfig) -> None:
     if config.simulator != "mujoco":
         return
     unsupported = {
-        "randomize: true": config.randomize,
         "a stage other than A and B": not set(config.stages) <= set(MUJOCO_STAGES),
         "residual control": config.residual is not None,
         "controller: hybrid": config.controller == "hybrid",
