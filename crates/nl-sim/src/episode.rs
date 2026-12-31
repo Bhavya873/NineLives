@@ -352,6 +352,26 @@ impl Episode {
         }
     }
 
+    /// Starts from this pose and motion instead of the stage's draw (world frame, see
+    /// `World::place_car`). Only for an episode that has not stepped: nothing gathered so
+    /// far is cleared.
+    pub fn place_start(
+        &mut self,
+        position_m: [f32; 3],
+        rotation_xyzw: [f32; 4],
+        linear_velocity_m_s: [f32; 3],
+        angular_velocity_rad_s: [f32; 3],
+    ) -> Result<(), PlaceCarError> {
+        self.world.place_car(
+            position_m,
+            rotation_xyzw,
+            linear_velocity_m_s,
+            angular_velocity_rad_s,
+        )?;
+        self.state = self.world.car_state();
+        Ok(())
+    }
+
     /// What a controller sees now: the car's state with this episode's sensor noise
     /// (SPEC §9.8), and the observation built from that same state (SPEC §9.2), whose
     /// `prev_action` is what the controller last commanded.
