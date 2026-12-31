@@ -10,7 +10,6 @@ from ninelives.sim_config import REPO_ROOT, SIMULATORS, SimInputs
 ACTIVATION_NAMES = ("tanh", "relu")
 # The scenario stages the sim knows (SPEC §9.6).
 STAGE_NAMES = ("A", "B", "C", "D", "E", "F")
-# The stages the MuJoCo simulator has (ADR-004).
 # Stages that regularly tip the car past the Hybrid gate's angle (DECISIONS 2026-10-21).
 UPSETTING_STAGES = ("A", "E", "F")
 

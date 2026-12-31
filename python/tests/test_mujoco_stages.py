@@ -8,7 +8,8 @@ import tomllib
 import numpy as np
 import pytest
 
-from ninelives.sim_config import load_sim_config
+from ninelives.eval import evaluate
+from ninelives.sim_config import REPO_ROOT, load_sim_config
 from ninelives_sim import MujocoEpisodes, MujocoEval, mujoco_command_fields, mujoco_row_fields
 
 ninelives_mujoco = pytest.importorskip("ninelives_mujoco")
@@ -297,6 +298,45 @@ def drop(winds: np.ndarray | None, seeds: list[int], used: bool = False) -> np.n
 
 def gusty(cars: int) -> np.ndarray:
     return np.tile(np.array([8.0, 4.0, 1.5, 0.7], np.float32), (cars, 1))
+
+
+def test_the_wind_blows_the_car_towards_its_direction():
+    # Steady air at 15 m/s towards yaw 0 (+X) and towards a quarter turn left (-Z).
+    steady = np.array([[15.0, 0.0, 1.0, 0.0], [15.0, 0.0, 1.0, np.pi / 2]], np.float32)
+    at_rest = [0.0, 80.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 260.0, 0.0]
+    cars = MujocoCars(2, load_sim_config(), threads=2)
+    mask = np.ones(2, bool)
+    cars.batch.place(
+        mask,
+        np.tile(np.array(at_rest, np.float32), (2, 1)),
+        winds=steady,
+        wind_seeds=np.zeros(2, np.uint64),
+    )
+
+    for _ in range(240):
+        cars.batch.step(np.zeros((2, 18), np.float32), mask, cars.rows)
+
+    (x_of_x, _, z_of_x), (x_of_z, _, z_of_z) = cars.rows[:, VELOCITY]
+    assert x_of_x > 0.05 and abs(z_of_x) < 0.2 * x_of_x
+    assert z_of_z < -0.05 and abs(x_of_z) < 0.2 * -z_of_z
+
+
+def test_calm_runs_end_as_they_did_before_wind_was_added():
+    # Rows published before this simulator had wind (results/mujoco/, commit 8b611c8).
+    published = json.loads((REPO_ROOT / "results/mujoco/eval_pd_D_realistic.json").read_text())
+    seeds = 8
+
+    report = evaluate("pd", "D", "realistic", seeds, 1_500_000, simulator="mujoco")
+
+    for now, before in zip(report["episodes"], published["episodes"][:seeds], strict=True):
+        assert (now["seed"], now["success"], now["crash_cause"]) == (
+            before["seed"],
+            before["success"],
+            before["crash_cause"],
+        )
+        # Loose enough for another machine's arithmetic.
+        assert now["duration_s"] == pytest.approx(before["duration_s"], abs=0.1)
+        assert now["air_used_kg"] == pytest.approx(before["air_used_kg"], rel=0.01)
 
 
 def test_a_calm_wind_gives_bit_for_bit_what_no_wind_gives():

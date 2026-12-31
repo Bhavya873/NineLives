@@ -259,16 +259,10 @@ def test_a_tracked_mujoco_run_stores_eval_reports_from_mujoco(tmp_path):
     assert json.loads(Path(report).read_text())["simulator"] == "mujoco"
 
 
-@pytest.mark.parametrize(
-    ("changes", "message"),
-    [
-        ({"simulator": "bullet"}, "simulator must be"),
-    ],
-)
-def test_a_config_mujoco_cannot_train_is_refused(tmp_path, changes, message):
-    path = small_config(tmp_path, **{"simulator": "mujoco", **changes})
+def test_an_unknown_simulator_is_refused(tmp_path):
+    path = small_config(tmp_path, simulator="bullet")
 
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError, match="simulator must be"):
         load_train_config(path)
 
 

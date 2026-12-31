@@ -322,7 +322,16 @@ SCENARIO_RULES = [
         "randomization.vary.stuck_nozzle",
     ),
     *rules("wind", "scenarios", LEARNING, "randomization.wind_strength"),
-    *rules("wind", "scenarios", WORLD, "wind"),
+    *rules("wind", "scenarios", WORLD, "wind.storm"),
+    # Read only by play moments, which MuJoCo training refuses.
+    *rules(
+        "wind",
+        "scenarios",
+        WORLD,
+        "wind.off",
+        "wind.breeze",
+        refused="training draws its wind from wind.wind.storm only",
+    ),
     *rules(
         "obstacles",
         "scenarios",

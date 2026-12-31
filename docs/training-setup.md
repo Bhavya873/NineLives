@@ -38,10 +38,10 @@ A file without `parts` names every value itself and trains as it always did.
 | the random tyre grip | `tyres.randomization.tyre_grip_factor`, `tyres.randomization.vary.tyre_grip` | |
 | sensor noise | `sensors.randomization.noise.<key>`, `sensors.randomization.vary.sensor_noise` | |
 | random cars | `random_car.randomize`, `random_car.randomize_share`, `random_car.randomization.<key>` | `random_car: none`, `half` |
-| wind | `wind.randomization.wind_strength`, `wind.wind.<level>.<key>` | |
+| wind | `wind.randomization.wind_strength`, `wind.wind.storm.<key>` | |
 | the flight stage's plate | `obstacles.stage_f.<key>`, `obstacles.widening.stage_f.<key>` | |
 | the stages and their order | `stages.list`, `stages.weights.<stage>` | `stages: flight` |
-| start states, success rules, the driver bot | `stages.stage_a.<key>`, `.stage_b`, `.stage_d`, `.stage_f`, `.episode`, `.widening`, `.driver_bot` | |
+| start states, success rules, the driver bot | `stages.stage_a.<key>`, `.stage_b`, `.stage_c`, `.stage_d`, `.stage_e`, `.stage_f`, `.episode`, `.widening`, `.driver_bot` | |
 | the curriculum | `stages.curriculum.<key>`, `stages.curriculum_a.<key>` | |
 | PD and the nozzle allocation | `controller.pd.<key>`, `controller.allocation.<key>` | `controller: legacy_allocation` |
 | what the policy sees | `observation.clip_obs` | |
@@ -51,7 +51,7 @@ A file without `parts` names every value itself and trains as it always did.
 
 A key is the value's place in its file, so `show` lists every name there is.
 
-Some values are shown but cannot be set, and the refusal says why: the car's shape, mass and nozzle places (they are in the URDF, which training does not rebuild), `pieces.json` and `approach.toml` (compiled into the simulator), what no training driver presses (Boost) and what MuJoCo does not have (residual control, the Hybrid controller, play moments).
+Some values are shown but cannot be set, and the refusal says why: the car's shape, mass and nozzle places (they are in the URDF, which training does not rebuild), `pieces.json` and `approach.toml` (compiled into the simulator), what no training driver presses (Boost), the wind levels training does not draw from (`wind.off`, `wind.breeze`) and what MuJoCo does not have (residual control, the Hybrid controller, play moments).
 
 ## Examples
 

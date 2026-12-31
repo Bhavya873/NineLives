@@ -50,7 +50,7 @@ def record(directory: Path, choice="all", controller="pd", episodes=EPISODES, **
     return evaluate(
         controller,
         options.pop("stage", "A"),
-        "realistic",
+        options.pop("mode", "realistic"),
         episodes,
         options.pop("first_seed", 0),
         simulator="mujoco",
@@ -784,10 +784,14 @@ def flown_wind_and_knock(seed: int) -> tuple[float, bool]:
     return strength, knocked and "kick_plate" not in pieces
 
 
-def test_a_stage_c_run_flies_again(tmp_path):
-    record(tmp_path, choice=(DRAWN_SEED,), episodes=1, first_seed=DRAWN_SEED, stage="C")
+def test_a_stage_c_run_over_parked_cars_flies_again(tmp_path):
+    # Only Arcade draws car rows, on about half the seeds.
+    config = load_sim_config("arcade", stage="C")
+    courses = MujocoEval("pd", config, 50, DRAWN_SEED).course_jsons()
+    seed = DRAWN_SEED + next(run for run, course in enumerate(courses) if "car_row" in course)
+    record(tmp_path, choice=(seed,), episodes=1, first_seed=seed, stage="C", mode="arcade")
 
-    assert replay(tmp_path / f"seed_{DRAWN_SEED}.mcap") is None
+    assert replay(tmp_path / f"seed_{seed}.mcap") is None
 
 
 def test_a_stage_e_run_with_wind_and_a_knock_flies_again(tmp_path):

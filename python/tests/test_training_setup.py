@@ -303,6 +303,8 @@ WRONG_VALUES = [
     ("obstacles.pieces_json", "x", "compiled into the simulator"),
     ("air.realistic.boost_ff", "0.5", "no driver presses Boost"),
     ("car.name", "reported", "needs random_car: none"),
+    ("wind.wind.off.mean_speed_m_s", "1.0", "wind.wind.storm only"),
+    ("wind.wind.breeze.mean_speed_m_s", "5.0", "wind.wind.storm only"),
 ]
 
 

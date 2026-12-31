@@ -24,7 +24,7 @@ use super::World;
 /// Most body and roof contact points one sample can hold.
 pub const MAX_BODY_CONTACTS: usize = 32;
 
-/// Numbers per contact point in a row: position, distance, roof flag, normal.
+/// Numbers per contact point in a row: position, distance, roof flag, normal, solid flag.
 const CONTACT_WIDTH: usize = 9;
 
 /// The layout of a command as a row of `f32`: each field's name and width, in order.
