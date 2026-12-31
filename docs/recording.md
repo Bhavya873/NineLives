@@ -21,7 +21,7 @@ Files go to `--record-dir`, by default `runs/recordings/<controller>_<stage>_<mo
 (git-ignored), one `seed_<n>.mcap` per run. A folder that already holds recordings is
 refused, so nothing is overwritten. `changed` keeps the runs whose `success` or
 `crash_cause` differs from the baseline report's, which must be of the same controller,
-stage, mode and seeds. The eval's report is the same with or without recording.
+stage, mode, `widened` setting and seeds. The eval's report is the same with or without recording.
 
 ## Topics
 
@@ -45,8 +45,10 @@ publish times are the step's end in simulated time. No file holds a clock time.
 Vectors use the repo's axes (SPEC §4): world +Y up; car body +X forward, +Y up, +Z right.
 Nozzles are `L_FL L_FR L_RL L_RR S_FL S_RL S_FR S_RR B_L B_R`, wheels `FL FR RL RR`.
 
-The pose, velocities, valves and tank are those at the **end** of the step. The contacts,
-forces and sensors describe its **start**: MuJoCo evaluates them there, then moves the car.
+The pose, velocities, valves, tank and wheel spin are those at the **end** of the step, and
+the steering angle is the one the step was driven with. The contacts, forces, sensors and
+spring compression and speed describe its **start**: MuJoCo evaluates them there, then
+moves the car.
 
 There is no sensor noise: the sensors are MuJoCo's own readings of the simulated car.
 

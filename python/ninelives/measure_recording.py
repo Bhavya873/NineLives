@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> None:
     """The command line (see the module docstring)."""
     parser = argparse.ArgumentParser(description="Measure the cost of recording an eval.")
     parser.add_argument("--episodes", type=positive_int, default=1000)
-    parser.add_argument("--repeats", type=positive_int, default=3)
+    parser.add_argument("--repeats", type=positive_int, default=5)
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "results/recording_speed.json")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")

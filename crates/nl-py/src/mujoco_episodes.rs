@@ -397,10 +397,24 @@ impl MujocoEval {
     }
 
     /// What the controllers did and what happened on the latest step, for a recording.
-    fn control_records<'py>(&self, py: Python<'py>) -> PyResult<ControlRecords<'py>> {
+    /// `active` is from that step's `begin_physics_step`: the rows of the other cars are
+    /// zero and they have no events.
+    fn control_records<'py>(
+        &self,
+        py: Python<'py>,
+        active: PyReadonlyArray1<'py, bool>,
+    ) -> PyResult<ControlRecords<'py>> {
+        let active = active.as_array();
+        if active.len() != self.flights.len() {
+            return Err(refuse("active must have one flag per car"));
+        }
         let mut rows = Vec::with_capacity(self.flights.len() * CONTROL_LEN);
         let mut events = Vec::new();
-        for (car, flight) in self.flights.iter().enumerate() {
+        for (car, (flight, &stepped)) in self.flights.iter().zip(active).enumerate() {
+            if !stepped {
+                rows.extend([0.0; CONTROL_LEN]);
+                continue;
+            }
             rows.extend(control_row(flight));
             for event in flight.episode.step_events() {
                 let json =

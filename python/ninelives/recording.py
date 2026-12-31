@@ -59,7 +59,9 @@ def read_baseline(path: Path, header: dict[str, Any], seeds: range) -> dict[int,
         rows = {
             row["seed"]: {key: row[key] for key in OUTCOME_FIELDS} for row in report["episodes"]
         }
-        differing = [key for key in ("controller", "stage", "mode") if report[key] != header[key]]
+        differing = [
+            key for key in ("controller", "stage", "mode", "widened") if report[key] != header[key]
+        ]
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise ValueError(f"cannot read the baseline report {path}: {error!r}") from error
     if differing:

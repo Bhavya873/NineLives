@@ -195,9 +195,16 @@ void bad_calls_are_refused(const std::string& repo) {
             },
             "events in one step");
         check::throws([&] { recording.recorder.finish({{11, {}}}); }, "not recorded");
+        check::throws([&] { recording.step(); }, "already finished");
     }
     check::throws(
         [&] { Recorder recorder({folder.path(), 1, {{1, 0}}, {}}); }, "cars of the batch");
+    check::throws(
+        [&] {
+            Recorder recorder({folder.path(), 2, {{0, 7}, {1, 7}}, {}});
+        },
+        "seed once");
+    check::that(folder.files().empty(), "a refused recording left files");
     Recording first(repo, folder, 64);
     check::throws([&] { Recording second(repo, folder, 64); }, "already holds recordings");
 }

@@ -31,6 +31,7 @@ from ninelives.replay_recording import main as replay_main  # noqa: E402
 from ninelives.replay_recording import read_run, replay  # noqa: E402
 
 EPISODES = 4
+SAMPLED = ("thrusters", "sensors", "wheels", "tank", "contacts")
 
 
 def record(directory: Path, choice="all", controller="pd", episodes=EPISODES, **options):
@@ -83,7 +84,7 @@ def fly_by_hand(controller: str, policy_json: str | None) -> list[list[dict]]:
         throttles, active = flights.begin_physics_step()
         cars.batch.step(throttles, active, cars.rows)
         flights.finish_physics_step(cars.rows)
-        control, events = flights.control_records()
+        control, events = flights.control_records(active)
         for car in np.flatnonzero(active):
             steps[car].append(
                 {
@@ -152,6 +153,7 @@ def check_controller(control: dict, message) -> None:
             np.testing.assert_array_equal(floats(getattr(message, name)), control[name])
         assert list(message.saturated) == list(control["saturated"] == 1)
         assert message.iterations == control["iterations"][0]
+        assert message.thrusters_locked == bool(control["thrusters_locked"][0])
 
 
 @pytest.mark.parametrize("controller", ["pd", "hybrid"])
@@ -179,7 +181,13 @@ def test_the_official_reader_gives_the_values_that_were_flown(tmp_path, controll
     assert any(used), "PD's allocation was never recorded"
 
 
-def test_the_sensors_and_steering_are_the_cars_own(tmp_path):
+def contact_values(part, position, force, distance) -> list[float]:
+    return [part, *position, *force, distance]
+
+
+def test_what_the_row_does_not_hold_is_the_cars_own(tmp_path):
+    """Sensors, steering, spin, thrust, tank gate and every contact, against one car
+    flown with the recorded valve commands."""
     record(tmp_path, choice=(2,))
     config = json.loads(load_sim_config())
     car = ninelives_mujoco.Simulator(
@@ -192,16 +200,30 @@ def test_the_sensors_and_steering_are_the_cars_own(tmp_path):
     topics = by_topic(tmp_path / "seed_2.mcap")
 
     # The placement's tank is full, as a new car's is, on stage A.
-    for thrusters, sensors, wheels in zip(
-        topics["/car/thrusters"], topics["/car/sensors"], topics["/car/wheels"], strict=True
-    ):
+    seen = {"tyre force": False, "spin": False, "thrust": False}
+    recorded = (topics[f"/car/{name}"] for name in SAMPLED)
+    for thrusters, sensors, wheels, tank, contacts in zip(*recorded, strict=True):
         car.step(list(thrusters.valve_command))
         reading = car.sensors()
+        sample = car.sample()
+        assert list(thrusters.thrust_n) == sample.thrust_n
+        assert tank.thrust_gate == sample.thrust_gate
+        assert [wheel.spin_rad_s for wheel in wheels.wheels] == sample.wheel_spin_rad_s
+        assert [
+            contact_values(c.part, xyz(c.position_m), xyz(c.force_n), c.distance_m)
+            for c in contacts.contacts
+        ] == [
+            contact_values(c.part, c.position_m, c.force_n, c.distance_m) for c in sample.contacts
+        ]
+        seen["tyre force"] |= any(c.part >= 2 and any(c.force_n) for c in sample.contacts)
+        seen["spin"] |= any(sample.wheel_spin_rad_s)
+        seen["thrust"] |= any(sample.thrust_n)
         assert xyz(sensors.accelerometer_m_s2) == reading.accelerometer_m_s2
         assert xyz(sensors.gyro_rad_s) == reading.gyro_rad_s
         assert xyzw(sensors.orientation) == reading.orientation_xyzw
         assert [wheel.suspension_m_s for wheel in wheels.wheels] == reading.suspension_m_s
         assert wheels.steering_angle_rad == car.steering_angle_rad
+    assert all(seen.values()), f"the flight never showed: {seen}"
 
 
 def test_a_file_names_what_flew_and_its_obstacles_and_compresses_with_zstd(tmp_path):
@@ -263,6 +285,7 @@ def test_each_choice_keeps_its_runs(tmp_path):
     ("changes", "message"),
     [
         ({"mode": "arcade"}, "another mode"),
+        ({"widened": "other"}, "another widened"),
         ({"episodes": []}, "does not hold exactly the seeds"),
         ({"episodes": None}, "cannot read the baseline"),
     ],
@@ -371,8 +394,14 @@ def test_a_run_from_another_car_is_refused_and_so_is_half_a_file(tmp_path, capsy
         writer.add_metadata("run", {**run.metadata, "car_model_hash": "another"})
         writer.finish()
     (tmp_path / "half.mcap").write_bytes(data[: len(data) // 2])
+    with (tmp_path / "no_seed.mcap").open("wb") as out:
+        writer = Writer(out)
+        writer.start()
+        writer.add_metadata("run", {k: v for k, v in run.metadata.items() if k != "seed"})
+        writer.finish()
 
     for name, message in [
+        ("no_seed.mcap", "its metadata lacks seed"),
         ("other_car.mcap", "car_model_hash changed"),
         ("half.mcap", "not a complete recording"),
     ]:
@@ -399,12 +428,14 @@ def eval_command(tmp_path: Path, episodes: int) -> list[str]:
     ]
 
 
-def test_a_full_disk_is_a_clear_error_and_leaves_nothing(tmp_path):
-    # No file may grow past 20 kB, as on a disk that fills.
+# Full before the first file is written, and filling during the flight.
+@pytest.mark.parametrize("limit_bytes", [100, 20_000])
+def test_a_full_disk_is_a_clear_error_and_leaves_nothing(tmp_path, limit_bytes):
+    # No file may grow past the limit, as on a full disk.
     script = (
         "import resource, signal, sys; from ninelives.eval import main; "
         "signal.signal(signal.SIGXFSZ, signal.SIG_IGN); "
-        "resource.setrlimit(resource.RLIMIT_FSIZE, (20000, 20000)); main(sys.argv[1:])"
+        f"resource.setrlimit(resource.RLIMIT_FSIZE, ({limit_bytes},) * 2); main(sys.argv[1:])"
     )
 
     done = subprocess.run(
@@ -412,7 +443,7 @@ def test_a_full_disk_is_a_clear_error_and_leaves_nothing(tmp_path):
     )
 
     assert done.returncode != 0
-    assert "recording failed: cannot write" in done.stderr
+    assert "cannot write" in done.stderr
     assert files(tmp_path / "runs") == []
     assert not (tmp_path / "report").exists()
 

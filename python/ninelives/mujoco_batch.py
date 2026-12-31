@@ -87,7 +87,7 @@ class MujocoCars:
             self.batch.step(throttles, active, self.rows, recorder)
             rules.finish_physics_step(self.rows)
             if recorder is not None:
-                recorder.push(active, *rules.control_records())
+                recorder.push(active, *rules.control_records(active))
 
 
 class MujocoBatchedSim:

@@ -292,10 +292,6 @@ public:
             channels_[i] = channel.id;
         }
         write_obstacles(obstacles);
-        // Creates the file now: the folder is then taken, and one that cannot be written
-        // fails before anything flies.
-        sink_.end();
-        check();
     }
 
     // A writer left open would write its footer into the sink as it is destroyed.
@@ -304,6 +300,13 @@ public:
     Run& operator=(const Run&) = delete;
 
     std::uint64_t seed() const { return seed_; }
+
+    // Creates the file, so that the folder is taken and one that cannot be written fails
+    // before anything flies.
+    void create() {
+        sink_.end();
+        check();
+    }
 
     void write(const Record& record, Messages& out) {
         ++step_;
@@ -444,6 +447,8 @@ public:
         thread_.join();
     }
 
+    bool stopped() const { return !thread_.joinable(); }
+
     // Call after `stop`.
     void require_success() const { throw_if_failed(); }
 
@@ -552,12 +557,15 @@ Recorder::Recorder(Options options) : samples_(options.cars), runs_(options.cars
         throw Error("cannot create " + options.directory.string() + ": " + error.message());
     }
     require_no_recordings(options.directory);
+    std::set<std::uint64_t> seeds;
     try {
         for (const auto& [car, seed] : options.runs) {
-            if (car >= runs_.size() || runs_[car]) {
-                throw Error("a recording needs each car once, and only cars of the batch");
+            if (car >= runs_.size() || runs_[car] || !seeds.insert(seed).second) {
+                throw Error(
+                    "a recording needs each car and seed once, and only cars of the batch");
             }
             runs_[car] = std::make_unique<Run>(seed, options.directory, options.obstacles);
+            runs_[car]->create();
         }
         writer_ = std::make_unique<Writer>(options.queue_records, runs_);
     } catch (...) {
@@ -596,7 +604,8 @@ void Recorder::push(std::span<const bool> active, std::span<const float> control
     if (active.size() != cars || control.size() != cars * kControlLength) {
         throw Error("a recorded step needs one flag and one control row per car");
     }
-    if (finished_) {
+    // Also after a `finish` that failed: nothing would empty the queue.
+    if (writer_->stopped()) {
         throw Error("the recording has already finished");
     }
     check_events(events, cars);
@@ -626,7 +635,7 @@ void Recorder::push(std::span<const bool> active, std::span<const float> control
 }
 
 void Recorder::finish(const std::map<std::uint64_t, Metadata>& keep) {
-    if (finished_) {
+    if (writer_->stopped()) {
         throw Error("the recording has already finished");
     }
     writer_->stop();

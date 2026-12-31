@@ -34,6 +34,8 @@ MUST_MATCH = (
     "car_model_hash",
     "mujoco_version",
 )
+# Everything a replay reads from a file's metadata.
+NEEDED = (*MUST_MATCH, "seed", "controller", "stage", "mode", "widened", "git_sha", "result")
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,11 @@ def read_run(path: Path) -> Run:
             ]
     except (McapError, KeyError) as error:
         raise ValueError(f"{path} is not a complete recording: {error!r}") from error
+    missing = [key for key in NEEDED if key not in metadata]
+    if missing:
+        raise ValueError(
+            f"{path} is not a complete recording: its metadata lacks {', '.join(missing)}"
+        )
     return Run(metadata, messages)
 
 
@@ -107,11 +114,11 @@ def replay(path: Path, policy: Path = DEFAULT_POLICY_PATH) -> str | None:
     """Flies the run in `path` again; the first difference, or None. Raises ValueError if
     it cannot be flown as it was."""
     recorded = read_run(path)
-    version = recorded.metadata.get("schema_version")
+    version = recorded.metadata["schema_version"]
     if version != SCHEMA_VERSION:
         raise ValueError(f"{path} has schema {version}; this reads {SCHEMA_VERSION}")
     flown = fly_again(recorded.metadata, policy)
-    changed = [key for key in MUST_MATCH if recorded.metadata.get(key) != flown.metadata[key]]
+    changed = [key for key in MUST_MATCH if recorded.metadata[key] != flown.metadata[key]]
     if changed:
         raise ValueError(f"cannot fly this run as it was: {', '.join(changed)} changed")
     if recorded.metadata["git_sha"] != flown.metadata["git_sha"]:

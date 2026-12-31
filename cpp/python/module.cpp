@@ -119,6 +119,26 @@ void push_step(ninelives::Recorder& recorder, const Table<bool>& active,
     recorder.push(flags, states, step_events);
 }
 
+void add_run_sample(py::module_& module) {
+    using ninelives::GroundContact;
+    using ninelives::RunSample;
+    py::class_<GroundContact>(module, "GroundContact")
+        .def_property_readonly(
+            "part", [](const GroundContact& self) { return static_cast<int>(self.part); })
+        .def_readonly("position_m", &GroundContact::position_m)
+        .def_readonly("force_n", &GroundContact::force_n)
+        .def_readonly("distance_m", &GroundContact::distance_m);
+    py::class_<RunSample>(module, "RunSample")
+        .def_readonly("thrust_n", &RunSample::thrust_n)
+        .def_readonly("thrust_gate", &RunSample::thrust_gate)
+        .def_readonly("wheel_spin_rad_s", &RunSample::wheel_spin_rad_s)
+        .def_property_readonly("contacts", [](const RunSample& self) {
+            return std::vector<GroundContact>(
+                self.contacts.begin(),
+                self.contacts.begin() + static_cast<std::ptrdiff_t>(self.contact_count));
+        });
+}
+
 void add_recorder(py::module_& module) {
     using ninelives::Recorder;
     module.attr("CONTROL_FIELDS") = ninelives::kControlFields;
@@ -148,6 +168,7 @@ PYBIND11_MODULE(ninelives_mujoco, module) {
 
     add_batch(module);
     add_recorder(module);
+    add_run_sample(module);
 
     py::class_<CarState>(module, "CarState")
         .def_readonly("gravity_dir_body", &CarState::gravity_dir_body)
@@ -201,6 +222,14 @@ PYBIND11_MODULE(ninelives_mujoco, module) {
         .def("pose", &Simulator::pose)
         .def("car_state", &Simulator::car_state)
         .def("sensors", &Simulator::sensors)
+        .def(
+            "sample",
+            [](const Simulator& self) {
+                RunSample out;
+                self.sample(out);
+                return out;
+            },
+            "What a recording keeps of the car; the valve command is left zero.")
         .def("qpos", &Simulator::qpos)
         .def("scene_xml", &Simulator::scene_xml)
         .def_property_readonly("time_s", &Simulator::time_s)
