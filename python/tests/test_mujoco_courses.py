@@ -453,5 +453,12 @@ def test_the_course_speed_report_times_every_stage_and_reset(tmp_path):
 def test_an_earlier_build_that_cannot_be_measured_says_why(tmp_path):
     from ninelives.measure_course_speed import on_earlier_build
 
-    with pytest.raises(RuntimeError, match="ninelives"):
+    # Empty modules shadow the installed package. Without the second file, an editable
+    # install would still supply the real measure_mujoco_batch.
+    package = tmp_path / "ninelives"
+    package.mkdir()
+    (package / "__init__.py").touch()
+    (package / "measure_mujoco_batch.py").touch()
+
+    with pytest.raises(RuntimeError, match="has no attribute 'measure_once'"):
         on_earlier_build(str(tmp_path), "ninelives.measure_mujoco_batch.measure_once")

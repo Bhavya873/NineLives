@@ -63,6 +63,9 @@ class Cars:
     car: str = DEFAULT_CAR
 
 
+DEFAULT_CARS = Cars()
+
+
 @dataclass(frozen=True)
 class EvalSpec:
     """One side of the comparison."""
@@ -320,7 +323,7 @@ def build(
     episodes: int = 1000,
     shared_failures: int = 10,
     replace: bool = False,
-    cars: Cars = Cars(),
+    cars: Cars = DEFAULT_CARS,
 ) -> list[int]:
     """Builds the data set in `out`; returns the recorded seeds. On any failure `out` is
     left as it was."""
