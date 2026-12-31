@@ -115,8 +115,6 @@ public:
     // A one-off push, taken at once by the whole car as one rigid body: a change of
     // momentum at the centre of mass and of angular momentum about it (world frame).
     void push(const Vec3& impulse_n_s, const Vec3& angular_n_m_s);
-    // True while a course's solids are fixed in the car's world.
-    bool has_course() const { return on_course_; }
     // The car as the next step moves it: its mass properties and frictions read back from
     // the MuJoCo model, the rest from what the step uses.
     DrawnCar current_car() const;
@@ -133,7 +131,8 @@ public:
     // Everything a recording keeps of the car, except the command it was given. Throws if
     // there are more ground contacts than fit.
     void sample(RunSample& out) const;
-    // The world's fixed geoms. Throws on a shape a recording cannot describe.
+    // The world's fixed geoms: the ground and the course's solids. Throws on a shape a
+    // recording cannot describe.
     std::vector<Obstacle> obstacles() const;
     double time_s() const { return data_->time; }
     float steering_angle_rad() const { return steering_angle_rad_; }

@@ -7,7 +7,7 @@
 With `--simulator mujoco --dr` the episodes draw the same cars with calm wind.
 
 `--car reported` flies the car built from published figures (docs/reported-car.md), on
-MuJoCo only, without `--dr` or `--record`; its files are named `..._reported.*`.
+MuJoCo only, without `--dr`; its files are named `..._reported.*`.
 
 Episodes run in Rust (`ninelives_sim.run_eval`, the same code as the Rust eval runner),
 so the numbers match it exactly; with `--simulator mujoco` the same rules and controllers
@@ -19,7 +19,6 @@ and a `.csv` of the rows; `--out <dir>` writes there instead. Every report also 
 
 On MuJoCo, `--record all|failed|changed|<seeds>` also writes each chosen run as an MCAP
 file (docs/recording.md) in `--record-dir`; "changed" needs `--baseline <report.json>`.
-Randomized runs (`--dr`) are not recorded.
 """
 
 import argparse
@@ -74,19 +73,14 @@ def evaluate(
     `widened=False` runs the Stage A and F draws as they were before scenarios.toml's
     `[widening]`. Every row also has `preset`, `strength` and `spin_axis` (null where a stage
     has none). A `simulator="mujoco"` report also names it, MuJoCo's version and the car
-    model; its randomized episodes have calm wind. `record` (MuJoCo only, not with
-    `randomize`) writes the runs it chooses; the report is the same. A `car` other than
-    the default (`sim_config.CARS`) is named in the report; it flies on MuJoCo only,
-    without `randomize` or `record`."""
+    model; its randomized episodes have calm wind. `record` (MuJoCo only) writes the runs
+    it chooses; the report is the same. A `car` other than the default (`sim_config.CARS`)
+    is named in the report; it flies on MuJoCo only, without `randomize`."""
     if simulator not in SIMULATORS:
         raise ValueError(f"simulator must be one of {SIMULATORS}, not {simulator!r}")
     if record is not None and simulator != "mujoco":
         raise ValueError('only simulator "mujoco" records runs')
-    if record is not None and randomize:
-        raise ValueError(
-            "a recording does not say which car each run drew, so randomized runs are not recorded"
-        )
-    check_car(car, simulator, randomize, record)
+    check_car(car, simulator, randomize)
     if policy_json is None and controller in ("ai", "hybrid"):
         policy_json = policy.read_text()
     config = load_sim_config(
@@ -109,7 +103,7 @@ def evaluate(
         if record is not None:
             seeds = range(first_seed, first_seed + episodes)
             scenarios_toml = json.loads(config)["scenarios_toml"]
-            recording = RunRecording(record, header, scenarios_toml, seeds)
+            recording = RunRecording(record, header, scenarios_toml, seeds, randomize_mode)
         threads = min(performance_cores(), episodes)
         text = run_mujoco_eval(*args, threads=threads, recording=recording, car=car)
     else:
@@ -118,7 +112,7 @@ def evaluate(
     return {**header, "summary": report["summary"], "episodes": report["episodes"]}
 
 
-def check_car(car: str, simulator: str, randomize: bool, record: RecordRequest | None) -> None:
+def check_car(car: str, simulator: str, randomize: bool) -> None:
     """Refuses an unknown car, and what only the default car supports."""
     car_files(car)
     if car == DEFAULT_CAR:
@@ -127,18 +121,29 @@ def check_car(car: str, simulator: str, randomize: bool, record: RecordRequest |
         raise ValueError(f'car {car!r} flies on simulator "mujoco" only')
     if randomize:
         raise ValueError(f"car {car!r}: randomized tank sizes are drawn for the current car")
-    if record is not None:
-        raise ValueError(f"car {car!r}: recordings replay the current car only")
+
+
+def run_name(controller: str, stage: str, mode: str, randomized: bool, car: str) -> str:
+    """What an eval's result files and recordings are named after."""
+    name = f"{controller}_{stage}_{mode}"
+    if randomized:
+        name += "_dr"
+    if car != DEFAULT_CAR:
+        name += f"_{car}"
+    return name
 
 
 def write_report(report: dict[str, Any], results_dir: Path = RESULTS_DIR) -> Path:
     """Writes the report's .json and .csv; returns the .json path."""
     results_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"eval_{report['controller']}_{report['stage']}_{report['mode']}"
-    if report["randomized"]:
-        stem += "_dr"
-    if "car" in report:
-        stem += f"_{report['car']}"
+    name = run_name(
+        report["controller"],
+        report["stage"],
+        report["mode"],
+        report["randomized"],
+        report.get("car", DEFAULT_CAR),
+    )
+    stem = f"eval_{name}"
     json_path = results_dir / f"{stem}.json"
     # Compact: 1000 rows pretty-printed would be several hundred KB.
     json_path.write_text(json.dumps(report, separators=(",", ":")))
@@ -166,7 +171,8 @@ def record_request(args: argparse.Namespace) -> RecordRequest | None:
         return None
     directory = args.record_dir
     if directory is None:
-        directory = load_storage().recordings / f"{args.controller}_{args.stage}_{args.mode}"
+        name = run_name(args.controller, args.stage, args.mode, args.dr, args.car)
+        directory = load_storage().recordings / name
     return RecordRequest(parse_choice(args.record), directory, args.baseline)
 
 

@@ -34,10 +34,12 @@ export interface Row {
 
 export interface Obstacle {
   name: string;
-  shape: 'plane' | 'box';
+  shape: 'plane' | 'box' | 'hull';
   position_m: number[];
   orientation_xyzw: number[];
   half_size_m: number[];
+  /** Hull only: its corners in its own frame, three values each. */
+  points_m?: number[];
 }
 
 export interface RecordedEvent {
@@ -178,14 +180,24 @@ export function parseRun(value: unknown): Run {
   }
   for (const entry of list(run.obstacles, 'obstacles')) {
     const obstacle = fields(entry, 'An obstacle');
-    if (obstacle.shape !== 'plane' && obstacle.shape !== 'box') {
+    if (!['plane', 'box', 'hull'].includes(obstacle.shape as string)) {
       throw new Error(`An obstacle has the unknown shape ${String(obstacle.shape)}`);
     }
+    if (obstacle.shape === 'hull') checkCorners(obstacle.points_m);
     numbers(obstacle.position_m, 3, "An obstacle's position");
     numbers(obstacle.orientation_xyzw, 4, "An obstacle's orientation");
     numbers(obstacle.half_size_m, 3, "An obstacle's size");
   }
   return run as unknown as Run;
+}
+
+/** A hull is a solid, so it has at least four corners, each of three numbers. */
+function checkCorners(value: unknown): void {
+  const values = list(value, "A hull's corners");
+  if (values.length < 12 || values.length % 3 !== 0) {
+    throw new Error("A hull's corners are not four or more points");
+  }
+  numbers(values, values.length, "A hull's corners");
 }
 
 /** GETs a data file; the error names the file and what went wrong. */

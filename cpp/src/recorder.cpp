@@ -233,6 +233,7 @@ enum Topic : std::size_t {
     kControllerTopic,
     kEvents,
     kObstacles,
+    kCourse,
     kTopicCount
 };
 
@@ -254,6 +255,7 @@ const std::array<TopicSchema, kTopicCount>& topics() {
         {"/car/controller", schema_of(*proto::Controller::descriptor())},
         {"/car/events", schema_of(*proto::Event::descriptor())},
         {"/world/obstacles", schema_of(*proto::Obstacles::descriptor())},
+        {"/world/course", schema_of(*proto::Course::descriptor())},
     }};
     return all;
 }
@@ -273,11 +275,10 @@ struct Recorder::Record {
 // One run's open file. Only one thread uses it at a time.
 class Recorder::Run {
 public:
-    Run(std::uint64_t seed, const std::filesystem::path& directory,
-        const std::vector<Obstacle>& obstacles)
-        : seed_(seed),
+    Run(const RecordedRun& run, const std::filesystem::path& directory)
+        : seed_(run.seed),
           sink_(directory /
-                ("seed_" + std::to_string(seed) + std::string(kPartialSuffix))) {
+                ("seed_" + std::to_string(run.seed) + std::string(kPartialSuffix))) {
         mcap::McapWriterOptions options("");
         options.library = "ninelives";
         options.chunkSize = kChunkBytes;
@@ -291,7 +292,7 @@ public:
             writer_.addChannel(channel);
             channels_[i] = channel.id;
         }
-        write_obstacles(obstacles);
+        write_world(run);
     }
 
     // A writer left open would write its footer into the sink as it is destroyed.
@@ -343,18 +344,26 @@ public:
     }
 
 private:
-    void write_obstacles(const std::vector<Obstacle>& obstacles) {
+    void write_world(const RecordedRun& run) {
         proto::Obstacles out;
-        for (const Obstacle& obstacle : obstacles) {
+        for (const Obstacle& obstacle : run.obstacles) {
             proto::Obstacle& entry = *out.add_obstacles();
             entry.set_name(obstacle.name);
             entry.set_shape(static_cast<proto::Shape>(obstacle.shape));
             set_vector(*entry.mutable_position_m(), obstacle.position_m);
             set_quaternion(*entry.mutable_orientation(), obstacle.rotation_xyzw);
             set_vector(*entry.mutable_half_size_m(), obstacle.half_size_m);
+            for (const Vec3& point : obstacle.points_m) {
+                set_vector(*entry.add_points_m(), point);
+            }
         }
         std::string bytes;
         put(kObstacles, out, 0, bytes);
+        if (!run.course_json.empty()) {
+            proto::Course course;
+            course.set_json(run.course_json);
+            put(kCourse, course, 0, bytes);
+        }
     }
 
     void put(Topic topic, const google::protobuf::MessageLite& message, std::uint64_t time_ns,
@@ -559,12 +568,13 @@ Recorder::Recorder(Options options) : samples_(options.cars), runs_(options.cars
     require_no_recordings(options.directory);
     std::set<std::uint64_t> seeds;
     try {
-        for (const auto& [car, seed] : options.runs) {
-            if (car >= runs_.size() || runs_[car] || !seeds.insert(seed).second) {
+        for (const RecordedRun& run : options.runs) {
+            const std::size_t car = run.car;
+            if (car >= runs_.size() || runs_[car] || !seeds.insert(run.seed).second) {
                 throw Error(
                     "a recording needs each car and seed once, and only cars of the batch");
             }
-            runs_[car] = std::make_unique<Run>(seed, options.directory, options.obstacles);
+            runs_[car] = std::make_unique<Run>(run, options.directory);
             runs_[car]->create();
         }
         writer_ = std::make_unique<Writer>(options.queue_records, runs_);

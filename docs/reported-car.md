@@ -11,8 +11,7 @@ python -m ninelives.measure_reported_car         # results/reported_car.json
 
 Its files are `configs/vehicle_reported.toml`, `configs/modes_reported.toml` and
 `assets/car/car_reported.urdf`. It flies on MuJoCo only, without `--dr` (the random tank
-sizes are drawn for the current car) or `--record` (a replay loads the current car). No
-policy has been trained on it.
+sizes are drawn for the current car). No policy has been trained on it.
 
 ## Confidence
 

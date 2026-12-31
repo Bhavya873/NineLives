@@ -11,7 +11,6 @@ import pytest
 
 from ninelives import car_urdf, eval, measure_reported_car
 from ninelives.car_config import load_vehicle
-from ninelives.recording import RecordRequest
 from ninelives.sim_config import CARS, DEFAULT_CAR, REPO_ROOT, car_files, load_sim_config
 
 REPORTED = CARS["reported"]
@@ -130,7 +129,6 @@ def test_an_unknown_car_is_refused():
     [
         ({"simulator": "rapier"}, "mujoco"),
         ({"simulator": "mujoco", "randomize": True}, "tank sizes"),
-        ({"simulator": "mujoco", "record": RecordRequest((0,), REPO_ROOT)}, "recordings"),
     ],
 )
 def test_what_the_reported_car_does_not_support_is_refused(options, message):

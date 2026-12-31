@@ -42,9 +42,9 @@ publishes `runs` last.
 
 The command refuses a Rapier report, recordings outside the root, unfinished (`.partial`)
 recordings, and a recording whose seed, settings, hashes, commit or result differ from the
-report's. Randomized runs and courses with solids are not recorded
-([recording.md](recording.md)), so their batches have no samples: the `samples` file is empty,
-as it is for any batch built without recordings.
+report's. A batch built without recordings has no samples: its `samples` file is empty. The
+tables hold neither a run's drawn values nor its course; they are in its recording
+([recording.md](recording.md)).
 
 A build killed partway can leave a `samples` file without its `runs` file, and building that
 batch again is refused. The space command marks it `unfinished`; delete it with

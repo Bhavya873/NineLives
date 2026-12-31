@@ -18,6 +18,7 @@ pytest.importorskip("mcap_protobuf")
 
 from ninelives import build_run_triage as triage  # noqa: E402
 from ninelives.eval import evaluate  # noqa: E402
+from ninelives.mujoco_batch import car_urdf  # noqa: E402
 from ninelives.recording import RecordRequest  # noqa: E402
 from ninelives.replay_recording import read_run  # noqa: E402
 
@@ -116,6 +117,29 @@ def test_the_index_names_the_car_and_the_evals(built: Path) -> None:
     urdf = (built / index["car"]).read_text()
     assert index["car"] == f"car-{text_hash([urdf])}.urdf"
     assert index["car_model_hash"] == text_hash([urdf])
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        (["--dr", "--keep-mode"], {"randomize": True, "randomize_mode": False, "car": "current"}),
+        (["--car", "reported"], {"randomize": False, "randomize_mode": True, "car": "reported"}),
+    ],
+)
+def test_the_command_flies_and_records_the_cars_asked_for(tmp_path, options, expected) -> None:
+    out = tmp_path / "data"
+    evals = ["--eval", "Off=off", "--eval", "PD=pd", "--shared-failures", "1"]
+
+    triage.main([*evals, "--episodes", "2", "--seed", "28620000", "--out", str(out), *options])
+
+    index = load(out / "index.json")
+    assert index["randomized"] is expected["randomize"]
+    assert index["randomize_mode"] is expected["randomize_mode"]
+    urdf = (out / index["car"]).read_text()
+    assert urdf == car_urdf(expected["car"])
+    assert index["recorded_seeds"]
+    for seed in index["recorded_seeds"]:
+        assert load(out / "runs" / "pd" / f"seed_{seed}.json")["steps"] > 0
 
 
 def test_a_data_set_is_replaced_only_when_asked(built: Path) -> None:

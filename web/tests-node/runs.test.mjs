@@ -206,6 +206,25 @@ test('a file the page cannot read is refused with its reason', () => {
   const third = { id: 'new', label: 'New', controller: 'hybrid' };
   assert.equal(parseIndex({ ...data, evals: [...data.evals, third] }).evals.length, 3);
 });
+test('a course hull is read, and one without corners is refused', () => {
+  const run = json(
+    `public/runs/runs/pd/seed_${parseIndex(json('public/runs/index.json')).recorded_seeds[0]}.json`,
+  );
+  const hull = {
+    name: 'course 0',
+    shape: 'hull',
+    position_m: [0, 0, 0],
+    orientation_xyzw: [0, 0, 0, 1],
+    half_size_m: [0, 0, 0],
+    points_m: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+  };
+  const withHull = (changes) => parseRun({ ...run, obstacles: [{ ...hull, ...changes }] });
+
+  assert.deepEqual(withHull({}).obstacles[0].points_m, hull.points_m);
+  assert.throws(() => withHull({ points_m: undefined }), /corners/);
+  assert.throws(() => withHull({ points_m: hull.points_m.slice(3) }), /four or more/);
+  assert.throws(() => withHull({ shape: 'sphere' }), /unknown shape sphere/);
+});
 
 /** Enough XML for the generated URDF; the browser uses its own DOMParser. */
 function parseXml(source) {

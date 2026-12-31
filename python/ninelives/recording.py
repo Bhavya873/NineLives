@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ninelives.sim_config import DEFAULT_CAR
 from ninelives_sim import text_hash
 
 log = logging.getLogger(__name__)
@@ -21,6 +22,8 @@ SCHEMA_VERSION = "ninelives.recording.v1"
 OUTCOME_CHOICES = ("all", "failed", "changed")
 # What a changed run differs from the baseline's in.
 OUTCOME_FIELDS = ("success", "crash_cause")
+# What a file written before drawn cars were recorded means by leaving these out.
+EARLIER_DEFAULTS = {"randomized": "false", "randomize_mode": "true", "car": DEFAULT_CAR}
 
 
 @dataclass
@@ -57,11 +60,13 @@ def read_baseline(path: Path, header: dict[str, Any], seeds: range) -> dict[int,
         rows = {
             row["seed"]: {key: row[key] for key in OUTCOME_FIELDS} for row in report["episodes"]
         }
-        # A report that names no simulator is a Rapier one.
+        # A report that names no simulator is a Rapier one, and one that names no car
+        # flew the default.
+        unnamed = {"simulator": "rapier", "car": DEFAULT_CAR}
         differing = [
             key
-            for key in ("simulator", "controller", "stage", "mode", "widened")
-            if report.get(key, "rapier" if key == "simulator" else None) != header[key]
+            for key in ("simulator", "controller", "stage", "mode", "widened", "randomized", "car")
+            if report.get(key, unnamed.get(key)) != header.get(key, unnamed.get(key))
         ]
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise ValueError(f"cannot read the baseline report {path}: {error!r}") from error
@@ -83,8 +88,10 @@ class RunRecording:
         header: dict[str, Any],
         scenarios_toml: str,
         seeds: range,
+        randomize_mode: bool,
     ) -> None:
-        """`header` is the eval report's settings; `seeds` are the runs it flies."""
+        """`header` is the eval report's settings; `seeds` are the runs it flies;
+        `randomize_mode` is whether randomized runs draw the mode too."""
         if (request.choice == "changed") != (request.baseline is not None):
             raise ValueError('a baseline report goes with record "changed", and only with it')
         chosen = () if isinstance(request.choice, str) else request.choice
@@ -95,15 +102,24 @@ class RunRecording:
         self.header = header
         self.scenarios_hash = text_hash([scenarios_toml])
         self.seeds = seeds
+        self.randomize_mode = randomize_mode
+        # What each randomized run drew, by seed, as JSON.
+        self.drawn: dict[int, str] = {}
         self.baseline = (
             None if request.baseline is None else read_baseline(request.baseline, header, seeds)
         )
         self.recorder: Any = None
 
-    def open(self, module: Any, batch: Any) -> Any:  # noqa: ANN401 - the C++ module's types
-        """The C++ recorder for `batch`. Every run that might be kept is recorded."""
+    def open(self, module: Any, batch: Any, flights: Any) -> Any:  # noqa: ANN401
+        """The C++ recorder for `batch`, whose cars fly `flights` (a `MujocoEval`) and are
+        placed. Every run that might be kept is recorded."""
         chosen = self.seeds if isinstance(self.request.choice, str) else self.request.choice
-        runs = [(seed - self.seeds.start, seed) for seed in chosen]
+        courses = flights.course_jsons()
+        runs = [
+            (seed - self.seeds.start, seed, courses[seed - self.seeds.start]) for seed in chosen
+        ]
+        if self.header["randomized"]:
+            self.drawn = dict(zip(self.seeds, flights.drawn_values_jsons(), strict=True))
         self.recorder = module.Recorder(batch, self.request.directory, runs)
         return self.recorder
 
@@ -127,7 +143,12 @@ class RunRecording:
         """A run's file metadata: all that is needed to fly it again, and how it ended.
         Nothing that changes from one identical run to the next, such as the time."""
         header = self.header
+        drawn = {"drawn": self.drawn[row["seed"]]} if header["randomized"] else {}
         return {
+            **drawn,
+            "randomized": json.dumps(header["randomized"]),
+            "randomize_mode": json.dumps(self.randomize_mode),
+            "car": header.get("car", DEFAULT_CAR),
             "schema_version": SCHEMA_VERSION,
             "seed": str(row["seed"]),
             "result": json.dumps(row, sort_keys=True),
