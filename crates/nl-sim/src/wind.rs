@@ -145,6 +145,11 @@ impl Wind {
         self.gust_m_s = [0.0; 2];
     }
 
+    /// The mean speed and gusts that are set.
+    pub fn level(&self) -> WindLevelConfig {
+        self.level
+    }
+
     /// Where the wind blows towards, in rad (see `set`).
     pub fn direction_yaw_rad(&self) -> f32 {
         self.direction_yaw_rad

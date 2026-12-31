@@ -37,7 +37,8 @@ inline constexpr std::array<std::pair<std::string_view, std::size_t>, 14> kRowFi
     {"air_used_kg", 1},
     {"tank_idle_s", 1},
     {"contact_count", 1},
-    {"contacts", kMaxBodyContacts * 8},  // position, distance, on the roof, normal
+    // position, distance, on the roof, normal, on a solid
+    {"contacts", kMaxBodyContacts * 9},
 }};
 
 inline constexpr std::size_t kRowLength = [] {
@@ -98,10 +99,11 @@ public:
     std::size_t cars() const { return cars_.size(); }
     std::size_t threads() const { return pool_.blocks(); }
     // Resets one car at `pose` with `air_kg` in its tank, as `drawn` or, without one, as
-    // the configs' car, on flat ground with the solids of `course` if it has any.
+    // the configs' car, on flat ground with the solids of `course` if it has any, in
+    // `wind` (calm without one).
     void place(std::size_t car, const Pose& pose, float air_kg,
                const std::optional<DrawnCar>& drawn = std::nullopt,
-               std::span<const Solid> course = {});
+               std::span<const Solid> course = {}, const WindSetting& wind = {});
     // One physics step of the cars marked in `active`, with `commands` (cars x
     // kCommandLength).
     // Writes `rows` (cars x kRowLength); the others' rows are zero. If a car fails, the

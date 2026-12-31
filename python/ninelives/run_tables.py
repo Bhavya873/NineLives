@@ -49,6 +49,8 @@ def read_report(path: Path) -> dict[str, Any]:
         simulator = report.get("simulator", "rapier")
         if simulator != "mujoco":
             raise ValueError(f"{path} is a {simulator} report; only MuJoCo runs are tabled")
+        if report.get("boost"):
+            raise ValueError(f"{path} held Boost, which the tables do not record")
         report.setdefault("car", DEFAULT_CAR)
         rows = report["episodes"]
         missing = {name for name, _ in HEADER_COLUMNS if name not in report}
@@ -94,6 +96,7 @@ def checked_run(path: Path, report: dict[str, Any], row: dict[str, Any]) -> Run:
         "randomized": json.dumps(report["randomized"]),
         "car": report["car"],
         "policy_hash": report["policy_hash"] or "none",
+        "boost": "false",
         **{
             key: report[key]
             for key in (

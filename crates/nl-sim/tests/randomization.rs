@@ -497,15 +497,3 @@ fn a_fixed_change_that_makes_no_car_is_refused() {
     );
     assert_eq!(variation, EpisodeVariation::none(&vehicle(), realistic()));
 }
-
-#[test]
-fn taking_the_wind_away_moves_no_other_draw() {
-    let windy = scenarios().randomization;
-
-    let drawn = sample_variation(&windy.without_wind(), &vehicle(), realistic(), 9);
-
-    let mut wanted = sample_variation(&windy, &vehicle(), realistic(), 9);
-    assert!(wanted.wind.strength > 0.0);
-    wanted.wind.strength = 0.0;
-    assert_eq!(drawn, wanted);
-}

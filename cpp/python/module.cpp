@@ -44,6 +44,10 @@ void require_shape(const py::array& array, std::initializer_list<py::ssize_t> sh
 // in the world frame, air in kg, wheel spin in rad/s (crates/nl-py/src/mujoco_episodes.rs).
 constexpr py::ssize_t kPlacementLength = 15;
 
+// A car's wind: mean speed, gust size, gust time constant, direction
+// (crates/nl-py/src/mujoco_episodes.rs). Its seed comes in an array of its own.
+constexpr py::ssize_t kWindLength = 4;
+
 // One car's course solids: the car, its boxes (centre, half size, rotation x, y, z, w) and
 // the corners of each convex hull.
 using CarCourse = std::tuple<std::size_t, std::vector<std::array<double, 10>>,
@@ -112,7 +116,9 @@ py::dict car_dict(const ninelives::Batch& batch, std::size_t index) {
 void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
                 const Table<float>& placements, const std::optional<Table<bool>>& drawn,
                 const std::optional<Table<float>>& drawn_cars,
-                const std::vector<CarCourse>& courses) {
+                const std::vector<CarCourse>& courses,
+                const std::optional<Table<float>>& winds,
+                const std::optional<Table<std::uint64_t>>& wind_seeds) {
     const auto cars = static_cast<py::ssize_t>(batch.cars());
     constexpr auto kCarWidth = static_cast<py::ssize_t>(ninelives::kCarLength);
     require_shape(mask, {cars}, "mask");
@@ -123,6 +129,13 @@ void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
     if (drawn) {
         require_shape(*drawn, {cars}, "drawn");
         require_shape(*drawn_cars, {cars, kCarWidth}, "cars");
+    }
+    if (winds.has_value() != wind_seeds.has_value()) {
+        throw ninelives::Error("give both winds and wind_seeds, or neither");
+    }
+    if (winds) {
+        require_shape(*winds, {cars, kWindLength}, "winds");
+        require_shape(*wind_seeds, {cars}, "wind_seeds");
     }
     const std::vector<std::vector<ninelives::Solid>> solids = read_courses(courses, mask);
     for (py::ssize_t car = 0; car < cars; ++car) {
@@ -139,8 +152,13 @@ void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
         if (drawn && drawn->data()[car]) {
             drawn_car = read_car(drawn_cars->data() + car * kCarWidth);
         }
+        ninelives::WindSetting wind;
+        if (winds) {
+            const float* w = winds->data() + car * kWindLength;
+            wind = {{w[0], w[1], w[2]}, w[3], wind_seeds->data()[car]};
+        }
         const auto index = static_cast<std::size_t>(car);
-        batch.place(index, pose, v[13], drawn_car, solids[index]);
+        batch.place(index, pose, v[13], drawn_car, solids[index], wind);
     }
 }
 
@@ -182,10 +200,12 @@ void add_batch(py::module_& module) {
         .def_property_readonly("threads", &Batch::threads)
         .def("place", &place_cars, "mask"_a.noconvert(), "placements"_a.noconvert(),
              "drawn"_a.noconvert() = py::none(), "cars"_a.noconvert() = py::none(),
-             "courses"_a = std::vector<CarCourse>{},
+             "courses"_a = std::vector<CarCourse>{}, "winds"_a.noconvert() = py::none(),
+             "wind_seeds"_a.noconvert() = py::none(),
              "Resets the marked cars at their placements, those marked in `drawn` as their "
              "row of `cars`, the others as the configs' car. `courses` lists the solids of "
-             "the cars that are not on flat ground.")
+             "the cars that are not on flat ground. `winds` and `wind_seeds` are each car's "
+             "wind; without them the air is calm.")
         .def(
             "scene_xml",
             [](const Batch& self, std::size_t index) {

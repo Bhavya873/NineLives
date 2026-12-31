@@ -7,7 +7,7 @@
 
 ## Direction and rule (2026-12-30)
 - **Direction:** MuJoCo will run training, evals and the browser game. Rapier will be removed, last.
-- **Not true yet:** the live game still runs Rapier. `simulator` still defaults to `rapier`. MuJoCo training and evals cover Stages A, B, D and F. `models/policy.json` was trained in Rapier.
+- **Not true yet:** the live game still runs Rapier. `simulator` still defaults to `rapier`. MuJoCo training and evals cover Stages A to F. `models/policy.json` was trained in Rapier.
 - **Rule:** MuJoCo is judged against physics, never tuned to match Rapier. Build nothing new on Rapier. Old results stay, marked with the engine that made them.
 
 ## Context
@@ -44,7 +44,7 @@ Measured on 2026-12-30 on flat ground, realistic mode, from rest, with one-off s
 - **Rolling over.** Rapier applies a tyre's sideways force close to the height of the centre of mass (`roll_influence` 0.1). The C++ simulator takes the same share of the roll moment back, one step late; without it the car rolled over at full lock from 11 m/s. This copy of Rapier predates the rule above and has yet to be judged against physics.
 - **Wheels** have mass and spin in MuJoCo; Rapier's are rays. The springs carry only the chassis, hence the rest height.
 - **Body contacts** use MuJoCo's default friction (1), Rapier's average of 0.5 and 1. The underside chamfer is two boxes in the URDF, a hull in Rapier.
-- **Wind gusts** come from a different random generator, so a seed gives other gusts.
+- **Wind gusts** come from a different random generator, so a seed gives other gusts. The strength, direction and gust settings are the ones Rust drew.
 
 ## Training and eval
 Added 2026-12-30: a C++ batch steps many cars, and the Rust rules judge them from each car's state (`../TECHNICAL.md` §7.1). Observations, rewards, events and episode rules are not written twice. In training and eval the thruster interlock applies and PD gets the landing view and valve state, as on Rapier.
@@ -54,7 +54,7 @@ Added 2026-12-30: a C++ batch steps many cars, and the Rust rules judge them fro
 - **Stage A, seeds 0 to 999, realistic** (`results/mujoco/`): PD 72.9% and the shipped Hybrid 71.9% (with speculative contacts, `../research/hard-hits.md`), against 82.6% and 83.0% on Rapier (`results/widening_2026-11/widened/`). Crashes from hard impacts roughly double (256 against 126 for PD). The extra crashes are real impacts that Rapier's contacts miss (`../EXPERIMENTS.md`, 2026-12-30, "What the Rapier comparison found").
 - **Starting drops** are Rapier's: the same pose and velocity. A car that starts moving does so with its wheels not spinning, unless a driver is in it (Stage F): then they start rolling at its speed.
 - **Courses** (added 2026-12-31): a course's solid pieces become MuJoCo geoms in that car's world alone, boxes as boxes and ramps and other extruded shapes as one convex hull per segment, and kickers, whose surface twists, as two triangular prisms per segment (`crates/nl-sim/src/course_solids.rs`). Corkscrews, half loops and gaps in the floor are refused by name. A car with such a course gets its own model, compiled when the car is placed. A reset costs 0.71 ms per car on a course with a ramp and a box, against 0.05 ms on Stage F, whose course has no solids, and 0.04 ms on flat ground (`results/mujoco_course_speed.json`, 64 cars, Apple M1 Pro).
-- **Course readings:** wheel and body contacts come from MuJoCo and see every solid. Height, terrain probes and the landing view still answer from the Rust `World`; a test compares heights and probes with MuJoCo's rays to 1 mm. The check for a chassis resting on an obstacle (Stage C, not yet flown on MuJoCo) still asks Rapier.
+- **Course readings:** wheel and body contacts come from MuJoCo and see every solid. Height, terrain probes and the landing view still answer from the Rust `World`; a test compares heights and probes with MuJoCo's rays to 1 mm. Whether the body rests on a car row (Stage C) comes from MuJoCo too: each contact says whether it is on a course solid or the ground.
 - **The plate's push** is one change of velocity and spin of the MuJoCo body (Δv = J/m, Δω = I⁻¹L), applied at the start of the physics step after the one that reached the plate.
 - **Driving:** the bot's pedal and steer reach the MuJoCo car. The steering knuckles are held by a soft constraint and settle short of the commanded angle under load: measured at 0.91 of it at 2 m/s and 0.68 at 8 m/s with a steer input of 0.05, and 0.88 at 8 m/s with 0.2.
 - **Stage F, seeds 1,500,000 to 1,500,999, realistic** (`results/mujoco/`): PD lands 25.0% and the shipped Hybrid 37.6%. Out of bounds is the largest crash cause (228 and 129 runs). In the runs traced, the car landed heading far off the line and the bot's turn back was too wide for the ±40 m bounds. Most other failures are neither: the time limit.
@@ -63,8 +63,31 @@ Added 2026-12-30: a C++ batch steps many cars, and the Rust rules judge them fro
 - **Stage D, seeds 1,500,000 to 1,500,999, realistic** (`results/mujoco/`): PD succeeds 93.7% and the shipped Hybrid 93.7%: every episode is the same, because no run tilted past 65° and the Hybrid hands the car to the AI only past 120°. The crashes are 52 out of bounds and 11 hard impacts.
 - **Stage D's cost** (`results/mujoco_stage_d_speed.json`, Apple M1 Pro, 6 threads): 47,520 car control steps per second with 64 cars and 52,725 with 512, against 113,912 and 152,801 on Stage A. Each reset compiles the car's course: 1.39 ms per car, against 0.04 ms on flat ground. Stage A's speed is as before (112,327 and 152,882).
 
+## Stages C and E, Boost, knocks and wind
+Added 2026-12-31. The rules stay in Rust; the C++ car gets what they decide.
+
+- **Hop and Boost** reach the car as part of the throttle command, added to the controller's once. A caller can hold either button per car (`hold_buttons`); the driver bot presses only Hop. `eval --boost` holds Boost for whole episodes, and a recording keeps that in its `boost` metadata. In training nothing holds Boost.
+- **A Chaos knock** is one change of velocity and spin of the MuJoCo body (Δv = J/m, Δω = I⁻¹L), applied on the knock's own step.
+- **Wind** is set on every placement: the drawn level and direction, and the episode's seed for the gusts. An episode without wind is calm, and calm results are what they were before wind was added.
+- **Hard hits:** Stage C drives at 5 to 25 m/s, inside the speeds [hard hits](../research/hard-hits.md) trusts for boxes. It never threw the car at a row of parked cars, and it does not cover wind, spin or thrust at the hit. The limits are unchanged.
+
+### All six stages
+Seeds 1,500,000 to 1,500,999, plain cars, calm, at commit `30e4561` (`results/mujoco/all_stages/`):
+
+| Stage | PD | Shipped Hybrid | Most crashes (PD, Hybrid) |
+|---|---|---|---|
+| A, drops | 75.9% | 75.1% | hard impact 234, 239 |
+| B, side tip-overs | 100% | 100% | none |
+| C, hop (Realistic) | 100% | 100% | none |
+| C, hop (Arcade) | 100% | 100% | none |
+| D, courses | 93.7% | 93.7% | out of bounds 52, 52 |
+| E, knocks | 84.7% | 84.3% | hard impact 98, 100 |
+| F, flip plate | 25.0% | 37.6% | out of bounds 228, 129 |
+
+The Hybrid is below PD on A and E, above it on F and the same elsewhere. The policy was trained in Rapier. **Realistic Stage C has no parked cars:** none of its 1,000 episodes draws a row, because the hop it predicts cannot clear one; 475 of 1,000 Arcade episodes do. The draw is a shared rule, the same on Rapier, and was not changed here. So the Realistic row measures a hop on an empty track.
+
 ## Not built
-Hop, Boost, Chaos, wind in the batch, stages C and E, ramps and bumps in Stage D's generated courses, corkscrews, half loops and floor gaps on any course, residual control, Hybrid training and play moments. The single-car `Simulator` still has no interlock, events or observations, and PD flying it (`mujoco_drop`) uses its plain allocation.
+Ramps and bumps in Stage D's generated courses, corkscrews, half loops and floor gaps on any course, residual control, Hybrid training and play moments. The single-car `Simulator` still has no interlock, events or observations, and PD flying it (`mujoco_drop`) uses its plain allocation.
 
 ## Consequences
 - Easier: training at scale can build on the C++ core.

@@ -26,7 +26,7 @@ from ninelives_sim import (
 
 ninelives_mujoco = pytest.importorskip("ninelives_mujoco")
 
-from ninelives.mujoco_batch import MujocoCars  # noqa: E402
+from ninelives.mujoco_batch import MujocoBatchedSim, MujocoCars  # noqa: E402
 
 CARS = 16
 
@@ -106,7 +106,9 @@ def fly(
     threads: int, steps: int = 400, randomize: bool = False, stage: str = "A"
 ) -> list[np.ndarray]:
     """Every output of `steps` control steps with seeded random actions, resets included."""
-    config = load_sim_config(stage=stage, randomize=randomize)
+    # Only Arcade draws Stage C's car rows.
+    mode = "arcade" if stage == "C" else "realistic"
+    config = load_sim_config(mode, stage, randomize=randomize)
     sim = batched_sim("mujoco", CARS, config, 7, threads=threads)
     actions = np.random.default_rng(1).uniform(-1.5, 0.5, (steps, CARS, 10)).astype(np.float32)
     outputs = [sim.reset()]
@@ -121,9 +123,11 @@ def fly(
 
 
 @pytest.mark.parametrize("randomize", [False, True])
-@pytest.mark.parametrize("stage", ["A", "F"])
+@pytest.mark.parametrize("stage", ["A", "C", "E", "F"])
 def test_the_same_seed_gives_the_same_result_on_1_and_8_threads(stage, randomize):
-    one, eight = (fly(threads, randomize=randomize, stage=stage) for threads in (1, 8))
+    # Stage C's episodes are long: more steps for some to end and start again.
+    steps = 1200 if stage == "C" else 400
+    one, eight = (fly(threads, steps, randomize=randomize, stage=stage) for threads in (1, 8))
 
     for expected, actual in zip(one, eight, strict=True):
         np.testing.assert_array_equal(actual, expected)
@@ -152,7 +156,7 @@ def test_a_drop_on_mujoco_reports_how_it_moved_just_before_its_first_contact():
         return row[ends[name] - widths[name] : ends[name]]
 
     def touches(row: np.ndarray) -> bool:
-        contacts = field(row, "contacts").reshape(-1, 8)[: int(field(row, "contact_count")[0])]
+        contacts = field(row, "contacts").reshape(-1, 9)[: int(field(row, "contact_count")[0])]
         # The rules count a body point as touching within 5 mm (contacts.rs).
         return bool(field(row, "wheel_contact").any() or (contacts[:, 3] <= 0.005).any())
 
@@ -205,6 +209,42 @@ def test_a_short_ppo_run_on_mujoco_writes_a_checkpoint_scored_in_mujoco(tmp_path
     assert saved["steps"] == state.steps
 
 
+def test_a_short_run_with_all_six_stages_flies_each_and_writes_a_checkpoint(tmp_path, monkeypatch):
+    flown = set()
+    real = MujocoBatchedSim.step
+
+    def step(self: MujocoBatchedSim, actions: np.ndarray) -> tuple:
+        result = real(self, actions)
+        flown.update(json.loads(row)["stage"] for row in result[4]["episode"] if row)
+        return result
+
+    monkeypatch.setattr(MujocoBatchedSim, "step", step)
+    # Every stage from the start, with random cars and wind, and enough steps for the
+    # longest episodes (45 s) to end.
+    base = yaml.safe_load((CONFIGS_DIR / "train" / "base.yaml").read_text())
+    curriculum = {
+        **base["curriculum"],
+        "start_at_hardest": True,
+        "stage_weights": dict.fromkeys("ABCDEF", 1.0),
+    }
+    config = small_config(
+        tmp_path,
+        simulator="mujoco",
+        stages=["A", "B", "C", "D", "E", "F"],
+        randomize=True,
+        curriculum=curriculum,
+        total_steps=49152,
+        ppo={**base["ppo"], "n_envs": 16, "n_steps": 512, "batch_size": 512, "n_epochs": 1},
+        checkpoint={**base["checkpoint"], "every_steps": 49152, "eval_episodes": 2},
+    )
+
+    state = train(["--config", str(config), "--run-id", "run", "--runs-dir", str(tmp_path)])
+
+    assert state.steps >= 49152
+    assert (tmp_path / "run" / "best" / "model.zip").is_file()
+    assert flown == {"A", "B", "C", "D", "E", "F"}
+
+
 def test_a_tracked_mujoco_run_stores_eval_reports_from_mujoco(tmp_path):
     mlflow = pytest.importorskip("mlflow")
     config = small_config(tmp_path, simulator="mujoco", total_steps=1024)
@@ -219,28 +259,22 @@ def test_a_tracked_mujoco_run_stores_eval_reports_from_mujoco(tmp_path):
     assert json.loads(Path(report).read_text())["simulator"] == "mujoco"
 
 
-@pytest.mark.parametrize(
-    ("changes", "message"),
-    [
-        ({"stages": ["A", "C"]}, "stage other than A, B, D and F"),
-        ({"simulator": "bullet"}, "simulator must be"),
-    ],
-)
-def test_a_config_mujoco_cannot_train_is_refused(tmp_path, changes, message):
-    path = small_config(tmp_path, **{"simulator": "mujoco", **changes})
+def test_an_unknown_simulator_is_refused(tmp_path):
+    path = small_config(tmp_path, simulator="bullet")
 
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError, match="simulator must be"):
         load_train_config(path)
 
 
 def test_what_mujoco_lacks_is_refused_by_the_sim_too():
-    with pytest.raises(ValueError, match="stages A, B, D and F"):
-        batched_sim("mujoco", 1, load_sim_config(stage="C"), 0)
     env = NineLivesVecEnv(1, simulator="mujoco")
-    with pytest.raises(ValueError, match="stages A, B, D and F"):
-        env.set_stage_and_level("C", 0)
     with pytest.raises(ValueError, match="play moments"):
         env.sim.set_play_moments("", 0.5)
+
+
+def test_only_mujoco_holds_boost():
+    with pytest.raises(ValueError, match="holds Boost"):
+        evaluate("pd", "A", "realistic", 1, 0, boost=True)
 
 
 def drawn_cars(config: str, seeds: int = CARS) -> tuple[list[dict], np.ndarray, np.ndarray]:
@@ -248,7 +282,7 @@ def drawn_cars(config: str, seeds: int = CARS) -> tuple[list[dict], np.ndarray, 
     the rows the Rust rules drew and which of them are not the plain car."""
     flights = MujocoEval("off", config, seeds, 0)
     cars = MujocoCars(seeds, config, threads=2)
-    _, _, drawn, rows, _ = flights.placements()
+    _, _, drawn, rows, *_ = flights.placements()
     cars.place(flights)
     return [cars.batch.car(index) for index in range(seeds)], drawn, rows
 
@@ -367,7 +401,7 @@ def test_a_car_row_the_simulator_cannot_build_is_refused_by_car():
     config = load_sim_config(randomize=True)
     flights = MujocoEval("off", config, 2, 0)
     cars = MujocoCars(2, config, threads=1)
-    mask, placements, drawn, rows, _ = flights.placements()
+    mask, placements, drawn, rows, *_ = flights.placements()
     rows[1, 0] = 1.0  # mass_kg: less than the wheels and hubs
 
     with pytest.raises(ValueError, match="car 1: drawn car"):

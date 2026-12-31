@@ -18,12 +18,12 @@ python -m ninelives.training_setup diff  configs/train/base.yaml configs/train/e
 python -m ninelives.train --config configs/train/example.yaml --run-id <name>
 ```
 
-A setup with `parts` always trains on MuJoCo (`cpp/`, so it needs the C++ module, see `CONTRIBUTING.md`), with the stages MuJoCo has. It may hold two keys:
+A setup with `parts` always trains on MuJoCo (`cpp/`, so it needs the C++ module, see `CONTRIBUTING.md`), so it may list any of the stages. It may hold two keys:
 
 - `parts`: for each part, the preset to take. `current` changes nothing and every part has it.
 - `set`: single values, by name.
 
-A later value wins: `configs/train/base.yaml` (training) and `configs/*.toml` (the simulator), then the preset, then `set`, then `--set` on the command line. `parts: {}` is base on MuJoCo: stages A, B and D, in that order.
+A later value wins: `configs/train/base.yaml` (training) and `configs/*.toml` (the simulator), then the preset, then `set`, then `--set` on the command line. `parts: {}` is base on MuJoCo.
 
 A file without `parts` names every value itself and trains as it always did.
 
@@ -38,10 +38,10 @@ A file without `parts` names every value itself and trains as it always did.
 | the random tyre grip | `tyres.randomization.tyre_grip_factor`, `tyres.randomization.vary.tyre_grip` | |
 | sensor noise | `sensors.randomization.noise.<key>`, `sensors.randomization.vary.sensor_noise` | |
 | random cars | `random_car.randomize`, `random_car.randomize_share`, `random_car.randomization.<key>` | `random_car: none`, `half` |
-| wind | nothing yet: MuJoCo has no wind | |
+| wind | `wind.randomization.wind_strength`, `wind.wind.storm.<key>` | |
 | the flight stage's plate | `obstacles.stage_f.<key>`, `obstacles.widening.stage_f.<key>` | |
 | the stages and their order | `stages.list`, `stages.weights.<stage>` | `stages: flight` |
-| start states, success rules, the driver bot | `stages.stage_a.<key>`, `.stage_b`, `.stage_d`, `.stage_f`, `.episode`, `.widening`, `.driver_bot` | |
+| start states, success rules, the driver bot | `stages.stage_a.<key>`, `.stage_b`, `.stage_c`, `.stage_d`, `.stage_e`, `.stage_f`, `.episode`, `.widening`, `.driver_bot` | |
 | the curriculum | `stages.curriculum.<key>`, `stages.curriculum_a.<key>` | |
 | PD and the nozzle allocation | `controller.pd.<key>`, `controller.allocation.<key>` | `controller: legacy_allocation` |
 | what the policy sees | `observation.clip_obs` | |
@@ -51,7 +51,7 @@ A file without `parts` names every value itself and trains as it always did.
 
 A key is the value's place in its file, so `show` lists every name there is.
 
-Some values are shown but cannot be set, and the refusal says why: the car's shape, mass and nozzle places (they are in the URDF, which training does not rebuild), `pieces.json` and `approach.toml` (compiled into the simulator), and what MuJoCo does not have (wind, stages C and E, residual control, the Hybrid controller, play moments).
+Some values are shown but cannot be set, and the refusal says why: the car's shape, mass and nozzle places (they are in the URDF, which training does not rebuild), `pieces.json` and `approach.toml` (compiled into the simulator), what no training driver presses (Boost), the wind levels training does not draw from (`wind.off`, `wind.breeze`) and what MuJoCo does not have (residual control, the Hybrid controller, play moments).
 
 ## Examples
 

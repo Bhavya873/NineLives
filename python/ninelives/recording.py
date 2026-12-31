@@ -23,7 +23,12 @@ OUTCOME_CHOICES = ("all", "failed", "changed")
 # What a changed run differs from the baseline's in.
 OUTCOME_FIELDS = ("success", "crash_cause")
 # What a file written before drawn cars were recorded means by leaving these out.
-EARLIER_DEFAULTS = {"randomized": "false", "randomize_mode": "true", "car": DEFAULT_CAR}
+EARLIER_DEFAULTS = {
+    "randomized": "false",
+    "randomize_mode": "true",
+    "car": DEFAULT_CAR,
+    "boost": "false",
+}
 
 
 @dataclass
@@ -62,10 +67,19 @@ def read_baseline(path: Path, header: dict[str, Any], seeds: range) -> dict[int,
         }
         # A report that names no simulator is a Rapier one, and one that names no car
         # flew the default.
-        unnamed = {"simulator": "rapier", "car": DEFAULT_CAR}
+        unnamed = {"simulator": "rapier", "car": DEFAULT_CAR, "boost": False}
         differing = [
             key
-            for key in ("simulator", "controller", "stage", "mode", "widened", "randomized", "car")
+            for key in (
+                "simulator",
+                "controller",
+                "stage",
+                "mode",
+                "widened",
+                "randomized",
+                "car",
+                "boost",
+            )
             if report.get(key, unnamed.get(key)) != header.get(key, unnamed.get(key))
         ]
     except (OSError, ValueError, KeyError, TypeError) as error:
@@ -149,6 +163,7 @@ class RunRecording:
             "randomized": json.dumps(header["randomized"]),
             "randomize_mode": json.dumps(self.randomize_mode),
             "car": header.get("car", DEFAULT_CAR),
+            "boost": json.dumps(header.get("boost", False)),
             "schema_version": SCHEMA_VERSION,
             "seed": str(row["seed"]),
             "result": json.dumps(row, sort_keys=True),
