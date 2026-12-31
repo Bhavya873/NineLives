@@ -1,0 +1,1094 @@
+{
+ "physics_hash": "5cf7862fd0ccf2b2",
+ "controller_config_hash": "727118f1fa27ec3d",
+ "policy_hash": "5c325d425e7b3f90",
+ "git_sha": "f6d9648a72315650122f45769e10845da8188284",
+ "simulator": "mujoco",
+ "mujoco_version": "4.2.0",
+ "car_model_hash": "e38014866e6cee30",
+ "stage": "F",
+ "mode": "realistic",
+ "study": {
+  "stage": "F",
+  "mode": "realistic",
+  "first_seed": 28900000,
+  "plot_starts": 20,
+  "plot_tries": 1000,
+  "compare_starts": 100,
+  "keep_margin": 0.2
+ },
+ "search": {
+  "method": "smooth",
+  "guesses": [
+   "pd",
+   "ai",
+   "none"
+  ],
+  "tries_per_start": 990,
+  "population": 33,
+  "nozzle_groups": [
+   [
+    "L_FL"
+   ],
+   [
+    "L_FR"
+   ],
+   [
+    "L_RL"
+   ],
+   [
+    "L_RR"
+   ],
+   [
+    "S_FL"
+   ],
+   [
+    "S_RL"
+   ],
+   [
+    "S_FR"
+   ],
+   [
+    "S_RR"
+   ],
+   [
+    "B_L",
+    "B_R"
+   ]
+  ],
+  "smooth_points": 8,
+  "smooth_sigma_first": 0.02,
+  "smooth_sigma_last": 0.005,
+  "cma_step_s": 0.1,
+  "cma_sigma": 0.03,
+  "random_seed": 1,
+  "window_s": {
+   "A": 6.0,
+   "B": 4.0,
+   "C": 6.0,
+   "D": 6.0,
+   "E": 6.0,
+   "F": 4.0
+  }
+ },
+ "tries_cap": 990,
+ "keep_margin": 0.2,
+ "keep": "cma",
+ "searches": {
+  "smooth": {
+   "landed": 41,
+   "tries": 72666,
+   "replay_failures": 0,
+   "starts": [
+    {
+     "seed": 28900053,
+     "tries": 891,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900055,
+     "tries": 297,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900058,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900064,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900065,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900069,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900070,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900071,
+     "tries": 495,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900075,
+     "tries": 99,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900076,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900077,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900078,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900083,
+     "tries": 594,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900085,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900087,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900089,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900092,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900093,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900095,
+     "tries": 198,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900096,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900098,
+     "tries": 198,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900099,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900100,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900101,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900102,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900103,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900105,
+     "tries": 792,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900106,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900108,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900109,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900112,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900116,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900117,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900118,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900119,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900121,
+     "tries": 297,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900123,
+     "tries": 792,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900125,
+     "tries": 198,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900127,
+     "tries": 594,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900128,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900129,
+     "tries": 297,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900131,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900134,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900145,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900149,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900151,
+     "tries": 198,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900152,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900153,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900155,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900156,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900160,
+     "tries": 297,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900163,
+     "tries": 297,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900166,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900168,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900169,
+     "tries": 495,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900177,
+     "tries": 198,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900179,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900180,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900183,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900186,
+     "tries": 297,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900191,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900193,
+     "tries": 198,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900194,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900195,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900198,
+     "tries": 297,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900200,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900202,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900203,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900205,
+     "tries": 693,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900206,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900209,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900211,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900212,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900217,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900221,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900224,
+     "tries": 396,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900225,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900226,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900227,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900228,
+     "tries": 693,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900234,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900235,
+     "tries": 495,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900236,
+     "tries": 792,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900237,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900238,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900240,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900242,
+     "tries": 99,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900244,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900245,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900246,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900247,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900251,
+     "tries": 495,
+     "guess": "none"
+    },
+    {
+     "seed": 28900253,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900254,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900258,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900259,
+     "tries": 297,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900261,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900262,
+     "tries": 990,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900265,
+     "tries": 297,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900266,
+     "tries": 990,
+     "guess": null
+    }
+   ]
+  },
+  "cma": {
+   "landed": 37,
+   "tries": 75141,
+   "replay_failures": 0,
+   "starts": [
+    {
+     "seed": 28900053,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900055,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900058,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900064,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900065,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900069,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900070,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900071,
+     "tries": 990,
+     "guess": "none"
+    },
+    {
+     "seed": 28900075,
+     "tries": 99,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900076,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900077,
+     "tries": 198,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900078,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900083,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900085,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900087,
+     "tries": 495,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900089,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900092,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900093,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900095,
+     "tries": 198,
+     "guess": "none"
+    },
+    {
+     "seed": 28900096,
+     "tries": 99,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900098,
+     "tries": 99,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900099,
+     "tries": 792,
+     "guess": "none"
+    },
+    {
+     "seed": 28900100,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900101,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900102,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900103,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900105,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900106,
+     "tries": 891,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900108,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900109,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900112,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900116,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900117,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900118,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900119,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900121,
+     "tries": 594,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900123,
+     "tries": 990,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900125,
+     "tries": 297,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900127,
+     "tries": 396,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900128,
+     "tries": 495,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900129,
+     "tries": 99,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900131,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900134,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900145,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900149,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900151,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900152,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900153,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900155,
+     "tries": 198,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900156,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900160,
+     "tries": 396,
+     "guess": "none"
+    },
+    {
+     "seed": 28900163,
+     "tries": 99,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900166,
+     "tries": 693,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900168,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900169,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900177,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900179,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900180,
+     "tries": 99,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900183,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900186,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900191,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900193,
+     "tries": 99,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900194,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900195,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900198,
+     "tries": 693,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900200,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900202,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900203,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900205,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900206,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900209,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900211,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900212,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900217,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900221,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900224,
+     "tries": 495,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900225,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900226,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900227,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900228,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900234,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900235,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900236,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900237,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900238,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900240,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900242,
+     "tries": 99,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900244,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900245,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900246,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900247,
+     "tries": 99,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900251,
+     "tries": 990,
+     "guess": "none"
+    },
+    {
+     "seed": 28900253,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900254,
+     "tries": 594,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900258,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900259,
+     "tries": 396,
+     "guess": "ai"
+    },
+    {
+     "seed": 28900261,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900262,
+     "tries": 990,
+     "guess": null
+    },
+    {
+     "seed": 28900265,
+     "tries": 297,
+     "guess": "pd"
+    },
+    {
+     "seed": 28900266,
+     "tries": 990,
+     "guess": null
+    }
+   ]
+  }
+ },
+ "seconds": 1825
+}
