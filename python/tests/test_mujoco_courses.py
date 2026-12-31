@@ -364,9 +364,7 @@ def test_stage_d_training_is_the_same_on_1_and_8_threads():
 def test_a_seed_gives_the_same_stage_d_course_every_time():
     config = load_sim_config(stage="D")
 
-    first, again, other = (
-        MujocoEval("off", config, 8, seed).placements()[4] for seed in (7, 7, 8)
-    )
+    first, again, other = (MujocoEval("off", config, 8, seed).placements()[4] for seed in (7, 7, 8))
 
     assert first == again
     assert first != other

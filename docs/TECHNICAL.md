@@ -387,7 +387,7 @@ bytes) in the same drops on a course with solids (the test prints both). A car w
 contacts or constraints, or whose simulation diverges, raises an error naming it, which stops the
 run. A MuJoCo stack overflow instead ends the process.
 
-Supported: stages A, B and F, domain randomization with calm wind (§7.5), the policy, PD or Hybrid
+Supported: stages A, B, D and F, domain randomization with calm wind (§7.5), the policy, PD or Hybrid
 in eval, and the policy alone in training. Everything else is refused with a message.
 
 With randomization, Rust draws the car and hands it to C++ with the car's placement, one row per
@@ -404,8 +404,10 @@ when it is placed. For a course with solid pieces the car's model is compiled ag
 every other car copies the one compiled at the start. Each physics step takes one command row per car
 (`COMMAND_FIELDS`: the ten throttles, pedal, steer, and a push from a flip plate as an impulse and
 an angular impulse). Unsupported pieces are refused by name, and runs on a course with solids
-cannot be recorded. What a reset costs and Stage F's speed are in
-`results/mujoco_course_speed.json` (`python -m ninelives.measure_course_speed`).
+cannot be recorded. Stage D's generated courses leave out the pieces whose hits cannot be trusted
+([research/hard-hits.md](research/hard-hits.md#course-pieces)). What a reset costs and the speeds
+of Stages A, D and F are in `results/mujoco_stage_d_speed.json`
+(`python -m ninelives.measure_course_speed`).
 
 Speeds are in `results/mujoco_batch_speed.json` (`python -m ninelives.measure_mujoco_batch`).
 

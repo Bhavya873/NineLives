@@ -137,6 +137,34 @@ Chosen settings, run at 5, 10, 15, 18, 20, 25, 30, 35, 36, 38, 40, 45, 50, 60, 7
 | `edge` | level, yawed ±15°, rolled 20° | all, 5 to 100 | |
 | `lip` | level, nose up 15°, nose down 15° | all, 5 to 100 | |
 
+## Course pieces
+
+Which pieces of `configs/pieces.json` may Stage D draw in MuJoCo? Each was built at the hardest end of its ranges and thrown at with the shipped settings, at 5, 10, 15, 18, 20, 25, 30 and 35 m/s (Stage D's driver aims for at most 30). The rule, set before the first run (`cpp/hard_hits/hits.hpp`): a piece is in only if all 5 start positions pass at every speed and attitude. Every hit is in `results/hard_hits.json` under `course_pieces`.
+
+| Piece | Shape thrown at | Attitudes | Passed | In Stage D |
+|---|---|---|---:|---|
+| `kicker` | 3.5 m wide, to 8°, 15 m long | as `kicker` | 24 of 24 | yes |
+| `halfpipe` | Right wall, radius 5 m, 25 m long | as `kicker` | 24 of 24 | yes |
+| `ramp` | 15 m long to 8° | as the slopes | 21 of 24 | **no** |
+| `ramp_gap` | The pit's exit slope (18°), from the pit floor | as the slopes | 24 of 24 | **no**: it starts with the ramp above |
+| `corkscrew` | 3.5 m wide, to 8° with 10° of bank | as `kicker` | 21 of 24 | **no** |
+| `bumps` | Five, 0.4 m high and 10 m long | as the slopes | 0 of 24 | **no** |
+| `flip_plate`, `kick_plate` | No solids | | | yes |
+
+The hits that ruled a piece out. Every failure broke "not thrown back", and most also "not flung up"; none passed through or gained energy. The limit is the arrival speed plus 0.08 m/s; the worst of the 5 starts is shown.
+
+| Piece | Attitude, speed (m/s) | Limit (m/s) | Thrown back (m/s) | Flung up (m/s) |
+|---|---|---:|---:|---:|
+| `ramp` | nose down 10°, 30 | 4.3 | 6.5 | 7.0 |
+| `ramp` | nose down 10°, 35 | 5.0 | 8.4 | 8.8 |
+| `ramp` | rolled 10°, 35 | 5.0 | 6.6 | 7.1 |
+| `corkscrew` | fully on, 25 | 5.3 | 5.5 | 5.6 |
+| `corkscrew` | fully on, 30 | 6.3 | 7.0 | 7.1 |
+| `corkscrew` | fully on, 35 | 7.3 | 7.6 | 7.7 |
+| `bumps` | level, 5 (the other 23 hits fail too) | 0.5 | 0.6 | passes |
+
+**These rules are strict on gentle shapes.** The arrival speed into a shallow surface is small, so the allowance is small, and a car on springs can bounce by more than that without anything being wrong: level over a bump at 5 m/s it leaves at 0.6 m/s. As above, a failed hit is untrusted, not proven wrong. No measurement here tells a suspension's bounce from a fault in the contacts, so the pieces stay out. The 18° `ramp_18` in the table above has a larger allowance, because the car arrives into a steeper surface.
+
 ## Not covered
 
 - A car that arrives spinning, thrusting, or in wind.

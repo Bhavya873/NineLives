@@ -7,7 +7,7 @@
 
 ## Direction and rule (2026-12-30)
 - **Direction:** MuJoCo will run training, evals and the browser game. Rapier will be removed, last.
-- **Not true yet:** the live game still runs Rapier. `simulator` still defaults to `rapier`. MuJoCo training and evals cover Stages A, B and F. `models/policy.json` was trained in Rapier.
+- **Not true yet:** the live game still runs Rapier. `simulator` still defaults to `rapier`. MuJoCo training and evals cover Stages A, B, D and F. `models/policy.json` was trained in Rapier.
 - **Rule:** MuJoCo is judged against physics, never tuned to match Rapier. Build nothing new on Rapier. Old results stay, marked with the engine that made them.
 
 ## Context
@@ -53,14 +53,18 @@ Added 2026-12-30: a C++ batch steps many cars, and the Rust rules judge them fro
 - **Cost:** every physics step crosses Python twice, and the Rust `World` still holds Rapier for its ground queries. Removing Rapier must replace those.
 - **Stage A, seeds 0 to 999, realistic** (`results/mujoco/`): PD 72.9% and the shipped Hybrid 71.9% (with speculative contacts, `../research/hard-hits.md`), against 82.6% and 83.0% on Rapier (`results/widening_2026-11/widened/`). Crashes from hard impacts roughly double (256 against 126 for PD). The extra crashes are real impacts that Rapier's contacts miss (`../EXPERIMENTS.md`, 2026-12-30, "What the Rapier comparison found").
 - **Starting drops** are Rapier's: the same pose and velocity. A car that starts moving does so with its wheels not spinning, unless a driver is in it (Stage F): then they start rolling at its speed.
-- **Courses** (added 2026-12-31): a course's solid pieces become MuJoCo geoms in that car's world alone, boxes as boxes and ramps and other extruded shapes as one convex hull per segment (`crates/nl-sim/src/course_solids.rs`). Kickers, corkscrews, half loops and gaps in the floor are refused by name. A car with such a course gets its own model, compiled when the car is placed. A reset costs 0.71 ms per car on a course with a ramp and a box, against 0.05 ms on Stage F, whose course has no solids, and 0.04 ms on flat ground (`results/mujoco_course_speed.json`, 64 cars, Apple M1 Pro).
+- **Courses** (added 2026-12-31): a course's solid pieces become MuJoCo geoms in that car's world alone, boxes as boxes and ramps and other extruded shapes as one convex hull per segment, and kickers, whose surface twists, as two triangular prisms per segment (`crates/nl-sim/src/course_solids.rs`). Corkscrews, half loops and gaps in the floor are refused by name. A car with such a course gets its own model, compiled when the car is placed. A reset costs 0.71 ms per car on a course with a ramp and a box, against 0.05 ms on Stage F, whose course has no solids, and 0.04 ms on flat ground (`results/mujoco_course_speed.json`, 64 cars, Apple M1 Pro).
 - **Course readings:** wheel and body contacts come from MuJoCo and see every solid. Height, terrain probes and the landing view still answer from the Rust `World`; a test compares heights and probes with MuJoCo's rays to 1 mm. The check for a chassis resting on an obstacle (Stage C, not yet flown on MuJoCo) still asks Rapier.
 - **The plate's push** is one change of velocity and spin of the MuJoCo body (Δv = J/m, Δω = I⁻¹L), applied at the start of the physics step after the one that reached the plate.
 - **Driving:** the bot's pedal and steer reach the MuJoCo car. The steering knuckles are held by a soft constraint and settle short of the commanded angle under load: measured at 0.91 of it at 2 m/s and 0.68 at 8 m/s with a steer input of 0.05, and 0.88 at 8 m/s with 0.2.
 - **Stage F, seeds 1,500,000 to 1,500,999, realistic** (`results/mujoco/`): PD lands 25.0% and the shipped Hybrid 37.6%. Out of bounds is the largest crash cause (228 and 129 runs). In the runs traced, the car landed heading far off the line and the bot's turn back was too wide for the ±40 m bounds. Most other failures are neither: the time limit.
 
+- **Stage D pieces** (added 2026-12-31): a generated course draws only `kicker`, `halfpipe`, `flip_plate` and `kick_plate` (both plates push through the same command). A piece is in only if its hits pass every rule of [hard hits](../research/hard-hits.md#course-pieces) from all 5 starts at every speed from 5 to 35 m/s. Left out, with weight 0 in MuJoCo only: `ramp`, `ramp_gap` (it starts with that ramp), `corkscrew` and `bumps`. A course written by hand may still have ramps and bumps. So Stage D in MuJoCo is not Rapier's Stage D, and their scores do not compare.
+- **Stage D, seeds 1,500,000 to 1,500,999, realistic** (`results/mujoco/`): PD succeeds 93.7% and the shipped Hybrid 93.7%: every episode is the same, because no run tilted past 65° and the Hybrid hands the car to the AI only past 120°. The crashes are 52 out of bounds and 11 hard impacts.
+- **Stage D's cost** (`results/mujoco_stage_d_speed.json`, Apple M1 Pro, 8 threads): 47,520 car control steps per second with 64 cars and 52,725 with 512, against 113,912 and 152,801 on Stage A. Each reset compiles the car's course: 1.39 ms per car, against 0.04 ms on flat ground. Stage A's speed is as before (112,327 and 152,882).
+
 ## Not built
-Hop, Boost, Chaos, wind in the batch, stages C to E, kickers, corkscrews, half loops and floor gaps, residual control, Hybrid training and play moments. The single-car `Simulator` still has no interlock, events or observations, and PD flying it (`mujoco_drop`) uses its plain allocation.
+Hop, Boost, Chaos, wind in the batch, stages C and E, ramps and bumps in Stage D's generated courses, corkscrews, half loops and floor gaps on any course, residual control, Hybrid training and play moments. The single-car `Simulator` still has no interlock, events or observations, and PD flying it (`mujoco_drop`) uses its plain allocation.
 
 ## Consequences
 - Easier: training at scale can build on the C++ core.
