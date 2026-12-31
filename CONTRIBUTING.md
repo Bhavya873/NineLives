@@ -212,28 +212,28 @@ The type, secret and daily checks were measured later, on the same Mac, one run 
 | secrets | 1 | 18 | 10 | one change; the whole history (785 commits) took 49 |
 | daily | 62 | 18 | 900 | holes, and the sanitizer tests built from nothing |
 
-On GitHub, in seconds. "Before" is each job's wall time in runs 53019355086 and 53029397940, when each group was one job. "First run" is each split job's wall time in run 53043541371, the first of the split jobs, with **empty caches**; the wait for a runner is not counted. `python-checks` and one of the `pytest` jobs failed in it. The browser shards were then split by weights for each file; they are now split by the times of each test from that run.
+On GitHub, in seconds. "Before" is each job's wall time in runs 53019355086 and 53029397940, when each group was one job. "Now" is each split job's run time in attempt 2 of run 53047345435, with **all caches full**, GitHub otherwise quiet and both images built; the wait for a runner is not counted. `python-checks` (a typing error on `nightly`, since fixed) and one of the `pytest` jobs (a test that refused the trial branch's own edit) failed in it. The browser shards are split by the times of each test from run 53043541371, the first of the split jobs.
 
-| Group (before) | Job | First run |
+| Group (before) | Job | Now |
 |---|---|---|
-| rust (192, 323) | rust-checks | 180 |
-| | rust-control | 141 |
-| python (396, failed early) | python-checks | 119 (failed) |
-| mujoco (843, 847) | pytest, each of 4 | 294 to 359 (one failed) |
-| | cpp-test | 263 |
-| | cpp-sanitize | 112 |
-| | cpp-tsan | 132 |
-| web (1645, 1070) | web-checks | 94 |
-| | web-e2e, each of 8 | 148 to 292 |
-| | web-size | 232 |
-| docker (660, 548) | sharing | 154 |
-| | game | 314 |
-| secrets (39) | secrets | 27 |
+| rust (192, 323) | rust-checks | 162 |
+| | rust-control | 192 |
+| python (396, failed early) | python-checks | 29 (failed) |
+| mujoco (843, 847) | pytest, each of 4 | 119 to 170 (one failed) |
+| | cpp-test | 141 |
+| | cpp-sanitize | 126 |
+| | cpp-tsan | 126 |
+| web (1645, 1070) | web-checks | 73 |
+| | web-e2e, each of 8 | 120 to 193 |
+| | web-size | 149 |
+| docker (660, 548) | sharing | 117 |
+| | game | 241 |
+| secrets (39) | secrets | 26 |
 
-The whole run took 383. With full caches, a run is `changes` (8 to 27), 3 to 11 to start the next jobs, the slowest job and a gathering job (about 10): at most about 5 minutes. These runs are expected to take longer:
+The whole run took 258 (4.3 minutes), and the last job other than the images' ended at 224; `changes` took 6 and each gathering job 2 to 4. A normal push takes under 5 minutes. These take longer:
 
-- **Images, up to about 5.5 minutes:** a push that changes `Cargo.lock`, a manifest or the `Dockerfile`. That is the usual reason for the `game` job to run on `nightly`, and it compiles the dependencies again. About 150 s of it is `wasm-opt`.
-- **Cold caches, about 6 minutes or more:** the first run after a lock file changed, and the first run on `main` or of a pull request to `main` whose lock files differ from `main`'s. Those cannot read `nightly`'s caches, a pull request writes none of its own, and GitHub deletes a cache that nothing read for 7 days.
+- **Cold caches or changed lock files, about 6.5 to 7.5 minutes.** The first run of all (53043541371, empty caches) took 383. Attempt 1 of run 53047345435 missed the caches of the `pytest` modules and of the images and took 438: `pytest` 220 to 249, `game` 422 and `sharing` 303, those two also writing their caches. Without the images it took 267. A changed lock file was not timed by itself, so for it this is an estimate. About 150 s of `game` is `wasm-opt`. Caches also miss on the first run on `main`, or of a pull request to `main`, whose lock files differ from `main`'s: those cannot read `nightly`'s caches, a pull request writes none of its own, and GitHub deletes a cache that nothing read for 7 days.
+- **Two runs overlapping, about 6 minutes.** Run 53044595168 shared GitHub's 20 jobs with a run of `nightly` and took 369, with jobs waiting up to 146.
 
 ## GitHub's tests
 

@@ -3,8 +3,9 @@
 # the same ones, and the table of which changed paths need which group.
 # Training never runs in CI.
 #
-# The work is split so that a job takes at most about 4.5 minutes, and so that at most 20 jobs, the
-# most GitHub runs at once for this account, are at work: 18, and the 2 that build the images.
+# The work is split so that, with full caches, a job takes at most about 4.5 minutes, and so that
+# at most 20 jobs, the most GitHub runs at once for this account, are at work: 18, and the 2 that
+# build the images.
 # Short jobs therefore wait for another short one (`needs`), whatever its result, and take its
 # place. The day's first push to nightly also starts daily.yml, which takes one more place.
 # CONTRIBUTING.md ("GitHub's tests") has the groups and the measured times. The jobs named rust,
