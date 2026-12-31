@@ -197,6 +197,18 @@ void check_same_distances(
 
 // Roof first at 8.8 m/s. A speculative contact pushes while the surfaces are still apart;
 // the crash rules read the arrival speed on the first touching step, so it must be one.
+// The car flies along +X, so a normal leaning that way reads its forward speed as rebound.
+void no_rebound_normal_leans_forward(const std::string&) {
+    auto list = hard_hits::hits(hard_hits::kSpeedsMS);
+    const auto pieces = hard_hits::piece_hits();
+    list.insert(list.end(), pieces.begin(), pieces.end());
+    for (const hard_hits::Hit& hit : list) {
+        for (const Vec3& normal : hit.obstacle.slope_normals) {
+            check::that(normal[0] <= 1e-9, hit.obstacle.name + " has a normal leaning forward");
+        }
+    }
+}
+
 void a_speculative_hit_counts_as_touching(const std::string& repo) {
     Simulator sim(no_air(repo));
     sim.reset({.position_m = {0.0, 1.3, 0.0},
@@ -243,6 +255,7 @@ int main(int argc, char** argv) {
          {"a push from a wall is not grip", a_push_from_a_wall_is_not_grip},
          {"a kicker has flat faces", a_kicker_has_flat_faces},
          {"a path through a thin solid is seen", a_path_through_a_thin_solid_is_seen},
+         {"no rebound normal leans forward", no_rebound_normal_leans_forward},
          {"a speculative hit counts as touching", a_speculative_hit_counts_as_touching},
          {"a solid with no volume is refused", a_solid_with_no_volume_is_refused}});
 }

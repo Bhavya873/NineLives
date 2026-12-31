@@ -1,6 +1,6 @@
 # Hard hits on obstacles
 
-Does the MuJoCo car bounce off a ramp or wall like a real one, or get flung into the sky? Mostly it bounces, now that MuJoCo's speculative contacts are on. Before, a fast car sank up to 1.14 m into a wall and could go through it. Some ramp and kicker hits still cannot be trusted; the last table lists them.
+Does the MuJoCo car bounce off a ramp or wall like a real one, or get flung into the sky? Mostly it bounces, now that MuJoCo's speculative contacts are on. Before, a fast car sank up to 1.14 m into a wall and could go through it. Some hits still cannot be trusted: the two tables under [what can be trusted](#what-can-be-trusted) and [course pieces](#course-pieces) say which.
 
 ```
 cmake --build build/cpp -j && build/cpp/hard_hits .     # rewrites results/hard_hits.json
@@ -148,10 +148,10 @@ Which pieces of `configs/pieces.json` may Stage D draw in MuJoCo? Each was built
 | `ramp` | 15 m long to 8° | as the slopes | 21 of 24 | **no** |
 | `ramp_gap` | The pit's exit slope (18°), from the pit floor | as the slopes | 24 of 24 | **no**: it starts with the ramp above |
 | `corkscrew` | 3.5 m wide, to 8° with 10° of bank | as `kicker` | 21 of 24 | **no** |
-| `bumps` | Five, 0.4 m high and 10 m long | as the slopes | 0 of 24 | **no** |
+| `bumps` | Five, 0.4 m high and 10 m long | as the slopes | 6 of 24 | **no** |
 | `flip_plate`, `kick_plate` | No solids | | | yes |
 
-The hits that ruled a piece out. Every failure broke "not thrown back", and most also "not flung up"; none passed through or gained energy. The limit is the arrival speed plus 0.08 m/s; the worst of the 5 starts is shown.
+The hits that ruled a piece out. Every failure broke "not thrown back", "not flung up" or both; none passed through or gained energy. The limit is the arrival speed plus 0.08 m/s; the worst of the 5 starts is shown.
 
 | Piece | Attitude, speed (m/s) | Limit (m/s) | Thrown back (m/s) | Flung up (m/s) |
 |---|---|---:|---:|---:|
@@ -161,9 +161,16 @@ The hits that ruled a piece out. Every failure broke "not thrown back", and most
 | `corkscrew` | fully on, 25 | 5.3 | 5.5 | 5.6 |
 | `corkscrew` | fully on, 30 | 6.3 | 7.0 | 7.1 |
 | `corkscrew` | fully on, 35 | 7.3 | 7.6 | 7.7 |
-| `bumps` | level, 5 (the other 23 hits fail too) | 0.5 | 0.6 | passes |
+| `bumps` | level, 15 | 1.3 | passes | 1.4 |
+| `bumps` | nose down 10°, 20 | 1.7 | passes | 2.6 |
+| `bumps` | rolled 10°, 25 | 2.1 | 5.2 | 6.5 |
+| `bumps` | rolled 10°, 35 | 2.9 | 6.0 | 8.0 |
 
-**These rules are strict on gentle shapes.** The arrival speed into a shallow surface is small, so the allowance is small, and a car on springs can bounce by more than that without anything being wrong: level over a bump at 5 m/s it leaves at 0.6 m/s. As above, a failed hit is untrusted, not proven wrong. No measurement here tells a suspension's bounce from a fault in the contacts, so the pieces stay out. The 18° `ramp_18` in the table above has a larger allowance, because the car arrives into a steeper surface.
+**The bumps' rebound** is measured along their up faces only. The first run also used the down face, which leans forward, so the car's forward speed counted as rebound and all 24 hits failed. The measurement was corrected after that run; the pass rules did not change.
+
+**What the halfpipe hits reach.** The car flies along the wall, so it meets the wall's end: fully on, the flat end face; straddling, the foot of the curve. A fast sideways hit on the curved surface is not measured.
+
+**These rules are strict on gentle shapes.** The arrival speed into a shallow surface is small, so the allowance is small, and a car on springs can bounce by more than that without anything being wrong: level over the bumps at 15 m/s it leaves upward at 1.4 m/s against a limit of 1.3. The bumps' largest miss, 8.0 against 2.9, is not that small. As above, a failed hit is untrusted, not proven wrong. No measurement here tells a suspension's bounce from a fault in the contacts, so the pieces stay out. The 18° `ramp_18` in the table above has a larger allowance, because the car arrives into a steeper surface.
 
 ## Not covered
 

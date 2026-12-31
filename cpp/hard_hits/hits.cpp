@@ -150,12 +150,14 @@ Obstacle bumps() {
         }
         humps.emplace_back(std::move(hull));
     }
-    const Profile first = {{0.0, 0.0}, {0.5 * kLengthM, kHeightM}, {kLengthM, 0.0}};
-    return {"piece_bumps", humps, humps, profile_normals(first), {}};
+    // The up face only: the down face leans forward, so forward travel would read as rebound.
+    const Profile up_face = {{0.0, 0.0}, {0.5 * kLengthM, kHeightM}};
+    return {"piece_bumps", humps, humps, profile_normals(up_face), {}};
 }
 
-// The right-hand wall of the tightest halfpipe (radius 5 m), its foot along z = 0 so the
-// kicker's attitudes straddle it and stand fully on it.
+// The right-hand wall of the tightest halfpipe (radius 5 m), its foot along z = 0. The car
+// comes along the wall, so each hit meets its end: fully_on the flat end face, the
+// straddling attitudes the foot of the curve.
 Obstacle halfpipe() {
     constexpr double kRadiusM = 5.0;
     constexpr double kThicknessM = 0.3;

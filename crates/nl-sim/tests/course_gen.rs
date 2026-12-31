@@ -7,7 +7,7 @@
 #![allow(clippy::unwrap_used)]
 
 use nl_sim::course::{CourseSpec, PieceSpec};
-use nl_sim::course_gen::{DEFAULT_PIECES_JSON, PieceCatalog, generate_course};
+use nl_sim::course_gen::{DEFAULT_PIECES_JSON, PieceCatalog, PieceTemplate, generate_course};
 
 const SEEDS: u64 = 300;
 
@@ -177,4 +177,27 @@ fn a_broken_catalog_is_refused_with_a_message_naming_the_file() {
 
     assert!(error.to_string().contains("pieces.json"), "{error}");
     assert!(error.to_string().contains("piece_count"), "{error}");
+}
+
+#[test]
+fn only_the_pieces_whose_hits_failed_lose_their_weight() {
+    let catalog = catalog();
+
+    let trusted = catalog.without_untrusted_hits().unwrap();
+
+    assert_eq!(trusted.pieces.len(), catalog.pieces.len());
+    let mut zeroed = 0;
+    for (before, after) in catalog.pieces.iter().zip(&trusted.pieces) {
+        match after {
+            PieceTemplate::Ramp { weight, .. }
+            | PieceTemplate::RampGap { weight, .. }
+            | PieceTemplate::Corkscrew { weight, .. }
+            | PieceTemplate::Bumps { weight, .. } => {
+                assert_eq!(*weight, 0.0, "{after:?}");
+                zeroed += 1;
+            }
+            _ => assert_eq!(after, before),
+        }
+    }
+    assert_eq!(zeroed, 4, "pieces.json no longer lists all four");
 }

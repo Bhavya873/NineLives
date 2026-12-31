@@ -72,7 +72,8 @@ struct Obstacle {
     std::vector<Solid> built;
     // The same surfaces from the other kind of solid. A twisted kicker has only pieces.
     std::vector<Solid> swapped;
-    // Normals of the sloped surfaces the car can climb on to after it first touches.
+    // Normals of the sloped surfaces the car can climb on to after it first touches. None
+    // leans along +X: the car's own forward speed would count as leaving that surface.
     std::vector<Vec3> slope_normals;
     // A wall's far face: no part of the car may get beyond this x.
     std::optional<double> far_face_x_m;
