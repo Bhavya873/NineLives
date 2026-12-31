@@ -80,6 +80,8 @@ PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --stage A -
 PYTHONPATH=build/cpp/python python -m ninelives.measure_reported_car   # results/reported_car.json (docs/reported-car.md)
 # where each controller starts to fail as delay, mass, grip or a nozzle changes
 PYTHONPATH=build/cpp/python python -m ninelives.robustness_sweep        # results/robustness_sweep.json
+# does the car still fly: PD and the shipped AI against results/flight_check/ (see below)
+PYTHONPATH=build/cpp/python python -m ninelives.flight_check
 # record runs as MCAP files and fly one again (docs/recording.md)
 PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --simulator mujoco --record failed
 PYTHONPATH=build/cpp/python python -m ninelives.replay_recording runs/recordings/pd_A_realistic/seed_8.mcap
@@ -100,6 +102,32 @@ npm run dev         # local game
 npm run lint && npm run build
 npx playwright test
 ```
+
+## GitHub's tests
+
+`.github/workflows/ci.yml` runs on pull requests and on pushes to `main` and `nightly`. A newer commit cancels the older run of its branch, except on `main`. The `mujoco` job runs all of `python/tests` with `NINELIVES_REQUIRE_MODULES=1`: pytest then stops if `ninelives_mujoco`, `mcap_protobuf` or `mlflow` cannot be imported, where without it their tests skip.
+
+### The flight check
+
+The same job runs `python -m ninelives.flight_check`: PD and the shipped AI on MuJoCo, stage A, realistic, seeds 0 to 999. It fails if either one succeeds in more than 30 runs (3 points) fewer than in the baseline.
+
+**Reading it.** For each controller it prints the baseline and this run: successful runs, crashes by cause, mean air used per run, and how many seeds ended differently (success or crash cause). Changed seeds do not fail the check by themselves. A `... differs` line names an input that is not the baseline's (physics, controller settings, policy, car model or MuJoCo version), which is the first place to look. It exits with 1 when the check fails and 2 when it could not run.
+
+**Updating the baseline** after a change that is meant to move the figures: run the check and read what it prints, commit the change, then run `python -m ninelives.flight_check --update-baseline` and commit `results/flight_check/` on its own, with the reason in the message.
+
+**Adding the Linux baseline.** Linux can fly differently from macOS. Until `results/flight_check/linux.json` exists, Linux compares with `macos.json`. Download the `flight-check-linux` artifact from a GitHub run of `main` or `nightly`, check its figures and `git_sha`, and commit its `linux.json` unchanged as `results/flight_check/linux.json`. Once that file exists, a physics change has to update it too, from the same kind of download.
+
+**What it can catch.** `test_weaker_nozzles_fail_the_check` cuts every nozzle's force and compares with an uncut flight on the same machine. Measured on macOS (successful runs of 1000):
+
+| Nozzle force cut | PD | AI | Check |
+|---|---|---|---|
+| none | 729 | 691 | |
+| 10% | 702 | 624 | fails (AI) |
+| 20% | 659 | 535 | fails |
+| 30% | 596 | 457 | fails |
+| 50% | 429 | 189 | fails |
+
+The smallest cut tried that fails is 10%; smaller cuts were not tried. PD reads the same config, so it knows the nozzles are weaker, which the AI does not.
 
 ## Checks before you call something done
 
