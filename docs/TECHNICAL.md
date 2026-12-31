@@ -23,6 +23,9 @@ observations and rewards exist only in `crates/nl-sim` (the MuJoCo simulator in 
 physics rules, ADR-004). Python and TypeScript call into it and
 never re-implement any of it.
 
+That is today's state. MuJoCo will run training, evals and the browser game, and Rapier will be
+removed ([ADR-004](adr/004-mujoco-simulator-in-cpp.md)).
+
 ## 2. Workspace layout
 
 | Crate or folder | Contents |
@@ -55,7 +58,7 @@ never re-implement any of it.
 
 Training, evaluation and the browser must agree bit for bit, so:
 
-- Rapier is built with `enhanced-determinism`.
+- Rapier, which the game and default training use today, is built with `enhanced-determinism`.
 - All randomness is `ChaCha8Rng` seeded from an episode or world seed. Each purpose uses its own
   stream of that seed (randomization, sensor noise, course generation, driver bot, Stage E knocks,
   stage choice, wind), so adding a draw in one place never shifts another.
@@ -360,7 +363,7 @@ physics files: the TOML texts are passed in as one JSON config.
 #### Training and eval on MuJoCo
 
 `simulator: mujoco` in a training YAML, or `--simulator mujoco` for `ninelives.eval`, flies the
-same rules on MuJoCo cars (`adr/004`). The default is `rapier`. Each physics step:
+same rules on MuJoCo cars (`adr/004`). The default is `rapier` for now. Each physics step:
 
 1. Rust (`MujocoEpisodes.begin_physics_step`) applies the thruster interlock and returns the
    throttles and which cars still step (a car whose episode ended sits out).
@@ -514,7 +517,7 @@ landing rates (`results/baseline_2026-10/viewer_landing_rates.json`).
 
 `web/bench/` measures whether MuJoCo (`@mujoco/mujoco` 4.2.0, single-thread build) is fast and small
 enough for the game. It is a page of its own, served by the dev server and left out of the production
-build. The game still runs on Rapier.
+build. The game still runs on Rapier and will move to MuJoCo ([ADR-004](adr/004-mujoco-simulator-in-cpp.md)).
 
 **No limit was missed** on the machine below, with these results (`results/mujoco_browser.json`,
 2026-12-30, Apple M1 Pro, macOS (darwin 27.0.0), headless Chromium 156.0.8078.4):

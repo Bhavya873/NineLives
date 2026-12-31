@@ -59,7 +59,7 @@ In code, result files and settings, Limited air is `realistic` and Unlimited air
 
 ## What we found
 
-All numbers are success rates over 1000 fixed episodes per cell (four wheels down and quiet for a second), read from `results/eval_<controller>_<stage>_<mode>.json`, field `summary.success_rate`.
+These results were made on Rapier. All numbers are success rates over 1000 fixed episodes per cell (four wheels down and quiet for a second), read from `results/eval_<controller>_<stage>_<mode>.json`, field `summary.success_rate`.
 
 - With no controller, 20.6% of Stage A drops end on four wheels (`eval_off_A_realistic.json`). PD raises that to 82.1% in Limited air (`eval_pd_A_realistic.json`) and 87.6% in Unlimited air (`eval_pd_A_arcade.json`).
 - The trained AI (the r5 policy, `policy_hash` 5c325d425e7b3f90, in these files) is level with PD on this block, seeds 0 to 999. On Stage A with Limited air, PD plus the AI gets 83.0% against PD's 82.1% (`eval_hybrid_A_realistic.json`, `eval_pd_A_realistic.json`), and in Unlimited air 88.0% against 87.6%. It also uses less air per save: 46 kg against 49 kg in Limited air (`summary.air_per_save_kg` in the same two files).
@@ -97,7 +97,7 @@ Tracked runs also register their policy in the store's model registry, tagged wi
 
 The work followed a milestone plan ([docs/BUILD-PLAN.md](docs/BUILD-PLAN.md)). Experiments are in [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md), design choices with reasons in [docs/DECISIONS.md](docs/DECISIONS.md), and the AI in plain words in [docs/AI-IN-PLAIN-WORDS.md](docs/AI-IN-PLAIN-WORDS.md).
 
-- **Same physics everywhere.** Training and the browser use one Rust crate. A frozen test run (the golden trace) must match on native and WebAssembly builds.
+- **Same physics everywhere.** Today the default training and the browser use one Rust crate, on Rapier. Both will move to MuJoCo ([ADR-004](docs/adr/004-mujoco-simulator-in-cpp.md)). A frozen test run (the golden trace) must match on native and WebAssembly builds.
 
 ## Limits
 
@@ -110,4 +110,4 @@ The work followed a milestone plan ([docs/BUILD-PLAN.md](docs/BUILD-PLAN.md)). E
 
 - Inspired by the thruster-assisted Roadster demo of 2026-10-15: [TechCrunch](https://techcrunch.com/2026/10/15/tesla-reveals-spacex-powered-roadster-that-flies-and-falls-with-style/), [Glitchwire](https://glitchwire.com/news/the-tesla-roadster-hovered-flipped-and-landed-the-air-tank-weighed-260-kilos/).
 - Fonts: [Barlow and Barlow Condensed](https://github.com/jpt/barlow), SIL Open Font License 1.1.
-- Built with [Rapier](https://rapier.rs/) (physics), [three.js](https://threejs.org/) (graphics) and [Stable-Baselines3](https://stable-baselines3.readthedocs.io/) (PPO training).
+- Built with [Rapier](https://rapier.rs/) (the game's physics today), [MuJoCo](https://mujoco.org/) (the physics it is moving to), [three.js](https://threejs.org/) (graphics) and [Stable-Baselines3](https://stable-baselines3.readthedocs.io/) (PPO training).

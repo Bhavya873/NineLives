@@ -84,7 +84,7 @@ On 2026-10-15 Tesla revealed a Roadster with a SpaceX-developed package of 10 co
                  configs/*.toml  courses/*.json
                           │
               ┌───────────▼────────────┐
-              │  nl-sim (Rust, rapier) │  ← the only physics, events, obs, reward
+              │  nl-sim (Rust, rapier) │  ← game physics today; events, obs, reward
               │  nl-control (PD + alloc)│
               │  nl-policy (MLP fwd)   │
               └─────┬────────────┬─────┘
@@ -101,6 +101,8 @@ On 2026-10-15 Tesla revealed a Roadster with a SpaceX-developed package of 10 co
 ```
 
 **Single source of truth** *(req)*: physics, thruster forces, the air tank, events, observations and rewards live only in `nl-sim`. Python and TypeScript never re-implement them. The one exception is the MuJoCo simulator in `cpp/`, which repeats the car's physics rules from the same configs (ADR-004). The observation layout is defined once in Rust and exported as a spec with a hash.
+
+**Direction (2026-12-30):** MuJoCo will run training, evals and the browser game, and Rapier will be removed ([ADR-004](docs/adr/004-mujoco-simulator-in-cpp.md)). Where this spec names Rapier, it describes today's engine.
 
 ---
 

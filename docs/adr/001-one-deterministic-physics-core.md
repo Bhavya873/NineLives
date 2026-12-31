@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-10-17
 **Deciders:** Bhavya Modi (owner)
-**Amended by:** ADR-004 adds a MuJoCo simulator in C++; the game stays on this core.
+**Amended by:** [ADR-004](004-mujoco-simulator-in-cpp.md) (2026-12-30): MuJoCo will replace this core's Rapier physics. The live game still runs it today.
 
 ## Context
 The same car has to behave identically in two places: in Python training (millions of episodes) and in the browser game. If those two places used different physics, a policy that lands perfectly in training could crash in the game. Tests also need repeatable results, and the ghost replay records inputs rather than positions, so it only works if the sim is deterministic.
