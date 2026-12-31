@@ -6,7 +6,7 @@
   "physics_hash": "5cf7862fd0ccf2b2",
   "controller_config_hash": "727118f1fa27ec3d",
   "policy_hash": "5c325d425e7b3f90",
-  "git_sha": "c61108f8001ecec57cd79e657104726bb16da5e5",
+  "git_sha": "56238205453e22b3218c0fe65868552a6e60223c",
   "simulator": "mujoco",
   "mujoco_version": "4.2.0",
   "car_model_hash": "e38014866e6cee30",
@@ -54,6 +54,120 @@
         "median": 0.05715281888842583,
         "p99": 0.3576180189847943
       }
+    }
+  },
+  "gap": {
+    "fixed_throttles": {
+      "position_m": {
+        "largest": 0.0,
+        "median": 0.0,
+        "p99": 0.0,
+        "cars_above_tolerance": 0,
+        "above_tolerance": false
+      },
+      "angle_rad": {
+        "largest": 0.0,
+        "median": 0.0,
+        "p99": 0.0,
+        "cars_above_tolerance": 0,
+        "above_tolerance": false
+      },
+      "speed_m_s": {
+        "largest": 0.0,
+        "median": 0.0,
+        "p99": 0.0,
+        "cars_above_tolerance": 0,
+        "above_tolerance": false
+      },
+      "spin_rad_s": {
+        "largest": 0.0,
+        "median": 0.0,
+        "p99": 0.0,
+        "cars_above_tolerance": 0,
+        "above_tolerance": false
+      }
+    },
+    "pd": {
+      "position_m": {
+        "largest": 3.82214057026431e-06,
+        "median": 2.384185791015625e-07,
+        "p99": 1.911070285132155e-06,
+        "cars_above_tolerance": 0,
+        "above_tolerance": false
+      },
+      "angle_rad": {
+        "largest": 1.8705923727929497e-07,
+        "median": 6.381196865597422e-08,
+        "p99": 1.7119286597686394e-07,
+        "cars_above_tolerance": 0,
+        "above_tolerance": false
+      },
+      "speed_m_s": {
+        "largest": 2.1324806311895372e-06,
+        "median": 4.915124804938387e-07,
+        "p99": 1.907581463456154e-06,
+        "cars_above_tolerance": 0,
+        "above_tolerance": false
+      },
+      "spin_rad_s": {
+        "largest": 2.05577975975757e-06,
+        "median": 2.384185791015625e-07,
+        "p99": 5.383810520243059e-07,
+        "cars_above_tolerance": 0,
+        "above_tolerance": false
+      }
+    }
+  },
+  "landing": {
+    "pd": {
+      "original": {
+        "successes": 745,
+        "rate": 0.745,
+        "wilson_95": [
+          0.7170828966141466,
+          0.771041923078522
+        ]
+      },
+      "mirrored": {
+        "successes": 744,
+        "rate": 0.744,
+        "wilson_95": [
+          0.7160521973177114,
+          0.7700802761721302
+        ]
+      },
+      "only_original": 1,
+      "only_mirrored": 0,
+      "mirrored_minus_original": -0.0010000000000000009,
+      "paired_95": [
+        -0.0029590197548774234,
+        0.0009590197548774236
+      ]
+    },
+    "ai": {
+      "original": {
+        "successes": 683,
+        "rate": 0.683,
+        "wilson_95": [
+          0.6535063434106659,
+          0.7110930117067152
+        ]
+      },
+      "mirrored": {
+        "successes": 680,
+        "rate": 0.68,
+        "wilson_95": [
+          0.6504458220300267,
+          0.7081764944788729
+        ]
+      },
+      "only_original": 71,
+      "only_mirrored": 68,
+      "mirrored_minus_original": -0.0030000000000000027,
+      "paired_95": [
+        -0.026107311085455186,
+        0.020107311085455187
+      ]
     }
   }
 }
