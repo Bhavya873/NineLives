@@ -109,34 +109,34 @@ def summarize(off: list[dict[str, Any]], on: list[dict[str, Any]]) -> dict[str, 
     }
 
 
-def time_once(case: Case, before: str | None, episodes: int, record: bool) -> dict[str, Any]:
-    """`measure_once` of `case`, on its build, with the load it ran under."""
+def time_once(case: Case, build: str | None, episodes: int, record: bool) -> dict[str, Any]:
+    """`measure_once` of `case` on the earlier build at `build`, or on this one if None,
+    with the load it ran under."""
     args = (episodes, record, case.stage, FIRST_SEED, case.randomize)
-    if case.earlier:
-        assert before is not None
-        run = on_earlier_build(before, "ninelives.measure_recording.measure_once", *args)
-    else:
+    if build is None:
         run = run_in_fresh_process(measure_once, *args)
+    else:
+        run = on_earlier_build(build, "ninelives.measure_recording.measure_once", *args)
     return {**run, "load_average": list(os.getloadavg())}
 
 
-def commit_of(case: Case, before: str | None) -> str:
-    """The commit of the build that flies `case`."""
-    if not case.earlier:
+def commit_of(build: str | None) -> str:
+    """The commit of the earlier build at `build`, or of this one if None."""
+    if build is None:
         return git_sha()
-    assert before is not None
-    return on_earlier_build(before, "ninelives.provenance.git_sha")
+    return on_earlier_build(build, "ninelives.provenance.git_sha")
 
 
 def measure(before: str | None, episodes: int, repeats: int) -> dict[str, Any]:
     """The report. Without `before`, only this build is measured."""
     machine = machine_details()
     cases = {name: case for name, case in CASES.items() if before or not case.earlier}
+    builds = {name: before if case.earlier else None for name, case in cases.items()}
     runs: dict[tuple[str, bool], list[dict[str, Any]]] = {}
     for repeat in range(repeats):
         for name, case in cases.items():
             for record in (False, True):
-                run = time_once(case, before, episodes, record)
+                run = time_once(case, builds[name], episodes, record)
                 log.info(f"repeat {repeat + 1}, {name}, record={record}: {run['seconds']:.2f} s")
                 runs.setdefault((name, record), []).append(run)
     return {
@@ -147,7 +147,7 @@ def measure(before: str | None, episodes: int, repeats: int) -> dict[str, Any]:
             name: {
                 "stage": case.stage,
                 "randomized": case.randomize,
-                "git_sha": commit_of(case, before),
+                "git_sha": commit_of(builds[name]),
                 **summarize(runs[name, False], runs[name, True]),
                 "without": runs[name, False],
                 "with": runs[name, True],

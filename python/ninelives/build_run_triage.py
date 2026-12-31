@@ -282,6 +282,7 @@ def write_data(
         "format": FORMAT,
         **{key: first[key] for key in SHARED_SETTINGS},
         "episodes": episodes,
+        "randomize_mode": cars.randomize_mode,
         "car": car_file,
         "recorded_seeds": seeds,
         "evals": [

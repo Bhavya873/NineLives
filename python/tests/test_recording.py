@@ -7,6 +7,7 @@ Skipped without the C++ build (CONTRIBUTING.md); CI runs it in the MuJoCo job.""
 import json
 import os
 import platform
+import re
 import signal
 import subprocess
 import sys
@@ -18,7 +19,7 @@ import numpy as np
 import pytest
 
 from ninelives import eval as eval_module
-from ninelives import measure_recording
+from ninelives import measure_recording, sim_config
 from ninelives.eval import evaluate
 from ninelives.measure_recording import summarize
 from ninelives.recording import RecordRequest, parse_choice
@@ -347,14 +348,18 @@ def test_a_folder_that_holds_recordings_is_refused_and_left_alone(tmp_path):
 
 
 def rewrite(source: Path, target: Path, alter=lambda _, __, data: data, metadata=None) -> None:
-    """A copy of a recording with `alter(topic, step, data)` as each message's data and,
-    if given, `metadata(values)` as its metadata."""
+    """A copy of a recording with `alter(topic, step, data)` as each message's data, a
+    message for which it returns None left out, and, if given, `metadata(values)` as its
+    metadata."""
     with source.open("rb") as file, target.open("wb") as out:
         reader = make_reader(file)
         writer = Writer(out)
         writer.start()
         schemas, channels = {}, {}
         for schema, channel, message in reader.iter_messages(log_time_order=False):
+            data = alter(channel.topic, message.sequence, message.data)
+            if data is None:
+                continue
             if channel.topic not in channels:
                 schemas[schema.name] = writer.register_schema(
                     schema.name, schema.encoding, schema.data
@@ -365,7 +370,7 @@ def rewrite(source: Path, target: Path, alter=lambda _, __, data: data, metadata
             writer.add_message(
                 channels[channel.topic],
                 message.log_time,
-                alter(channel.topic, message.sequence, message.data),
+                data,
                 message.publish_time,
                 message.sequence,
             )
@@ -596,6 +601,10 @@ def test_a_random_car_with_a_stuck_nozzle_holds_its_values_and_flies_again(tmp_p
     car = cars.batch.car(0)
     assert healthy_n > 0
     assert drawn["max_force_n"][name] == car["max_force_n"][nozzle] == 0
+    forces = [drawn["max_force_n"][nozzle_name] for nozzle_name in nozzle_names()]
+    np.testing.assert_array_equal(floats(forces), floats(car["max_force_n"]))
+    for vector in ("center_of_mass_m", "inertia_kg_m2"):
+        np.testing.assert_array_equal(floats(drawn[vector]), floats(car[vector]), vector)
     for recorded, built in [
         ("mass_kg", "mass_kg"),
         ("tyre_friction_slip", "friction_slip"),
@@ -634,6 +643,28 @@ def test_a_batch_records_the_same_files_on_1_and_8_threads(tmp_path, monkeypatch
         assert (tmp_path / "1" / name).read_bytes() == (tmp_path / "8" / name).read_bytes()
 
 
+def test_the_delay_and_noise_a_run_drew_are_the_ones_in_its_file(tmp_path, monkeypatch):
+    # One possible delay, and a different size for each noise, so no two can be swapped.
+    noise = {"gravity_dir": 0.011, "spin_rad_s": 0.022, "speed_m_s": 0.033, "height_m": 0.044}
+    head, header, table = sim_config.scenarios_text(True).partition("[randomization.noise]")
+    head, count = re.subn(
+        r"^latency_control_steps = .*$", "latency_control_steps = [2, 2]", head, flags=re.M
+    )
+    assert count == 1
+    for name, value in noise.items():
+        table, count = re.subn(rf"^{name} = .*$", f"{name} = {value}", table, count=1, flags=re.M)
+        assert count == 1, name
+    text = head + header + table
+    monkeypatch.setattr(sim_config, "scenarios_text", lambda widened: text)
+
+    record(tmp_path, choice=(DRAWN_SEED,), episodes=1, first_seed=DRAWN_SEED, randomize=True)
+
+    drawn = drawn_of(tmp_path / f"seed_{DRAWN_SEED}.mcap")
+    assert drawn["latency_control_steps"] == 2
+    for name, value in noise.items():
+        assert np.float32(drawn[f"noise_{name}"]) == np.float32(value), name
+
+
 def change_mass(values: dict) -> None:
     values["mass_kg"] += 1
 
@@ -666,6 +697,25 @@ def test_a_changed_drawn_value_fails_the_replay_and_is_named(tmp_path, change, n
 
     with pytest.raises(SystemExit, match=rf"drawn values differ.\n{name}: the file has"):
         replay_main([str(tmp_path / "altered.mcap")])
+
+
+def test_a_refusal_for_a_changed_config_names_the_drawn_values_too(tmp_path, capsys):
+    record(tmp_path, choice=(DRAWN_SEED,), episodes=1, first_seed=DRAWN_SEED, randomize=True)
+
+    def alter(metadata: dict) -> dict:
+        values = json.loads(metadata["drawn"])
+        change_mass(values)
+        return {**metadata, "drawn": json.dumps(values), "generator_config_hash": "another"}
+
+    rewrite(tmp_path / f"seed_{DRAWN_SEED}.mcap", tmp_path / "altered.mcap", metadata=alter)
+
+    with pytest.raises(SystemExit) as exit_info:
+        replay_main([str(tmp_path / "altered.mcap")])
+
+    assert exit_info.value.code == 2
+    error = capsys.readouterr().err
+    assert "generator_config_hash changed" in error
+    assert "mass_kg: the file has" in error
 
 
 def test_a_randomized_recording_without_its_values_is_refused(tmp_path):
@@ -706,32 +756,14 @@ def test_a_recording_made_before_drawn_cars_opens_and_flies_again():
 
 def test_an_earlier_stage_f_recording_is_not_asked_for_a_course(tmp_path):
     record(tmp_path, choice=(0,), episodes=1, stage="F")
-    path = tmp_path / "seed_0.mcap"
-    run = read_run(path)
     earlier = tmp_path / "earlier.mcap"
-    with path.open("rb") as file, earlier.open("wb") as out:
-        reader = make_reader(file)
-        writer = Writer(out)
-        writer.start()
-        channels = {}
-        for schema, channel, message in reader.iter_messages(log_time_order=False):
-            if channel.topic == "/world/course":
-                continue
-            if channel.topic not in channels:
-                schema_id = writer.register_schema(schema.name, schema.encoding, schema.data)
-                channels[channel.topic] = writer.register_channel(
-                    channel.topic, channel.message_encoding, schema_id
-                )
-            writer.add_message(
-                channels[channel.topic],
-                message.log_time,
-                message.data,
-                message.publish_time,
-                message.sequence,
-            )
-        new_keys = ("randomized", "randomize_mode", "car")
-        writer.add_metadata("run", {k: v for k, v in run.metadata.items() if k not in new_keys})
-        writer.finish()
+    new_keys = ("randomized", "randomize_mode", "car")
+    rewrite(
+        tmp_path / "seed_0.mcap",
+        earlier,
+        alter=lambda topic, _, data: None if topic == "/world/course" else data,
+        metadata=lambda values: {k: v for k, v in values.items() if k not in new_keys},
+    )
 
     assert replay(earlier) is None
 
@@ -747,7 +779,7 @@ def test_random_cars_give_the_same_report_with_and_without_recording(tmp_path, s
 
 def test_the_recording_measurement_times_all_three_cases(tmp_path):
     out = tmp_path / "speed.json"
-    arguments = ["--before", os.environ["PYTHONPATH"], "--episodes", "2", "--repeats", "1"]
+    arguments = ["--before", os.environ.get("PYTHONPATH", ""), "--episodes", "2", "--repeats", "1"]
 
     try:
         measure_recording.main([*arguments, "--out", str(out)])

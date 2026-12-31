@@ -27,7 +27,8 @@ struct GroundContact {
     double distance_m = 0.0;
 };
 
-// Most ground contacts one sample holds: the body's 32 and 4 for each tyre.
+// Most ground contacts one sample holds: the body's 32 and 16 for the tyres together. PD on
+// random cars, 1,000 runs each from seed 28,620,000, reached 18 in all on Stage D, 10 on F.
 inline constexpr std::size_t kMaxGroundContacts = 48;
 
 // Pose and velocities are those at the end of the step. The sensors, contacts and forces

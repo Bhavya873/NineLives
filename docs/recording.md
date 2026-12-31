@@ -52,7 +52,7 @@ replaced only with `--replace`. The committed set is the command above on seeds 
 
 | File | What |
 |---|---|
-| `index.json` | The evals (label, controller, hashes, commit), their shared settings and the recorded seeds |
+| `index.json` | The evals (label, controller, hashes, commit), their shared settings (`randomize_mode` false with `--keep-mode`) and the recorded seeds |
 | `evals/<id>.json` | An eval's report, unchanged |
 | `car-<hash>.urdf` | The car model the recordings flew, named by `car_model_hash` |
 | `runs/<id>/seed_<n>.json` | One run: a flat array per quantity (format `ninelives.run_triage.v1`), stored as 32-bit floats |
@@ -139,8 +139,9 @@ read. Files from before randomized cars and courses were recorded lack `car`, `r
 `replay_recording` flies the seed with the recorded controller and compares every message
 of every step, byte for byte. It exits non-zero at the first difference, naming the step
 and topic. It refuses a run if the policy, a config, the car model or MuJoCo differs, and
-says which. A randomized run is drawn again first, and every value that differs from the
-file's `drawn` is named with both. A different git commit is only reported. Pass `--policy` if the run used a
+says which. For a randomized run it also names every drawn value that differs from the
+file's `drawn`, with both, whether it refuses the run (an edited range in
+`scenarios.toml`) or not (changed code). A different git commit is only reported. Pass `--policy` if the run used a
 policy other than `models/policy.json`. The same build on the same machine gives identical
 files; another machine or build may not.
 

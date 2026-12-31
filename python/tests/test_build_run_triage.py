@@ -134,6 +134,7 @@ def test_the_command_flies_and_records_the_cars_asked_for(tmp_path, options, exp
 
     index = load(out / "index.json")
     assert index["randomized"] is expected["randomize"]
+    assert index["randomize_mode"] is expected["randomize_mode"]
     urdf = (out / index["car"]).read_text()
     assert urdf == car_urdf(expected["car"])
     assert index["recorded_seeds"]

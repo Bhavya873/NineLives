@@ -5,8 +5,8 @@
 
 Exits 0 when every message of every step is the same, and non-zero on the first difference
 or when the run cannot be flown as it was: a config, the car, the policy or MuJoCo changed.
-A different git commit alone is reported and the run is compared anyway. A randomized run
-must first draw the values its file holds; each one that differs is named.
+A different git commit alone is reported and the run is compared anyway. For a randomized
+run, each drawn value that differs from the file's is named, in a refusal too.
 """
 
 import argparse
@@ -156,18 +156,20 @@ def replay(path: Path, policy: Path = DEFAULT_POLICY_PATH) -> str | None:
         raise ValueError(f"{path} has schema {version}; this reads {SCHEMA_VERSION}")
     settings = {**EARLIER_DEFAULTS, **recorded.metadata}
     flown = fly_again(settings, policy)
+    drawn = None
+    if settings["randomized"] == "true":
+        drawn = drawn_difference(recorded.metadata["drawn"], flown.metadata["drawn"])
     changed = [key for key in MUST_MATCH if recorded.metadata[key] != flown.metadata[key]]
     if changed:
-        raise ValueError(f"cannot fly this run as it was: {', '.join(changed)} changed")
+        refusal = f"cannot fly this run as it was: {', '.join(changed)} changed"
+        raise ValueError(refusal if drawn is None else f"{refusal}\n{drawn}")
     if recorded.metadata["git_sha"] != flown.metadata["git_sha"]:
         log.info(
             f"recorded at commit {recorded.metadata['git_sha']}, "
             f"flying at {flown.metadata['git_sha']}"
         )
-    if settings["randomized"] == "true":
-        difference = drawn_difference(recorded.metadata["drawn"], flown.metadata["drawn"])
-        if difference is not None:
-            return difference
+    if drawn is not None:
+        return drawn
     messages = flown.messages
     if "randomized" not in recorded.metadata:
         messages = [message for message in messages if message.topic != COURSE_TOPIC]
