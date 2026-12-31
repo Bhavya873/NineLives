@@ -1,8 +1,16 @@
 # Hard hits on obstacles
 
-Does the MuJoCo car bounce off a ramp or wall like a real one, or get flung into the sky? The hits and pass rules below are in `cpp/hard_hits/hits.{hpp,cpp}`. They were committed before any hit was run.
+Does the MuJoCo car bounce off a ramp or wall like a real one, or get flung into the sky? Mostly it bounces, now that MuJoCo's speculative contacts are on. Before, a fast car sank up to 1.14 m into a wall and could go through it. Some ramp and kicker hits still cannot be trusted; the last table lists them.
+
+```
+cmake --build build/cpp -j && build/cpp/hard_hits .     # rewrites results/hard_hits.json
+```
+
+MuJoCo 4.2.0. Two runs of the command gave byte-identical files.
 
 ## Pass rules
+
+The hits and rules are in `cpp/hard_hits/hits.{hpp,cpp}`. Commit `765f506` set them, before any hit was run.
 
 The car flies at an obstacle with no air, no throttle and no pedal, so only gravity and contacts push it. Each hit is watched for 0.5 s after the first touch. A hit passes only if all of these hold, for every start position tried:
 
@@ -20,6 +28,12 @@ The car flies at an obstacle with no air, no throttle and no pedal, so only grav
 
 **Also recorded, with no limit:** the largest push of the obstacles in one MuJoCo step, the largest push of everything but gravity averaged over a tick (from the momentum change, so step sizes compare), and the deepest overlap.
 
+**Changed after the first run.** The rules and the list of hits did not change. Two faults in the measurement and the shapes did, and every number here comes from after both:
+- The arrival speed read 0 for some face-on hits: the search for the first touch landed exactly on the surface, where the normal is rounding noise. It now stops 50 µm short.
+- The kicker's quads were split on the higher diagonal, which is the surface one convex hull would give. They are now split as the game's mesh is, on the lower one.
+
+The speeds in between and the combined fixes were added after the first results.
+
 ## Hits
 
 Each at 10, 30, 60 and 100 m/s, each from 5 start positions spread over one tick's travel (0.83 m at 100 m/s). The worst of the 5 is reported.
@@ -34,3 +48,98 @@ Each at 10, 30, 60 and 100 m/s, each from 5 start positions spread over one tick
 | `lip` | A table top 2 m high, met in the air with the lower body 0.2 m below it | level, nose up 15°, nose down 15° |
 
 The car skims the ground, 2 cm clear, at the slopes, walls and edge.
+
+## What was tried
+
+108 hits each. A hit can break more than one rule. "Before" is what shipped: no speculative contacts, one MuJoCo step per tick, default `solref` and `solimp`.
+
+| Run | Change | Passed | Passed through | Thrown back | Flung up | Energy gained | Deepest overlap (m) | Hardest tick (MN) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `before` | | 67 | 29 | 3 | 12 | 0 | 1.14 | 12.6 |
+| `body_stiff` | body solref 0.004 1 | 65 | 14 | 19 | 27 | 0 | 0.74 | 20.7 |
+| `tyre_stiff` | tyre solref 0.004 1 | 68 | 25 | 4 | 15 | 0 | 1.12 | 18.2 |
+| `body_soft` | body solref 0.05 1 | 65 | 36 | 0 | 7 | 0 | 1.70 | 10.8 |
+| `tyre_soft` | tyre solref 0.05 1 | 67 | 30 | 2 | 12 | 0 | 1.14 | 12.6 |
+| `body_overdamped` | body solref 0.02 3 | 63 | 33 | 3 | 12 | 0 | 1.49 | 10.5 |
+| `tyre_overdamped` | tyre solref 0.02 3 | 69 | 29 | 2 | 10 | 0 | 1.13 | 12.6 |
+| `body_hard` | body solimp 0.99 0.999 0.001 | 69 | 27 | 3 | 12 | 1 | 1.14 | 20.7 |
+| `tyre_hard` | tyre solimp 0.99 0.999 0.001 | 66 | 29 | 4 | 12 | 0 | 1.20 | 12.6 |
+| `body_progressive` | body solimp 0.1 0.95 0.2 | 71 | 29 | 0 | 8 | 0 | 1.14 | 12.6 |
+| `tyre_progressive` | tyre solimp 0.1 0.95 0.2 | 68 | 28 | 3 | 12 | 0 | 1.14 | 12.6 |
+| `body_slippery` | body friction 0.3 | 64 | 29 | 3 | 13 | 0 | 1.14 | 12.6 |
+| `steps_2` | 2 steps per tick | 81 | 18 | 0 | 9 | 0 | 0.93 | 13.1 |
+| `steps_4` | 4 steps per tick | 86 | 17 | 0 | 5 | 0 | 0.84 | 13.4 |
+| `steps_8` | 8 steps per tick | 88 | 14 | 0 | 6 | 0 | 0.78 | 13.3 |
+| `margin_5cm` | obstacles push from 5 cm away | 69 | 26 | 3 | 13 | 0 | 1.13 | 12.7 |
+| `margin_20cm` | obstacles push from 20 cm away | 77 | 16 | 5 | 14 | 0 | 0.96 | 12.7 |
+| **`speculative`** | **`mjENBL_SPECULATIVE`** | **100** | **0** | **3** | **6** | **0** | **0.42** | **21.1** |
+| `other_shapes` | boxes for slopes, convex pieces for walls and tables | 67 | 29 | 2 | 12 | 0 | 1.14 | 12.6 |
+| `speculative_steps_2` | speculative, 2 steps | 100 | 2 | 3 | 5 | 0 | 0.66 | 21.5 |
+| `speculative_steps_4` | speculative, 4 steps | 90 | 14 | 1 | 3 | 0 | 0.80 | 23.6 |
+| `speculative_progressive` | speculative, body solimp 0.1 0.95 0.2 | 102 | 0 | 2 | 5 | 0 | 0.42 | 20.2 |
+| `speculative_margin_5cm` | speculative, 5 cm margin | 104 | 0 | 0 | 4 | 0 | 0.32 | 19.8 |
+| `steps_4_progressive` | 4 steps, body solimp 0.1 0.95 0.2 | 88 | 18 | 0 | 2 | 0 | 0.84 | 13.4 |
+
+- **Speculative contacts** are the only change that stops everything passing through.
+- **Smaller steps help without it and hurt with it.** MuJoCo speculates only for a geom that moves further in a step than it is thin. With smaller steps fewer geoms do, and the ordinary soft contact takes over. So no stepping that switches near contact was built.
+- **No contact setting helped much on its own.** A stiffer body passes through less and throws the car more; a softer one does the reverse. The box and convex-piece forms of each shape did about the same.
+- **Energy was not the problem.** Only one run gained any, in one hit. A car flung upward had usually lost energy, which is why the speed rules are needed.
+
+## What was chosen
+
+**Speculative contacts on, everything else as before** (`cpp/include/ninelives/scene.hpp`).
+
+| Obstacle | Before | Chosen | Deepest overlap (m), before and chosen |
+|---|---:|---:|---|
+| `face_15` | 3 of 12 | 7 of 12 | 0.26, 0.15 |
+| `face_30` | 9 of 12 | 12 of 12 | 0.51, 0.16 |
+| `ramp_18` | 9 of 12 | 11 of 12 | 0.19, 0.10 |
+| `kicker` | 12 of 12 | **10 of 12** | 0.14, 0.08 |
+| `wall_0.3` | 4 of 16 | 16 of 16 | 1.14, 0.21 |
+| `wall_1.0` | 12 of 16 | 16 of 16 | 1.12, 0.42 |
+| `edge` | 11 of 16 | 16 of 16 | 0.89, 0.37 |
+| `lip` | 7 of 12 | 12 of 12 | 0.75, 0.32 |
+
+What it costs:
+- **The kicker is a little worse.** Two hits at 100 m/s now leave its surface slightly faster than the rule allows.
+- **Hits are harder.** The car stops at the surface in about one tick instead of sinking in over several: up to 21 MN against 12.6 MN. A real car would crush over a longer time, which nothing here models.
+- **Time.** One physics tick of a tumbling drop took 8.2 µs against 7.0 µs (three repeats of 1,000 drops on an M1 Pro, load average 4 to 7; a one-off program not in the repo). Batch training speed was not measured again.
+
+Two better counts were not taken:
+- **5 cm margin** (4 more hits): every solid then holds the car 5.0 cm above itself, measured on a resting car (0.644 m against 0.594 m), and the ground does not.
+- **Progressive body contact** (2 more hits): it changes flat-ground contacts too, and PD on Stage A fell to 71.8% from 72.9%.
+
+### Wheels, crash rules and flat ground
+
+- A wheel on any fixed solid now counts as touching, as one on the ground does.
+- The tyre roll correction uses only friction along the surface touched. A wall's push along the axle is not grip.
+- A speculative contact pushes while the surfaces are still apart. Left alone, the crash rules would read the arrival speed a tick late: a roof hit at 8.8 m/s read 5.6 m/s, under the 6 m/s crash speed. A contact that pushes is now reported as touching.
+- PD on Stage A, seeds 0 to 999, realistic: **72.8% before, 72.9% after** (hard impacts 261 and 256). The shipped Hybrid: 72.0% and 71.9%. Command: `python -m ninelives.eval --simulator mujoco --controller pd --stage A`; reports in `results/mujoco/`.
+
+## What can be trusted
+
+Chosen settings, run at 5, 10, 15, 18, 20, 25, 30, 35, 36, 38, 40, 45, 50, 60, 70, 80, 90 and 100 m/s (363 of the 378 hits at the speeds in between pass). "Trusted" means all 5 start positions passed at each speed listed. Nothing is claimed between those speeds or for other attitudes.
+
+| Obstacle | Attitude | Trusted speeds (m/s) | Failed |
+|---|---|---|---|
+| `face_15` | level | all but 38 and 100 | flung up |
+| | nose down 10° | all, 5 to 100 | |
+| | rolled 10° | **5, 15 and 20 only** | flung up at the other 15 |
+| `face_30` | level, nose down 10°, rolled 10° | all, 5 to 100 | |
+| `ramp_18` | level | all, 5 to 100 | |
+| | nose down 10° | all but 80 | thrown back and flung up |
+| | rolled 10° | 5 to 90 | thrown back and flung up at 100 |
+| `kicker` | straddling | all but 70 | thrown back |
+| | fully on | 5 to 80 | thrown back at 90 and 100 |
+| | straddling, rolled 10° | 5 to 90 | thrown back at 100 |
+| `wall_0.3`, `wall_1.0` | square, yawed 30°, nose down 20°, rolled 20° | all, 5 to 100 | |
+| `edge` | level, yawed ±15°, rolled 20° | all, 5 to 100 | |
+| `lip` | level, nose up 15°, nose down 15° | all, 5 to 100 | |
+
+## Not covered
+
+- A car that arrives spinning, thrusting, or in wind.
+- Two obstacles at once, and moving obstacles.
+- Obstacles in the game, in training, in recordings or in the crash rules: `body_contacts` and recordings still see only the ground, and a recording cannot describe a convex piece.
+- A wheel touching the side of a solid counts as a wheel on the ground does, for air refill and the thruster interlock.
+- MuJoCo speculates from each step's starting velocity, so something accelerated through a surface within one step is not caught.

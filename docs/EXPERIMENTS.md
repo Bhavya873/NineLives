@@ -730,3 +730,6 @@ Copied from branch `night/compare-the-car-in-both-physics-engines` (`8cd8c05`, e
 - **The Mac is still busy:** the peak is 3.6 times the core count. The load average covers every program on the Mac, not only the tests.
 - **Before:** the task card records a full run the same day at the default 4 workers that pushed the load past 100, with 6 tests failed before it finished. It was not repeated here, and overload is the likely cause of those failures, not a proven one.
 - **Limits:** one run. It was started after the build's load and Spotlight's indexing of the new files had died down (the 5-minute load was still 5.67).
+
+## 2026-12-31 Hard hits on obstacles
+`build/cpp/hard_hits .` (`results/hard_hits.json`): the car thrown at eight obstacles at 10 to 100 m/s. Speculative contacts, now on, take the hits that pass from 67 to 100 of 108 and nothing passes through. PD on Stage A, seeds 0 to 999, goes from 72.8% to 72.9% and the shipped Hybrid from 72.0% to 71.9%. What was tried, the failures and the trusted speeds: `research/hard-hits.md`.
