@@ -3,7 +3,9 @@ Chaos knocks, car rows and gusts, each against a speed change worked out by hand
 without the C++ build (CONTRIBUTING.md); CI runs it in the MuJoCo job."""
 
 import json
+import platform
 import tomllib
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -321,9 +323,58 @@ def test_the_wind_blows_the_car_towards_its_direction():
     assert z_of_z < -0.05 and abs(x_of_z) < 0.2 * -z_of_z
 
 
+def calm_reference_path(system: str, machine: str) -> Path:
+    """The rows flown before wind on this platform: their last digits differ between
+    platforms, and PD's air use grows that difference past the limits below."""
+    if system == "Darwin":
+        return REPO_ROOT / "results/mujoco/eval_pd_D_realistic.json"
+    if (system, machine) == ("Linux", "x86_64"):
+        return REPO_ROOT / "results/mujoco/eval_pd_D_realistic_linux_x86_64.json"
+    raise ValueError(
+        f"no calm-run reference for {system} {machine}: there is one for macOS and Linux x86_64"
+    )
+
+
+def test_linux_x86_64_is_compared_with_its_own_rows():
+    path = calm_reference_path("Linux", "x86_64")
+
+    rows = [
+        (row["seed"], row["success"], row["crash_cause"], row["duration_s"], row["air_used_kg"])
+        for row in json.loads(path.read_text())["episodes"]
+    ]
+
+    assert path.name == "eval_pd_D_realistic_linux_x86_64.json"
+    assert rows == [
+        (1500000, True, None, 25.016666412353516, 24.345195770263672),
+        (1500001, True, None, 26.28333282470703, 0.0),
+        (1500002, True, None, 29.91666603088379, 71.82295227050781),
+        (1500003, True, None, 17.549999237060547, 0.0),
+        (1500004, True, None, 23.383333206176758, 27.820417404174805),
+        (1500005, True, None, 26.983333587646484, 0.0),
+        (1500006, True, None, 22.53333282470703, 0.0),
+        (1500007, True, None, 22.941667556762695, 21.300861358642578),
+    ]
+
+
+@pytest.mark.parametrize("machine", ["arm64", "x86_64"])
+def test_macos_is_compared_with_the_published_rows(machine):
+    path = calm_reference_path("Darwin", machine)
+
+    assert path == REPO_ROOT / "results/mujoco/eval_pd_D_realistic.json"
+
+
+@pytest.mark.parametrize(
+    ("system", "machine"), [("Linux", "aarch64"), ("Windows", "AMD64"), ("", "")]
+)
+def test_a_platform_without_reference_rows_is_refused(system, machine):
+    with pytest.raises(ValueError, match=f"no calm-run reference for {system} {machine}"):
+        calm_reference_path(system, machine)
+
+
 def test_calm_runs_end_as_they_did_before_wind_was_added():
-    # Rows published before this simulator had wind (results/mujoco/, commit 8b611c8).
-    published = json.loads((REPO_ROOT / "results/mujoco/eval_pd_D_realistic.json").read_text())
+    # Rows flown before this simulator had wind (commit 8b611c8), on macOS and Linux x86_64.
+    reference = calm_reference_path(platform.system(), platform.machine())
+    published = json.loads(reference.read_text())
     seeds = 8
 
     report = evaluate("pd", "D", "realistic", seeds, 1_500_000, simulator="mujoco")

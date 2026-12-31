@@ -257,6 +257,8 @@ The same job runs `python -m ninelives.flight_check`: PD and the shipped AI on M
 
 **Adding the Linux baseline.** Linux can fly differently from macOS. Until `results/flight_check/linux.json` exists, Linux compares with `macos.json`. Download the `flight-check-linux` artifact from a GitHub run of `main` or `nightly`, check its figures and `git_sha`, and commit its `linux.json` unchanged as `results/flight_check/linux.json`. Once that file exists, a physics change has to update it too, from the same kind of download.
 
+**The calm-run rows for Linux.** `test_calm_runs_end_as_they_did_before_wind_was_added` (`python/tests/test_mujoco_stages.py`) compares PD on Stage D with rows flown before wind was added. macOS uses the published `results/mujoco/eval_pd_D_realistic.json`, Linux x86-64 uses `eval_pd_D_realistic_linux_x86_64.json` beside it, and the test fails on any other platform. The Linux file holds seeds 1500000 to 1500007 as commit `8b611c8` flew them on GitHub's Linux x86-64 (run 53031776765), built with `car_model.cpp` and `hits.hpp` from `2057195`, which GCC needs and which change no arithmetic.
+
 **What it can catch.** `test_weaker_nozzles_fail_the_check` cuts every nozzle's force and compares with an uncut flight on the same machine. Measured on macOS (successful runs of 1000):
 
 | Nozzle force cut | PD | AI | Check |
