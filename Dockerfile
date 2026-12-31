@@ -14,8 +14,9 @@ RUN find crates -type f ! -name Cargo.toml ! -path '*/src/lib.rs' ! -path '*/src
     && for file in crates/*/src/lib.rs; do : > "$file"; done \
     && for file in crates/*/src/main.rs; do echo 'fn main() {}' > "$file"; done
 
-# The tools and the compiled dependencies. GitHub caches this stage (.github/workflows/docker.yml).
-FROM rust:1.99.1-bookworm AS deps
+# The tools, npm's packages and the compiled crates are stages of their own, so that a change to one
+# lock file rebuilds only what it names. GitHub caches them (.github/workflows/docker.yml).
+FROM rust:1.99.1-bookworm AS tools
 ARG NODE_MAJOR=22
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
@@ -23,16 +24,35 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY rust-toolchain.toml Cargo.toml Cargo.lock ./
-# wasm-bindgen-cli must match the wasm-bindgen crate in Cargo.lock.
+COPY rust-toolchain.toml ./
 # Rustup 1.28+ no longer installs toolchains on demand, so add the wasm target explicitly.
-RUN rustup target add wasm32-unknown-unknown \
-    && version="$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/version = "\(.*\)"/\1/p')" \
-    && cargo install wasm-bindgen-cli --version "$version" --locked
+RUN rustup target add wasm32-unknown-unknown
+# The program wasm-bindgen's own releases ship: compiling it took over a minute. The version must
+# match the wasm-bindgen crate in Cargo.lock (python/tests/test_rust_version.py). For a new one,
+# take both checksums from the .sha256sum files of its GitHub release.
+ARG WASM_BINDGEN_VERSION=0.2.129
+RUN machine="$(uname -m)" \
+    && case "$machine" in \
+        x86_64) sha=82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e ;; \
+        aarch64) sha=2ed4351c35dd9440308bbb02767d47ea278efe851a52465300f3c94f5b6c2a87 ;; \
+        *) echo "no wasm-bindgen checksum for $machine" >&2; exit 1 ;; \
+    esac \
+    && name="wasm-bindgen-${WASM_BINDGEN_VERSION}-$machine-unknown-linux-musl" \
+    && curl -fsSL --retry 3 -o /tmp/wasm-bindgen.tar.gz \
+        "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/$name.tar.gz" \
+    && echo "$sha  /tmp/wasm-bindgen.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/wasm-bindgen.tar.gz -C /usr/local/cargo/bin --strip-components=1 "$name/wasm-bindgen" \
+    && rm /tmp/wasm-bindgen.tar.gz
+
+FROM tools AS modules
 COPY web/package.json web/package-lock.json web/.npmrc web/
 RUN cd web && npm ci
+
+FROM tools AS deps
+COPY Cargo.toml Cargo.lock ./
 COPY --from=manifests /app/crates crates
 RUN cargo build --locked -p nl-wasm --target wasm32-unknown-unknown --profile wasm-release
+COPY --from=modules /app/web web
 
 FROM deps AS build
 COPY crates crates

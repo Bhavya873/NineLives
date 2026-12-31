@@ -3,21 +3,30 @@
 #
 # Each image is built in two steps. The first builds and caches only the `deps` stage: the tools
 # and the compiled dependencies, which change with the lock files. The second builds the rest from
-# it and caches nothing, because those layers are new at every commit and filled the cache.
+# it and caches nothing, because those layers are new at every commit and filled the cache. Saving
+# takes about as long as the cache saves, so only the caller that says `save` does it.
 name: Docker images
 
 on:
   workflow_call:
+    inputs:
+      save:
+        description: Whether the run writes the caches of the `deps` stages.
+        type: boolean
+        required: true
 
 jobs:
   sharing:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SAVE_CACHES: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/nightly' }}
+      SAVE_CACHES: ${{ inputs.save }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+        with:
+          # The runner is thrown away, and removing the builder took 10 s.
+          cleanup: false
       - name: Build the dependencies
         uses: docker/build-push-action@v6
         with:
@@ -49,10 +58,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SAVE_CACHES: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/nightly' }}
+      SAVE_CACHES: ${{ inputs.save }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+        with:
+          # The runner is thrown away, and removing the builder took 10 s.
+          cleanup: false
       - name: Build the dependencies
         uses: docker/build-push-action@v6
         with:

@@ -1,4 +1,6 @@
-"""CI and the Docker images build with the Rust version rust-toolchain.toml pins."""
+"""CI and the Docker images build with the Rust version rust-toolchain.toml pins, and the game's
+image with the wasm-bindgen of Cargo.lock.
+"""
 
 import re
 import tomllib
@@ -54,3 +56,14 @@ def test_ci_and_docker_use_the_pinned_version():
         f"{file} uses {version}" for file, version in in_workflows + in_images if version != pinned
     ]
     assert not different, f"rust-toolchain.toml pins {pinned}, but: {'; '.join(different)}"
+
+
+def test_the_image_fetches_the_wasm_bindgen_of_the_lock_file():
+    lock = tomllib.loads((REPO / "Cargo.lock").read_text())
+    (locked,) = [package for package in lock["package"] if package["name"] == "wasm-bindgen"]
+    dockerfile = (REPO / "Dockerfile").read_text()
+    versions = re.findall(r"^ARG WASM_BINDGEN_VERSION=(\S+)$", dockerfile, re.MULTILINE)
+
+    assert versions == [locked["version"]], (
+        "set WASM_BINDGEN_VERSION in the Dockerfile to Cargo.lock's version, with its checksums"
+    )

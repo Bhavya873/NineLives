@@ -1,24 +1,16 @@
-# What every job that builds web/ needs: Rust, wasm-bindgen at the version in Cargo.lock, Node and
-# web/node_modules, whole from the cache when the lock file is the one it was made with.
+# What every job that builds web/ needs after setup-rust: wasm-bindgen at the version in Cargo.lock,
+# Node and web/node_modules, whole from the cache when the lock file is the one it was made with.
+# It does not call setup-rust itself: inside a second action, the step that saves the Rust cache
+# loses its inputs (github.com/actions/runner/issues/2009) and would save in every job.
 name: Set up the web build
-description: Rust, wasm-bindgen, Node and web/node_modules.
+description: wasm-bindgen, Node and web/node_modules.
 inputs:
-  cache:
-    description: The name of the Rust cache.
-    required: true
-  save-rust:
-    description: Whether this job writes the Rust cache, `true` or `false`.
-    default: 'false'
-  save-node:
-    description: Whether this job writes the node_modules cache, `true` or `false`.
+  save:
+    description: Whether this job writes the node_modules cache, `true` or `false`. One job does.
     default: 'false'
 runs:
   using: composite
   steps:
-    - uses: ./.github/actions/setup-rust
-      with:
-        cache: ${{ inputs.cache }}
-        save: ${{ inputs.save-rust }}
     - name: Read the wasm-bindgen version from Cargo.lock
       id: bindgen
       shell: bash
@@ -47,7 +39,7 @@ runs:
       shell: bash
       run: touch web/node_modules/.package-lock.json
     - uses: actions/cache/save@v4
-      if: inputs.save-node == 'true' && steps.modules.outputs.cache-hit != 'true'
+      if: inputs.save == 'true' && steps.modules.outputs.cache-hit != 'true'
       with:
         path: web/node_modules
         key: ${{ steps.modules.outputs.cache-primary-key }}

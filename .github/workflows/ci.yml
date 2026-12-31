@@ -3,8 +3,10 @@
 # the same ones, and the table of which changed paths need which group.
 # Training never runs in CI.
 #
-# The work is split so that every job takes at most about 4.5 minutes, and at most 20 jobs, the
-# most GitHub runs at once for this account, are at work on a push that skips the images.
+# The work is split so that a job takes at most about 4.5 minutes, and so that at most 20 jobs, the
+# most GitHub runs at once for this account, are at work: 18, and the 2 that build the images.
+# Short jobs therefore wait for another short one (`needs`), whatever its result, and take its
+# place. The day's first push to nightly also starts daily.yml, which takes one more place.
 # CONTRIBUTING.md ("GitHub's tests") has the groups and the measured times. The jobs named rust,
 # python, mujoco, web and docker only gather the results of their group: the protection of main
 # asks for those names.
@@ -71,7 +73,8 @@ jobs:
         run: scripts/check.sh --step secrets
 
   rust-checks:
-    needs: changes
+    # Starts after `secrets` and takes its place among the 20 jobs at once.
+    needs: [changes, secrets]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -138,7 +141,8 @@ jobs:
         run: scripts/check.sh --step python-types
 
   pytest:
-    # All of python/tests, once: python/tests/shards.py deals the files over the shards.
+    # All of python/tests, once: python/tests/shards.py deals the files over the shards. The two
+    # modules come from the cache that cpp-test writes, when nothing they are built from changed.
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.python != 'false' || needs.changes.outputs.mujoco != 'false') }}
     runs-on: ubuntu-latest
@@ -152,20 +156,36 @@ jobs:
       NINELIVES_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
     steps:
       - uses: actions/checkout@v4
+      - name: Restore the Rust module, if nothing it is built from changed
+        uses: actions/cache/restore@v4
+        id: rust-module
+        with:
+          path: target/pymod/mod
+          key: rust-module-${{ runner.os }}-${{ hashFiles('crates/**', 'configs/**', 'courses/**', 'models/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'python/requirements-dev.lock', 'scripts/check.sh') }}
       - uses: ./.github/actions/setup-rust
+        if: steps.rust-module.outputs.cache-hit != 'true'
         with:
           cache: python-module
       - uses: ./.github/actions/setup-python
       - name: Install protobuf and zstd (the recorder, docs/recording.md)
         uses: ./.github/actions/install-debs
+        id: debs
         with:
           key: protobuf-zstd
           install: |
             sudo apt-get update
             sudo apt-get install -y libprotobuf-dev protobuf-compiler libzstd-dev
+      - name: Restore the C++ module, if nothing it is built from changed
+        uses: actions/cache/restore@v4
+        id: cpp-module
+        with:
+          path: build/cpp/python
+          key: cpp-module-${{ steps.debs.outputs.image }}-${{ hashFiles('cpp/**', 'python/requirements-dev.lock', 'scripts/check.sh') }}
       - name: Build the Rust module
+        if: steps.rust-module.outputs.cache-hit != 'true'
         run: scripts/check.sh --step python-module
       - name: Build the C++ module
+        if: steps.cpp-module.outputs.cache-hit != 'true'
         run: scripts/check.sh --step cpp-build
       - name: Python tests, where a missing module fails instead of skipping
         run: scripts/check.sh --step mujoco-pytest
@@ -201,6 +221,7 @@ jobs:
       - uses: ./.github/actions/setup-python
       - name: Install protobuf and zstd (the recorder, docs/recording.md)
         uses: ./.github/actions/install-debs
+        id: debs
         with:
           key: protobuf-zstd
           install: |
@@ -212,6 +233,19 @@ jobs:
       - name: Build
         id: build
         run: scripts/check.sh --step cpp-build
+      # For the pytest jobs of later runs. This job always builds both modules itself.
+      - name: Save the Rust module
+        if: env.SAVE_CACHES == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: target/pymod/mod
+          key: rust-module-${{ runner.os }}-${{ hashFiles('crates/**', 'configs/**', 'courses/**', 'models/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'python/requirements-dev.lock', 'scripts/check.sh') }}
+      - name: Save the C++ module
+        if: env.SAVE_CACHES == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/cpp/python
+          key: cpp-module-${{ steps.debs.outputs.image }}-${{ hashFiles('cpp/**', 'python/requirements-dev.lock', 'scripts/check.sh') }}
       - name: Test
         run: scripts/check.sh --step cpp-test
       # Runs whenever the build worked, so one failure hides no other. The job still fails if
@@ -228,7 +262,8 @@ jobs:
           path: build/flight_check/linux.json
 
   cpp-sanitize:
-    needs: changes
+    # Starts after `web-checks` and takes its place among the 20 jobs at once.
+    needs: [changes, web-checks]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.mujoco != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -246,7 +281,8 @@ jobs:
         run: scripts/check.sh --step cpp-sanitize
 
   cpp-tsan:
-    needs: changes
+    # Starts after `python-checks` and takes its place among the 20 jobs at once.
+    needs: [changes, python-checks]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.mujoco != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -283,18 +319,19 @@ jobs:
           test "$PASSED" = true
 
   web-checks:
-    # Short, so it starts after `secrets` and takes its place among the 20 jobs at once.
-    needs: [changes, secrets]
+    needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.web != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-web
+      - uses: ./.github/actions/setup-rust
         with:
           cache: web-checks
-          save-rust: ${{ env.SAVE_CACHES }}
-          save-node: ${{ env.SAVE_CACHES }}
+          save: ${{ env.SAVE_CACHES }}
+      - uses: ./.github/actions/setup-web
+        with:
+          save: ${{ env.SAVE_CACHES }}
       - name: Lint
         run: scripts/check.sh --step web-lint
       - name: Build wasm
@@ -319,10 +356,11 @@ jobs:
       NINELIVES_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-web
+      - uses: ./.github/actions/setup-rust
         with:
           cache: web-e2e
-          save-rust: ${{ env.SAVE_CACHES == 'true' && matrix.shard == 1 }}
+          save: ${{ env.SAVE_CACHES == 'true' && matrix.shard == 1 }}
+      - uses: ./.github/actions/setup-web
       - name: Build wasm, optimised and with the debug checks
         run: scripts/check.sh --step web-wasm-e2e
       - name: Build
@@ -359,10 +397,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-web
+      - uses: ./.github/actions/setup-rust
         with:
           cache: web-size
-          save-rust: ${{ env.SAVE_CACHES }}
+          save: ${{ env.SAVE_CACHES }}
+      - uses: ./.github/actions/setup-web
       - name: "Release wasm size (SPEC 11.7, at most 2.5 MB gzipped)"
         run: scripts/check.sh --step web-wasm-size
 
@@ -391,8 +430,14 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/docker.yml
+    with:
+      save: ${{ github.ref == 'refs/heads/main' }}
 
   docker:
+    # Only runs for main report the name that main's protection requires. A push to nightly can
+    # skip the images, and a pull request from nightly to main is the same commit: a green `docker`
+    # from that push would let it be merged before its own run has built them.
+    name: ${{ (github.ref == 'refs/heads/main' || github.base_ref == 'main') && 'docker' || 'docker (not for main)' }}
     needs: [changes, docker-images]
     if: always()
     runs-on: ubuntu-latest

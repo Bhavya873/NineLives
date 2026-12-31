@@ -186,7 +186,7 @@ If it finds a real key, revoke the key first: removing the commit does not take 
 
 - **A check:** write `step_<name>` in `scripts/check.sh`, add the name to `step_names`, and call it in `run_part` if it runs locally (or in `run_daily`, with a job in `daily.yml` and the name in `DAILY_STEPS` in the test). In `ci.yml`, call `scripts/check.sh --step <name>`; setup (installs, `sysctl`) stays in `ci.yml`. In `python/tests/test_check_script.py`, add the command's signature to `SIGNATURES`, and the name to its job in `JOB_STEPS`, or to `LOCAL_ONLY_STEPS` if GitHub does not call it. A C++ step that the container should run too goes into the `CMD` of `cpp/linux.Dockerfile`.
 - **A Python test file:** nothing to do. `python/tests/shards.py` deals it to a shard; add its seconds there if it takes more than about 4.
-- **A job:** put it in the group whose changes can break it. In `ci.yml`, give it `needs: changes` and the same `if:` as the group's other jobs, and add it to the `needs` and `PASSED` of the group's gathering job. In the test, add it to `GROUPS` and `JOB_STEPS`. Keep it under 4.5 minutes, and keep at most 20 jobs at once.
+- **A job:** put it in the group whose changes can break it. In `ci.yml`, give it `needs: changes` and the same `if:` as the group's other jobs, and add it to the `needs` and `PASSED` of the group's gathering job. In the test, add it to `GROUPS` and `JOB_STEPS`. Keep it under 4.5 minutes, and keep at most 20 jobs at once: a short job can wait for another short one by naming it in `needs`.
 - **A group:** add it to `JOBS` and `ALL_TARGETS` in `check.sh` and to the lines of `targets_for_path` that can break it. In `ci.yml`, add an output of `changes` and a gathering job. Add it to `JOBS` in the test.
 - **A path:** add a line to `targets_for_path`, above any wider line that would match first, and a case to the test. Narrow it only after finding every reader of the folder: tests, `include_str!`, web imports and Dockerfile `COPY` lines. A path that is not listed runs everything.
 
@@ -212,25 +212,28 @@ The type, secret and daily checks were measured later, on the same Mac, one run 
 | secrets | 1 | 18 | 10 | one change; the whole history (785 commits) took 49 |
 | daily | 62 | 18 | 900 | holes, and the sanitizer tests built from nothing |
 
-On GitHub, in seconds. "Before" is each job's wall time in runs 53019355086 and 53029397940, when each group was one job. "Now" is **estimated** from the step times of those two runs; no run of the split jobs has been measured yet. The estimates use full caches, and count 20 s to restore the venv and 5 s for `node_modules`, which are guesses.
+On GitHub, in seconds. "Before" is each job's wall time in runs 53019355086 and 53029397940, when each group was one job. "Now" is **estimated** from the step times of those two runs; no run of the split jobs has been measured yet. The estimates use full caches, and count 20 s to restore the venv and 5 s for `node_modules`, which are guesses. The browser and Python tests are given for shards of equal length; the real slowest shard decides the run.
 
 | Group (before) | Job | Now |
 |---|---|---|
 | rust (192, 323) | rust-checks | 115 to 160 |
 | | rust-control | 130 to 210 |
 | python (396, failed early) | python-checks | 50 |
-| mujoco (843, 847) | pytest, each of 4 | 240 to 280 |
-| | cpp-test | 160 to 215 |
+| mujoco (843, 847) | pytest, each of 4 | 215 to 250; about 145 to 165 with both modules from the cache |
+| | cpp-test | 160 to 220 |
 | | cpp-sanitize | 105 to 125 |
 | | cpp-tsan | 110 to 135 |
 | web (1645, 1070) | web-checks | 70 to 110 |
-| | web-e2e, each of 8 | 160 to 255, without counting on the faster wasm |
+| | web-e2e, each of 8 | 185 to 250, without counting on the faster wasm |
 | | web-size | 165 to 220 |
-| docker (660, 548) | sharing | 175 to 225 |
-| | game | 235 to 260 |
+| docker (660, 548) | sharing | 165 to 215 |
+| | game | 225 to 250; 260 to 290 after a change to `Cargo.lock`, a manifest or the `Dockerfile` |
 | secrets (39) | secrets | 40 |
 
-A run is `changes` (about 10), the slowest job and a gathering job (about 10). When a lock file changes, its caches are made again and that run is slower.
+A run is `changes` (8 to 27), 3 to 11 to start the next jobs, the slowest job and a gathering job (about 10): at most about 5 minutes. These runs are expected to take longer:
+
+- **Images, up to about 5.5 minutes:** a push that changes `Cargo.lock`, a manifest or the `Dockerfile`. That is the usual reason for the `game` job to run on `nightly`, and it compiles the dependencies again. About 150 s of it is `wasm-opt`.
+- **Cold caches, about 6 minutes or more:** the first run after a lock file changed, and the first run on `main` or of a pull request to `main` whose lock files differ from `main`'s. Those cannot read `nightly`'s caches, a pull request writes none of its own, and GitHub deletes a cache that nothing read for 7 days.
 
 ## GitHub's tests
 
@@ -240,11 +243,13 @@ The `secrets` job is never skipped. A first job, `changes`, reads the table in `
 
 **Groups.** Each group is split into jobs that run side by side ("Check times" lists them). The jobs with the groups' own names do no work: each waits for its group and fails unless every job of it passed, or `changes` said that the change cannot break it. The protection of `main` requires those five names, so keep them.
 
-**Shards.** `python/tests/shards.py` deals the Python test files over 4 `pytest` jobs, and `web/scripts/e2e-shard.mjs` the browser tests over 8 `web-e2e` jobs, one test at a time in each. To change a number, change the `shard:` list in `ci.yml`; tests check that every shard is there and that every test is in exactly one. GitHub runs at most 20 jobs at once for this account, and a push that skips the images uses all 20; with the images it has 22, so two of them wait for `secrets` and `python-checks` to end. The browser tests use the `wasm-e2e` cargo profile: optimised, with the debug build's assertions and overflow checks. `web-checks` runs the Node tests on the plain debug wasm.
+**Shards.** `python/tests/shards.py` deals the Python test files over 4 `pytest` jobs, and `web/scripts/e2e-shard.mjs` the browser tests over 8 `web-e2e` jobs, one test at a time in each. To change a number, change the `shard:` list in `ci.yml`; tests check that every shard is there and that every test is in exactly one. The browser tests use the `wasm-e2e` cargo profile: optimised, with the debug build's assertions and overflow checks. `web-checks` runs the Node tests on the plain debug wasm.
 
-**Images.** The `docker` group (`docker.yml`) runs on `main`, on pull requests to `main`, when a file that shapes the images' build changed (Dockerfiles, `deploy/`, lock files, manifests, the toolchain, the web build's settings), and once a day (see Daily). Other pushes to `nightly` skip it, so a source change that breaks only the image can show up to a day later.
+**Jobs at once.** GitHub runs at most 20 for this account. A push uses 18, and 20 with the images. To stay there, `rust-checks` starts after `secrets`, `cpp-tsan` after `python-checks` and `cpp-sanitize` after `web-checks`, whatever the first one's result. The day's first push to `nightly` also starts Daily, which takes one place, so if that push builds the images too, one job waits for a place. Until `nightly` has passed CI once, every push runs every group, images included.
 
-**Caches.** `.github/actions/` holds the set-up steps: Rust and its compiled dependencies, the whole venv, `node_modules` and Ubuntu packages, each keyed by its lock file or image. Only `main` and `nightly` write caches, one job for each, because GitHub keeps 10 GB in all. For Docker only the `deps` stages are cached.
+**Images.** The `docker` group (`docker.yml`) runs on `main`, on pull requests to `main`, when a file that shapes the images' build changed (Dockerfiles, `deploy/`, lock files, manifests, the toolchain, the web build's settings), and once a day (see Daily). Other pushes to `nightly` skip it, so a source change that breaks only the image can show up to a day later. For that reason the gathering job is called `docker` only on `main` and on pull requests to `main`, and `docker (not for main)` elsewhere: a push to `nightly` that skipped the images must not satisfy the protection of `main`, which looks at the commit.
+
+**Caches.** `.github/actions/` holds the set-up steps: Rust and its compiled dependencies, the whole venv, `node_modules` and Ubuntu packages, each keyed by its lock file or image. No action there calls another: GitHub loses the inputs of a step that saves a cache in an inner one. `cpp-test` saves the Rust and C++ modules, keyed by everything they are built from, and the `pytest` jobs build them only when that changed. Only `main` and `nightly` write caches, one job for each, because GitHub keeps 10 GB in all. For Docker only the stages up to `deps` are cached, written by `main` and Daily.
 
 The `pytest` jobs run all of `python/tests` with `NINELIVES_REQUIRE_MODULES=1`: pytest then stops if `ninelives_mujoco`, `mcap_protobuf` or `mlflow` cannot be imported, where without it their tests skip.
 
@@ -256,7 +261,7 @@ The `pytest` jobs run all of `python/tests` with `NINELIVES_REQUIRE_MODULES=1`: 
 - **cpp-memory:** the C++ tests under AddressSanitizer and UndefinedBehaviorSanitizer, with `NINELIVES_TEST_SEED` set to the UTC date, so that `test_batch.cpp` drops the car differently each day. Unset, the seed is 0, the drops every other run uses.
 - **docker-images:** both deploy images and their smoke tests, as in the `docker` group.
 
-GitHub runs schedules only from `main`, so a push to `nightly` starts it. Each job does nothing if it has already passed that day, so the day's first push runs it and a failure runs again at each push until it is fixed. No push means no run.
+GitHub runs schedules only from `main`, so a push to `nightly` starts it. The jobs run one after another, whatever the result of the one before, to leave places for `ci.yml`. Each does nothing if it has already passed that day, so the day's first push runs it and a failure runs again at each push until it is fixed. No push means no run.
 
 **Reading a failure.** It shows as a failed run named `Daily` on the `nightly` commit (the repository's Actions tab). Open the failed job's log.
 
@@ -298,6 +303,8 @@ The smallest cut tried that fails is 10%; smaller cuts were not tried. PD reads 
 1. Set the new version in `rust-toolchain.toml`, in `.github/actions/setup-rust/action.yml`, and in the `FROM rust:` lines of `Dockerfile` and `deploy/moments.Dockerfile`. `pytest python/tests/test_rust_version.py` names any that differ.
 2. Run `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo test --workspace --locked`, and fix what the new version reports.
 3. Build both Docker images (the commands are at the top of each Dockerfile).
+
+The `Dockerfile` fetches wasm-bindgen's released program, checked against a SHA-256. When its version in `Cargo.lock` changes, set `WASM_BINDGEN_VERSION` and both checksums there; `test_rust_version.py` fails until the version matches, and the image build until the checksum does.
 
 ## Checks before you call something done
 

@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tomllib
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -469,10 +470,9 @@ def test_a_job_skips_only_on_an_exact_false_from_a_first_job_that_passed(
 ) -> None:
     job = WORKFLOW["jobs"][part]
     condition = job["if"].removeprefix("${{").strip()
-    needs = [job["needs"]] if isinstance(job["needs"], str) else job["needs"]
 
     assert condition.startswith("!cancelled() && (")
-    assert set(needs) <= {"changes", "secrets"} and "changes" in needs
+    assert "changes" in needs_of(job)
     for group in groups_of(part):
         # The other groups' answers are false, so this group's alone must start the job.
         answers = {**all_jobs("false"), group: answer}
@@ -485,9 +485,18 @@ def test_a_required_name_waits_for_its_whole_group_and_always_reports(group: str
 
     assert job["needs"] == ["changes", *GROUPS[group]]
     assert job["if"] == "always()"
-    assert "name" not in job
+    # `docker` has a test of its own for its name.
+    assert group == "docker" or "name" not in job
     assert job["steps"][-1]["run"].splitlines()[-1] == 'test "$PASSED" = true'
     assert not any("continue-on-error" in step for step in job["steps"])
+
+
+def test_only_runs_for_main_report_the_required_docker_name() -> None:
+    """A push to nightly can skip the images, and a pull request to main has the same commit."""
+    assert WORKFLOW["jobs"]["docker"]["name"] == (
+        "${{ (github.ref == 'refs/heads/main' || github.base_ref == 'main')"
+        " && 'docker' || 'docker (not for main)' }}"
+    )
 
 
 @pytest.mark.parametrize("group", JOBS)
@@ -538,18 +547,41 @@ def test_every_shard_of_a_split_job_runs() -> None:
     assert all(shards_of(job) > 1 for job in split)
 
 
-def test_a_push_that_skips_the_images_starts_no_more_jobs_than_run_at_once() -> None:
-    """`changes` has ended by then, `web-checks` waits for `secrets`, the groups for the rest."""
-    started = [
-        name
-        for name, job in WORKFLOW["jobs"].items()
-        if name == "secrets" or (name in PARTS and job["needs"] == "changes")
-    ]
-    started.remove("docker-images")
+def needs_of(job: dict) -> list[str]:
+    needs = job.get("needs", [])
+    return [needs] if isinstance(needs, str) else needs
 
-    jobs = sum(shards_of(name) if "strategy" in WORKFLOW["jobs"][name] else 1 for name in started)
-    assert WORKFLOW["jobs"]["web-checks"]["needs"] == ["changes", "secrets"]
-    assert jobs <= JOBS_AT_ONCE
+
+def at_once(names: list[str]) -> int:
+    """The most of these jobs that GitHub can have at work together. One that waits for another
+    takes its place, if nothing else waits for the same one."""
+    size = {name: shards_of(name) if "strategy" in WORKFLOW["jobs"][name] else 1 for name in names}
+    waited_for = [
+        name for job in names for name in needs_of(WORKFLOW["jobs"][job]) if name in names
+    ]
+    assert len(set(waited_for)) == len(waited_for)
+    assert all(size[name] == 1 for name in waited_for)
+    return sum(size.values()) - len(waited_for)
+
+
+def test_a_push_starts_no_more_jobs_than_run_at_once() -> None:
+    """`changes` has ended by then, and the gathering jobs wait for the rest."""
+    checks = at_once(["secrets", *(part for part in PARTS if part != "docker-images")])
+    images = len(IMAGES["jobs"])
+
+    assert checks + images <= JOBS_AT_ONCE
+    # The same push starts daily.yml: one job at a time, and the images last.
+    assert checks + max(1, images) <= JOBS_AT_ONCE
+    order = ["holes", "cpp-memory", "docker-due", "docker-images", "docker-passed"]
+    assert list(DAILY["jobs"]) == order
+    for before, job in pairwise(order):
+        assert before in needs_of(DAILY["jobs"][job])
+
+
+def test_a_daily_failure_stops_no_later_check() -> None:
+    """Without a status function, a job is skipped when any job before it failed."""
+    for name, job in DAILY["jobs"].items():
+        assert name == "holes" or "!cancelled()" in job["if"]
 
 
 @pytest.mark.parametrize("count", [1, shards_of("pytest"), 7])
@@ -643,11 +675,74 @@ def test_only_the_main_branches_write_caches() -> None:
                 assert "env.SAVE_CACHES == 'true'" in step["if"], name
             # These write whenever their job passes.
             assert not step.get("uses", "").startswith(("actions/cache@", "Swatinem/")), name
+    assert WORKFLOW["jobs"]["docker-images"]["with"] == {
+        "save": "${{ github.ref == 'refs/heads/main' }}"
+    }
+    assert DAILY["jobs"]["docker-images"]["with"] == {"save": True}
     for job in IMAGES["jobs"].values():
-        assert job["env"]["SAVE_CACHES"] == main_branches
+        assert job["env"]["SAVE_CACHES"] == "${{ inputs.save }}"
         for step in job["steps"]:
             written = step.get("with", {}).get("cache-to")
             assert written is None or "env.SAVE_CACHES == 'true' &&" in written
+
+
+def test_no_action_of_this_repository_calls_another() -> None:
+    """Inside a second action, a step that saves a cache when the job ends loses its inputs
+    (github.com/actions/runner/issues/2009), so rust-cache would save in every job."""
+    actions = sorted((REPO / ".github" / "actions").glob("*/action.yml"))
+
+    assert actions
+    for path in actions:
+        steps = yaml.safe_load(path.read_text())["runs"]["steps"]
+        assert not [step for step in steps if step.get("uses", "").startswith("./")], path
+
+
+def test_a_cached_module_is_the_one_a_build_would_make() -> None:
+    """The pytest jobs skip a build only on an exact hit, of a key that holds all it is built
+    from: what the crates include lies in configs/, courses/ and models/."""
+
+    def cached(job: str, action: str) -> dict[str, str]:
+        return {
+            step["with"]["path"]: step["with"]["key"]
+            for step in WORKFLOW["jobs"][job]["steps"]
+            if step.get("uses", "").startswith(action)
+        }
+
+    read = cached("pytest", "actions/cache/restore@")
+    assert read == cached("cpp-test", "actions/cache/save@")
+    assert set(read) == {"target/pymod/mod", "build/cpp/python"}
+    sources = {
+        "target/pymod/mod": ["crates/**", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"],
+        "build/cpp/python": ["cpp/**"],
+    }
+    included = {
+        f"{folder}/**"
+        for file in (REPO / "crates").rglob("*.rs")
+        for folder in re.findall(r'include_\w+!\("(?:\.\./)+(\w+)/', file.read_text())
+        if (REPO / folder).is_dir()
+    }
+    assert {"configs/**", "courses/**", "models/**"} <= included
+    sources["target/pymod/mod"] += sorted(included)
+    for path, key in read.items():
+        for source in [*sources[path], "python/requirements-dev.lock", "scripts/check.sh"]:
+            assert f"'{source}'" in key, f"{path} {source}"
+    assert "restore-keys" not in str(WORKFLOW["jobs"]["pytest"])
+
+    skipped = {
+        step["run"]: step["if"]
+        for step in WORKFLOW["jobs"]["pytest"]["steps"]
+        if "run" in step and "if" in step
+    }
+    assert skipped == {
+        "scripts/check.sh --step python-module": "steps.rust-module.outputs.cache-hit != 'true'",
+        "scripts/check.sh --step cpp-build": "steps.cpp-module.outputs.cache-hit != 'true'",
+    }
+    # The job that writes them builds them itself, every time.
+    assert not [
+        step
+        for step in WORKFLOW["jobs"]["cpp-test"]["steps"]
+        if "if" in step and re.search("python-module|cpp-build", step.get("run", ""))
+    ]
 
 
 def test_the_images_are_built_in_two_jobs_from_the_files_railway_builds() -> None:
@@ -868,11 +963,15 @@ def test_the_images_are_built_once_a_day() -> None:
     assert today["run"] == 'echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"'
     assert jobs["docker-due"]["outputs"]["passed"] == "${{ steps.passed.outputs.cache-hit }}"
     assert jobs["docker-images"]["needs"] == "docker-due"
-    assert jobs["docker-images"]["if"] == "needs.docker-due.outputs.passed != 'true'"
+    assert jobs["docker-images"]["if"] == (
+        "${{ !cancelled() && needs.docker-due.result == 'success'"
+        " && needs.docker-due.outputs.passed != 'true' }}"
+    )
     assert jobs["docker-images"]["uses"] == WORKFLOW["jobs"]["docker-images"]["uses"]
-    # Without an `if`, a job runs only after everything it needs has passed.
     assert "docker-images" in jobs["docker-passed"]["needs"]
-    assert "if" not in jobs["docker-passed"]
+    assert jobs["docker-passed"]["if"] == (
+        "${{ !cancelled() && needs.docker-images.result == 'success' }}"
+    )
     assert mark["run"] == f"touch {passed['with']['path']}"
     assert save["with"]["path"] == passed["with"]["path"]
     assert passed["with"]["key"] == "daily-docker-${{ steps.today.outputs.date }}"

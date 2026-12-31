@@ -3,6 +3,10 @@
 # only when a file that shapes them changed. `scripts/check.sh daily` runs the first two here.
 # GitHub runs schedules only from the default branch, so pushes to nightly start this: each check
 # runs until it has passed once that day (UTC), and no push means no run.
+#
+# The same push starts ci.yml, and the two share the 20 jobs GitHub runs at once. So the jobs here
+# run one after another, whatever the result of the one before: they take one place, and the two
+# images start when most of ci.yml has ended.
 name: Daily
 
 on:
@@ -39,6 +43,8 @@ jobs:
         run: touch .daily-passed
 
   cpp-memory:
+    needs: holes
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -80,6 +86,8 @@ jobs:
 
   # A called workflow cannot be a step, so the day's entry is read before it and written after.
   docker-due:
+    needs: cpp-memory
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -98,14 +106,18 @@ jobs:
 
   docker-images:
     needs: docker-due
-    if: needs.docker-due.outputs.passed != 'true'
+    # Without `!cancelled()` a failure of any job before would skip this one.
+    if: ${{ !cancelled() && needs.docker-due.result == 'success' && needs.docker-due.outputs.passed != 'true' }}
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/docker.yml
+    with:
+      save: true
 
   docker-passed:
     needs: [docker-due, docker-images]
+    if: ${{ !cancelled() && needs.docker-images.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
