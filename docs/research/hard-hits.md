@@ -102,18 +102,19 @@ The car skims the ground, 2 cm clear, at the slopes, walls and edge.
 
 What it costs:
 - **The kicker is a little worse.** Two hits at 100 m/s now leave its surface slightly faster than the rule allows.
-- **Hits are harder.** The car stops at the surface in about one tick instead of sinking in over several: up to 21 MN against 12.6 MN. A real car would crush over a longer time, which nothing here models.
-- **Time.** One physics tick of a tumbling drop took 8.2 µs against 7.0 µs (three repeats of 1,000 drops on an M1 Pro, load average 4 to 7; a one-off program not in the repo). Batch training speed was not measured again.
+- **Hits are harder.** The car stops at the surface in about one tick instead of sinking in over several: up to 21 MN against 12.6 MN, both averaged over a tick. The single-step obstacle pushes of up to 158 MN in `before` (`peak_force_n`) are a car jammed between a wall and the ground: the two push against each other and nearly cancel, so the car as a whole feels far less. A real car would crush over a longer time, which nothing here models.
+- **Time.** One physics tick of a tumbling drop took 8.2 µs against 7.0 µs (three repeats of 1,000 drops on an M1 Pro, load average 4 to 7; a one-off program not in the repo, so no result file backs it). Batch training speed was not measured again.
 
 Two better counts were not taken:
 - **5 cm margin** (4 more hits): every solid then holds the car 5.0 cm above itself, measured on a resting car (0.644 m against 0.594 m), and the ground does not.
-- **Progressive body contact** (2 more hits): it changes flat-ground contacts too, and PD on Stage A fell to 71.8% from 72.9%.
+- **Progressive body contact** (2 more hits): it changes flat-ground contacts too, and PD on Stage A fell to 71.8% from 72.9% (a one-off run; its report was not kept).
 
 ### Wheels, crash rules and flat ground
 
 - A wheel on any fixed solid now counts as touching, as one on the ground does.
 - The tyre roll correction uses only friction along the surface touched. A wall's push along the axle is not grip.
-- A speculative contact pushes while the surfaces are still apart. Left alone, the crash rules would read the arrival speed a tick late: a roof hit at 8.8 m/s read 5.6 m/s, under the 6 m/s crash speed. A contact that pushes is now reported as touching.
+- A speculative contact pushes while the surfaces are still apart. Left alone, the crash rules would read the arrival speed a tick late: a roof hit at 8.8 m/s read 5.6 m/s, under the 6 m/s crash speed. A contact that pushes is now reported as touching, to the crash rules and in recordings alike. MuJoCo's distance for a contact found before the surfaces meet is not the gap, so a recording's distance is not one either for that step.
+- A fast wheel reports contact from the step that brings it down, while still apart at that step's start: a car dropping at 30 m/s reported it with its tyres 6 cm up. Air refill, the drive and the controller's input see it that step.
 - PD on Stage A, seeds 0 to 999, realistic: **72.8% before, 72.9% after** (hard impacts 261 and 256). The shipped Hybrid: 72.0% and 71.9%. Command: `python -m ninelives.eval --simulator mujoco --controller pd --stage A`; reports in `results/mujoco/`.
 
 ## What can be trusted

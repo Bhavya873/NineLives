@@ -172,6 +172,28 @@ void a_path_through_a_thin_solid_is_seen(const std::string& repo) {
     }
 }
 
+// A recording must give the body's and roof's contacts the distances the batch row does.
+void check_same_distances(
+    const Simulator& sim,
+    const std::array<ninelives::BodyContact, ninelives::kMaxBodyContacts>& contacts,
+    std::size_t count) {
+    ninelives::RunSample sample;
+    sim.sample(sample);
+    std::size_t body = 0;
+    for (std::size_t i = 0; i < sample.contact_count; ++i) {
+        const ninelives::GroundContact& recorded = sample.contacts[i];
+        if (recorded.part != ninelives::CarPart::body &&
+            recorded.part != ninelives::CarPart::roof) {
+            continue;
+        }
+        check::that(body < count, "the recording holds more body contacts than the row");
+        check::near(recorded.distance_m, contacts[body].distance_m, 0.0,
+                    "recorded contact distance (m)");
+        ++body;
+    }
+    check::that(body == count, "the recording holds fewer body contacts than the row");
+}
+
 // Roof first at 8.8 m/s. A speculative contact pushes while the surfaces are still apart;
 // the crash rules read the arrival speed on the first touching step, so it must be one.
 void a_speculative_hit_counts_as_touching(const std::string& repo) {
@@ -184,6 +206,7 @@ void a_speculative_hit_counts_as_touching(const std::string& repo) {
         const double arriving_m_s = -sim.pose().linear_velocity_m_s[1];
         sim.step({});
         const std::size_t count = sim.body_contacts(contacts);
+        check_same_distances(sim, contacts, count);
         const bool touching = std::any_of(
             contacts.begin(), contacts.begin() + static_cast<std::ptrdiff_t>(count),
             [](const ninelives::BodyContact& c) { return c.distance_m <= 0.005; });

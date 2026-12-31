@@ -466,15 +466,21 @@ std::size_t Simulator::body_contacts(
             throw Error("the body touches the ground at more than " +
                         std::to_string(contacts.size()) + " points");
         }
-        // A speculative contact pushes before the surfaces meet. That step is the hit,
-        // and the last one to show the speed it arrived at, so it counts as touching.
-        std::array<mjtNum, 6> local{};
-        mj_contactForce(&model, data_.get(), i, local.data());
-        const double distance_m = local[0] > 0.0 ? std::min(contact.dist, 0.0) : contact.dist;
-        contacts[count] = {to_repo(read3(contact.pos)), distance_m, other == ids.roof_geom};
+        contacts[count] = {to_repo(read3(contact.pos)), contact_distance_m(i),
+                           other == ids.roof_geom};
         ++count;
     }
     return count;
+}
+
+// A speculative contact pushes before the surfaces meet, and its `dist` is then worked
+// back from the solver's equation (MuJoCo, computation/speculative). That step is the hit,
+// and the last one to show the speed the car arrived at, so a push counts as touching.
+double Simulator::contact_distance_m(int contact_index) const {
+    std::array<mjtNum, 6> local{};
+    mj_contactForce(&model_.mujoco(), data_.get(), contact_index, local.data());
+    const double dist_m = data_->contact[contact_index].dist;
+    return local[0] > 0.0 ? std::min(dist_m, 0.0) : dist_m;
 }
 
 CarPart Simulator::car_part(int geom) const {
@@ -534,7 +540,8 @@ void Simulator::sample(RunSample& out) const {
         const Vec3 force = contact_force(i);
         out.contacts[out.contact_count] = {
             car_part(other), to_repo(read3(contact.pos)),
-            to_repo({sign * force[0], sign * force[1], sign * force[2]}), contact.dist};
+            to_repo({sign * force[0], sign * force[1], sign * force[2]}),
+            contact_distance_m(i)};
         ++out.contact_count;
     }
 }

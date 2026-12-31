@@ -80,7 +80,7 @@ struct Sensors {
 // A point where the body or roof box touches the ground.
 struct BodyContact {
     Vec3 position_m{};
-    // Negative when the surfaces overlap.
+    // As `GroundContact::distance_m`.
     double distance_m = 0.0;
     bool roof = false;
 };
@@ -137,6 +137,8 @@ private:
     Vec3 sideways_grip(int contact_index, const WheelIds& wheel, double sign) const;
     // The force of a contact on its second geom, in the world frame (MuJoCo axes).
     Vec3 contact_force(int contact_index) const;
+    // The distance a contact is reported with (see `GroundContact::distance_m`).
+    double contact_distance_m(int contact_index) const;
     CarPart car_part(int geom) const;
     float apply_thrust(const Throttles& commanded, float dt_s);
     void set_suspension(std::size_t wheel);

@@ -63,7 +63,9 @@ message Contact {
   foxglove.Vector3 position_m = 2;
   // The force on the car, in the world frame.
   foxglove.Vector3 force_n = 3;
-  // Gap between the surfaces; negative when they overlap.
+  // Negative when the surfaces overlap, and never positive while the contact pushes.
+  // MuJoCo finds a fast part's contact before the surfaces meet, and its number is then
+  // not the gap between them.
   double distance_m = 4;
 }
 
