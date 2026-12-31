@@ -416,6 +416,11 @@ of Stages A, D and F are in `results/mujoco_stage_d_speed.json`
 
 Speeds are in `results/mujoco_batch_speed.json` (`python -m ninelives.measure_mujoco_batch`).
 
+`MujocoEval.from_plans` flies the same episodes with a throttle table per car in place of a
+controller, and a seed may repeat. The save planner (`python/ninelives/save_planner.py`) uses it
+to search one bad start for commands that land it (docs/EXPERIMENTS.md, "Which bad starts can be
+saved").
+
 ### 7.2 Observation
 
 43 values, defined once in `crates/nl-sim/src/obs.rs` (`OBS_SPEC`), each clamped to a stated

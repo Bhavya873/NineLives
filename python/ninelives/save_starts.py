@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ninelives.save_config import CONTROLLERS
-from ninelives.save_flights import CONTROL_STEPS_PER_S, NOZZLES, Flown, Flyer
+from ninelives.save_flights import NOZZLES, PHYSICS_STEPS_PER_CONTROL_STEP, Flown, Flyer
 from ninelives.save_search import Guess
 
 # Seeds flown at once, which bounds the memory their throttle tables take.
@@ -25,8 +25,9 @@ class Start:
     guesses: dict[str, Guess]
 
 
-def end_step(flown: Flown, car: int) -> int:
-    return round(flown.episodes[car]["duration_s"] * CONTROL_STEPS_PER_S)
+def take_off_step(flown: Flown, car: int) -> int:
+    """The control step the car's longest flight began on."""
+    return int(flown.tracker.longest_flight_start[car]) // PHYSICS_STEPS_PER_CONTROL_STEP
 
 
 def fly_starts(flyer: Flyer, first_seed: int, count: int) -> list[Start]:
@@ -36,11 +37,11 @@ def fly_starts(flyer: Flyer, first_seed: int, count: int) -> list[Start]:
     nothing = np.zeros((flyer.control_steps, NOZZLES), np.float32)
     starts = []
     for car in range(count):
-        guesses = {"none": Guess("none", nothing, end_step(off, car))}
+        guesses = {"none": Guess("none", nothing, take_off_step(off, car))}
         landings = {}
         for name, (flown, tables) in flights.items():
             table = tables[car].copy()
-            guesses[name] = Guess(name, table, end_step(flown, car))
+            guesses[name] = Guess(name, table, take_off_step(flown, car))
             if flown.episodes[car]["success"]:
                 landings[name] = table
         preset = off.episodes[car]["preset"]

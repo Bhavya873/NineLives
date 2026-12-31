@@ -93,9 +93,9 @@ def label_start(flyer: Flyer, search: SearchSettings, start: Start) -> dict[str,
             row["search"] = {
                 "guess": result.found.guess,
                 "window_start": result.found.window_start,
-                "knots": np.round(result.found.knots, 7).tolist(),
+                "knots": result.found.knots.tolist(),
             }
-            # The knots as written must still land it.
+            # The table rebuilt from the row must land it too, not only the one searched.
             require_replay(flyer, search, start.seed, row["search"])
     savable = bool(landed) or row["search"] is not None
     if ruled_out and savable:
@@ -216,14 +216,14 @@ def write(path: Path, report: dict[str, Any]) -> None:
 def run_label(args: argparse.Namespace, config: PlannerConfig, policy_json: str) -> None:
     sample = sample_of(args, config)
     name = args.sample or f"{sample.stage}_{sample.mode}_{sample.first_seed}"
-    flyer = Flyer(sample.stage, sample.mode, policy_json, performance_cores())
+    flyer = Flyer(sample.stage, sample.mode, policy_json, args.threads)
     report = label_sample(flyer, config.search, sample)
     write(args.out or RESULTS_DIR / f"{name}.json", report)
 
 
 def run_study(args: argparse.Namespace, config: PlannerConfig, policy_json: str) -> None:
     study = config.study
-    flyer = Flyer(study.stage, study.mode, policy_json, performance_cores())
+    flyer = Flyer(study.stage, study.mode, policy_json, args.threads)
     made_with = header(flyer) | {"study": asdict(study), "search": asdict(config.search)}
     begun = time.monotonic()
     result = (run_tries if args.command == "tries" else run_compare)(flyer, config)
@@ -238,7 +238,7 @@ def run_study(args: argparse.Namespace, config: PlannerConfig, policy_json: str)
 def run_replay(args: argparse.Namespace, policy_json: str) -> None:
     for path in args.files:
         report = json.loads(path.read_text())
-        flyer = Flyer(report["stage"], report["mode"], policy_json, performance_cores())
+        flyer = Flyer(report["stage"], report["mode"], policy_json, args.threads)
         landed, savable = replay(flyer, report), report["labels"]["savable"]
         log.info(f"{path}: {landed} of {savable} savable starts landed again")
         if landed != savable:
@@ -251,6 +251,12 @@ def parse_args(
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--config", type=Path, default=CONFIG_PATH)
     parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY_PATH, help="for ai, hybrid")
+    parser.add_argument(
+        "--threads",
+        type=int,
+        default=performance_cores(),
+        help="simulator threads; 1 is faster when other work keeps the cores busy",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     tries = commands.add_parser("tries", help="landings against tries, for both searches")
     tries.add_argument("--out", type=Path)
@@ -276,6 +282,7 @@ def main(argv: list[str] | None = None) -> None:
     # progress messages go to the console
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
+        require(args.threads >= 1, "--threads must be at least 1")
         config = load_planner_config(args.config)
         policy_json = args.policy.read_text()
         if args.command == "label":

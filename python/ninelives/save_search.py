@@ -14,7 +14,14 @@ import cma
 import numpy as np
 
 from ninelives.save_config import SearchSettings
-from ninelives.save_flights import CONTROL_STEPS_PER_S, NOZZLES, Flown, Flyer
+from ninelives.save_flights import (
+    CONTROL_STEPS_PER_S,
+    NOZZLES,
+    PHYSICS_STEPS_PER_CONTROL_STEP,
+    Flown,
+    Flyer,
+    tilt_rad,
+)
 from ninelives_sim import nozzle_names, physics_dt_s
 
 # A crash, and on top of it leaving the course, in the units of `distance_to_landing`.
@@ -26,8 +33,8 @@ WHEELS_DOWN_WEIGHT = 2.0
 
 def distance_to_landing(flown: Flown, car: int, hold_steps: int) -> float:
     """How far one car was from landing: 0 if it landed, else its tilt, spin, fall and
-    sideways speed at touchdown, its heading error and the wheels-down time it lacked,
-    each near 1 when clearly too much."""
+    sideways speed at touchdown, its tilt at the end, its heading error and the
+    wheels-down time it lacked, each near 1 when clearly too much."""
     episode = flown.episodes[car]
     if episode["success"]:
         return 0.0
@@ -43,6 +50,7 @@ def distance_to_landing(flown: Flown, car: int, hold_steps: int) -> float:
         + spin / 5.0
         + fall / 6.0
         + side / 10.0
+        + tilt_rad(flown.tracker.last_row[car : car + 1])[0] / (np.pi / 2)
         + min(heading / 30.0, 3.0)
         + lacking * WHEELS_DOWN_WEIGHT
         + (CRASH_PENALTY if crash else 0.0)
@@ -176,15 +184,16 @@ SEARCHES: dict[str, Any] = {"smooth": SmoothSearch, "cma": CmaSearch}
 
 @dataclass(frozen=True)
 class Guess:
-    """A table to search around, and the control step its own episode ended on."""
+    """A table to search around, and the control step its own longest flight began on."""
 
     name: str
     table: np.ndarray
-    end_step: int
+    take_off_step: int
 
-    def window_start(self, release_step: int, window_steps: int) -> int:
-        """The window ends where this guess did, and does not begin before the release."""
-        return max(release_step, self.end_step - window_steps)
+    def window_start(self, release_step: int) -> int:
+        """The control step the offsets begin on: the flight's start, and no earlier than
+        the physics step `release_step` the thrusters unlock on."""
+        return max(release_step // PHYSICS_STEPS_PER_CONTROL_STEP, self.take_off_step)
 
 
 @dataclass(frozen=True)
@@ -216,8 +225,7 @@ def search_start(
     """Searches the start `seed` until a landing replays or the tries run out."""
     shape = Shape.of(method, settings, flyer.stage)
     rounds = tries_per_start // (settings.population * len(guesses))
-    window_steps = shape.basis.shape[0]
-    starts = [guess.window_start(release_step, window_steps) for guess in guesses]
+    starts = [guess.window_start(release_step) for guess in guesses]
     searches = [
         SEARCHES[method](
             shape, settings, rounds, np.random.default_rng([settings.random_seed, seed, index])

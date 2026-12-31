@@ -13,13 +13,14 @@ nozzle_groups = [
     ["B_L", "B_R"],
 ]
 smooth_points = 8
-smooth_sigma_first = 0.5
-smooth_sigma_last = 0.1
+smooth_sigma_first = 0.02
+smooth_sigma_last = 0.005
 cma_step_s = 0.1
-cma_sigma = 0.3
+cma_sigma = 0.03
 random_seed = 1
 
-# Only Stage F was used to choose a window.
+# The window begins where the guess's longest flight did. Only Stage F's length was tried
+# (results/save_planner/tuning); the others were not tuned.
 [search.window_s]
 A = 6.0
 B = 4.0

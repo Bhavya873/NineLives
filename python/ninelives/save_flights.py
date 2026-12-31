@@ -52,6 +52,9 @@ class Tracker:
         self.rows = rows
         self.step = 0
         self.airborne_steps = np.zeros(cars, int)
+        # The longest flight so far, and the physics step it began on.
+        self.longest_flight_steps = np.zeros(cars, int)
+        self.longest_flight_start = np.zeros(cars, int)
         self.wheels_run = np.zeros(cars, int)
         self.longest_wheels_run = np.zeros(cars, int)
         # Tilt (rad), spin (rad/s), fall speed and sideways speed (m/s) at the latest
@@ -72,7 +75,11 @@ class Tracker:
         landing = touching & (self.airborne_steps[cars] >= MIN_FLIGHT_STEPS)
         if landing.any():
             self.touch[cars[landing]] = touchdown(rows[landing])
-        self.airborne_steps[cars] = np.where(touching, 0, self.airborne_steps[cars] + 1)
+        flying = np.where(touching, 0, self.airborne_steps[cars] + 1)
+        self.airborne_steps[cars] = flying
+        longer = flying > self.longest_flight_steps[cars]
+        self.longest_flight_steps[cars[longer]] = flying[longer]
+        self.longest_flight_start[cars[longer]] = self.step + 1 - flying[longer]
         self.last_row[cars] = rows
         self.step += 1
 
