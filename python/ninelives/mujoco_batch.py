@@ -9,6 +9,7 @@ the C++ build.
 """
 
 import json
+from collections.abc import Callable
 from types import ModuleType
 from typing import Any
 
@@ -95,15 +96,19 @@ class MujocoCars:
         self,
         rules: MujocoEpisodes | MujocoEval,
         recorder: Any = None,  # noqa: ANN401 - ninelives_mujoco.Recorder
+        watch: Callable[[np.ndarray, np.ndarray], None] | None = None,
     ) -> None:
         """Physics steps until the rules need no more. A `recorder` (eval only) is given
-        every step once the rules have judged it."""
+        every step once the rules have judged it, and `watch` is called then with the
+        step's commands and which cars took it; their state is in `rows`."""
         while rules.stepping():
             commands, active = rules.begin_physics_step()
             self.batch.step(commands, active, self.rows, recorder)
             rules.finish_physics_step(self.rows)
             if recorder is not None:
                 recorder.push(active, *rules.control_records(active))
+            if watch is not None:
+                watch(commands, active)
 
 
 class MujocoBatchedSim:
