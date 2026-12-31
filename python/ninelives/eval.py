@@ -16,7 +16,8 @@ fly cars MuJoCo moves (`ninelives.mujoco_batch`).
 Writes `results/eval_<controller>_<stage>_<mode>.json` (summary plus one row per episode)
 and a `.csv` of the rows; `--out <dir>` writes there instead. Every report also carries
 `physics_hash`, `controller_config_hash`, `policy_hash` (None without a policy) and
-`git_sha`, so a result can be matched to the settings it ran on.
+`git_sha`, so a result can be matched to the settings it ran on. A MuJoCo report also carries
+`physics_fingerprint` (`ninelives.physics_fingerprint`), which sees the simulator's code.
 
 On MuJoCo, `--record all|failed|changed|<seeds>` also writes each chosen run as an MCAP
 file (docs/recording.md) in `--record-dir`; "changed" needs `--baseline <report.json>`.
@@ -29,8 +30,10 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from ninelives import fingerprint
 from ninelives.env import performance_cores
 from ninelives.mujoco_batch import mujoco_provenance, run_mujoco_eval
+from ninelives.physics_fingerprint import cached_physics_fingerprint
 from ninelives.provenance import provenance
 from ninelives.recording import RecordRequest, RunRecording, parse_choice
 from ninelives.run_files import DEFAULT_POLICY_PATH
@@ -76,8 +79,9 @@ def evaluate(
     file, e.g. for a checkpoint in training; `widened=False` runs the Stage A and F draws as
     they were before scenarios.toml's `[widening]`. Every row also has `preset`, `strength`
     and `spin_axis` (null where a stage has none). A `simulator="mujoco"` report also names
-    it, MuJoCo's version and the car model; its randomized episodes' gusts differ from
-    Rapier's. `record` (MuJoCo only) writes the runs it chooses; the report is the same. A
+    it, MuJoCo's version, the car model and the physics fingerprint of this car; its
+    randomized episodes' gusts differ from Rapier's.
+    `record` (MuJoCo only) writes the runs it chooses; the report is the same. A
     `car` other than the default (`sim_config.CARS`) is named in the report; it flies on
     MuJoCo only, without `randomize`. `inputs` (a training setup's car and texts) is flown
     instead of `car`'s files. `boost` (MuJoCo only) holds the Boost button on every car for
@@ -108,7 +112,7 @@ def evaluate(
         **({} if car == DEFAULT_CAR else {"car": car}),
         **({"boost": True} if boost else {}),
         **provenance(config, policy_json),
-        **(mujoco_provenance(inputs.urdf) if simulator == "mujoco" else {}),
+        **(_mujoco_header(config, inputs.urdf) if simulator == "mujoco" else {}),
     }
     args = (controller, config, episodes, first_seed, policy_json)
     if simulator == "mujoco":
@@ -125,6 +129,14 @@ def evaluate(
         text = run_eval(*args)
     report = json.loads(text)
     return {**header, "summary": report["summary"], "episodes": report["episodes"]}
+
+
+def _mujoco_header(config_json: str, urdf: str) -> dict[str, Any]:
+    """What a MuJoCo report says about its simulator."""
+    return {
+        **mujoco_provenance(urdf),
+        fingerprint.KEY: cached_physics_fingerprint(config_json, urdf).to_dict(),
+    }
 
 
 def check_car(car: str, simulator: str, randomize: bool) -> None:

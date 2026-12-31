@@ -25,7 +25,8 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from ninelives.recording import EARLIER_DEFAULTS, SCHEMA_VERSION
+from ninelives import fingerprint
+from ninelives.recording import EARLIER_DEFAULTS, SCHEMA_VERSION, fingerprint_text
 from ninelives.replay_recording import Run, read_run
 from ninelives.run_samples import sample_rows
 from ninelives.run_schema import HEADER_COLUMNS, RESULT_COLUMNS, arrow_schema
@@ -52,6 +53,7 @@ def read_report(path: Path) -> dict[str, Any]:
         if report.get("boost"):
             raise ValueError(f"{path} held Boost, which the tables do not record")
         report.setdefault("car", DEFAULT_CAR)
+        fingerprint.from_report(report)  # Refuses a damaged one.
         rows = report["episodes"]
         missing = {name for name, _ in HEADER_COLUMNS if name not in report}
         for row in rows:
@@ -97,6 +99,7 @@ def checked_run(path: Path, report: dict[str, Any], row: dict[str, Any]) -> Run:
         "car": report["car"],
         "policy_hash": report["policy_hash"] or "none",
         "boost": "false",
+        fingerprint.KEY: fingerprint_text(report),
         **{
             key: report[key]
             for key in (
@@ -152,10 +155,16 @@ def run_row(
     batch_id: str, report: dict[str, Any], row: dict[str, Any], recorded: dict[str, str | None]
 ) -> dict[str, Any]:
     """A `runs` row; `recorded` holds what only a recorded run has."""
+    # Filled here, not in `read_report`: a report without one keeps its batch id.
+    flown = fingerprint.from_report(report)
     return {
         "batch_id": batch_id,
         "seed": row["seed"],
         **{name: report[name] for name, _ in HEADER_COLUMNS},
+        "physics_fingerprint": fingerprint.NO_FINGERPRINT if flown is None else flown.hash,
+        "physics_fingerprint_platform": (
+            fingerprint.NO_FINGERPRINT if flown is None else flown.platform
+        ),
         **{name: row[name] for name, _ in RESULT_COLUMNS},
         "generator_config_hash": None,
         "mcap_path": None,

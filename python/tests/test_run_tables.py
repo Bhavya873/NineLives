@@ -152,6 +152,11 @@ def test_a_run_row_names_its_recording_only_if_it_has_one(evaluated, tmp_path):
     for row, episode in zip(rows, report["episodes"], strict=True):
         assert {key: row[key] for key in episode} == episode
         assert row["policy_hash"] == report["policy_hash"]
+        flown = report["physics_fingerprint"]
+        assert (row["physics_fingerprint"], row["physics_fingerprint_platform"]) == (
+            flown["hash"],
+            flown["platform"],
+        )
         if row["seed"] not in RECORDED:
             assert (row["mcap_path"], row["mcap_sha256"], row["generator_config_hash"]) == (
                 None,
