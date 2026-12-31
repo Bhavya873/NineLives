@@ -135,11 +135,14 @@ def test_one_name_that_may_not_go_stops_the_whole_delete(storage, name):
 def test_what_a_stopped_recording_or_build_left_is_listed_as_unfinished(storage):
     put(storage.root, "recordings/c/seed_5.mcap.partial")
     put(storage.root, "tables/runs/.cccc.1234.tmp")
+    put(storage.root, "tables/samples/dddd.parquet")
 
     items = removable(storage)
 
     assert "unfinished" in items["recordings/c"].note
     assert "unfinished" in items["tables/runs/.cccc.1234.tmp"].note
+    assert "unfinished" in items["tables/dddd"].note
+    assert items["tables/aaaa"].note == ""
 
 
 def test_keeping_a_name_that_is_not_there_is_refused(storage):

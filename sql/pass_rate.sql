@@ -3,6 +3,9 @@
 SELECT
     stage,
     mode,
+    car,
+    randomized,
+    widened,
     controller,
     policy_hash,
     batch_id,
@@ -10,5 +13,5 @@ SELECT
     sum(CASE WHEN success THEN 1 ELSE 0 END) AS passed,
     CAST(sum(CASE WHEN success THEN 1 ELSE 0 END) AS double) / count(*) AS pass_rate
 FROM runs
-GROUP BY stage, mode, controller, policy_hash, batch_id
-ORDER BY stage, mode, controller, policy_hash, batch_id
+GROUP BY stage, mode, car, randomized, widened, controller, policy_hash, batch_id
+ORDER BY stage, mode, car, randomized, widened, controller, policy_hash, batch_id

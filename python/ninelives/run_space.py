@@ -136,7 +136,11 @@ def removable(storage: RunStorage) -> dict[str, Item]:
             items[name] = Item(name, tuple(group), UNFINISHED if partial else "")
     for batch, files in batches.items():
         if batch not in marks and not named[batch] & kept:
-            note = UNFINISHED if batch.endswith(".tmp") else ""
+            # A build publishes `runs` last, so a batch without it was stopped.
+            complete = any(
+                path.parent.name == "runs" and path.suffix == ".parquet" for path in files
+            )
+            note = "" if complete else UNFINISHED
             items[batch] = Item(batch, tuple(files), note)
     return items
 

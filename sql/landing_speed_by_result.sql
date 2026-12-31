@@ -4,6 +4,10 @@
 SELECT
     batch_id,
     stage,
+    mode,
+    car,
+    randomized,
+    widened,
     controller,
     success,
     crash_cause,
@@ -13,5 +17,5 @@ SELECT
 FROM runs
 WHERE touchdown_fall_m_s IS NOT NULL
     AND before_landing_fix = FALSE
-GROUP BY batch_id, stage, controller, success, crash_cause
-ORDER BY batch_id, stage, controller, success, crash_cause
+GROUP BY batch_id, stage, mode, car, randomized, widened, controller, success, crash_cause
+ORDER BY batch_id, stage, mode, car, randomized, widened, controller, success, crash_cause

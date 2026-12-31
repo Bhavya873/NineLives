@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import duckdb
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
@@ -89,15 +90,53 @@ def test_broken_and_fixed_runs_are_those_whose_success_differs(batches):
     assert {row["seed"]: row["verdict"] for row in rows} == expected
 
 
-def test_batches_of_another_mode_are_not_compared(batches, tmp_path):
+@pytest.mark.parametrize(("column", "value"), [("mode", "arcade"), ("mujoco_version", "0.0.0")])
+def test_batches_flown_differently_are_not_compared(batches, tmp_path, column, value):
     storage, ids = batches
-    arcade = altered(tmp_path, "hybrid", lambda report: report.update(mode="arcade"))
-    other = build_tables(arcade, None, storage)[0].stem
+    changed = altered(tmp_path, "hybrid", lambda report: report.update({column: value}))
+    other = build_tables(changed, None, storage)[0].stem
 
     rows = ask(storage, "broken_or_fixed.sql", ids["pd"], other)
 
     assert len(rows) == len(episodes("pd"))
     assert {row["verdict"] for row in rows} == {"not comparable"}
+
+
+def with_one_recorded_run(storage: RunStorage, batch_id: str, scenarios_hash: str) -> str:
+    """A copy of a batch in which only its first run has a recording's scenarios hash."""
+    runs = storage.tables / "runs"
+    table = pq.read_table(runs / f"{batch_id}.parquet")
+    rows = table.to_pylist()
+    copy_id = f"{batch_id}-{scenarios_hash}"
+    for row in rows:
+        row["batch_id"] = copy_id
+    rows[0]["generator_config_hash"] = scenarios_hash
+    pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), runs / f"{copy_id}.parquet")
+    return copy_id
+
+
+def test_batches_of_other_scenarios_are_not_compared_even_for_unrecorded_runs(batches):
+    storage, ids = batches
+    baseline = with_one_recorded_run(storage, ids["pd"], "old")
+    same = with_one_recorded_run(storage, ids["hybrid"], "old")
+    edited = with_one_recorded_run(storage, ids["hybrid"], "new")
+
+    verdicts = {row["verdict"] for row in ask(storage, "broken_or_fixed.sql", baseline, same)}
+    assert verdicts == {"broken", "fixed"}
+    rows = ask(storage, "broken_or_fixed.sql", baseline, edited)
+    assert len(rows) == len(episodes("pd"))
+    assert {row["verdict"] for row in rows} == {"not comparable"}
+
+
+@pytest.mark.parametrize("query", ["pass_rate.sql", "landing_speed_by_result.sql"])
+def test_batches_of_two_cars_are_told_apart(batches, tmp_path, query):
+    storage, ids = batches
+    reported = altered(tmp_path, "pd", lambda report: report.update(car="reported"))
+    other = build_tables(reported, None, storage)[0].stem
+
+    cars = {row["batch_id"]: row["car"] for row in ask(storage, query)}
+
+    assert (cars[ids["pd"]], cars[other]) == ("current", "reported")
 
 
 def test_landing_speed_skips_runs_that_never_landed(batches):

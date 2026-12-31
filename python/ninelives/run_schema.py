@@ -53,7 +53,8 @@ RESULT_COLUMNS = (
 )
 # And those its header gives, the same for every run of the eval.
 HEADER_COLUMNS = (
-    *columns("string", "controller", "stage", "mode"),
+    # A report names its car only when it is not the default.
+    *columns("string", "controller", "stage", "mode", "car"),
     *columns("boolean", "randomized", "widened"),
     *columns(
         "string",

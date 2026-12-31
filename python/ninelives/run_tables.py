@@ -30,7 +30,7 @@ from ninelives.replay_recording import Run, read_run
 from ninelives.run_samples import sample_rows
 from ninelives.run_schema import HEADER_COLUMNS, RESULT_COLUMNS, arrow_schema
 from ninelives.run_storage import RunStorage, load_storage
-from ninelives.sim_config import REPO_ROOT
+from ninelives.sim_config import DEFAULT_CAR, REPO_ROOT
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +49,7 @@ def read_report(path: Path) -> dict[str, Any]:
         simulator = report.get("simulator", "rapier")
         if simulator != "mujoco":
             raise ValueError(f"{path} is a {simulator} report; only MuJoCo runs are tabled")
+        report.setdefault("car", DEFAULT_CAR)
         rows = report["episodes"]
         missing = {name for name, _ in HEADER_COLUMNS if name not in report}
         for row in rows:

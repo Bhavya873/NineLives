@@ -43,7 +43,12 @@ publishes `runs` last.
 The command refuses a Rapier report, recordings outside the root, unfinished (`.partial`)
 recordings, and a recording whose seed, settings, hashes, commit or result differ from the
 report's. Randomized runs and courses with solids are not recorded
-([recording.md](recording.md)), so their batches have only `runs`.
+([recording.md](recording.md)), so their batches have no samples: the `samples` file is empty,
+as it is for any batch built without recordings.
+
+A build killed partway can leave a `samples` file without its `runs` file, and building that
+batch again is refused. The space command marks it `unfinished`; delete it with
+`--delete tables/<batch>` and build again.
 
 ## The tables
 
@@ -55,6 +60,7 @@ exist.
 **`runs`** holds the report's settings and every column of a run's row under the report's own
 names: `success`, `crash_cause`, `touchdown_fall_m_s` (the landing speed), and so on. Also:
 
+- `car` is `current` unless the report names another ([reported-car.md](reported-car.md)).
 - `policy_hash` is null for PD and Off, so a join on it silently drops them.
 - `generator_config_hash`, `mcap_path` (from the root) and `mcap_sha256` come from the
   recording, so they are null for a run that has none.
@@ -75,9 +81,15 @@ holds the step's events as JSON. The obstacles are not a signal over time and ar
 
 | File | Question |
 |---|---|
-| `sql/pass_rate.sql` | Pass rate of every batch by stage and policy |
+| `sql/pass_rate.sql` | Pass rate of every batch by stage and policy, with its mode, car and draw settings |
 | `sql/broken_or_fixed.sql` | The seeds one batch passes and another fails. Parameters: baseline batch id, then candidate |
 | `sql/landing_speed_by_result.sql` | Landings, mean and highest landing speed by result, without undated or old results |
+
+`broken_or_fixed.sql` calls a seed `not comparable` when stage, mode, draw settings, physics,
+car, MuJoCo version or `scenarios.toml` differ. The last is known only from recordings
+(`generator_config_hash`, null for an unrecorded run). The query takes it from any recorded run
+of the batch; **against a batch with no recordings, a changed `scenarios.toml` cannot be
+detected** and shows as broken or fixed runs.
 
 ```python
 import duckdb
@@ -105,6 +117,7 @@ python -m ninelives.run_space --keep recordings/pd_A_realistic/seed_8.mcap
 python -m ninelives.run_space --delete tables/<batch> recordings/<folder>
 ```
 
+It counts and lists only `recordings/` and `tables/`, so record under `recordings/`.
 A name is a recording, a folder of recordings or `tables/<batch>`. A kept run is never
 offered, and it protects every batch whose `runs` table names its recording. A kept batch
 protects the recordings it names. One refused name stops the whole `--delete`. Deleting a
