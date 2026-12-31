@@ -819,7 +819,7 @@ Two ways of choosing the offsets were compared:
 - **Smooth:** 8 control points per group joined by a Catmull-Rom curve; noise around the best try so far, shrinking from 0.02 to 0.005 of full throttle.
 - **Step CMA-ES:** one value per group per 0.1 s, `cma` with a diagonal covariance, first step 0.03.
 
-**Settings** were tried on the first 20 Stage F starts from seed 28,900,000 that PD, the AI and the Hybrid all lose (`results/save_planner/tuning/`, 990 to 1,000 tries a start, both searches). The window on Stage F is 4 s. The other stages' windows were not tuned.
+**Settings** were tried on the first 20 Stage F starts from seed 28,900,000 that PD, the AI and the Hybrid all lose (`results/save_planner/tuning/`, 990 tries a start, both searches). The window on Stage F is 4 s. The other stages' windows were not tuned.
 
 | File | Smooth noise, points | CMA-ES step | Window | Landed, smooth | Landed, CMA-ES |
 |---|---|---|---|---|---|

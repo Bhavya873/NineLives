@@ -14,7 +14,7 @@ import pytest
 from ninelives import save_planner, save_search, save_study
 from ninelives.charts import save_tries_svg
 from ninelives.save_config import CONFIG_PATH, Sample, load_planner_config
-from ninelives.save_flights import Flyer, Probe
+from ninelives.save_flights import ROW, Flyer, Probe, Tracker, rotate_to_body
 from ninelives.save_limit import AirState, CarLimits, car_limits, is_impossible, time_to_ground_s
 from ninelives.save_search import Found, Guess, SearchResult, Shape
 from ninelives.save_starts import Start, starts_from
@@ -98,7 +98,7 @@ def test_the_repo_cars_limits_come_from_its_configs():
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [
-        ('method = "smooth"', 'method = "magic"', "method"),
+        ('method = "cma"', 'method = "magic"', "method"),
         ('guesses = ["pd", "ai", "none"]', 'guesses = ["pd", "pd"]', "guesses"),
         ("tries_per_start = 990", "tries_per_start = 98", "one round"),
         ("population = 33", "population = 1", "population"),
@@ -385,6 +385,37 @@ def test_a_sample_without_the_expected_starts_is_refused(mujoco):
 
     with pytest.raises(RuntimeError, match="should hold 9 starts"):
         save_planner.label_sample(mujoco("F"), load_planner_config().search, sample)
+
+
+def test_a_world_vector_is_turned_into_the_bodys_frame():
+    # A quarter turn about up (+Y) points the body's nose (+X) along the world's -Z.
+    quarter = np.array([0.0, math.sin(math.pi / 4), 0.0, math.cos(math.pi / 4)])
+
+    body = rotate_to_body(quarter, np.array([0.0, 0.0, -1.0]))
+
+    np.testing.assert_allclose(body, [1.0, 0.0, 0.0], atol=1e-12)
+
+
+def test_the_tracker_keeps_the_longest_flight_and_how_the_car_came_down():
+    rows = np.zeros((1, ROW["contacts"].stop), np.float32)
+    rows[0, ROW["rotation_xyzw"]] = (0.0, 0.0, 0.0, 1.0)
+    tracker = Tracker(rows)
+    active, commands = np.array([True]), np.zeros((1, 18))
+
+    def steps(count: int, wheels: float, fall_m_s: float = 0.0) -> None:
+        rows[0, ROW["wheel_contact"]] = wheels
+        rows[0, ROW["linear_velocity_before_step_m_s"]] = (0.0, -fall_m_s, 2.0)
+        for _ in range(count):
+            tracker(commands, active)
+
+    steps(5, wheels=1.0)
+    steps(100, wheels=0.0)
+    steps(1, wheels=1.0, fall_m_s=4.0)
+    steps(50, wheels=1.0)
+
+    assert tracker.longest_flight_start[0] == 5
+    assert tracker.longest_wheels_run[0] == 51
+    np.testing.assert_allclose(tracker.touch[0], [0.0, 0.0, 4.0, 2.0])
 
 
 def label_files():
