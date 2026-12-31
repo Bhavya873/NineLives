@@ -260,6 +260,27 @@ impl PieceCatalog {
         None
     }
 
+    /// The catalogue MuJoCo training draws from: the ramp, gap, corkscrew and bumps get
+    /// weight 0, because hits on them broke the rules of docs/research/hard-hits.md.
+    pub fn without_untrusted_hits(&self) -> Result<PieceCatalog, PieceCatalogError> {
+        let mut trusted = self.clone();
+        for piece in &mut trusted.pieces {
+            match piece {
+                PieceTemplate::Ramp { weight, .. }
+                | PieceTemplate::RampGap { weight, .. }
+                | PieceTemplate::Corkscrew { weight, .. }
+                | PieceTemplate::Bumps { weight, .. } => *weight = 0.0,
+                PieceTemplate::Kicker { .. }
+                | PieceTemplate::KickPlate { .. }
+                | PieceTemplate::FlipPlate { .. }
+                | PieceTemplate::Halfpipe { .. }
+                | PieceTemplate::Wall { .. } => {}
+            }
+        }
+        trusted.check()?;
+        Ok(trusted)
+    }
+
     /// The built-in pieces.json, read once.
     pub fn built_in() -> Result<&'static PieceCatalog, String> {
         static CATALOG: OnceLock<Result<PieceCatalog, String>> = OnceLock::new();

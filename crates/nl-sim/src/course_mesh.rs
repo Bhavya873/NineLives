@@ -3,7 +3,8 @@
 //! driving surface has no seams for the chassis box to catch on, as separate convex
 //! segments had (a car stopped dead on a 22° ramp at 8 m/s). `course_build` builds the
 //! sections; `shape_collider` turns the mesh into a Rapier trimesh with internal-edge
-//! fixing. An engine that only collides convex shapes takes `extruded_segments` instead.
+//! fixing. An engine that only collides convex shapes takes `extruded_segments` or, for a
+//! twisted mesh (a kicker), `twisted_prisms` instead.
 
 /// A closed, outward-facing triangle mesh, in m.
 #[derive(Debug, Clone, PartialEq)]
@@ -78,6 +79,32 @@ pub fn extruded_segments(mesh: &LoftedMesh) -> Option<Vec<[[f32; 3]; 8]>> {
         })
     });
     Some(segments.collect())
+}
+
+/// A lofted solid cut into convex pieces that keep its twisted top face: for each pair of
+/// neighbouring section points, the two triangles `loft` splits that face into, each as a
+/// prism down to the lower chain. The lower chain must lie straight under the upper one,
+/// as the flat base of a course piece does. One hull per segment would instead stand on
+/// the higher diagonal.
+pub fn twisted_prisms(mesh: &LoftedMesh) -> Vec<[[f32; 3]; 6]> {
+    let (start, end) = mesh.points_m.split_at(mesh.points_m.len() / 2);
+    let count = start.len();
+    // The top point of profile step `k` and the base point under it, on either section.
+    let top = |section: &[[f32; 3]], k: usize| section[count - 1 - k];
+    let prism = |corners: [(&[[f32; 3]], usize); 3]| {
+        std::array::from_fn(|i| {
+            let (section, k) = corners[i % 3];
+            if i < 3 { top(section, k) } else { section[k] }
+        })
+    };
+    (0..(count / 2).saturating_sub(1))
+        .flat_map(|k| {
+            [
+                prism([(start, k), (start, k + 1), (end, k)]),
+                prism([(start, k + 1), (end, k + 1), (end, k)]),
+            ]
+        })
+        .collect()
 }
 
 /// Flips every triangle if the mesh's signed volume is negative, so the faces point
@@ -169,6 +196,56 @@ mod tests {
         let twisted = loft(&square(0.0, 1.0), &square(1.0, 2.0));
 
         assert_eq!(extruded_segments(&twisted), None);
+    }
+
+    /// Flat along z = 0, rising to 0.4 then 1.2 along z = 2, on a base at -0.2.
+    fn twisted() -> LoftedMesh {
+        let section = |z: f32, heights: [f32; 3]| {
+            [
+                [0.0, -0.2, z],
+                [2.0, -0.2, z],
+                [4.0, -0.2, z],
+                [4.0, heights[2], z],
+                [2.0, heights[1], z],
+                [0.0, heights[0], z],
+            ]
+        };
+        loft(&section(0.0, [0.0; 3]), &section(2.0, [0.0, 0.4, 1.2]))
+    }
+
+    #[test]
+    fn a_twisted_loft_is_cut_into_prisms_that_fill_it_exactly() {
+        let mesh = twisted();
+
+        let prisms = twisted_prisms(&mesh);
+
+        assert_eq!(prisms.len(), 4);
+        // Each prism's volume: its plan area (2) times the mean of its three heights.
+        let volume: f32 = prisms
+            .iter()
+            .map(|prism| 2.0 * (prism[0][1] + prism[1][1] + prism[2][1] + 0.6) / 3.0)
+            .sum();
+        assert!((volume - signed_volume_m3(&mesh)).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_twisted_prisms_top_is_a_face_of_the_mesh_above_its_own_base() {
+        let mesh = twisted();
+        let faces: Vec<Vec<[f32; 3]>> = mesh
+            .triangles
+            .iter()
+            .map(|triangle| triangle.map(|i| mesh.points_m[i as usize]).to_vec())
+            .collect();
+
+        for prism in twisted_prisms(&mesh) {
+            let is_face = faces
+                .iter()
+                .any(|face| prism[..3].iter().all(|corner| face.contains(corner)));
+            assert!(is_face, "{prism:?}");
+            for (top, base) in prism[..3].iter().zip(&prism[3..]) {
+                assert_eq!([top[0], -0.2, top[2]], *base);
+            }
+        }
     }
 
     #[test]
