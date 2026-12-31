@@ -15,6 +15,7 @@ import pytest
 
 from ninelives import eval as eval_module
 from ninelives.eval import evaluate
+from ninelives.measure_recording import summarize
 from ninelives.recording import RecordRequest, parse_choice
 from ninelives.sim_config import load_sim_config
 from ninelives_sim import MujocoEval, mujoco_control_fields, mujoco_row_fields
@@ -429,3 +430,14 @@ def test_a_killed_recording_leaves_only_partial_files(tmp_path):
 
     assert files(tmp_path / "runs")
     assert not list((tmp_path / "runs").glob("*.mcap"))
+
+
+@pytest.mark.parametrize(("recorded_s", "meets"), [(10.4, True), (10.6, False)])
+def test_the_measurement_says_whether_the_target_was_met(recorded_s, meets):
+    off = [{"seconds": seconds} for seconds in (9.0, 10.0, 30.0)]
+    on = [{"seconds": recorded_s, "bytes_per_run": 1000.0}] * 3
+
+    summary = summarize(off, on)
+
+    assert summary["slowdown"] == pytest.approx(recorded_s / 10.0 - 1)
+    assert summary["meets_target"] is meets
