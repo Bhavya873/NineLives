@@ -1,6 +1,6 @@
 # Hard hits on obstacles
 
-Does the MuJoCo car bounce off a ramp or wall like a real one, or get flung into the sky? Mostly it bounces, now that MuJoCo's speculative contacts are on. Before, a fast car sank up to 1.14 m into a wall and could go through it. Some ramp and kicker hits still cannot be trusted; the last table lists them.
+Does the MuJoCo car bounce off a ramp or wall like a real one, or get flung into the sky? Mostly it bounces, now that MuJoCo's speculative contacts are on. Before, a fast car sank up to 1.14 m into a wall and could go through it. Some hits still cannot be trusted: the two tables under [what can be trusted](#what-can-be-trusted) and [course pieces](#course-pieces) say which.
 
 ```
 cmake --build build/cpp -j && build/cpp/hard_hits .     # rewrites results/hard_hits.json
@@ -136,6 +136,41 @@ Chosen settings, run at 5, 10, 15, 18, 20, 25, 30, 35, 36, 38, 40, 45, 50, 60, 7
 | `wall_0.3`, `wall_1.0` | square, yawed 30°, nose down 20°, rolled 20° | all, 5 to 100 | |
 | `edge` | level, yawed ±15°, rolled 20° | all, 5 to 100 | |
 | `lip` | level, nose up 15°, nose down 15° | all, 5 to 100 | |
+
+## Course pieces
+
+Which pieces of `configs/pieces.json` may Stage D draw in MuJoCo? Each was built at the hardest end of its ranges and thrown at with the shipped settings, at 5, 10, 15, 18, 20, 25, 30 and 35 m/s (Stage D's driver aims for at most 30). The rule, set before the first run (`cpp/hard_hits/hits.hpp`): a piece is in only if all 5 start positions pass at every speed and attitude. Every hit is in `results/hard_hits.json` under `course_pieces`.
+
+| Piece | Shape thrown at | Attitudes | Passed | In Stage D |
+|---|---|---|---:|---|
+| `kicker` | 3.5 m wide, to 8°, 15 m long | as `kicker` | 24 of 24 | yes |
+| `halfpipe` | Right wall, radius 5 m, 25 m long | as `kicker` | 24 of 24 | yes |
+| `ramp` | 15 m long to 8° | as the slopes | 21 of 24 | **no** |
+| `ramp_gap` | The pit's exit slope (18°), from the pit floor | as the slopes | 24 of 24 | **no**: it starts with the ramp above |
+| `corkscrew` | 3.5 m wide, to 8° with 10° of bank | as `kicker` | 21 of 24 | **no** |
+| `bumps` | Five, 0.4 m high and 10 m long | as the slopes | 6 of 24 | **no** |
+| `flip_plate`, `kick_plate` | No solids | | | yes |
+
+The hits that ruled a piece out. Every failure broke "not thrown back", "not flung up" or both; none passed through or gained energy. The limit is the arrival speed plus 0.08 m/s; the worst of the 5 starts is shown.
+
+| Piece | Attitude, speed (m/s) | Limit (m/s) | Thrown back (m/s) | Flung up (m/s) |
+|---|---|---:|---:|---:|
+| `ramp` | nose down 10°, 30 | 4.3 | 6.5 | 7.0 |
+| `ramp` | nose down 10°, 35 | 5.0 | 8.4 | 8.8 |
+| `ramp` | rolled 10°, 35 | 5.0 | 6.6 | 7.1 |
+| `corkscrew` | fully on, 25 | 5.3 | 5.5 | 5.6 |
+| `corkscrew` | fully on, 30 | 6.3 | 7.0 | 7.1 |
+| `corkscrew` | fully on, 35 | 7.3 | 7.6 | 7.7 |
+| `bumps` | level, 15 | 1.3 | passes | 1.4 |
+| `bumps` | nose down 10°, 20 | 1.7 | passes | 2.6 |
+| `bumps` | rolled 10°, 25 | 2.1 | 5.2 | 6.5 |
+| `bumps` | rolled 10°, 35 | 2.9 | 6.0 | 8.0 |
+
+**The bumps' rebound** is measured along their up faces only. The first run also used the down face, which leans forward, so the car's forward speed counted as rebound and all 24 hits failed. The measurement was corrected after that run; the pass rules did not change.
+
+**What the halfpipe hits reach.** The car flies along the wall, so it meets the wall's end: fully on, the flat end face; straddling, the foot of the curve. A fast sideways hit on the curved surface is not measured.
+
+**These rules are strict on gentle shapes.** The arrival speed into a shallow surface is small, so the allowance is small, and a car on springs can bounce by more than that without anything being wrong: level over the bumps at 15 m/s it leaves upward at 1.4 m/s against a limit of 1.3. The bumps' largest miss, 8.0 against 2.9, is not that small. As above, a failed hit is untrusted, not proven wrong. No measurement here tells a suspension's bounce from a fault in the contacts, so the pieces stay out. The 18° `ramp_18` in the table above has a larger allowance, because the car arrives into a steeper surface.
 
 ## Not covered
 

@@ -13,7 +13,7 @@ ACTIVATION_NAMES = ("tanh", "relu")
 # The scenario stages the sim knows (SPEC §9.6).
 STAGE_NAMES = ("A", "B", "C", "D", "E", "F")
 # The stages the MuJoCo simulator has (ADR-004).
-MUJOCO_STAGES = ("A", "B", "F")
+MUJOCO_STAGES = ("A", "B", "D", "F")
 # Stages that regularly tip the car past the Hybrid gate's angle (DECISIONS 2026-10-21).
 UPSETTING_STAGES = ("A", "E", "F")
 
@@ -342,7 +342,7 @@ def check_simulator(path: Path, config: TrainConfig) -> None:
     if config.simulator != "mujoco":
         return
     unsupported = {
-        "a stage other than A, B and F": not set(config.stages) <= set(MUJOCO_STAGES),
+        "a stage other than A, B, D and F": not set(config.stages) <= set(MUJOCO_STAGES),
         "residual control": config.residual is not None,
         "controller: hybrid": config.controller == "hybrid",
         "play_moments": config.play_moments is not None,

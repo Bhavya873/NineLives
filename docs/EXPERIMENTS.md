@@ -791,3 +791,10 @@ Cost of a drawn car: placing one takes 33.5 µs against 12.3 µs for the plain c
 | Hybrid (shipped policy) | 37.6% | 23.7% | 44.2% | 129 | 107 |
 
   Both are low. The policy was trained in other physics and was not retrained; nothing was tuned.
+
+## 2026-12-31 Stage D in MuJoCo
+
+- **Change:** generated courses run in the MuJoCo batch, without `ramp`, `ramp_gap`, `corkscrew` and `bumps`, whose hits broke the rules set before the first run ([research/hard-hits.md](research/hard-hits.md#course-pieces)).
+- **Scores, seeds 1,500,000 to 1,500,999:** PD 93.7%, shipped Hybrid 93.7% (the same episodes: nothing tilted past the Hybrid's 120° gate). 52 runs left the course and 11 crashed on impact; why was not traced. No training was run.
+- **Speed:** 47,520 and 52,725 car control steps per second at 64 and 512 cars, 2.4 and 2.9 times slower than Stage A. A reset compiles the course, 1.39 ms a car (`results/mujoco_stage_d_speed.json`).
+

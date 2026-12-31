@@ -6,7 +6,7 @@ use rapier3d::prelude::Vector;
 
 use crate::course::{CourseSpec, PieceSpec};
 use crate::course_build::{CourseShape, ShapeGeometry, Surface, build_course_shapes};
-use crate::course_mesh::{LoftedMesh, extruded_segments};
+use crate::course_mesh::{LoftedMesh, extruded_segments, twisted_prisms};
 
 /// A solid box.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -52,7 +52,7 @@ pub fn course_solids(course: &CourseSpec) -> Result<CourseSolids, UnsupportedPie
     let mut solids = CourseSolids::default();
     for shape in build_course_shapes(course) {
         if shape.solid && shape.surface != Surface::Floor {
-            add_shape(&mut solids, &shape)?;
+            add_shape(&mut solids, &shape);
         }
     }
     Ok(solids)
@@ -60,7 +60,6 @@ pub fn course_solids(course: &CourseSpec) -> Result<CourseSolids, UnsupportedPie
 
 fn unsupported_kind(piece: &PieceSpec) -> Option<&'static str> {
     match piece {
-        PieceSpec::Kicker { .. } => Some("kicker"),
         PieceSpec::Corkscrew { .. } => Some("corkscrew"),
         PieceSpec::HalfLoop { .. } => Some("half loop"),
         PieceSpec::Gap { .. } => Some("gap in the floor"),
@@ -68,7 +67,7 @@ fn unsupported_kind(piece: &PieceSpec) -> Option<&'static str> {
     }
 }
 
-fn add_shape(solids: &mut CourseSolids, shape: &CourseShape) -> Result<(), UnsupportedPiece> {
+fn add_shape(solids: &mut CourseSolids, shape: &CourseShape) {
     let pose = shape.pose.to_rapier();
     let to_world = |point: &[f32; 3]| (pose * Vector::from_array(*point)).to_array();
     match &shape.geometry {
@@ -88,19 +87,15 @@ fn add_shape(solids: &mut CourseSolids, shape: &CourseShape) -> Result<(), Unsup
                 points_m: points_m.clone(),
                 triangles: triangles.clone(),
             };
-            // Every mesh of a supported piece is an extrusion; this is for one that is
-            // added later and is not.
-            let segments = extruded_segments(&mesh).ok_or_else(|| UnsupportedPiece {
-                index: shape.piece.unwrap_or_default(),
-                kind: "twisted shape",
-            })?;
-            let hulls = segments
-                .iter()
-                .map(|corners| corners.iter().map(to_world).collect());
-            solids.hulls.extend(hulls);
+            let to_hull = |corners: &[[f32; 3]]| corners.iter().map(to_world).collect();
+            match extruded_segments(&mesh) {
+                Some(segments) => solids.hulls.extend(segments.iter().map(|c| to_hull(c))),
+                None => solids
+                    .hulls
+                    .extend(twisted_prisms(&mesh).iter().map(|c| to_hull(c))),
+            }
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -168,12 +163,31 @@ mod tests {
     }
 
     #[test]
+    fn a_kicker_gives_two_prisms_a_segment_up_to_its_raised_edge() {
+        let kicker = r#"{"type": "kicker", "pos": [30, 0, 0], "length": 12, "width": 4,
+            "angle_deg": 8, "side": "right"}"#;
+
+        let solids = course_solids(&course(kicker)).unwrap();
+
+        // 8 degrees at no more than 1.2 a segment would be 7, two prisms each.
+        assert_eq!(solids.hulls.len(), 14);
+        let points = solids.hulls.iter().flatten();
+        let highest = points.fold(
+            [0.0_f32; 3],
+            |best, p| if p[1] > best[1] { *p } else { best },
+        );
+        let lip_m = crate::course_build::ramp_lip_height_m(12.0, 8.0);
+        assert!((highest[1] - lip_m).abs() < 1e-4);
+        assert!((highest[0] - 42.0).abs() < 1e-4 && (highest[2] - 4.0).abs() < 1e-4);
+    }
+
+    #[test]
     fn pieces_the_engine_cannot_take_are_refused_by_name() {
         for (piece, kind) in [
             (
-                r#"{"type": "kicker", "pos": [30, 0, 0], "length": 10, "width": 4,
-                    "angle_deg": 8, "side": "left"}"#,
-                "kicker",
+                r#"{"type": "corkscrew", "pos": [30, 0, 0], "length": 15, "width": 4,
+                    "angle_deg": 8, "bank_deg": 8, "side": "left"}"#,
+                "corkscrew",
             ),
             (
                 r#"{"type": "gap", "pos": [30, 0, 0], "length": 8, "pit_depth": 0,

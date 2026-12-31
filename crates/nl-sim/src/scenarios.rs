@@ -283,6 +283,19 @@ impl ScenariosConfig {
         }
     }
 
+    /// These scenarios drawing only the pieces MuJoCo training trusts
+    /// (`PieceCatalog::without_untrusted_hits`). An error if that leaves none.
+    pub fn with_trusted_pieces_only(&self) -> Result<ScenariosConfig, PlaceCarError> {
+        let trusted = self
+            .piece_catalog()?
+            .without_untrusted_hits()
+            .map_err(|error| PlaceCarError::BadCourse(error.to_string()))?;
+        Ok(ScenariosConfig {
+            pieces: Some(Arc::new(trusted)),
+            ..self.clone()
+        })
+    }
+
     /// The course pieces Stage D draws from: the ones set by `with_pieces_json`, or the
     /// built-in pieces.json.
     pub fn piece_catalog(&self) -> Result<&PieceCatalog, PlaceCarError> {

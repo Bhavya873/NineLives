@@ -223,7 +223,7 @@ def test_a_tracked_mujoco_run_stores_eval_reports_from_mujoco(tmp_path):
 @pytest.mark.parametrize(
     ("changes", "message"),
     [
-        ({"stages": ["A", "C"]}, "stage other than A, B and F"),
+        ({"stages": ["A", "C"]}, "stage other than A, B, D and F"),
         ({"simulator": "bullet"}, "simulator must be"),
     ],
 )
@@ -235,10 +235,10 @@ def test_a_config_mujoco_cannot_train_is_refused(tmp_path, changes, message):
 
 
 def test_what_mujoco_lacks_is_refused_by_the_sim_too():
-    with pytest.raises(ValueError, match="stages A, B and F"):
-        batched_sim("mujoco", 1, load_sim_config(stage="D"), 0)
+    with pytest.raises(ValueError, match="stages A, B, D and F"):
+        batched_sim("mujoco", 1, load_sim_config(stage="C"), 0)
     env = NineLivesVecEnv(1, simulator="mujoco")
-    with pytest.raises(ValueError, match="stages A, B and F"):
+    with pytest.raises(ValueError, match="stages A, B, D and F"):
         env.set_stage_and_level("C", 0)
     with pytest.raises(ValueError, match="play moments"):
         env.sim.set_play_moments("", 0.5)

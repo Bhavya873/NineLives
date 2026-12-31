@@ -1,5 +1,6 @@
 // Runs every hard hit under the settings from before and under each fix tried, then the
-// speeds in between under the shipped settings, and writes results/hard_hits.json.
+// speeds in between and the course pieces under the shipped settings, and writes
+// results/hard_hits.json.
 // docs/research/hard-hits.md reads the results.
 //
 //   build/cpp/hard_hits <repo root>
@@ -231,11 +232,14 @@ void report(const std::filesystem::path& repo) {
     const std::string between = variant_json(
         {"shipped_between_speeds", "the shipped settings at the speeds in between", shipped},
         hard_hits::hits(hard_hits::kBetweenSpeedsMS));
+    const std::string pieces = variant_json(
+        {"shipped_course_pieces", "the shipped settings on the course pieces", shipped},
+        hard_hits::piece_hits());
     write(repo / "results/hard_hits.json",
           "{\n \"mujoco\": " + quoted(mj_versionString()) +
               ",\n \"start_offsets\": " + std::to_string(hard_hits::kStartOffsets) +
               ",\n \"variants\": [\n" + runs + "\n ],\n \"between_speeds\":\n" + between +
-              "\n}\n");
+              ",\n \"course_pieces\":\n" + pieces + "\n}\n");
 }
 
 }  // namespace

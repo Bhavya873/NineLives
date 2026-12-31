@@ -97,8 +97,8 @@ class MujocoCars:
 
 
 class MujocoBatchedSim:
-    """`ninelives_sim.BatchedSim`'s interface over MuJoCo cars. It flies stages A, B and
-    F, with randomization (calm wind) but no residual or Hybrid control."""
+    """`ninelives_sim.BatchedSim`'s interface over MuJoCo cars. It flies stages A, B, D
+    and F, with randomization (calm wind) but no residual or Hybrid control."""
 
     def __init__(self, n_envs: int, config_json: str, seed: int, threads: int) -> None:
         self.episodes = MujocoEpisodes(n_envs, config_json, seed, threads)

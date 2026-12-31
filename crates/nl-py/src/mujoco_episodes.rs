@@ -140,7 +140,7 @@ impl TrainingCar {
     }
 }
 
-/// `BatchedSim`'s environments for cars MuJoCo moves: stages A, B and F, no wind.
+/// `BatchedSim`'s environments for cars MuJoCo moves: stages A, B, D and F, no wind.
 #[pyclass(module = "ninelives_sim")]
 pub struct MujocoEpisodes {
     cars: Vec<TrainingCar>,
@@ -162,7 +162,7 @@ impl MujocoEpisodes {
         let mut config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
         config.refuse_change().map_err(PyValueError::new_err)?;
         check_supported_stage(config.stage)?;
-        calm_wind(&mut config);
+        limit_to_mujoco(&mut config)?;
         if config.residual.is_some() || config.hybrid {
             return Err(refuse(
                 "residual control and controller \"hybrid\" are not supported in training",
@@ -398,7 +398,7 @@ impl MujocoEval {
     ) -> PyResult<Self> {
         let mut config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
         check_supported_stage(config.stage)?;
-        calm_wind(&mut config);
+        limit_to_mujoco(&mut config)?;
         let course = course_json
             .map(CourseSpec::from_json_str)
             .transpose()
@@ -590,10 +590,16 @@ fn refuse(problem: &str) -> PyErr {
     PyValueError::new_err(format!("MuJoCo episodes: {problem}"))
 }
 
-/// Stops randomized episodes drawing wind, which `cpp/` does not blow yet.
-fn calm_wind(config: &mut SimConfig) {
-    let randomization = &mut config.training.scenarios.randomization;
-    *randomization = randomization.without_wind();
+/// Keeps episodes to what `cpp/` can fly: no drawn wind, which it does not blow yet, and
+/// only the course pieces whose hits can be trusted (docs/research/hard-hits.md). A course
+/// given by hand is not filtered.
+fn limit_to_mujoco(config: &mut SimConfig) -> PyResult<()> {
+    let scenarios = &mut config.training.scenarios;
+    scenarios.randomization = scenarios.randomization.without_wind();
+    *scenarios = scenarios
+        .with_trusted_pieces_only()
+        .map_err(|error| refuse(&error.to_string()))?;
+    Ok(())
 }
 
 /// The car and world of the eval episode with `seed`: randomized as `run_eval` does, or
@@ -620,11 +626,11 @@ fn supported_stage(name: &str) -> PyResult<Stage> {
 }
 
 fn check_supported_stage(stage: Stage) -> PyResult<()> {
-    if matches!(stage, Stage::A | Stage::B | Stage::F) {
+    if matches!(stage, Stage::A | Stage::B | Stage::D | Stage::F) {
         return Ok(());
     }
     Err(refuse(&format!(
-        "only stages A, B and F are supported, not {stage:?}"
+        "only stages A, B, D and F are supported, not {stage:?}"
     )))
 }
 

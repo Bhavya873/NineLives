@@ -1,15 +1,18 @@
-"""What courses and Stage F cost MuJoCo training: its speed, and the time to reset a car.
+"""What courses, Stage D and Stage F cost MuJoCo training: its speed, and the time to reset
+a car.
 
     PYTHONPATH=build/cpp/python python -m ninelives.measure_course_speed \\
         --before <PYTHONPATH of an earlier checkout's build>
 
 Speed is `cpp_with_rules` of `ninelives.measure_mujoco_batch` (car control steps per
 second, random actions, resets included): Stage A on the `--before` build and on this one,
-and Stage F on this one, each repeat in a fresh process, the three interleaved.
+and Stages D and F on this one, each repeat in a fresh process, all interleaved.
 
 Reset cost is per car, for every car of a batch reset at once: on flat ground, on Stage F,
-and on Stage F flown on a course with a ramp and a box, which compiles a model for each
-car. `place` is the C++ part; `reset` adds the Rust rules starting the episode.
+on Stage F flown on a course with a ramp and a box (which compiles a model for each car),
+and on Stage D, whose generated courses do too. The `--before` build has no Stage D, so it
+times the other three. `place` is the C++ part; `reset` adds the Rust rules starting the
+episode.
 """
 
 import argparse
@@ -46,19 +49,30 @@ RESET_CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
     "flat_ground": ("A", None),
     "stage_f": ("F", None),
     "ramp_and_box": ("F", RAMP_AND_BOX),
+    "stage_d": ("D", None),
+}
+# The cases an earlier build without Stage D can time.
+BEFORE_CASES = ("flat_ground", "stage_f", "ramp_and_box")
+# Each speed path's stage; "stage_a_before" runs on the earlier build.
+SPEED_PATHS = {
+    "stage_a_before": "A",
+    "stage_a_after": "A",
+    "stage_d_after": "D",
+    "stage_f_after": "F",
 }
 
 
-def measure_before(pythonpath: str, cars: int, threads: int, seconds: float) -> dict[str, Any]:
-    """`measure_once` of Stage A on the build at `pythonpath`, in its own interpreter."""
+def on_earlier_build(pythonpath: str, function: str, *args: Any) -> Any:  # noqa: ANN401
+    """What `function` ("module.name") returns in its own interpreter on the build at
+    `pythonpath`. The arguments and the result pass as JSON."""
     code = (
-        "import json, sys\n"
-        "from ninelives.measure_mujoco_batch import measure_once\n"
-        "cars, threads, seconds = int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3])\n"
-        "print(json.dumps(measure_once('cpp_with_rules', cars, threads, seconds)))\n"
+        "import importlib, json, sys\n"
+        "module, name = sys.argv[1].rsplit('.', 1)\n"
+        "function = getattr(importlib.import_module(module), name)\n"
+        "print(json.dumps(function(*json.loads(sys.argv[2]))))\n"
     )
     result = subprocess.run(
-        [sys.executable, "-c", code, str(cars), str(threads), str(seconds)],
+        [sys.executable, "-c", code, function, json.dumps(args)],
         env={**os.environ, "PYTHONPATH": pythonpath},
         capture_output=True,
         text=True,
@@ -99,38 +113,38 @@ def measure(
 ) -> dict[str, Any]:
     """The report. Without `before`, only this build is measured."""
     machine = machine_details()
-    paths = ["stage_a_before", "stage_a_after", "stage_f_after"]
-    if before is None:
-        paths.remove("stage_a_before")
+    paths = [path for path in SPEED_PATHS if before is not None or path != "stage_a_before"]
     runs: dict[tuple[str, int], list[dict[str, Any]]] = {}
     for _ in range(repeats):
         for count in cars:
             for path in paths:
-                used = min(threads, count)
+                args = ("cpp_with_rules", count, min(threads, count), seconds)
                 if path == "stage_a_before":
-                    run = measure_before(before, count, used, seconds)
+                    function = "ninelives.measure_mujoco_batch.measure_once"
+                    run = on_earlier_build(before, function, *args)
                 else:
-                    stage = "F" if path == "stage_f_after" else "A"
-                    run = run_in_fresh_process(
-                        measure_once, "cpp_with_rules", count, used, seconds, stage
-                    )
+                    run = run_in_fresh_process(measure_once, *args, SPEED_PATHS[path])
                 run["load_average"] = list(os.getloadavg())
                 runs.setdefault((path, count), []).append(run)
     reset_cars = max(cars) if max(cars) < RESET_CARS else RESET_CARS
+    reset: dict[str, Any] = {"cars": reset_cars, "resets_timed": resets}
+    if before is not None:
+        function = "ninelives.measure_course_speed.time_resets"
+        reset["before"] = {
+            case: on_earlier_build(before, function, case, reset_cars, threads, resets)
+            for case in BEFORE_CASES
+        }
+    reset["after"] = {
+        case: run_in_fresh_process(time_resets, case, reset_cars, threads, resets)
+        for case in RESET_CASES
+    }
     return {
         "unit": "car control steps per second (one control step is two physics steps)",
         "machine": {**machine, "mujoco": mujoco_version()},
         "threads": threads,
         "seconds_per_repeat": seconds,
         "speed": {path: [summarize(count, runs[path, count]) for count in cars] for path in paths},
-        "reset": {
-            "cars": reset_cars,
-            "resets_timed": resets,
-            **{
-                case: run_in_fresh_process(time_resets, case, reset_cars, threads, resets)
-                for case in RESET_CASES
-            },
-        },
+        "reset": reset,
     }
 
 
@@ -143,7 +157,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--threads", type=int, default=performance_cores())
     parser.add_argument("--resets", type=int, default=RESETS)
     parser.add_argument(
-        "--out", type=Path, default=REPO_ROOT / "results" / "mujoco_course_speed.json"
+        "--out", type=Path, default=REPO_ROOT / "results" / "mujoco_stage_d_speed.json"
     )
     args = parser.parse_args(argv)
     counts = (*args.cars, args.repeats, args.threads, args.resets)
@@ -160,8 +174,9 @@ def main(argv: list[str] | None = None) -> None:
     for path, results in report["speed"].items():
         speeds = ", ".join(f"{r['cars']} cars {r['steps_per_second']:,.0f}" for r in results)
         print(f"{path}: {speeds}")
-    for case in RESET_CASES:
-        print(f"reset, {case}: {report['reset'][case]}")
+    for build in ("before", "after"):
+        for case, times in report["reset"].get(build, {}).items():
+            print(f"reset {build}, {case}: {times}")
     print(f"wrote {args.out}")
 
 
