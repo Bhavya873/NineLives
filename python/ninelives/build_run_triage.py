@@ -202,6 +202,29 @@ def fly(
     )
 
 
+def record_runs(
+    folder: Path,
+    spec: EvalSpec,
+    report: dict[str, Any],
+    seeds: Sequence[int],
+    stage: str,
+    mode: str,
+    first_seed: int,
+    episodes: int,
+) -> None:
+    """Flies `spec` again, recording `seeds`, and writes their packed runs into `folder`."""
+    with tempfile.TemporaryDirectory() as recordings:
+        recorded = Path(recordings) / spec.id
+        request = RecordRequest(tuple(seeds), recorded)
+        again = fly(spec, stage, mode, first_seed, episodes, request)
+        require_comparable({spec.id: report, f"the recording of {spec.id}": again})
+        if again["episodes"] != report["episodes"]:
+            raise ValueError(f"{spec.id} did not fly the same way twice")
+        for seed in seeds:
+            packed = pack_run(read_run(recorded / f"seed_{seed}.mcap"))
+            (folder / f"seed_{seed}.json").write_text(dump(packed))
+
+
 def write_data(
     folder: Path,
     specs: Sequence[EvalSpec],
@@ -222,22 +245,12 @@ def write_data(
     car_file = f"car-{car_hash}.urdf"
     (folder / car_file).write_text(urdf, encoding="utf-8")
     (folder / "evals").mkdir()
-    with tempfile.TemporaryDirectory() as recordings:
-        for spec in specs:
-            report = reports[spec.id]
-            (folder / "evals" / f"{spec.id}.json").write_text(dump(report))
-            runs = folder / "runs" / spec.id
-            runs.mkdir(parents=True)
-            if not seeds:
-                continue
-            recorded = Path(recordings) / spec.id
-            request = RecordRequest(tuple(seeds), recorded)
-            again = fly(spec, stage, mode, first_seed, episodes, request)
-            if again["episodes"] != report["episodes"]:
-                raise ValueError(f"{spec.id} did not fly the same way twice")
-            for seed in seeds:
-                packed = pack_run(read_run(recorded / f"seed_{seed}.mcap"))
-                (runs / f"seed_{seed}.json").write_text(dump(packed))
+    for spec in specs:
+        (folder / "evals" / f"{spec.id}.json").write_text(dump(reports[spec.id]))
+        runs = folder / "runs" / spec.id
+        runs.mkdir(parents=True)
+        if seeds:
+            record_runs(runs, spec, reports[spec.id], seeds, stage, mode, first_seed, episodes)
     first = next(iter(reports.values()))
     index = {
         "format": FORMAT,

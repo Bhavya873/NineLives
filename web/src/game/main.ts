@@ -113,13 +113,15 @@ function setupLives(game: Game, params: URLSearchParams): LivesState {
     requireElement('game-over-summary'),
   );
   fillHudValues(game.hud(), hudValues);
-  // Back from the viewer (?play=1&resume=1): the lives lost before leaving stay lost.
+  // Back from the viewer or the runs page (?play=1&resume=1): the lives lost before leaving stay lost.
   if (params.has('play') && params.has('resume')) {
     const saved = takeSavedRun(sessionStore());
     restoreLives(lives, hudValues, saved.lostLives, saved.saves);
   }
-  // Before a watch link leaves the page, remember the lives lost so far.
-  for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href$="viewer.html"]')) {
+  // Before a link to another page leaves this one, remember the lives lost so far.
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(
+    'a[href$="viewer.html"], a[href$="runs.html"]',
+  )) {
     link.addEventListener('click', () => {
       const left = livesLeft(lives, hudValues);
       const run = { lostLives: LIVES - left, saves: savesThisRun(lives, hudValues) };

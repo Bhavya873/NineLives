@@ -23,6 +23,42 @@ refused, so nothing is overwritten. `changed` keeps the runs whose `success` or
 `crash_cause` differs from the baseline report's, which must be of the same simulator
 (MuJoCo), controller, stage, mode, `widened` setting and seeds. The eval's report is the same with or without recording.
 
+## The Runs page
+
+`web/runs.html` shows recordings from the files in `web/public/runs/`, which this command
+writes (it needs the C++ build):
+
+```bash
+python -m ninelives.build_run_triage --eval PD=pd --eval "Hybrid (PD + AI)=hybrid" \
+    --out web/public/runs --replace
+```
+
+Each `--eval` is `<label>=<controller>[:<policy file>]`; give two or more, for example
+`--eval New=hybrid:runs/new/policy.json`. `--stage`, `--mode`, `--seed` (first seed) and
+`--episodes` apply to all of them; MuJoCo flies stages A and B. It records every seed whose
+`success` or `crash_cause` differs between any two evals, and the first `--shared-failures`
+(10) others that failed in all of them. The folder is written whole or not at all, and is
+replaced only with `--replace`. The committed set is the command above on seeds 0 to 999:
+64 recorded seeds, 15 MB.
+
+| File | What |
+|---|---|
+| `index.json` | The evals (label, controller, hashes, commit), their shared settings and the recorded seeds |
+| `evals/<id>.json` | An eval's report, unchanged |
+| `car-<hash>.urdf` | The car the recordings flew, named by `car_model_hash` |
+| `runs/<id>/seed_<n>.json` | One run: a flat array per quantity (format `ninelives.run_triage.v1`), stored as 32-bit floats |
+
+In a run file index i is step i + 1 at its **end**, and every step is kept. The recording's
+pose, velocities, thrust, tank, wheel spin and controller flag belong to that moment. Its
+contacts, suspension, wheel contact and accelerometer describe the **start** of their step
+(see Topics below), so the command takes a step's values from the next step's messages:
+those arrays are one step shorter, and the page says they are not recorded at the last step.
+
+The page adds up the wheels' spin rate to draw their angle, which is not recorded. It marks
+where two runs part at the first step they are more than 0.1 m or 2° of tilt apart. A
+report has no status for a run that neither landed nor crashed, so the page says
+"Did not land, no crash".
+
 ## Topics
 
 One message per physics step (1/120 s) on each topic, except `/car/events` and

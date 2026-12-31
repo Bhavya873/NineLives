@@ -6,7 +6,7 @@
 # on (the sharing server answers) or down (MOMENTS_UPSTREAM set, server away).
 # With `on`, MOMENTS_TOKEN (if set) also checks the owner's download, and SMOKE_RATE_LIMIT=1
 # checks the rate limit (it uses up this client's posts for about a minute).
-# Checks: /healthz says "ok"; / is HTML titled Nine Lives; /viewer.html is 200; the wasm file
+# Checks: /healthz says "ok"; / is HTML titled Nine Lives; /viewer.html and /runs.html are 200; the wasm file
 # the game bundle points at is served as application/wasm; /assets/ files are cached for a
 # year as immutable while / is not; and /api/ (nothing stored: only refused posts).
 set -euo pipefail
@@ -56,6 +56,9 @@ echo "ok   / is the game page"
 code="$(status_of /viewer.html)"
 [ "$code" = "200" ] || fail "/viewer.html returned HTTP $code, expected 200"
 echo "ok   /viewer.html returns 200"
+code="$(status_of /runs.html)"
+[ "$code" = "200" ] || fail "/runs.html returned HTTP $code, expected 200"
+echo "ok   /runs.html returns 200"
 
 # 4. Find the wasm file. The page links its JS bundle and the bundle names the wasm file, so
 #    look through the linked scripts and, one level down, the scripts they import.

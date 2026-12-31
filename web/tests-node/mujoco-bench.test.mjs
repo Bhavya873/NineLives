@@ -143,7 +143,11 @@ test('the production build has the game and neither the bench page nor MuJoCo', 
   for (const file of output) {
     assert.doesNotMatch(file.fileName, /mujoco|bench/i);
     if (/\.(js|css|html|json)$/.test(file.fileName)) {
-      assert.doesNotMatch(String(file.code ?? file.source), /mujoco|bench\//i, file.fileName);
+      // The Runs page says its recordings are MuJoCo's, so only the library is barred there.
+      const barred = /^(runs\.html|assets\/runs-)/.test(file.fileName)
+        ? /@mujoco|mujoco[\w-]*\.wasm|bench\//i
+        : /mujoco|bench\//i;
+      assert.doesNotMatch(String(file.code ?? file.source), barred, file.fileName);
     }
     for (const id of file.moduleIds ?? []) {
       assert.doesNotMatch(id, /@mujoco|\/web\/bench\//, file.fileName);
