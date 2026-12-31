@@ -1,6 +1,7 @@
 // The batch: rows that hold the car's state where the layout says, the same results on
-// any number of threads, a reused car like a new one, no memory allocated while stepping,
-// and clear errors.
+// any number of threads, a reused car like a new one, a course that only its own car
+// feels, the pedal, steer and push of a command against hand-worked values, no memory
+// allocated while stepping, and clear errors.
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -14,6 +15,7 @@
 #include <vector>
 
 #include "check.hpp"
+#include "hits.hpp"
 #include "ninelives/batch.hpp"
 #include "ninelives/error.hpp"
 
@@ -47,9 +49,19 @@ void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 namespace {
 
 using ninelives::Batch;
+using ninelives::kCommandLength;
 using ninelives::kNozzleCount;
 using ninelives::kRowLength;
 using ninelives::Pose;
+using ninelives::Quat;
+using ninelives::Solid;
+using ninelives::Vec3;
+
+// Where the pedal, the steering and the push sit in a command.
+constexpr std::size_t kPedal = kNozzleCount;
+constexpr std::size_t kSteer = kPedal + 1;
+constexpr std::size_t kImpulse = kSteer + 1;
+constexpr std::size_t kAngularImpulse = kImpulse + 3;
 
 constexpr std::size_t kCars = 11;
 constexpr int kSteps = 600;
@@ -65,18 +77,24 @@ Pose drop(std::size_t car) {
 }
 
 struct Flight {
-    std::vector<float> throttles = std::vector<float>(kCars * kNozzleCount);
+    std::vector<float> commands = std::vector<float>(kCars * kCommandLength);
     std::array<bool, kCars> active{};
     std::vector<float> rows = std::vector<float>(kCars * kRowLength);
 
     void step(Batch& batch, int step) {
-        for (std::size_t i = 0; i < throttles.size(); ++i) {
-            throttles[i] = ((static_cast<std::size_t>(step) / 40 + i) % 5 == 0) ? 0.7F : 0.0F;
+        const std::size_t phase = static_cast<std::size_t>(step) / 40;
+        for (std::size_t car = 0; car < kCars; ++car) {
+            float* command = commands.data() + car * kCommandLength;
+            for (std::size_t i = 0; i < kNozzleCount; ++i) {
+                command[i] = ((phase + car * kNozzleCount + i) % 5 == 0) ? 0.7F : 0.0F;
+            }
+            command[kPedal] = phase % 2 == 0 ? 1.0F : -1.0F;
+            command[kSteer] = car % 2 == 0 ? 0.5F : -0.5F;
         }
         // One car sits out now and then.
         active.fill(true);
         active[static_cast<std::size_t>(step) % kCars] = step % 3 != 0;
-        batch.step(throttles, active, rows);
+        batch.step(commands, active, rows);
     }
 };
 
@@ -157,6 +175,7 @@ struct Twin {
     Batch batch;
     ninelives::Simulator alone;
     ninelives::Controls controls;
+    std::vector<float> command = std::vector<float>(kCommandLength);
     std::vector<float> row = std::vector<float>(kRowLength);
 
     Twin(const ninelives::SimulatorSetup& setup, const Pose& pose, float air_kg)
@@ -170,7 +189,10 @@ struct Twin {
     void step() {
         const std::array<bool, 1> active{true};
         const Pose before = alone.pose();
-        batch.step(controls.throttles, active, row);
+        std::copy(controls.throttles.begin(), controls.throttles.end(), command.begin());
+        command[kPedal] = static_cast<float>(controls.pedal);
+        command[kSteer] = static_cast<float>(controls.steer);
+        batch.step(command, active, row);
         alone.step(controls);
         const Pose pose = alone.pose();
         const ninelives::Sensors sensors = alone.sensors();
@@ -198,6 +220,7 @@ struct Twin {
             flat.insert(flat.end(), contact.position_m.begin(), contact.position_m.end());
             flat.push_back(contact.distance_m);
             flat.push_back(contact.roof ? 1.0 : 0.0);
+            flat.insert(flat.end(), contact.normal.begin(), contact.normal.end());
         }
         holds(row, "contacts", flat);
     }
@@ -213,6 +236,8 @@ void a_tumbling_car_is_written_field_by_field(const std::string& repo) {
         twin.controls.throttles[i] = 0.1F * static_cast<float>(i + 1);
     }
 
+    twin.controls.pedal = 0.5;
+    twin.controls.steer = -0.25;
     twin.step();
 
     // Known without either simulator: one step barely moves the car off its placement.
@@ -277,10 +302,265 @@ void a_car_on_its_roof_reports_the_contacts(const std::string& repo) {
     }
 
     check::that(field(twin.row, "contact_count")[0] > 0.0F, "the roof never touched");
-    const std::span<const float> first = field(twin.row, "contacts").first(5);
+    const std::span<const float> first = field(twin.row, "contacts").first(8);
     check::near(first[1], 0.0, 0.05, "contact height");
     check::near(first[3], 0.0, 0.05, "contact distance");
     check::that(first[4] == 1.0F, "the contact is not marked as the roof");
+    check::near(first[5], 0.0, 1e-6, "normal x");
+    check::near(first[6], -1.0, 1e-6, "normal y: from the car down into the ground");
+    check::near(first[7], 0.0, 1e-6, "normal z");
+}
+
+// The game's 12 m, 18 degree ramp, its foot at x = 8 m, 8 m wide.
+std::vector<Solid> ramp_at_8_m() {
+    std::vector<Solid> pieces =
+        hard_hits::slope_pieces(hard_hits::curved_profile(12.0, 18.0), -4.0, 4.0);
+    for (Solid& piece : pieces) {
+        for (Vec3& point : std::get<ninelives::Hull>(piece).points_m) {
+            point[0] += 8.0;
+        }
+    }
+    return pieces;
+}
+
+// A block 1 m high under the start.
+std::vector<Solid> box_under_the_start() {
+    return {ninelives::Box{.centre_m = {0.0, 0.5, 0.0}, .half_size_m = {4.0, 0.5, 3.0}}};
+}
+
+// Three cars dropped from the same place and then driven forward, car 1 with `course` in
+// its world. Every row of every step, car by car.
+std::array<std::vector<float>, 3> drive_three(const std::string& repo,
+                                              const std::vector<Solid>& course, int steps) {
+    Batch batch(check::repo_setup(repo), 3, 2);
+    for (std::size_t car = 0; car < 3; ++car) {
+        const std::span<const Solid> solids =
+            car == 1 ? std::span<const Solid>(course) : std::span<const Solid>{};
+        batch.place(car, {.position_m = {0.0, 2.0, 0.0}}, 260.0F, std::nullopt, solids);
+    }
+    check::that(batch.has_course() == !course.empty(), "has_course");
+    std::vector<float> commands(3 * kCommandLength);
+    std::vector<float> rows(3 * kRowLength);
+    const std::array<bool, 3> active{true, true, true};
+    std::array<std::vector<float>, 3> flown;
+    for (int step = 0; step < steps; ++step) {
+        for (std::size_t car = 0; car < 3; ++car) {
+            commands[car * kCommandLength + kPedal] = step < 240 ? 0.0F : 0.5F;
+        }
+        batch.step(commands, active, rows);
+        for (std::size_t car = 0; car < 3; ++car) {
+            const auto begin = rows.begin() + static_cast<std::ptrdiff_t>(car * kRowLength);
+            flown[car].insert(flown[car].end(), begin, begin + kRowLength);
+        }
+    }
+    return flown;
+}
+
+// The car's height in each of the rows of a flight.
+std::vector<float> heights(const std::vector<float>& flight) {
+    std::vector<float> all;
+    for (std::size_t at = 0; at < flight.size(); at += kRowLength) {
+        all.push_back(flight[at + 1]);
+    }
+    return all;
+}
+
+void a_box_holds_up_only_its_own_car(const std::string& repo) {
+    constexpr int kSettled = 240;
+    const auto flat = drive_three(repo, {}, kSettled);
+    const auto boxed = drive_three(repo, box_under_the_start(), kSettled);
+
+    check::that(identical(boxed[0], flat[0]) && identical(boxed[2], flat[2]),
+                "another car felt the box");
+    const float ground_m = heights(flat[1]).back();
+    check::near(heights(boxed[1]).back(), ground_m + 1.0, 2e-3,
+                "the car's height at rest on the box");
+}
+
+void a_ramp_lifts_only_the_car_that_drives_up_it(const std::string& repo) {
+    constexpr int kDriven = 600;
+    const auto flat = drive_three(repo, {}, kDriven);
+    const auto ramped = drive_three(repo, ramp_at_8_m(), kDriven);
+
+    check::that(identical(ramped[0], flat[0]) && identical(ramped[2], flat[2]),
+                "another car felt the ramp");
+    const std::vector<float> up = heights(ramped[1]);
+    const std::vector<float> level = heights(flat[1]);
+    const float highest_m = *std::max_element(up.begin() + 240, up.end());
+    // The lip is over 2 m up.
+    check::that(highest_m > level.back() + 1.5F,
+                "the car did not climb: " + std::to_string(highest_m));
+    check::near(level.back(), level[239], 0.05, "the flat car stays at its rest height");
+}
+
+// A car put back on flat ground flies as one that never had a course.
+void a_course_is_gone_at_the_next_placement(const std::string& repo) {
+    Batch fresh(check::repo_setup(repo), kCars, 2);
+    const std::vector<float> expected = record(fresh);
+    Batch used(check::repo_setup(repo), kCars, 2);
+    const std::vector<Solid> ramp = ramp_at_8_m();
+    for (std::size_t car = 0; car < kCars; ++car) {
+        used.place(car, drop(car), 200.0F, std::nullopt, ramp);
+    }
+    Flight flight;
+    for (int step = 0; step < 120; ++step) {
+        flight.step(used, step);
+    }
+
+    check::that(identical(record(used), expected), "something of the course stayed");
+    check::that(!used.has_course(), "has_course after the reset");
+}
+
+// A wall in front of a car is touched with a level normal pointing into the wall.
+void a_contact_with_a_wall_gives_its_normal(const std::string& repo) {
+    const std::vector<Solid> wall = {
+        ninelives::Box{.centre_m = {5.0, 2.0, 0.0}, .half_size_m = {0.5, 2.0, 4.0}}};
+    ninelives::Simulator sim(check::repo_setup(repo));
+    sim.reset({.position_m = {0.0, 0.7, 0.0}, .linear_velocity_m_s = {10.0, 0.0, 0.0}},
+              std::nullopt, wall);
+    std::array<ninelives::BodyContact, ninelives::kMaxBodyContacts> contacts{};
+    std::size_t count = 0;
+    for (int step = 0; step < 120 && count == 0; ++step) {
+        sim.step({});
+        count = sim.body_contacts(contacts);
+    }
+
+    check::that(count > 0, "the car never reached the wall");
+    check::near(contacts[0].normal[0], 1.0, 1e-3, "normal x");
+    check::near(contacts[0].normal[1], 0.0, 1e-3, "normal y");
+}
+
+// The repo's car with no air resistance, one second after it was set down.
+ninelives::Simulator settled(const ninelives::SimulatorSetup& setup) {
+    ninelives::Simulator sim(setup);
+    check::step_for(sim, 120);
+    return sim;
+}
+
+// A quarter pedal is below what the tyres can grip, so each wheel pushes a quarter of
+// 7,200 N (vehicle.toml [drive]). The push also has to spin up the four wheels, each of
+// 1.42766 kg m2 on a radius of 0.34 m: a = 7200 / (1800 + 4 * 1.42766 / 0.34^2).
+void the_pedal_speeds_the_car_up_as_worked_out(const std::string& repo) {
+    ninelives::Simulator sim = settled(check::no_air(repo));
+    const double before_m_s = sim.pose().linear_velocity_m_s[0];
+    check::step_for(sim, 120, {.pedal = 0.25});
+
+    const double expected_m_s = 7200.0 / (1800.0 + 4.0 * 1.42766 / (0.34 * 0.34));
+    check::near(sim.pose().linear_velocity_m_s[0] - before_m_s, expected_m_s,
+                0.02 * expected_m_s, "speed gained in one second");
+}
+
+// Slow turns follow the geometry: yaw rate = speed * tan(wheel angle) / wheelbase, the
+// axles 2.6 m apart. The knuckles are held softly and settle a little short of the angle
+// asked for, so the angle is the one they reached. Positive is left.
+void steering_turns_the_car_as_worked_out(const std::string& repo) {
+    for (const double steer : {0.2, -0.2}) {
+        ninelives::Simulator sim(check::no_air(repo));
+        sim.reset({.position_m = {0.0, 0.6, 0.0},
+                   .linear_velocity_m_s = {4.0, 0.0, 0.0},
+                   .wheel_spin_rad_s = 4.0 / 0.34});
+        check::step_for(sim, 180, {.steer = steer});
+
+        const ninelives::CarIds& ids = sim.model().ids();
+        const double angle_rad = 0.5 * (sim.mujoco_data().qpos[ids.steering_qpos[0]] +
+                                        sim.mujoco_data().qpos[ids.steering_qpos[1]]);
+        const ninelives::CarState state = sim.car_state();
+        const double speed_m_s = state.linear_velocity_body_m_s[0];
+        const double expected_rad_s = speed_m_s * std::tan(angle_rad) / 2.6;
+        // The command at that speed is 0.096 rad (vehicle.toml [steering]).
+        check::near(angle_rad, steer * (0.5 - 0.25 * speed_m_s / 50.0), 0.015, "wheel angle");
+        check::near(state.angular_velocity_body_rad_s[1], expected_rad_s,
+                    0.03 * std::abs(expected_rad_s), "yaw rate");
+    }
+}
+
+// Spinning up four wheels of 1.42766 kg m2 and 0.34 m radius takes momentum from the car:
+// placed with them still at 20 m/s it keeps 20 * 1800 / (1800 + 49.4) = 19.47 m/s. Rolling
+// resistance, 720 N, then takes 0.19 m/s in half a second from either.
+void wheels_placed_rolling_do_not_skid(const std::string& repo) {
+    const auto speed_after_placing = [&](double wheel_spin_rad_s) {
+        ninelives::Simulator sim(check::no_air(repo));
+        sim.reset({.position_m = {0.0, 0.6, 0.0},
+                   .linear_velocity_m_s = {20.0, 0.0, 0.0},
+                   .wheel_spin_rad_s = wheel_spin_rad_s});
+        check::step_for(sim, 60);
+        return sim.pose().linear_velocity_m_s[0];
+    };
+
+    const double mass_kg = 1800.0 + 4.0 * 1.42766 / (0.34 * 0.34);
+    const double resisted_m_s = 0.5 * 720.0 / mass_kg;
+    check::near(speed_after_placing(20.0 / 0.34), 20.0 - resisted_m_s, 0.06, "rolling");
+    check::near(speed_after_placing(0.0), 20.0 * 1800.0 / mass_kg - resisted_m_s, 0.1,
+                "placed still");
+}
+
+// The front flip plate at strength 1 (configs/pieces.json) on the plain car, 1,800 kg with
+// a pitch inertia of 2,900 kg m2: 9,000 N s up is +5 m/s, and -9,000 N m s about the
+// side axis is -3.10 rad/s. The step it starts then takes g / 120 off the climb.
+void a_push_changes_speed_and_spin_as_worked_out(const std::string& repo) {
+    Batch batch(check::no_air(repo), 1, 1);
+    batch.place(0, {.position_m = {0.0, 20.0, 0.0}}, 260.0F);
+    std::vector<float> command(kCommandLength);
+    command[kImpulse + 1] = 9000.0F;
+    command[kAngularImpulse + 2] = -9000.0F;
+    std::vector<float> row(kRowLength);
+    const std::array<bool, 1> active{true};
+
+    batch.step(command, active, row);
+
+    const double up_m_s = 9000.0 / 1800.0;
+    const double pitch_rad_s = -9000.0 / 2900.0;
+    near_all(row, "linear_velocity_before_step_m_s", Vec3{0.0, up_m_s, 0.0}, 1e-3);
+    near_all(row, "angular_velocity_before_step_rad_s", Vec3{0.0, 0.0, pitch_rad_s}, 2e-3);
+    near_all(row, "linear_velocity_m_s", Vec3{0.0, up_m_s - 9.81 / 120.0, 0.0}, 2e-3);
+    near_all(row, "angular_velocity_rad_s", Vec3{0.0, 0.0, pitch_rad_s}, 5e-3);
+
+    // Once only: the next step has no push and only gravity acts.
+    command.assign(kCommandLength, 0.0F);
+    batch.step(command, active, row);
+    near_all(row, "linear_velocity_m_s", Vec3{0.0, up_m_s - 2.0 * 9.81 / 120.0, 0.0}, 5e-3);
+}
+
+Vec3 rotated(const Quat& q, const Vec3& v) {
+    const Vec3 t = {2.0 * (q[1] * v[2] - q[2] * v[1]), 2.0 * (q[2] * v[0] - q[0] * v[2]),
+                    2.0 * (q[0] * v[1] - q[1] * v[0])};
+    return {v[0] + q[3] * t[0] + q[1] * t[2] - q[2] * t[1],
+            v[1] + q[3] * t[1] + q[2] * t[0] - q[0] * t[2],
+            v[2] + q[3] * t[2] + q[0] * t[1] - q[1] * t[0]};
+}
+
+// A tilted car of another mass, inertia and centre of mass: the push moves its centre of
+// mass by J / m and turns it by R I^-1 R^T L.
+void a_push_on_a_tilted_drawn_car_keeps_to_its_axes(const std::string& repo) {
+    ninelives::Simulator sim(check::repo_setup(repo));
+    ninelives::DrawnCar car = sim.current_car();
+    car.mass_kg = 1500.0F;
+    car.center_of_mass_m = {0.08F, -0.05F, 0.03F};
+    car.inertia_kg_m2 = {700.0F, 3000.0F, 2500.0F};
+    const Quat rotation = {0.2, 0.3, 0.4, std::sqrt(1.0 - 0.29)};
+    sim.reset({.position_m = {0.0, 20.0, 0.0},
+               .rotation_xyzw = rotation,
+               .linear_velocity_m_s = {1.0, 2.0, 3.0},
+               .angular_velocity_rad_s = {0.5, -0.4, 0.3}},
+              car);
+    const Vec3 impulse = {1000.0, 2000.0, -500.0};
+    const Vec3 angular = {700.0, -300.0, 900.0};
+
+    sim.push(impulse, angular);
+
+    const Quat back = {-rotation[0], -rotation[1], -rotation[2], rotation[3]};
+    const Vec3 local = rotated(back, angular);
+    const Vec3 spin_change =
+        rotated(rotation, {local[0] / 700.0, local[1] / 3000.0, local[2] / 2500.0});
+    const ninelives::Pose pose = sim.pose();
+    const Vec3 speed = {1.0, 2.0, 3.0};
+    const Vec3 spin = {0.5, -0.4, 0.3};
+    for (std::size_t k = 0; k < 3; ++k) {
+        check::near(pose.linear_velocity_m_s[k], speed[k] + impulse[k] / 1500.0, 1e-6,
+                    "speed " + std::to_string(k));
+        check::near(pose.angular_velocity_rad_s[k], spin[k] + spin_change[k], 1e-5,
+                    "spin " + std::to_string(k));
+    }
 }
 
 // A fast, spinning drop from up to 8 m, different for every number.
@@ -310,6 +590,28 @@ void violent_drops_leave_the_arena_mostly_empty(const std::string& repo) {
                 "a drop used a quarter of the arena");
 }
 
+// The same drops over a ramp and a box, which give more contacts. Printed for the docs.
+void violent_drops_on_a_course_stay_within_the_limits(const std::string& repo) {
+    std::vector<Solid> course = ramp_at_8_m();
+    course.push_back(box_under_the_start().front());
+    ninelives::Simulator sim(check::repo_setup(repo));
+    std::array<ninelives::BodyContact, ninelives::kMaxBodyContacts> contacts{};
+    mjtSize most_bytes = 0;
+    std::size_t most_contacts = 0;
+    for (int number = 0; number < 3000; ++number) {
+        sim.reset(violent_drop(number), std::nullopt, course);
+        for (int step = 0; step < 240; ++step) {
+            sim.step({});
+            most_contacts = std::max(most_contacts, sim.body_contacts(contacts));
+        }
+        most_bytes = std::max(most_bytes, sim.mujoco_data().maxuse_arena);
+    }
+    std::printf("      on a course: most arena %lld bytes, most body contacts %zu\n",
+                static_cast<long long>(most_bytes), most_contacts);
+    check::that(static_cast<std::size_t>(most_bytes) < ninelives::kArenaBytes / 4,
+                "a drop used a quarter of the arena");
+}
+
 void stepping_allocates_nothing(const std::string& repo) {
     mju_user_malloc = counted_mju_malloc;
     mju_user_free = std::free;
@@ -320,10 +622,15 @@ void stepping_allocates_nothing(const std::string& repo) {
         // Sampling for a recording must allocate nothing either.
         std::vector<ninelives::RunSample> samples(kCars);
         flight.active.fill(true);
+        // Placing on a course compiles a model, which allocates; stepping there must not.
+        batch.place(1, drop(1), 200.0F, std::nullopt, ramp_at_8_m());
+        std::vector<float> pushed(kCars * kCommandLength);
+        pushed[kImpulse + 1] = 100.0F;
         counting = true;
         for (int step = 0; step < kSteps; ++step) {
             flight.step(batch, step);
-            batch.step(flight.throttles, flight.active, flight.rows, samples);
+            batch.step(flight.commands, flight.active, flight.rows, samples);
+            batch.step(pushed, flight.active, flight.rows);
         }
         counting = false;
     }
@@ -340,21 +647,26 @@ void bad_calls_are_refused(const std::string& repo) {
     Batch batch(setup, 3, 2);
     check::that(batch.threads() == 2, "threads");
     check::throws([&] { batch.place(3, drop(0), 1.0F); }, "no car 3");
-    std::vector<float> throttles(3 * kNozzleCount);
+    std::vector<float> commands(3 * kCommandLength);
     std::vector<float> rows(3 * kRowLength);
     const std::array<bool, 3> active{true, true, true};
-    check::throws([&] { batch.step(throttles, active, std::span(rows).first(5)); },
+    check::throws([&] { batch.step(commands, active, std::span(rows).first(5)); },
                   "one row per car");
+    const std::vector<Solid> flat_box = {ninelives::Box{.half_size_m = {1.0, 0.0, 1.0}}};
+    check::throws([&] { batch.place(0, drop(0), 1.0F, std::nullopt, flat_box); },
+                  "car 0: course_0: a box needs");
+    commands[kImpulse] = std::numeric_limits<float>::infinity();
+    check::throws([&] { batch.step(commands, active, rows); }, "car 0: impulse_n_s");
 }
 
 void a_car_that_breaks_is_named_and_the_others_still_step(const std::string& repo) {
     Batch batch(check::repo_setup(repo), 3, 2);
     batch.place(1, {.position_m = {0.0, 5.0, 0.0}, .linear_velocity_m_s = {1e12, 0.0, 0.0}},
                 260.0F);
-    const std::vector<float> throttles(3 * kNozzleCount);
+    const std::vector<float> commands(3 * kCommandLength);
     const std::array<bool, 3> active{true, true, true};
     std::vector<float> rows(3 * kRowLength);
-    check::throws([&] { batch.step(throttles, active, rows); }, "car 1: the simulation broke");
+    check::throws([&] { batch.step(commands, active, rows); }, "car 1: the simulation broke");
     check::that(batch.car(0).time_s() > 0.0 && batch.car(2).time_s() > 0.0,
                 "the other cars did not step");
 }
@@ -368,6 +680,16 @@ int main(int argc, char** argv) {
                        {"a grounded car reports its wheels and springs", a_grounded_car_reports_its_wheels_and_springs},
                        {"a car on its roof reports the contacts", a_car_on_its_roof_reports_the_contacts},
                        {"violent drops leave the arena mostly empty", violent_drops_leave_the_arena_mostly_empty},
+                       {"violent drops on a course stay within the limits", violent_drops_on_a_course_stay_within_the_limits},
+                       {"a box holds up only its own car", a_box_holds_up_only_its_own_car},
+                       {"a ramp lifts only the car that drives up it", a_ramp_lifts_only_the_car_that_drives_up_it},
+                       {"a course is gone at the next placement", a_course_is_gone_at_the_next_placement},
+                       {"a contact with a wall gives its normal", a_contact_with_a_wall_gives_its_normal},
+                       {"the pedal speeds the car up as worked out", the_pedal_speeds_the_car_up_as_worked_out},
+                       {"steering turns the car as worked out", steering_turns_the_car_as_worked_out},
+                       {"wheels placed rolling do not skid", wheels_placed_rolling_do_not_skid},
+                       {"a push changes speed and spin as worked out", a_push_changes_speed_and_spin_as_worked_out},
+                       {"a push on a tilted drawn car keeps to its axes", a_push_on_a_tilted_drawn_car_keeps_to_its_axes},
                        {"stepping allocates nothing", stepping_allocates_nothing},
                        {"bad calls are refused", bad_calls_are_refused},
                        {"a broken car is named", a_car_that_breaks_is_named_and_the_others_still_step}});

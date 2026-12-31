@@ -36,7 +36,7 @@ from ninelives.measure_speed import (
     summarize,
 )
 from ninelives.sim_config import REPO_ROOT, load_sim_config
-from ninelives_sim import nozzle_names, physics_dt_s
+from ninelives_sim import mujoco_command_fields, nozzle_names, physics_dt_s
 
 PATHS = ("cpp", "cpp_with_rules", "mujoco_batch", "rapier")
 CARS = (1, 64, 512)
@@ -54,24 +54,27 @@ def cpp_stepper(cars: int, threads: int) -> Callable[[], None]:
     from ninelives.mujoco_batch import MujocoCars
 
     batch = MujocoCars(cars, load_sim_config(), threads)
-    placements = np.zeros((cars, 14), dtype=np.float32)
+    placements = np.zeros((cars, 15), dtype=np.float32)
     placements[:, 1] = RESTING_HEIGHT_M
     placements[:, 6] = 1.0
     placements[:, 13] = 260.0
     batch.batch.place(np.ones(cars, dtype=bool), placements)
-    throttles = np.zeros((cars, len(nozzle_names())), dtype=np.float32)
+    width = sum(size for _, size in mujoco_command_fields())
+    commands = np.zeros((cars, width), dtype=np.float32)
     active = np.ones(cars, dtype=bool)
 
     def step() -> None:
         for _ in range(PHYSICS_STEPS):
-            batch.batch.step(throttles, active, batch.rows)
+            batch.batch.step(commands, active, batch.rows)
 
     return step
 
 
-def environment_stepper(simulator: str, cars: int, threads: int) -> Callable[[], None]:
+def environment_stepper(
+    simulator: str, cars: int, threads: int, stage: str = "A"
+) -> Callable[[], None]:
     """One control step of a training environment with random actions, resets included."""
-    sim = batched_sim(simulator, cars, load_sim_config(), SEED, threads=threads)
+    sim = batched_sim(simulator, cars, load_sim_config(stage=stage), SEED, threads=threads)
     sim.reset()
     # A fixed cycle of actions, so drawing them is not timed.
     shape = (64, cars, len(nozzle_names()))
@@ -103,17 +106,21 @@ def mujoco_batch_stepper(cars: int, threads: int) -> Callable[[], None]:
     return step
 
 
-def stepper(path: str, cars: int, threads: int) -> Callable[[], None]:
+def stepper(path: str, cars: int, threads: int, stage: str) -> Callable[[], None]:
     if path == "cpp":
         return cpp_stepper(cars, threads)
     if path == "mujoco_batch":
         return mujoco_batch_stepper(cars, threads)
-    return environment_stepper("rapier" if path == "rapier" else "mujoco", cars, threads)
+    simulator = "rapier" if path == "rapier" else "mujoco"
+    return environment_stepper(simulator, cars, threads, stage)
 
 
-def measure_once(path: str, cars: int, threads: int, seconds: float) -> dict[str, Any]:
-    """Steps `cars` cars on `path` for at least `seconds`. Call it in a fresh process."""
-    step = stepper(path, cars, threads)
+def measure_once(
+    path: str, cars: int, threads: int, seconds: float, stage: str = "A"
+) -> dict[str, Any]:
+    """Steps `cars` cars on `path` for at least `seconds`, the environments on `stage`.
+    Call it in a fresh process."""
+    step = stepper(path, cars, threads, stage)
     for _ in range(WARMUP_STEPS):
         step()
     steps = 0

@@ -116,8 +116,7 @@ impl BodyContacts {
     }
 }
 
-/// `read_body_contacts` for contact points another engine found on the flat floor, whose
-/// normal is straight down from the car.
+/// `read_body_contacts` for contact points another engine found, each with its normal.
 pub(crate) fn sampled_body_contacts(
     points: &[ContactPoint],
     before: &MotionBeforeStep,
@@ -127,10 +126,11 @@ pub(crate) fn sampled_body_contacts(
     let mut contacts = BodyContacts::default();
     for sampled in points.iter().filter(|p| p.distance_m <= TOUCH_DISTANCE_M) {
         let point_m = Vector::from_array(sampled.position_m);
+        let normal = Vector::from_array(sampled.normal);
         let point = TouchingPoint {
             point_m,
-            normal: Vector::NEG_Y,
-            approach_m_s: before.velocity_at(point_m).dot(Vector::NEG_Y).max(0.0),
+            normal,
+            approach_m_s: before.velocity_at(point_m).dot(normal).max(0.0),
         };
         contacts.roof_touching |= sampled.roof;
         contacts.add(&point, sampled.roof, scrape, body);

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -143,15 +144,17 @@ void shape_geom(mjSpec& spec, mjsGeom& geom, const Hull& hull, const std::string
     mjs_setString(geom.meshname, name.c_str());
 }
 
-void add_solids(mjSpec& spec, const Scene& scene) {
-    for (std::size_t i = 0; i < scene.solids.size(); ++i) {
-        const std::string name = "solid_" + std::to_string(i);
+// Names the solids `kind`_0, `kind`_1 and so on.
+void add_solids(mjSpec& spec, std::span<const Solid> solids, std::string_view kind,
+                const ContactSettings& contact) {
+    for (std::size_t i = 0; i < solids.size(); ++i) {
+        const std::string name = std::string(kind) + "_" + std::to_string(i);
         mjsGeom* geom = mjs_addGeom(&body(spec, "world"), nullptr);
         set_name(geom->element, name);
-        make_fixed(*geom, scene.contact);
-        geom->margin = scene.contact.early_margin_m;
+        make_fixed(*geom, contact);
+        geom->margin = contact.early_margin_m;
         std::visit([&](const auto& solid) { shape_geom(spec, *geom, solid, name); },
-                   scene.solids[i]);
+                   solids[i]);
     }
 }
 
@@ -377,12 +380,10 @@ std::array<double, 9> point_inertia(double mass_kg, const Vec3& at) {
 }
 
 // The car's bodies, without `skipped` (-1 for none).
-MassProperties car_mass_properties(const mjModel& model, int chassis_body, int skipped) {
-    const DataPtr data(mj_makeData(&model));
-    if (!data) {
-        throw Error("MuJoCo could not allocate the data to weigh the car");
-    }
-    mj_kinematics(&model, data.get());
+MassProperties car_mass_properties(const mjModel& model, mjData& data, int chassis_body,
+                                   int skipped) {
+    mj_resetData(&model, &data);
+    mj_kinematics(&model, &data);
 
     MassProperties total;
     std::array<double, 9> about_origin{};
@@ -393,12 +394,12 @@ MassProperties car_mass_properties(const mjModel& model, int chassis_body, int s
         const double mass_kg = model.body_mass[body_id];
         Vec3 at{};
         for (std::size_t k = 0; k < 3; ++k) {
-            at[k] = data->xipos[3 * body_id + static_cast<int>(k)] -
-                    data->xpos[3 * chassis_body + static_cast<int>(k)];
+            at[k] = data.xipos[3 * body_id + static_cast<int>(k)] -
+                    data.xpos[3 * chassis_body + static_cast<int>(k)];
             total.centre_m[k] += mass_kg * at[k];
         }
         total.mass_kg += mass_kg;
-        const mjtNum* axes = data->ximat + 9 * body_id;
+        const mjtNum* axes = data.ximat + 9 * body_id;
         const mjtNum* principal = model.body_inertia + 3 * body_id;
         const std::array<double, 9> offset = point_inertia(mass_kg, at);
         for (std::size_t row = 0; row < 3; ++row) {
@@ -493,17 +494,18 @@ Inertial chassis_inertial(const DrawnCar& car, const MassProperties& rest) {
 }  // namespace
 
 CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double timestep_s,
-                   const Scene& scene) {
-    const SpecPtr spec = parse_urdf(urdf);
+                   const Scene& scene)
+    : contact_(scene.contact) {
+    SpecPtr spec = parse_urdf(urdf);
     set_options(*spec, timestep_s);
     spec->memory = static_cast<mjtSize>(kArenaBytes);
     set_collisions(*spec);
-    if (scene.contact.speculative) {
+    if (contact_.speculative) {
         spec->option.enableflags |= mjENBL_SPECULATIVE;
     }
-    set_body_contacts(*spec, scene.contact);
-    add_ground(*spec, scene.contact);
-    add_solids(*spec, scene);
+    set_body_contacts(*spec, contact_);
+    add_ground(*spec, contact_);
+    add_solids(*spec, scene.solids, "solid", contact_);
     add_free_joint(*spec);
     add_imu(*spec);
     for (std::size_t i = 0; i < kNozzleCount; ++i) {
@@ -511,26 +513,21 @@ CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double
     }
     for (std::size_t wheel = 0; wheel < kWheelCount; ++wheel) {
         require_joint(*spec, wheel_part("spin", wheel));
-        set_tyre(*spec, wheel, vehicle.wheels.friction_slip, scene.contact.tyre);
+        set_tyre(*spec, wheel, vehicle.wheels.friction_slip, contact_.tyre);
         add_suspension(*spec, wheel, vehicle.wheels.max_suspension_force_n);
         add_wheel_sensors(*spec, wheel);
     }
     for (std::size_t wheel = 0; wheel < kSteeredWheelCount; ++wheel) {
         add_steering_hold(*spec, wheel);
     }
+    build(std::move(spec));
+    base_ = world_;
 
-    model_.reset(mj_compile(spec.get(), nullptr));
-    if (!model_) {
-        throw Error("MuJoCo could not build the car: " + std::string(mjs_getError(spec.get())));
+    const DataPtr scratch(mj_makeData(model_.get()));
+    if (!scratch) {
+        throw Error("MuJoCo could not allocate the data to weigh the car");
     }
-    ids_ = find_ids(*model_);
-    scene_xml_ = save_xml(*spec);
-    rest_ = car_mass_properties(*model_, ids_.chassis_body, ids_.chassis_body);
-    compiled_ = std::shared_ptr<const mjModel>(mj_copyModel(nullptr, model_.get()), ModelDeleter{});
-    if (!compiled_) {
-        throw Error("MuJoCo could not copy the car model");
-    }
-
+    rest_ = car_mass_properties(*model_, *scratch, ids_.chassis_body, ids_.chassis_body);
     const double mass_kg = model_->body_subtreemass[ids_.chassis_body];
     if (std::abs(mass_kg - static_cast<double>(vehicle.dry_mass_kg)) > kMassToleranceKg) {
         throw Error("the car URDF weighs " + std::to_string(mass_kg) +
@@ -540,17 +537,46 @@ CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double
 }
 
 CarModel::CarModel(const CarModel& other)
-    : compiled_(other.compiled_),
-      model_(mj_copyModel(nullptr, compiled_.get())),
-      rest_(other.rest_),
-      ids_(other.ids_),
-      scene_xml_(other.scene_xml_) {
-    if (!model_) {
-        throw Error("MuJoCo could not copy the car model");
-    }
+    : base_(other.base_), contact_(other.contact_), rest_(other.rest_) {
+    use(other.world_);
 }
 
-void CarModel::restore() { mj_copyModel(model_.get(), compiled_.get()); }
+CarModel CarModel::with_course(std::span<const Solid> course) const {
+    CarModel next(*this);
+    if (course.empty()) {
+        next.use(base_);
+        return next;
+    }
+    SpecPtr spec(mj_copySpec(base_.spec.get()));
+    if (!spec) {
+        throw Error("MuJoCo could not copy the car's spec");
+    }
+    add_solids(*spec, course, "course", contact_);
+    next.build(std::move(spec));
+    return next;
+}
+
+void CarModel::build(SpecPtr spec) {
+    std::shared_ptr<const mjModel> compiled(mj_compile(spec.get(), nullptr), ModelDeleter{});
+    if (!compiled) {
+        throw Error("MuJoCo could not build the car: " + std::string(mjs_getError(spec.get())));
+    }
+    use({std::shared_ptr<const mjSpec>(spec.release(), SpecDeleter{}), std::move(compiled)});
+}
+
+void CarModel::use(World world) {
+    ModelPtr model(mj_copyModel(nullptr, world.compiled.get()));
+    if (!model) {
+        throw Error("MuJoCo could not copy the car model");
+    }
+    ids_ = find_ids(*model);
+    model_ = std::move(model);
+    world_ = std::move(world);
+}
+
+std::string CarModel::scene_xml() const { return save_xml(*world_.spec); }
+
+void CarModel::restore() { mj_copyModel(model_.get(), world_.compiled.get()); }
 
 void CarModel::apply(const DrawnCar& car, mjData& scratch) {
     check_drawn_car(car);
@@ -577,8 +603,8 @@ void CarModel::apply(const DrawnCar& car, mjData& scratch) {
     mj_setConst(&model, &scratch);
 }
 
-MassProperties CarModel::mass_properties() const {
-    return car_mass_properties(*model_, ids_.chassis_body, -1);
+MassProperties CarModel::mass_properties(mjData& scratch) const {
+    return car_mass_properties(*model_, scratch, ids_.chassis_body, -1);
 }
 
 }  // namespace ninelives

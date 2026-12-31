@@ -2,7 +2,7 @@
 
     python -m ninelives.eval --controller ai --stage A --mode realistic --episodes 1000 --seed 0
     ... --dr   # with domain randomization (SPEC §9.8); off by default
-    ... --simulator mujoco --out results/mujoco   # on MuJoCo (ADR-004): stages A and B
+    ... --simulator mujoco --out results/mujoco   # on MuJoCo (ADR-004): stages A, B and F
 
 With `--simulator mujoco --dr` the episodes draw the same cars with calm wind.
 

@@ -20,7 +20,7 @@ use crate::randomization::EpisodeVariation;
 use crate::reward::{RewardConfig, RewardTerms, StepSummary, reward_terms};
 use crate::scenarios::{ScenariosConfig, Stage};
 use crate::vehicle_config::VehicleConfig;
-use crate::world::external::PhysicsSample;
+use crate::world::external::{PhysicsCommand, PhysicsSample};
 use crate::world::{PlaceCarError, World};
 
 /// The ChaCha8 stream of the episode seed that picks the episode's stage from the mix.
@@ -295,11 +295,16 @@ impl TrainingEnv {
         })
     }
 
+    /// The running episode, for an engine that moves its car; None before a reset.
+    pub fn episode(&self) -> Option<&Episode> {
+        self.episode.as_ref()
+    }
+
     /// `Episode::begin_external_step` with the controller's `throttles`.
     pub fn begin_external_step(
         &mut self,
         throttles: [f32; NOZZLE_COUNT],
-    ) -> Option<[f32; NOZZLE_COUNT]> {
+    ) -> Option<PhysicsCommand> {
         self.episode.as_mut()?.begin_external_step(throttles)
     }
 

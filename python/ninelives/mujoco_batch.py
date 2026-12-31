@@ -1,7 +1,8 @@
 """Training and eval cars on MuJoCo: the C++ batch (`ninelives_mujoco`, built from cpp/)
 moves them and the Rust rules (`ninelives_sim`) judge them, so observations, rewards and
 episode ends are the same code as on Rapier. Python only carries arrays between the two:
-throttles one way, one row of state per car the other.
+one command per car one way, one row of state per car the other. A reset also carries the
+solids of each car's course.
 
 `ninelives_mujoco` is imported when a MuJoCo simulation is made, so nothing else needs
 the C++ build.
@@ -19,6 +20,7 @@ from ninelives_sim import (
     MujocoEpisodes,
     MujocoEval,
     mujoco_car_fields,
+    mujoco_command_fields,
     mujoco_control_fields,
     mujoco_row_fields,
     nozzle_names,
@@ -40,6 +42,7 @@ def load_mujoco_module() -> ModuleType:
     for name, theirs, ours in (
         ("state", ninelives_mujoco.ROW_FIELDS, mujoco_row_fields()),
         ("drawn car", ninelives_mujoco.CAR_FIELDS, mujoco_car_fields()),
+        ("command", ninelives_mujoco.COMMAND_FIELDS, mujoco_command_fields()),
         ("control", ninelives_mujoco.CONTROL_FIELDS, mujoco_control_fields()),
     ):
         if [tuple(field) for field in theirs] != ours:
@@ -75,7 +78,7 @@ class MujocoCars:
 
     def place(self, rules: MujocoEpisodes | MujocoEval) -> None:
         """Puts the cars whose episodes just began where the rules start them, each as the
-        car its episode drew."""
+        car its episode drew, on its episode's course."""
         self.batch.place(*rules.placements())
 
     def fly(
@@ -86,16 +89,16 @@ class MujocoCars:
         """Physics steps until the rules need no more. A `recorder` (eval only) is given
         every step once the rules have judged it."""
         while rules.stepping():
-            throttles, active = rules.begin_physics_step()
-            self.batch.step(throttles, active, self.rows, recorder)
+            commands, active = rules.begin_physics_step()
+            self.batch.step(commands, active, self.rows, recorder)
             rules.finish_physics_step(self.rows)
             if recorder is not None:
                 recorder.push(active, *rules.control_records(active))
 
 
 class MujocoBatchedSim:
-    """`ninelives_sim.BatchedSim`'s interface over MuJoCo cars. It flies the flat-ground
-    stages A and B, with randomization (calm wind) but no residual or Hybrid control."""
+    """`ninelives_sim.BatchedSim`'s interface over MuJoCo cars. It flies stages A, B and
+    F, with randomization (calm wind) but no residual or Hybrid control."""
 
     def __init__(self, n_envs: int, config_json: str, seed: int, threads: int) -> None:
         self.episodes = MujocoEpisodes(n_envs, config_json, seed, threads)

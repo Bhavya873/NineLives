@@ -167,6 +167,10 @@ pub struct World {
     finish_time_s: Option<f32>,
     /// The wind and its gusts (SPEC §7.2), on a seeded stream of their own.
     wind: Wind,
+    /// A kick plate's push on its way to another engine's next step (`external`). Always
+    /// zero between steps of a Rapier world, so snapshots leave it out.
+    #[serde(skip)]
+    pending_push: external::Push,
     /// The sim's random generator for Chaos (CONTRIBUTING.md golden rule 2).
     rng: ChaCha8Rng,
     step_count: u64,
@@ -271,6 +275,7 @@ impl World {
             g_load: GLoad::default(),
             finish_time_s: None,
             wind: Wind::calm(seed),
+            pending_push: external::Push::default(),
             rng: ChaCha8Rng::seed_from_u64(seed),
             step_count: 0,
             #[cfg(test)]
@@ -609,15 +614,29 @@ impl World {
         &self.traversal
     }
 
-    /// Acts on the course triggers the car entered this step.
-    fn update_triggers(&mut self) {
+    /// Acts on the course triggers the car entered this step; returns the sum of the
+    /// pushes, which Rapier's car has already taken.
+    fn update_triggers(&mut self) -> external::Push {
+        let mut push = external::Push::default();
         if self.triggers.is_empty() {
-            return;
+            return push;
         }
         let centre_of_mass_m = self.physics.bodies[self.car.chassis].center_of_mass();
         for action in self.triggers.update(centre_of_mass_m.to_array()) {
+            if let TriggerAction::KickPlate {
+                impulse_n_s,
+                angular_n_m_s,
+                ..
+            } = action
+            {
+                for axis in 0..3 {
+                    push.impulse_n_s[axis] += impulse_n_s[axis];
+                    push.angular_n_m_s[axis] += angular_n_m_s[axis];
+                }
+            }
             self.act_on_trigger(action);
         }
+        push
     }
 
     /// Moves the respawn point, reports the finish, or applies a kick plate's push.
@@ -1005,6 +1024,7 @@ impl World {
     /// with a non-zero rotation.
     fn move_car_to(&mut self, target: Checkpoint) {
         self.reset_controls();
+        self.pending_push = external::Push::default();
         // The wheel rays were cast at the old pose; forget them so contact and
         // suspension read "not touching" until the next step casts them again.
         self.car.forget_wheel_rays();

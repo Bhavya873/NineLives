@@ -50,6 +50,7 @@ void write_row(const Simulator& sim, const Pose& before, float* row) {
         writer.put_all(contact.position_m);
         writer.put(contact.distance_m);
         writer.put(contact.roof ? 1.0 : 0.0);
+        writer.put_all(contact.normal);
     }
 }
 
@@ -77,30 +78,35 @@ Batch::Batch(const SimulatorSetup& setup, std::size_t cars, std::size_t threads)
 }
 
 void Batch::place(std::size_t car, const Pose& pose, float air_kg,
-                  const std::optional<DrawnCar>& drawn) {
+                  const std::optional<DrawnCar>& drawn, std::span<const Solid> course) {
     const std::lock_guard lock(mutex_);
     if (car >= cars_.size()) {
         throw Error("there is no car " + std::to_string(car));
     }
     try {
-        cars_[car]->reset(pose, drawn);
+        cars_[car]->reset(pose, drawn, course);
     } catch (const Error& error) {
         throw Error("car " + std::to_string(car) + ": " + error.what());
     }
     cars_[car]->set_air_kg(air_kg);
 }
 
-void Batch::step(std::span<const float> throttles, std::span<const bool> active,
+bool Batch::has_course() const {
+    return std::any_of(cars_.begin(), cars_.end(),
+                       [](const auto& car) { return car->has_course(); });
+}
+
+void Batch::step(std::span<const float> commands, std::span<const bool> active,
                  std::span<float> rows, std::span<RunSample> samples) {
     const std::lock_guard lock(mutex_);
-    if (throttles.size() != cars() * kNozzleCount || active.size() != cars() ||
+    if (commands.size() != cars() * kCommandLength || active.size() != cars() ||
         rows.size() != cars() * kRowLength) {
-        throw Error("a batch step needs one throttle set, one flag and one row per car");
+        throw Error("a batch step needs one command, one flag and one row per car");
     }
     if (!samples.empty() && samples.size() != cars()) {
         throw Error("a batch step needs one sample per car, or none");
     }
-    job_ = {throttles, active, rows, samples};
+    job_ = {commands, active, rows, samples};
     next_car_ = 0;
     std::fill(errors_.begin(), errors_.end(), Failure{});
     pool_.run(&Batch::step_block, this);
@@ -145,10 +151,20 @@ void Batch::step_car(std::size_t car) {
         std::fill_n(row, kRowLength, 0.0F);
         return;
     }
+    const float* command = job_.commands.data() + car * kCommandLength;
     Controls controls;
-    std::copy_n(job_.throttles.data() + car * kNozzleCount, kNozzleCount,
-                controls.throttles.begin());
+    std::copy_n(command, kNozzleCount, controls.throttles.begin());
+    const float* next = command + kNozzleCount;
+    controls.pedal = static_cast<double>(*next++);
+    controls.steer = static_cast<double>(*next++);
+    const Vec3 impulse_n_s = {next[0], next[1], next[2]};
+    const Vec3 angular_n_m_s = {next[3], next[4], next[5]};
     Simulator& sim = *cars_[car];
+    // Before the pose below, so the step's impact speeds include the push. Skipped when
+    // there is none: even a push of nothing rounds the velocity.
+    if (impulse_n_s != Vec3{} || angular_n_m_s != Vec3{}) {
+        sim.push(impulse_n_s, angular_n_m_s);
+    }
     const Pose before = sim.pose();
     sim.step(controls);
     write_row(sim, before, row);

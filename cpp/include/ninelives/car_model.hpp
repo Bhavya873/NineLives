@@ -1,11 +1,13 @@
 // The compiled MuJoCo model of the car: assets/car/car.urdf plus a free joint, ground, any
-// fixed solids of the scene, thruster actuators, suspension springs, steering holds and
-// sensors. It also records where the car's parts live in mjModel and mjData.
+// fixed solids of the scene and of the car's course, thruster actuators, suspension springs,
+// steering holds and sensors. It also records where the car's parts live in mjModel and
+// mjData.
 #pragma once
 
 #include <array>
 #include <cstddef>
 #include <memory>
+#include <span>
 #include <string>
 
 #include "ninelives/config.hpp"
@@ -86,14 +88,19 @@ public:
              const Scene& scene);
     // A separate copy of the model as compiled, for another car.
     CarModel(const CarModel& other);
-    CarModel& operator=(const CarModel&) = delete;
+    CarModel(CarModel&&) noexcept = default;
+    CarModel& operator=(CarModel&&) noexcept = default;
+    // This car as first built, with `course` fixed in its world as well; an empty one is
+    // the model as first built, which is not compiled again. World geoms come before the
+    // car's, so `ids()` differ from this model's. Throws on a solid with no volume.
+    CarModel with_course(std::span<const Solid> course) const;
 
     // Not const: the simulator changes spring rates, brakes and steering while running.
     mjModel& mujoco() { return *model_; }
     const mjModel& mujoco() const { return *model_; }
     const CarIds& ids() const { return ids_; }
     // The whole scene as MJCF text, for renderers.
-    const std::string& scene_xml() const { return scene_xml_; }
+    std::string scene_xml() const;
 
     // Makes this the car as compiled again, bit for bit.
     void restore();
@@ -102,17 +109,29 @@ public:
     // friction of everything else. `scratch` is left stale. Throws, changing nothing, on a
     // value out of range or an inertia no chassis could have.
     void apply(const DrawnCar& car, mjData& scratch);
-    // The whole car's, as the model holds it now.
-    MassProperties mass_properties() const;
+    // The whole car's, as the model holds it now. `scratch` is left stale.
+    MassProperties mass_properties(mjData& scratch) const;
 
 private:
-    // The model as compiled, shared by every copy and never changed.
-    std::shared_ptr<const mjModel> compiled_;
+    // A world as compiled, and the spec it was compiled from. Shared by every copy of the
+    // model and never changed.
+    struct World {
+        std::shared_ptr<const mjSpec> spec;
+        std::shared_ptr<const mjModel> compiled;
+    };
+
+    // Compiles `spec` as a world and takes a fresh model of it.
+    void build(SpecPtr spec);
+    void use(World world);
+
+    // The car's own world, without a course.
+    World base_;
+    World world_;
+    ContactSettings contact_;
     ModelPtr model_;
     // Everything but the chassis link.
     MassProperties rest_;
     CarIds ids_{};
-    std::string scene_xml_;
 };
 
 }  // namespace ninelives

@@ -141,6 +141,6 @@ Chosen settings, run at 5, 10, 15, 18, 20, 25, 30, 35, 36, 38, 40, 45, 50, 60, 7
 
 - A car that arrives spinning, thrusting, or in wind.
 - Two obstacles at once, and moving obstacles.
-- Obstacles in the game, in training, in recordings or in the crash rules: `body_contacts` and recordings still see only the ground, and a recording cannot describe a convex piece.
+- Obstacles in the game or in recordings: a recording cannot describe a convex piece. MuJoCo training takes course solids (ADR-004), and its contacts see them, but the drives and drops tested there are not this table's hits.
 - A wheel touching the side of a solid counts as a wheel on the ground does, for air refill and the thruster interlock.
 - MuJoCo speculates from each step's starting velocity, so something accelerated through a surface within one step is not caught.

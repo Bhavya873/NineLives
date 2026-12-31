@@ -1,4 +1,4 @@
-// One car on flat ground, with any fixed solids its setup adds: MuJoCo does the rigid
+// One car on flat ground, with any fixed solids its setup or course adds: MuJoCo does the rigid
 // bodies, this class applies the game's rules each step in the order of
 // crates/nl-sim/src/world.rs `step_car`. Every vector and quaternion here is in the repo's
 // axes (+X forward, +Y up, +Z right).
@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,8 @@ struct Pose {
     Vec3 linear_velocity_m_s{};
     // In the world frame.
     Vec3 angular_velocity_rad_s{};
+    // Of every wheel; positive drives forward.
+    double wheel_spin_rad_s = 0.0;
 };
 
 // What a controller sees (crates/nl-sim/src/car_state.rs `CarState`).
@@ -78,16 +81,19 @@ struct Sensors {
     std::array<double, kWheelCount> suspension_m_s;
 };
 
-// A point where the body or roof box touches the ground.
+// A point where the body or roof box touches the ground or a fixed solid.
 struct BodyContact {
     Vec3 position_m{};
+    // The surface's normal there, pointing from the car into it.
+    Vec3 normal{};
     // As `GroundContact::distance_m`.
     double distance_m = 0.0;
     bool roof = false;
 };
 
-// Most contact points `Simulator::body_contacts` can report.
-inline constexpr std::size_t kMaxBodyContacts = 16;
+// Most contact points `Simulator::body_contacts` can report. 3,000 violent drops over a
+// ramp and a box reached 25 (tests/test_batch.cpp prints it); flat ground stays under 16.
+inline constexpr std::size_t kMaxBodyContacts = 32;
 
 class Simulator {
 public:
@@ -101,9 +107,16 @@ public:
     // from the beginning. A wind direction set by the caller stays.
     void reset();
     void reset(const Pose& pose);
-    // `reset` as `car` from now on, or as the configs' car without one. Throws, keeping
-    // the car it was, on one that cannot be built.
-    void reset(const Pose& pose, const std::optional<DrawnCar>& car);
+    // `reset` as `car` from now on, or as the configs' car without one, with the solids of
+    // `course` (none: flat ground) fixed in its world. Throws, keeping the car it was, on a
+    // car that cannot be built.
+    void reset(const Pose& pose, const std::optional<DrawnCar>& car,
+               std::span<const Solid> course = {});
+    // A one-off push, taken at once by the whole car as one rigid body: a change of
+    // momentum at the centre of mass and of angular momentum about it (world frame).
+    void push(const Vec3& impulse_n_s, const Vec3& angular_n_m_s);
+    // True while a course's solids are fixed in the car's world.
+    bool has_course() const { return on_course_; }
     // The car as the next step moves it: its mass properties and frictions read back from
     // the MuJoCo model, the rest from what the step uses.
     DrawnCar current_car() const;
@@ -130,7 +143,7 @@ public:
     void set_wind_direction(float yaw_rad) { wind_.set_direction(yaw_rad); }
     // MuJoCo's generalised positions and the scene they belong to, for renderers.
     std::vector<double> qpos() const;
-    const std::string& scene_xml() const { return model_.scene_xml(); }
+    std::string scene_xml() const { return model_.scene_xml(); }
     // For tests and tools that need MuJoCo's own quantities.
     const CarModel& model() const { return model_; }
     const mjData& mujoco_data() const { return *data_; }
@@ -146,6 +159,14 @@ private:
     Vec3 contact_force(int contact_index) const;
     // The distance a contact is reported with (see `GroundContact::distance_m`).
     double contact_distance_m(int contact_index) const;
+    // A contact between a part of the car and the ground or a fixed solid.
+    struct FixedContact {
+        int car_geom;
+        // Turns MuJoCo's normal and force, which are those on the second geom, into the
+        // ones on the car.
+        double sign;
+    };
+    std::optional<FixedContact> fixed_contact(int contact_index) const;
     CarPart car_part(int geom) const;
     float apply_thrust(const Throttles& commanded, float dt_s);
     void set_suspension(std::size_t wheel);
@@ -157,6 +178,8 @@ private:
     Vec3 to_body(const Vec3& world_mujoco) const;
 
     void set_car(const std::optional<DrawnCar>& car);
+    void set_course(std::span<const Solid> course, const std::optional<DrawnCar>& car);
+    void weigh();
     // The centre of mass's velocity, world frame (MuJoCo axes).
     Vec3 com_velocity() const;
     // How much faster the centre of mass moves than the chassis origin, world frame.
@@ -172,6 +195,11 @@ private:
     // From the chassis origin to the centre of mass, body frame (MuJoCo axes).
     Vec3 com_m_{};
     bool drawn_ = false;
+    bool on_course_ = false;
+    // The whole car's as of the latest reset, joints at zero, and the Cholesky factor of
+    // its inertia, for `push`.
+    MassProperties mass_;
+    std::array<double, 9> inertia_factor_{};
     int steps_per_tick_;
     CarModel model_;
     DataPtr data_;

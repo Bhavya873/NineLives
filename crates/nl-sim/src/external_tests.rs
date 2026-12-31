@@ -3,11 +3,14 @@
 //! and end flags.
 
 use super::*;
+use crate::contacts::{BodyPose, MotionBeforeStep, ScrapeRule, sampled_body_contacts};
 use crate::conventions::WHEEL_COUNT;
 use crate::modes::ModesConfig;
 use crate::world::external::{
-    ContactPoint, MAX_BODY_CONTACTS, PhysicsSample, ROW_FIELDS, ROW_LEN, SampleError,
+    COMMAND_FIELDS, COMMAND_LEN, ContactPoint, MAX_BODY_CONTACTS, PhysicsCommand, PhysicsSample,
+    Push, ROW_FIELDS, ROW_LEN, SampleError,
 };
+use rapier3d::prelude::{Pose3, Vector};
 
 const SEEDS: u64 = 300;
 
@@ -90,7 +93,8 @@ fn row_of(sample: &PhysicsSample) -> [f32; ROW_LEN] {
         .iter()
         .flat_map(|contact| {
             let [x, y, z] = contact.position_m;
-            [x, y, z, contact.distance_m, flag(contact.roof)]
+            let [nx, ny, nz] = contact.normal;
+            [x, y, z, contact.distance_m, flag(contact.roof), nx, ny, nz]
         })
         .collect();
     put("contacts", &contacts);
@@ -120,7 +124,8 @@ fn fly_both(seed: u64, rapier: &mut TrainingEnv, mirror: &mut TrainingEnv, seen:
         loop {
             let commanded = mirror
                 .begin_external_step(throttles)
-                .expect("the mirror runs as long as Rapier does");
+                .expect("the mirror runs as long as Rapier does")
+                .throttles;
             let episode = rapier.episode.as_mut().expect("running");
             episode.step(throttles);
             assert_eq!(
@@ -188,7 +193,7 @@ fn a_row_is_read_field_by_field() {
     row[19..23].copy_from_slice(&[1.0, 0.0, 0.0, 1.0]);
     row[40] = 2.0;
     for contact in 0..MAX_BODY_CONTACTS {
-        row[45 + 5 * contact] = f32::from(contact == 1);
+        row[45 + 8 * contact] = f32::from(contact == 1);
     }
 
     let sample = PhysicsSample::from_row(&row).expect("row");
@@ -208,11 +213,12 @@ fn a_row_is_read_field_by_field() {
         tank_idle_s: 39.0,
         contact_count: 2,
         contacts: std::array::from_fn(|contact| {
-            let start = (41 + 5 * contact) as f32;
+            let start = (41 + 8 * contact) as f32;
             ContactPoint {
                 position_m: [start, start + 1.0, start + 2.0],
                 distance_m: start + 3.0,
                 roof: contact == 1,
+                normal: [start + 5.0, start + 6.0, start + 7.0],
             }
         }),
     };
@@ -234,7 +240,7 @@ fn a_bad_row_is_refused() {
     );
 
     row[2] = 0.0;
-    row[40] = 17.0;
+    row[40] = 33.0;
     assert_eq!(
         PhysicsSample::from_row(&row),
         Err(SampleError::BadContactCount)
@@ -299,4 +305,97 @@ fn a_driven_car_that_never_really_leaves_the_ground_reports_no_landing() {
 
     assert_eq!(result.touchdown_fall_m_s, None);
     assert_eq!(result.touchdown_spin_rad_s, None);
+}
+
+#[test]
+fn a_kick_plate_crossed_on_one_step_pushes_once_on_the_next() {
+    let config = config();
+    let variation = EpisodeVariation::none(&config.vehicle, config.mode);
+    let mut episode =
+        Episode::start(&variation, &config.scenarios, Stage::F, 3).expect("a Stage F start");
+    let mut moving = Episode::start(&variation, &config.scenarios, Stage::F, 3).expect("start");
+    moving.step([0.0; NOZZLE_COUNT]);
+    let start = moving.world().physics_sample();
+    let plate_x_m = config.scenarios.stage_f.plate_ahead_m;
+    let at = |x_m: f32| PhysicsSample {
+        position_m: [x_m, start.position_m[1], start.position_m[2]],
+        wheel_contact: [true; WHEEL_COUNT],
+        contact_count: 0,
+        ..start
+    };
+    let mut pushes = Vec::new();
+
+    for x_m in [
+        0.0,
+        plate_x_m,
+        plate_x_m + 0.1,
+        plate_x_m + 10.0,
+        plate_x_m + 11.0,
+    ] {
+        let command = episode
+            .begin_external_step([0.0; NOZZLE_COUNT])
+            .expect("still running");
+        pushes.push(command.push);
+        episode.finish_external_step(&at(x_m));
+    }
+
+    let kicked: Vec<usize> = (0..pushes.len())
+        .filter(|step| pushes[*step] != Push::default())
+        .collect();
+    assert_eq!(kicked, [2], "one push, on the step after the plate");
+    assert!(
+        pushes[2].impulse_n_s[1] > 0.0,
+        "the plate throws the car up"
+    );
+}
+
+#[test]
+fn a_command_row_is_laid_out_as_its_fields_say() {
+    let command = PhysicsCommand {
+        throttles: std::array::from_fn(|nozzle| nozzle as f32),
+        pedal: 10.0,
+        steer: 11.0,
+        push: Push {
+            impulse_n_s: [12.0, 13.0, 14.0],
+            angular_n_m_s: [15.0, 16.0, 17.0],
+        },
+    };
+
+    let row = command.to_row();
+
+    assert_eq!(row, std::array::from_fn(|index| index as f32));
+    let width: usize = COMMAND_FIELDS.iter().map(|field| field.1).sum();
+    assert_eq!(width, COMMAND_LEN);
+}
+
+#[test]
+fn a_sampled_contact_is_judged_along_its_own_normal() {
+    let before = MotionBeforeStep {
+        linear_velocity_m_s: Vector::new(20.0, -1.0, 0.0),
+        angular_velocity_rad_s: Vector::ZERO,
+        centre_of_mass_m: Vector::ZERO,
+    };
+    let rule = ScrapeRule {
+        body_half_height_m: 0.45,
+        underbody_margin_m: 0.1,
+        normal_limit_rad: 0.5,
+        max_normal_m_s: 5.0,
+        max_tilt_rad: 1.0,
+    };
+    let body = BodyPose {
+        pose: Pose3::IDENTITY,
+        tilt_rad: 0.0,
+    };
+    let into_a_wall = |normal: [f32; 3]| {
+        let point = ContactPoint {
+            position_m: [2.0, 0.0, 0.0],
+            distance_m: 0.0,
+            roof: false,
+            normal,
+        };
+        sampled_body_contacts(&[point], &before, &rule, &body).impact_speed_m_s
+    };
+
+    assert_eq!(into_a_wall([1.0, 0.0, 0.0]), 20.0);
+    assert_eq!(into_a_wall([0.0, -1.0, 0.0]), 1.0);
 }

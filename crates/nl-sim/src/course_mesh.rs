@@ -3,7 +3,7 @@
 //! driving surface has no seams for the chassis box to catch on, as separate convex
 //! segments had (a car stopped dead on a 22° ramp at 8 m/s). `course_build` builds the
 //! sections; `shape_collider` turns the mesh into a Rapier trimesh with internal-edge
-//! fixing.
+//! fixing. An engine that only collides convex shapes takes `extruded_segments` instead.
 
 /// A closed, outward-facing triangle mesh, in m.
 #[derive(Debug, Clone, PartialEq)]
@@ -49,6 +49,35 @@ pub fn loft(start: &[[f32; 3]], end: &[[f32; 3]]) -> LoftedMesh {
     };
     face_outward(&mut mesh);
     mesh
+}
+
+/// How far a point of the end section may stray from the start section moved straight
+/// across and still count as the same shape, in m: `f32` rounding over a few hundred m.
+const SAME_SECTION_TOLERANCE_M: f32 = 1e-4;
+
+/// A lofted solid cut into one convex hull for each pair of neighbouring section points,
+/// for an engine that would fill in a curved mesh with its convex hull. Each hull is the
+/// quad `loft` splits its caps into, swept from one end to the other. None unless the end
+/// section is the start section moved straight across, as for a ramp or a halfpipe wall;
+/// a twisted loft (a kicker, a corkscrew) has no flat-sided segments.
+pub fn extruded_segments(mesh: &LoftedMesh) -> Option<Vec<[[f32; 3]; 8]>> {
+    let (start, end) = mesh.points_m.split_at(mesh.points_m.len() / 2);
+    let across: [f32; 3] = std::array::from_fn(|axis| end[0][axis] - start[0][axis]);
+    let same_shape = start.iter().zip(end).all(|(from, to)| {
+        (0..3).all(|axis| (to[axis] - from[axis] - across[axis]).abs() <= SAME_SECTION_TOLERANCE_M)
+    });
+    if !same_shape {
+        return None;
+    }
+    let count = start.len();
+    let segments = (0..(count / 2).saturating_sub(1)).map(|k| {
+        let quad = [k, k + 1, count - 2 - k, count - 1 - k];
+        std::array::from_fn(|corner| {
+            let section = if corner < 4 { start } else { end };
+            section[quad[corner % 4]]
+        })
+    });
+    Some(segments.collect())
 }
 
 /// Flips every triangle if the mesh's signed volume is negative, so the faces point
@@ -107,6 +136,39 @@ mod tests {
         let mesh = loft(&square(0.0), &square(1.0));
 
         assert!((signed_volume_m3(&mesh) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_curved_extrusion_is_cut_into_one_hull_for_each_segment() {
+        let section = |z: f32| {
+            [
+                [0.0, -0.2, z],
+                [2.0, -0.2, z],
+                [4.0, -0.2, z],
+                [4.0, 1.0, z],
+                [2.0, 0.3, z],
+                [0.0, 0.0, z],
+            ]
+        };
+
+        let hulls = extruded_segments(&loft(&section(0.0), &section(3.0))).expect("extruded");
+
+        assert_eq!(hulls.len(), 2);
+        let second_cap = [[2.0, -0.2], [4.0, -0.2], [4.0, 1.0], [2.0, 0.3]];
+        for (corner, [x, y]) in second_cap.into_iter().enumerate() {
+            assert_eq!(hulls[1][corner], [x, y, 0.0]);
+            assert_eq!(hulls[1][corner + 4], [x, y, 3.0]);
+        }
+    }
+
+    #[test]
+    fn a_loft_between_different_sections_is_not_cut() {
+        let square =
+            |z: f32, top: f32| [[0.0, 0.0, z], [1.0, 0.0, z], [1.0, top, z], [0.0, top, z]];
+
+        let twisted = loft(&square(0.0, 1.0), &square(1.0, 2.0));
+
+        assert_eq!(extruded_segments(&twisted), None);
     }
 
     #[test]
