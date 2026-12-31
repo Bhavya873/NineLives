@@ -15,6 +15,7 @@ profile_round.py   where a training round's time goes (python -m ninelives.profi
 export.py          policy, viewer checkpoint and ONNX export
 onnx_policy.py     the ONNX graph of a policy file
 onnx_parity.py     ONNX against the Rust forward pass (python -m ninelives.onnx_parity)
+whole_chain.py     training to replay as one run (python -m ninelives.whole_chain)
 charts.py          README charts from results/
 tune_pd.py         CMA-ES tuning of the PD gains
 hover_experiment.py  the hover-hack reward experiment report
