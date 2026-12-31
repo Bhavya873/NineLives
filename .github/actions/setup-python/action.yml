@@ -1,0 +1,36 @@
+# Python 3.12 and the venv of python/requirements-dev.lock, whole from the cache when the lock
+# file, python/pyproject.toml and the Python version are the ones it was made with.
+name: Set up Python
+description: Python 3.12 and .venv with the locked packages.
+inputs:
+  save:
+    description: Whether this job writes the cache, `true` or `false`. One job does.
+    default: 'false'
+outputs:
+  python-version:
+    description: The full version of the Python that was set up.
+    value: ${{ steps.python.outputs.python-version }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      id: python
+      with:
+        python-version: '3.12'
+    - uses: actions/cache/restore@v4
+      id: venv
+      with:
+        path: .venv
+        key: venv-${{ runner.os }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('python/requirements-dev.lock', 'python/pyproject.toml') }}
+    - name: Install Python dependencies
+      if: steps.venv.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        python -m venv .venv
+        .venv/bin/pip install -r python/requirements-dev.lock
+        .venv/bin/pip install -e python
+    - uses: actions/cache/save@v4
+      if: inputs.save == 'true' && steps.venv.outputs.cache-hit != 'true'
+      with:
+        path: .venv
+        key: ${{ steps.venv.outputs.cache-primary-key }}

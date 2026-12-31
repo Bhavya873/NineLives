@@ -9,6 +9,7 @@
   },
   "scripts": {
     "wasm": "node scripts/build-wasm.mjs",
+    "wasm:e2e": "node scripts/build-wasm.mjs --e2e",
     "wasm:release": "node scripts/build-wasm.mjs --release",
     "size": "node scripts/report-wasm-size.mjs",
     "dev": "vite",

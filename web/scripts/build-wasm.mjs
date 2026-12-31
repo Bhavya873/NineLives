@@ -2,6 +2,7 @@
 //
 // Usage:
 //   node scripts/build-wasm.mjs            debug build (fast to compile)
+//   node scripts/build-wasm.mjs --e2e      optimised, with the debug build's checks (browser tests)
 //   node scripts/build-wasm.mjs --release  small build: wasm-release profile + wasm-opt
 //
 // Needs `wasm-bindgen` on the PATH, at the same version as the wasm-bindgen
@@ -14,8 +15,14 @@ const isRelease = process.argv.includes('--release');
 const webDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const repoDir = join(webDir, '..');
 const outDir = join(webDir, 'src', 'wasm');
-const profile = isRelease ? 'wasm-release' : 'dev';
-const profileDir = isRelease ? 'wasm-release' : 'debug';
+let profile = 'dev';
+if (isRelease) {
+  profile = 'wasm-release';
+} else if (process.argv.includes('--e2e')) {
+  profile = 'wasm-e2e';
+}
+// Cargo names a profile's folder after it, except for `dev`.
+const profileDir = profile === 'dev' ? 'debug' : profile;
 
 function run(command, args, cwd) {
   console.log(`> ${command} ${args.join(' ')}`);

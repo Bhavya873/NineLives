@@ -1,21 +1,30 @@
-"""scripts/check.sh and .github/workflows/ci.yml: which changes run which checks, what a local
-run reports, and that CI keeps no check command of its own. The script runs in a small
-repository of its own, with stand-ins for cargo, cmake, npm, docker, gh and the venv.
+"""scripts/check.sh and .github/workflows: which changes run which checks, what a local run
+reports, that CI keeps no check command of its own, and that its split jobs drop nothing. The
+script runs in a small repository of its own, with stand-ins for cargo, cmake, npm, docker, gh
+and the venv.
 """
 
 import os
 import re
 import shutil
 import subprocess
+import sys
+import tomllib
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
 import yaml
 from check_sandbox import PINNED_TOOLS, REPO, SCRIPT, Sandbox
+from shards import SECONDS, TESTS_DIR, deal, seconds
 
 WORKFLOW = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())
 DAILY = yaml.safe_load((REPO / ".github" / "workflows" / "daily.yml").read_text())
+IMAGES = yaml.safe_load((REPO / ".github" / "workflows" / "docker.yml").read_text())
+MODULE_KEYS = yaml.safe_load(
+    (REPO / ".github" / "actions" / "module-cache-keys" / "action.yml").read_text()
+)
 JOBS = ["rust", "python", "web", "mujoco", "docker"]
 EVERYTHING = ("rust python web cpp", "rust python web mujoco docker")
 
@@ -25,6 +34,8 @@ SIGNATURES = {
     "rust-format": ["cargo fmt"],
     "rust-clippy": ["cargo clippy"],
     "rust-test": ["cargo test"],
+    "rust-test-control": ["cargo test"],
+    "rust-test-rest": ["cargo test"],
     "rust-speed-sweep": ["speed_sweep"],
     "python-module": ["maturin develop", "maturin build"],
     "python-ruff": ["ruff check", "ruff format"],
@@ -41,30 +52,41 @@ SIGNATURES = {
     "cpp-linux": ["linux.Dockerfile"],
     "web-lint": ["npm run lint", "eslint", "prettier"],
     "web-wasm": ["npm run wasm"],
+    "web-wasm-e2e": ["npm run wasm:e2e"],
     "web-test-wasm": ["test:wasm", "node --test"],
     "web-build": ["npm run build"],
-    "web-e2e": ["test:e2e", "playwright test"],
+    "web-e2e": ["test:e2e", "playwright test", "e2e-shard"],
     "web-wasm-size": ["wasm:release", "npm run size"],
 }
-LOCAL_ONLY_STEPS = {"cpp-linux"}
+# GitHub runs rust-test in its two halves, and the tests of python-pytest in mujoco-pytest.
+LOCAL_ONLY_STEPS = {"cpp-linux", "rust-test", "python-pytest"}
 DAILY_STEPS = {"holes", "cpp-memory"}
+# The jobs of each group, which its gathering job (the key) waits for.
+GROUPS = {
+    "rust": ["rust-checks", "rust-control"],
+    "python": ["python-checks", "pytest"],
+    "mujoco": ["cpp-test", "cpp-sanitize", "cpp-tsan", "pytest"],
+    "web": ["web-checks", "web-e2e", "web-size"],
+    "docker": ["docker-images"],
+}
 JOB_STEPS = {
     "changes": set(),
     "secrets": {"secrets"},
-    "rust": {"rust-format", "rust-clippy", "rust-test", "rust-speed-sweep"},
-    "python": {"python-module", "python-ruff", "python-types", "python-pytest"},
-    "mujoco": {
-        "python-module",
-        "cpp-build",
-        "cpp-test",
-        "cpp-sanitize",
-        "cpp-tsan",
-        "mujoco-pytest",
-        "flight-check",
-    },
-    "web": {"web-lint", "web-wasm", "web-test-wasm", "web-build", "web-e2e", "web-wasm-size"},
-    "docker": set(),
+    "rust-checks": {"rust-format", "rust-clippy", "rust-test-rest", "rust-speed-sweep"},
+    "rust-control": {"rust-test-control"},
+    "python-checks": {"python-ruff", "python-types"},
+    "pytest": {"python-module", "cpp-build", "mujoco-pytest"},
+    "cpp-test": {"python-module", "cpp-build", "cpp-test", "flight-check"},
+    "cpp-sanitize": {"cpp-sanitize"},
+    "cpp-tsan": {"cpp-tsan"},
+    "web-checks": {"web-lint", "web-wasm", "web-test-wasm", "web-build"},
+    "web-e2e": {"web-wasm-e2e", "web-build", "web-e2e"},
+    "web-size": {"web-wasm-size"},
+    "docker-images": set(),
+    **{group: set() for group in GROUPS},
 }
+# The most jobs GitHub runs at once for this account.
+JOBS_AT_ONCE = 20
 
 
 @pytest.fixture
@@ -83,16 +105,24 @@ def affected(*paths: str) -> tuple[str, str]:
 @pytest.mark.parametrize(
     ("path", "parts", "jobs"),
     [
-        ("crates/nl-sim/src/lib.rs", "rust python web", "rust python web mujoco docker"),
-        ("configs/vehicle.toml", "rust python web cpp", "rust python web mujoco docker"),
-        ("courses/arena.json", "rust python web", "rust python web mujoco docker"),
-        ("models/policy.json", "rust python web", "rust python web mujoco docker"),
+        ("crates/nl-sim/src/lib.rs", "rust python web", "rust python web mujoco"),
+        ("configs/vehicle.toml", "rust python web cpp", "rust python web mujoco"),
+        ("courses/arena.json", "rust python web", "rust python web mujoco"),
+        ("models/policy.json", "rust python web", "rust python web mujoco"),
         ("python/ninelives/env.py", "python", "python mujoco"),
         ("sql/peaks.sql", "python", "python mujoco"),
-        ("web/src/game/main.ts", "web", "web docker"),
-        ("web/public/runs/index.json", "python web", "python web mujoco docker"),
-        ("web/public/checkpoints/a.json", "python web", "python web mujoco docker"),
-        ("web/bench/car-scene.xml", "python web", "python web mujoco docker"),
+        ("crates/nl-sim/Cargo.toml", "rust python web", "rust python web mujoco docker"),
+        ("web/src/game/main.ts", "web", "web"),
+        ("web/tests/hud.spec.ts", "web", "web"),
+        ("web/package-lock.json", "web", "web docker"),
+        ("web/.npmrc", "web", "web docker"),
+        ("web/vite.config.ts", "web", "web docker"),
+        ("web/tsconfig.node.json", "web", "web docker"),
+        ("web/scripts/build-wasm.mjs", "web", "web docker"),
+        ("web/scripts/report-wasm-size.mjs", "web", "web docker"),
+        ("web/public/runs/index.json", "python web", "python web mujoco"),
+        ("web/public/checkpoints/a.json", "python web", "python web mujoco"),
+        ("web/bench/car-scene.xml", "python web", "python web mujoco"),
         ("cpp/src/batch.cpp", "python cpp", "python mujoco"),
         ("cpp/tests/data/nlsim_actuators.csv", "rust python cpp", "rust python mujoco"),
         ("assets/car/car.urdf", "python cpp", "python mujoco"),
@@ -107,6 +137,9 @@ def affected(*paths: str) -> tuple[str, str]:
         ("SPEC.md", "", ""),
         ("CONTRIBUTING.md", "", ""),
         ("Cargo.lock", *EVERYTHING),
+        ("rust-toolchain.toml", *EVERYTHING),
+        ("Dockerfile", *EVERYTHING),
+        (".dockerignore", *EVERYTHING),
         ("a-new-folder/file", *EVERYTHING),
         (".github/workflows/ci.yml", *EVERYTHING),
         ("scripts/check.sh", *EVERYTHING),
@@ -135,7 +168,7 @@ def test_every_doc_a_python_test_reads_runs_the_python_checks() -> None:
 def test_several_paths_run_each_part_once() -> None:
     assert affected("python/a.py", "web/a.ts", "python/b.py") == (
         "python web",
-        "python web mujoco docker",
+        "python web mujoco",
     )
 
 
@@ -155,7 +188,7 @@ def test_a_folder_stands_for_every_file_in_it(folder: str) -> None:
 
 
 def test_a_folder_reports_what_its_narrower_lines_add() -> None:
-    assert affected("web/bench") == ("python web", "python web mujoco docker")
+    assert affected("web/bench") == ("python web", "python web mujoco")
     assert affected("web") == ("python web", "python web mujoco docker")
 
 
@@ -318,7 +351,7 @@ def test_nightly_compares_with_its_last_green_commit(sandbox: Sandbox) -> None:
         GITHUB_EVENT_NAME="push", GITHUB_REF="refs/heads/nightly", STUB_GREEN=green
     )
 
-    assert jobs == {**all_jobs("false"), "web": "true", "docker": "true"}
+    assert jobs == {**all_jobs("false"), "web": "true"}
 
 
 @pytest.mark.parametrize("case", ["no green run", "gh fails", "green commit not an ancestor"])
@@ -344,18 +377,22 @@ def test_main_runs_every_job(sandbox: Sandbox) -> None:
     assert jobs == all_jobs("true")
 
 
-def test_a_pull_request_compares_with_its_merge_base(sandbox: Sandbox) -> None:
-    sandbox.git("update-ref", "refs/remotes/origin/main", "HEAD")
+@pytest.mark.parametrize(("base", "docker"), [("main", "true"), ("nightly", "false")])
+def test_a_pull_request_compares_with_its_merge_base_and_builds_the_images_for_main(
+    sandbox: Sandbox, base: str, docker: str
+) -> None:
+    sandbox.git("update-ref", f"refs/remotes/origin/{base}", "HEAD")
     sandbox.write("python/module.py", "value = 2\n")
     sandbox.commit("python only")
 
-    jobs = sandbox.github_jobs(GITHUB_EVENT_NAME="pull_request", GITHUB_BASE_REF="main")
+    jobs = sandbox.github_jobs(GITHUB_EVENT_NAME="pull_request", GITHUB_BASE_REF=base)
 
-    assert jobs == {**all_jobs("false"), "python": "true", "mujoco": "true"}
+    assert jobs == {**all_jobs("false"), "python": "true", "mujoco": "true", "docker": docker}
 
 
 def run_commands(job: dict) -> str:
-    return "\n".join(step.get("run", "") for step in job["steps"])
+    """What the job runs. One that calls another workflow has no steps of its own."""
+    return "\n".join(step.get("run", "") for step in job.get("steps", []))
 
 
 def own_commands(job: dict) -> str:
@@ -371,7 +408,6 @@ def test_the_workflow_writes_no_check_command_of_its_own() -> None:
     written = [
         f"job {name} runs `{signature}` itself"
         for name, job in WORKFLOW["jobs"].items()
-        if name != "docker"
         for signature in sorted({text for texts in SIGNATURES.values() for text in texts})
         if signature in own_commands(job)
     ]
@@ -384,7 +420,7 @@ def test_each_job_calls_its_steps() -> None:
         for name, job in WORKFLOW["jobs"].items()
     }
 
-    assert {name: called[name] for name in JOB_STEPS} == JOB_STEPS
+    assert called == JOB_STEPS
     assert set().union(*called.values()) == set(SIGNATURES) - LOCAL_ONLY_STEPS - DAILY_STEPS
 
 
@@ -405,7 +441,23 @@ def test_the_first_job_reads_the_table_with_the_whole_history() -> None:
     assert changes["outputs"] == {job: f"${{{{ steps.jobs.outputs.{job} }}}}" for job in JOBS}
 
 
-@pytest.mark.parametrize("job", JOBS)
+def groups_of(part: str) -> list[str]:
+    return [group for group, parts in GROUPS.items() if part in parts]
+
+
+PARTS = sorted({part for parts in GROUPS.values() for part in parts})
+
+
+def evaluate(expression: str, results: dict[str, str], answers: dict[str, str]) -> bool:
+    """A GitHub expression of `needs.<job>.result` and `needs.changes.outputs.<group>`."""
+    text = " ".join(expression.split()).removeprefix("${{").removesuffix("}}").strip()
+    text = text.replace("!cancelled()", "True").replace("&&", "and").replace("||", "or")
+    text = re.sub(r"needs\.changes\.outputs\.(\w+)", lambda m: repr(answers[m[1]]), text)
+    text = re.sub(r"needs\.([\w-]+)\.result", lambda m: repr(results[m[1]]), text)
+    return eval(text)
+
+
+@pytest.mark.parametrize("part", PARTS)
 @pytest.mark.parametrize(
     ("result", "answer", "runs"),
     [
@@ -417,21 +469,363 @@ def test_the_first_job_reads_the_table_with_the_whole_history() -> None:
     ],
 )
 def test_a_job_skips_only_on_an_exact_false_from_a_first_job_that_passed(
-    job: str, result: str, answer: str, runs: bool
+    part: str, result: str, answer: str, runs: bool
 ) -> None:
-    workflow_job = WORKFLOW["jobs"][job]
-    condition = workflow_job["if"].removeprefix("${{").removesuffix("}}").strip()
-    expression = (
-        condition.replace("!cancelled()", "True")
-        .replace("needs.changes.result", repr(result))
-        .replace(f"needs.changes.outputs.{job}", repr(answer))
-        .replace("&&", "and")
-        .replace("||", "or")
-    )
+    job = WORKFLOW["jobs"][part]
+    condition = job["if"].removeprefix("${{").strip()
 
     assert condition.startswith("!cancelled() && (")
-    assert workflow_job["needs"] == "changes"
-    assert eval(expression) is runs
+    assert "changes" in needs_of(job)
+    for group in groups_of(part):
+        # The other groups' answers are false, so this group's alone must start the job.
+        answers = {**all_jobs("false"), group: answer}
+        assert evaluate(job["if"], {"changes": result}, answers) is runs
+
+
+@pytest.mark.parametrize("group", JOBS)
+def test_a_required_name_waits_for_its_whole_group_and_always_reports(group: str) -> None:
+    job = WORKFLOW["jobs"][group]
+
+    assert job["needs"] == ["changes", *GROUPS[group]]
+    assert job["if"] == "always()"
+    # `docker` has a test of its own for its name.
+    assert group == "docker" or "name" not in job
+    assert job["steps"][-1]["run"].splitlines()[-1] == 'test "$PASSED" = true'
+    assert not any("continue-on-error" in step for step in job["steps"])
+
+
+def test_only_runs_for_main_report_the_required_docker_name() -> None:
+    """A push to nightly can skip the images, and a pull request to main has the same commit."""
+    assert WORKFLOW["jobs"]["docker"]["name"] == (
+        "${{ (github.ref == 'refs/heads/main' || github.base_ref == 'main')"
+        " && 'docker' || 'docker (not for main)' }}"
+    )
+
+
+@pytest.mark.parametrize("group", JOBS)
+def test_a_group_passes_only_if_every_part_passed_or_the_change_cannot_break_it(
+    group: str,
+) -> None:
+    (step,) = WORKFLOW["jobs"][group]["steps"]
+    good = dict.fromkeys(["changes", *GROUPS[group]], "success")
+    skipped = {**dict.fromkeys(GROUPS[group], "skipped"), "changes": "success"}
+
+    def passes(results: dict[str, str], answer: str) -> bool:
+        return evaluate(step["env"]["PASSED"], results, all_jobs(answer))
+
+    assert passes(good, "true")
+    assert passes(skipped, "false")
+    assert not passes(skipped, "true")
+    # Everything runs when the first job failed, and then the parts alone decide.
+    assert passes({**good, "changes": "failure"}, "")
+    assert not passes({**skipped, "changes": "failure"}, "")
+    assert not passes({**skipped, "changes": "cancelled"}, "false")
+    for part in GROUPS[group]:
+        for result in ["failure", "cancelled", "skipped"]:
+            assert not passes({**good, part: result}, "true"), f"{part} {result}"
+
+
+def test_every_job_is_in_a_group_or_runs_always() -> None:
+    assert set(WORKFLOW["jobs"]) == {"changes", "secrets", *GROUPS, *PARTS}
+
+
+def shards_of(job: str) -> int:
+    """How many shards a job has, after checking that they are all there."""
+    strategy = WORKFLOW["jobs"][job]["strategy"]
+    shards = strategy["matrix"]["shard"]
+    assert strategy["fail-fast"] is False
+    assert "max-parallel" not in strategy
+    assert shards == list(range(1, len(shards) + 1))
+    # The total is the matrix's own length, so the two cannot differ.
+    assert WORKFLOW["jobs"][job]["env"] == {
+        "NINELIVES_SHARD": "${{ matrix.shard }}/${{ strategy.job-total }}"
+    }
+    return len(shards)
+
+
+def test_every_shard_of_a_split_job_runs() -> None:
+    split = {name for name, job in WORKFLOW["jobs"].items() if "strategy" in job}
+
+    assert split == {"pytest", "web-e2e"}
+    assert all(shards_of(job) > 1 for job in split)
+
+
+def needs_of(job: dict) -> list[str]:
+    needs = job.get("needs", [])
+    return [needs] if isinstance(needs, str) else needs
+
+
+def at_once(names: list[str]) -> int:
+    """The most of these jobs that GitHub can have at work together. One that waits for another
+    takes its place, if nothing else waits for the same one."""
+    size = {name: shards_of(name) if "strategy" in WORKFLOW["jobs"][name] else 1 for name in names}
+    waited_for = [
+        name for job in names for name in needs_of(WORKFLOW["jobs"][job]) if name in names
+    ]
+    assert len(set(waited_for)) == len(waited_for)
+    assert all(size[name] == 1 for name in waited_for)
+    return sum(size.values()) - len(waited_for)
+
+
+def test_a_push_starts_no_more_jobs_than_run_at_once() -> None:
+    """`changes` has ended by then, and the gathering jobs wait for the rest."""
+    checks = at_once(["secrets", *(part for part in PARTS if part != "docker-images")])
+    images = len(IMAGES["jobs"])
+
+    assert checks + images <= JOBS_AT_ONCE
+    # The same push starts daily.yml: one job at a time, and the images last.
+    assert checks + max(1, images) <= JOBS_AT_ONCE
+    order = ["holes", "cpp-memory", "docker-due", "docker-images", "docker-passed"]
+    assert list(DAILY["jobs"]) == order
+    for before, job in pairwise(order):
+        assert before in needs_of(DAILY["jobs"][job])
+
+
+def test_a_daily_failure_stops_no_later_check() -> None:
+    """Without a status function, a job is skipped when any job before it failed."""
+    for name, job in DAILY["jobs"].items():
+        assert name == "holes" or "!cancelled()" in job["if"]
+
+
+@pytest.mark.parametrize("count", [1, shards_of("pytest"), 7])
+def test_every_python_test_file_is_in_exactly_one_shard(count: int) -> None:
+    files = sorted(TESTS_DIR.rglob("test_*.py"))
+
+    shards = deal(files, count)
+
+    assert sorted(file for shard in shards for file in shard) == files
+    assert all(shards)
+    # pytest also collects *_test.py, which the shards would miss.
+    assert list(TESTS_DIR.rglob("*_test.py")) == []
+    assert {file.parent for file in files} == {TESTS_DIR}
+
+
+def test_the_shards_take_about_the_same_time() -> None:
+    files = list(TESTS_DIR.glob("test_*.py"))
+    times = [sum(map(seconds, shard)) for shard in deal(files, shards_of("pytest"))]
+
+    assert max(times) - min(times) <= 10
+    assert set(SECONDS) <= {file.name for file in files}
+
+
+def test_the_shards_of_a_step_run_every_file_once(sandbox: Sandbox) -> None:
+    sandbox.write("python/tests/shards.py", (TESTS_DIR / "shards.py").read_text())
+    names = [f"test_{letter}.py" for letter in "abcdefg"]
+    for name in names:
+        sandbox.write(f"python/tests/{name}", "")
+    sandbox.stub(sandbox.root / ".venv/bin/python", f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+
+    for shard in ["1/3", "2/3", "3/3"]:
+        done = sandbox.check("--step", "mujoco-pytest", NINELIVES_SHARD=shard)
+        assert done.returncode == 0, done.stdout + done.stderr
+
+    calls = [line for line in sandbox.called().splitlines() if line.startswith("pytest ")]
+    assert len(calls) == 3
+    assert sorted(word for call in calls for word in call.split()[1:]) == [
+        f"python/tests/{name}" for name in names
+    ]
+
+
+@pytest.mark.parametrize("shard", ["0/4", "5/4", "2", "a/b"])
+def test_a_shard_that_does_not_exist_fails(sandbox: Sandbox, shard: str) -> None:
+    shutil.copytree(TESTS_DIR, sandbox.root / "python/tests", ignore=shutil.ignore_patterns("data"))
+    sandbox.stub(sandbox.root / ".venv/bin/python", f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+
+    done = sandbox.check("--step", "mujoco-pytest", NINELIVES_SHARD=shard)
+
+    assert done.returncode != 0
+    assert "a shard is written like 2/4" in done.stderr
+    assert "pytest" not in sandbox.called()
+
+
+def test_a_shard_of_the_browser_tests_goes_through_the_script_that_deals_them(
+    sandbox: Sandbox,
+) -> None:
+    whole = sandbox.check("--step", "web-e2e")
+    part = sandbox.check("--step", "web-e2e", NINELIVES_SHARD="2/8")
+
+    assert whole.returncode == part.returncode == 0, whole.stderr + part.stderr
+    assert "npm run test:e2e\n" in sandbox.called()
+    assert "node scripts/e2e-shard.mjs 2/8\n" in sandbox.called()
+
+
+def test_the_two_halves_of_the_rust_tests_are_the_whole_workspace(sandbox: Sandbox) -> None:
+    for step in ["rust-test-control", "rust-test-rest"]:
+        assert sandbox.check("--step", step).returncode == 0
+
+    assert sandbox.called().splitlines() == [
+        "cargo test -p nl-control --locked",
+        "cargo test --workspace --exclude nl-control --locked",
+    ]
+
+
+def test_the_browser_tests_keep_the_debug_checks() -> None:
+    profile = tomllib.loads((REPO / "Cargo.toml").read_text())["profile"]["wasm-e2e"]
+
+    assert profile["inherits"] == "dev"
+    assert not {"debug-assertions", "overflow-checks"} & set(profile)
+
+
+def test_only_the_main_branches_write_caches() -> None:
+    main_branches = "${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/nightly' }}"
+    assert WORKFLOW["env"]["SAVE_CACHES"] == main_branches
+    for name, job in WORKFLOW["jobs"].items():
+        for step in job.get("steps", []):
+            for key, value in step.get("with", {}).items():
+                if key.startswith("save"):
+                    assert "env.SAVE_CACHES" in value, name
+            if step.get("uses", "").startswith("actions/cache/save@"):
+                assert "env.SAVE_CACHES == 'true'" in step["if"], name
+            # These write whenever their job passes.
+            assert not step.get("uses", "").startswith(("actions/cache@", "Swatinem/")), name
+    assert WORKFLOW["jobs"]["docker-images"]["with"] == {
+        "save": "${{ github.ref == 'refs/heads/main' }}"
+    }
+    assert DAILY["jobs"]["docker-images"]["with"] == {"save": True}
+    for job in IMAGES["jobs"].values():
+        assert job["env"]["SAVE_CACHES"] == "${{ inputs.save }}"
+        for step in job["steps"]:
+            written = step.get("with", {}).get("cache-to")
+            assert written is None or "env.SAVE_CACHES == 'true' &&" in written
+
+
+def test_no_action_of_this_repository_calls_another() -> None:
+    """Inside a second action, a step that saves a cache when the job ends loses its inputs
+    (github.com/actions/runner/issues/2009), so rust-cache would save in every job."""
+    actions = sorted((REPO / ".github" / "actions").glob("*/action.yml"))
+
+    assert actions
+    for path in actions:
+        steps = yaml.safe_load(path.read_text())["runs"]["steps"]
+        assert not [step for step in steps if step.get("uses", "").startswith("./")], path
+
+
+def test_a_step_that_sets_up_a_tool_says_so_in_its_name() -> None:
+    # An outside watcher re-runs a failed job by itself when the step's name starts "set up ".
+    used = [
+        step
+        for workflow in (WORKFLOW, DAILY, IMAGES)
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("uses", "").startswith("./.github/actions/setup-")
+    ]
+
+    assert used
+    for step in used:
+        assert step.get("name", "").startswith("Set up "), step
+
+
+def test_a_cached_module_is_the_one_a_build_would_make() -> None:
+    """The pytest jobs skip a build only on an exact hit, of a key that holds all it is built
+    from: what the crates include lies in configs/, courses/ and models/."""
+
+    def cached(job: str, action: str) -> dict[str, str]:
+        return {
+            step["with"]["path"]: step["with"]["key"]
+            for step in WORKFLOW["jobs"][job]["steps"]
+            if step.get("uses", "").startswith(action)
+        }
+
+    read = cached("pytest", "actions/cache/restore@")
+    assert read == cached("cpp-test", "actions/cache/save@")
+    assert set(read) == {"target/pymod/mod", "build/cpp/python"}
+    sources = {
+        "target/pymod/mod": ["crates/**", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"],
+        "build/cpp/python": ["cpp/**"],
+    }
+    included = {
+        f"{folder}/**"
+        for file in (REPO / "crates").rglob("*.rs")
+        for folder in re.findall(r'include_\w+!\("(?:\.\./)+(\w+)/', file.read_text())
+        if (REPO / folder).is_dir()
+    }
+    assert {"configs/**", "courses/**", "models/**"} <= included
+    sources["target/pymod/mod"] += sorted(included)
+    for path, key in read.items():
+        output = {"target/pymod/mod": "rust", "build/cpp/python": "cpp"}[path]
+        assert key == f"${{{{ steps.keys.outputs.{output} }}}}"
+        (script,) = MODULE_KEYS["runs"]["steps"]
+        hashed = script["env"][output.upper()]
+        for source in [*sources[path], "python/requirements-dev.lock", "scripts/check.sh"]:
+            assert f"'{source}'" in hashed, f"{path} {source}"
+    assert "restore-keys" not in str(WORKFLOW["jobs"]["pytest"])
+
+    skipped = {
+        step["run"]: step["if"]
+        for step in WORKFLOW["jobs"]["pytest"]["steps"]
+        if "run" in step and "if" in step
+    }
+    assert skipped == {
+        "scripts/check.sh --step python-module": "steps.rust-module.outputs.cache-hit != 'true'",
+        "scripts/check.sh --step cpp-build": "steps.cpp-module.outputs.cache-hit != 'true'",
+    }
+    # The job that writes them builds them itself, every time.
+    assert not [
+        step
+        for step in WORKFLOW["jobs"]["cpp-test"]["steps"]
+        if "if" in step and re.search("python-module|cpp-build", step.get("run", ""))
+    ]
+
+
+def test_a_cached_module_is_keyed_by_what_can_import_it(tmp_path: Path) -> None:
+    """A key that exists is never overwritten: without the Python version and the Ubuntu release
+    in it, a shard would go on restoring a module it cannot import."""
+    (step,) = MODULE_KEYS["runs"]["steps"]
+    dpkg = tmp_path / "dpkg-query"
+    dpkg.write_text('#!/bin/sh\necho "$STUB_PACKAGES"\n')
+    dpkg.chmod(0o755)
+
+    def keys(python: str = "3.12.1", release: str = "ubuntu24", packages: str = "a_1-") -> dict:
+        output = tmp_path / "output"
+        output.write_text("")
+        subprocess.run(
+            ["bash", "-eo", "pipefail", "-c", step["run"]],
+            check=True,
+            env={
+                "PATH": f"{tmp_path}:{os.environ['PATH']}",
+                "PYTHON": python,
+                "ImageOS": release,
+                "STUB_PACKAGES": packages,
+                "RUST": "rust-files",
+                "CPP": "cpp-files",
+                "GITHUB_OUTPUT": str(output),
+            },
+        )
+        return dict(line.split("=", 1) for line in output.read_text().splitlines())
+
+    first = keys()
+    for other in [keys(python="3.13.0"), keys(release="ubuntu26")]:
+        assert all(first[name] != other[name] for name in ["rust", "cpp"])
+    upgraded = keys(packages="a_2-")
+    assert upgraded["cpp"] != first["cpp"] and upgraded["rust"] == first["rust"]
+    assert keys(python="3.12.2") == first
+
+    # Both jobs ask the one action, for the Python they set up.
+    for job in ["pytest", "cpp-test"]:
+        steps = WORKFLOW["jobs"][job]["steps"]
+        uses = [step.get("uses", "") for step in steps]
+        python = steps[uses.index("./.github/actions/setup-python")]
+        asked = steps[uses.index("./.github/actions/module-cache-keys")]
+        assert asked["id"] == "keys" and python["id"] == "python"
+        assert asked["with"] == {"python-version": "${{ steps.python.outputs.python-version }}"}
+        assert uses.index("./.github/actions/install-debs") < steps.index(asked)
+    # A restored Rust module needs no Rust, so it is looked for first.
+    names = [step.get("id") or step.get("uses") for step in WORKFLOW["jobs"]["pytest"]["steps"]]
+    assert names.index("rust-module") < names.index("./.github/actions/setup-rust")
+
+
+def test_the_images_are_built_in_two_jobs_from_the_files_railway_builds() -> None:
+    files = {
+        name: {
+            step["with"].get("file", "Dockerfile")
+            for step in job["steps"]
+            if step.get("uses", "").startswith("docker/build-push-action@")
+        }
+        for name, job in IMAGES["jobs"].items()
+    }
+
+    assert files == {"sharing": {"deploy/moments.Dockerfile"}, "game": {"Dockerfile"}}
+    assert "continue-on-error" not in str(IMAGES)
 
 
 def test_the_linux_image_installs_the_locked_versions() -> None:
@@ -612,7 +1006,6 @@ def test_daily_starts_on_pushes_to_nightly_one_run_at_a_time() -> None:
 
 @pytest.mark.parametrize("job", sorted(DAILY_STEPS))
 def test_a_daily_job_runs_until_it_has_passed_that_day(job: str) -> None:
-    assert set(DAILY["jobs"]) == DAILY_STEPS
     today, passed, *rest = DAILY["jobs"][job]["steps"]
 
     assert today["run"] == 'echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"'
@@ -628,6 +1021,30 @@ def test_a_daily_job_runs_until_it_has_passed_that_day(job: str) -> None:
     assert re.findall(r"scripts/check\.sh --step ([\w-]+)", run_commands(DAILY["jobs"][job])) == [
         job
     ]
+
+
+def test_the_images_are_built_once_a_day() -> None:
+    jobs = DAILY["jobs"]
+    assert set(jobs) == {*DAILY_STEPS, "docker-due", "docker-images", "docker-passed"}
+    today, passed = jobs["docker-due"]["steps"]
+    mark, save = jobs["docker-passed"]["steps"]
+
+    assert today["run"] == 'echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"'
+    assert jobs["docker-due"]["outputs"]["passed"] == "${{ steps.passed.outputs.cache-hit }}"
+    assert jobs["docker-images"]["needs"] == "docker-due"
+    assert jobs["docker-images"]["if"] == (
+        "${{ !cancelled() && needs.docker-due.result == 'success'"
+        " && needs.docker-due.outputs.passed != 'true' }}"
+    )
+    assert jobs["docker-images"]["uses"] == WORKFLOW["jobs"]["docker-images"]["uses"]
+    assert "docker-images" in jobs["docker-passed"]["needs"]
+    assert jobs["docker-passed"]["if"] == (
+        "${{ !cancelled() && needs.docker-images.result == 'success' }}"
+    )
+    assert mark["run"] == f"touch {passed['with']['path']}"
+    assert save["with"]["path"] == passed["with"]["path"]
+    assert passed["with"]["key"] == "daily-docker-${{ steps.today.outputs.date }}"
+    assert save["with"]["key"] == "daily-docker-${{ needs.docker-due.outputs.date }}"
 
 
 def test_the_daily_seed_is_the_date_of_the_cache_entry() -> None:
