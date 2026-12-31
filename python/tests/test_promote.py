@@ -152,6 +152,9 @@ def test_a_cell_the_candidate_was_not_scored_on_is_refused_by_the_rule(tmp_path)
         ("widened", False),
         ("physics_hash", "cc"),
         ("controller_config_hash", "cc"),
+        ("simulator", "mujoco"),
+        ("mujoco_version", "4.2.0"),
+        ("car_model_hash", "cc"),
     ],
 )
 def test_reports_scored_differently_are_refused(tmp_path, change, value):

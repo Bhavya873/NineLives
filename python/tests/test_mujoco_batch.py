@@ -145,6 +145,20 @@ def test_a_short_ppo_run_on_mujoco_writes_a_checkpoint_scored_in_mujoco(tmp_path
     assert saved["steps"] == state.steps
 
 
+def test_a_tracked_mujoco_run_stores_eval_reports_from_mujoco(tmp_path):
+    mlflow = pytest.importorskip("mlflow")
+    config = small_config(tmp_path, simulator="mujoco", total_steps=1024)
+    store = tmp_path / "store"
+    args = ["--config", str(config), "--run-id", "run", "--runs-dir", str(tmp_path)]
+
+    train([*args, "--mlflow", str(store)])
+
+    client = mlflow.MlflowClient(f"sqlite:///{store / 'mlflow.db'}")
+    run_id = (tmp_path / "run" / "mlflow_run_id").read_text().strip()
+    report = client.download_artifacts(run_id, "eval/eval_ai_A_realistic.json", str(tmp_path))
+    assert json.loads(Path(report).read_text())["simulator"] == "mujoco"
+
+
 @pytest.mark.parametrize(
     ("changes", "message"),
     [

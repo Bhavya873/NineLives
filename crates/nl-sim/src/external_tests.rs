@@ -117,11 +117,16 @@ fn fly_both(seed: u64, rapier: &mut TrainingEnv, mirror: &mut TrainingEnv, seen:
         let start = rapier.begin_control_step().expect("running");
         let mirror_start = mirror.begin_control_step().expect("running");
         loop {
-            mirror
+            let commanded = mirror
                 .begin_external_step(throttles)
                 .expect("the mirror runs as long as Rapier does");
             let episode = rapier.episode.as_mut().expect("running");
             episode.step(throttles);
+            assert_eq!(
+                commanded,
+                episode.world().commanded_last_step,
+                "seed {seed}"
+            );
             let row = row_of(&episode.world().physics_sample());
             let sample = PhysicsSample::from_row(&row).expect("row");
             let done = rapier.after_physics_step();

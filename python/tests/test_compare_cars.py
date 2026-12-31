@@ -123,6 +123,26 @@ def test_bad_arguments_are_refused(args, message, capsys):
     assert message in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("simulator", ["rapier", "mujoco"])
+def test_a_run_is_scored_on_the_configs_simulator(tmp_path, monkeypatch, simulator):
+    raw = yaml.safe_load((REPO_ROOT / "configs/train/base.yaml").read_text())
+    raw.update(stages=["A"], randomize=False, simulator=simulator)
+    config = tmp_path / "config.yaml"
+    config.write_text(yaml.safe_dump(raw))
+    scored = []
+
+    def fake_evaluate(*_, **options):
+        scored.append(options["simulator"])
+        return {"summary": {"success_rate": 0.5}}
+
+    monkeypatch.setattr(compare_cars, "train_for_minutes", lambda *_: {"policy_json": "{}"})
+    monkeypatch.setattr(compare_cars, "evaluate", fake_evaluate)
+
+    compare_cars.train_and_score(config, cars=2, seed=0, minutes=1.0, episodes=1)
+
+    assert scored == [simulator]
+
+
 def test_a_tiny_real_run_scores_three_seeds_and_writes_the_file(tmp_path):
     raw = yaml.safe_load((REPO_ROOT / "configs/train/base.yaml").read_text())
     raw["stages"] = ["A"]

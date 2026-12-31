@@ -175,6 +175,10 @@ pub struct World {
     #[cfg(test)]
     #[serde(skip)]
     motion_before_last_step: Option<MotionBeforeStep>,
+    /// The throttles Rapier's valves were told in the latest step, for the same test.
+    #[cfg(test)]
+    #[serde(skip)]
+    pub(crate) commanded_last_step: [f32; NOZZLE_COUNT],
 }
 
 impl World {
@@ -271,6 +275,8 @@ impl World {
             step_count: 0,
             #[cfg(test)]
             motion_before_last_step: None,
+            #[cfg(test)]
+            commanded_last_step: [0.0; NOZZLE_COUNT],
         }
     }
 
@@ -312,6 +318,7 @@ impl World {
         #[cfg(test)]
         {
             self.motion_before_last_step = Some(motion_before);
+            self.commanded_last_step = commanded;
         }
         self.physics.step_with_events(&FloorNormalHook, &());
         self.update_g_load();

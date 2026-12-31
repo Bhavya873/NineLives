@@ -366,8 +366,9 @@ same rules on MuJoCo cars (`adr/004`). The default is `rapier`. Each physics ste
    throttles and which cars still step (a car whose episode ended sits out).
 2. C++ (`ninelives_mujoco.Batch.step`) steps those cars on a fixed pool of threads, which take
    them a few at a time, with the GIL released, one `mjModel` and `mjData` per car, allocating
-   nothing, and writes one row of floats per car: pose, velocities (and the velocities the step started from, which impact speed is
-   judged on), wheel contacts, suspension, valves, tank and body contact points.
+   nothing, and writes one row of floats per car: pose, velocities (and the velocities the step
+   started from, which impact speed is judged on), wheel contacts, suspension, valves, tank and
+   body contact points.
 3. Rust (`finish_physics_step`) puts each row into that car's `World` and runs the rules that
    follow a Rapier step (`crates/nl-sim/src/world/external.rs`).
 

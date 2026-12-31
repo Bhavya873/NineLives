@@ -129,6 +129,7 @@ def train_and_score(
         episodes,
         EVAL_SEED,
         policy_json=scored.pop("policy_json"),
+        simulator=config.simulator,
     )
     return {"seed": seed, **scored, "eval": report["summary"]}
 
@@ -217,6 +218,7 @@ def main(argv: list[str] | None = None) -> int:
         "ppo": settings(config),
         "minutes": args.minutes,
         "eval": {
+            "simulator": config.simulator,
             "stage": config.stages[0],
             "mode": config.mode,
             "first_seed": EVAL_SEED,

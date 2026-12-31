@@ -29,6 +29,7 @@ from ninelives.compare_cars import (
 from ninelives.eval import evaluate
 from ninelives.keep_rule import Scores, Verdict, keep_or_revert
 from ninelives.measure_speed import at_least
+from ninelives.mujoco_batch import mujoco_provenance
 from ninelives.provenance import provenance
 from ninelives.sim_config import REPO_ROOT, load_sim_config
 from ninelives.train_config import TrainConfig, load_train_config
@@ -41,7 +42,7 @@ from ninelives.trial_log import (
 
 BASELINE_CHANGE = "baseline: no change"
 # A score under another of these says nothing about whether the change is better.
-FIXED_SETTINGS = ("seed", "mode", "stages")
+FIXED_SETTINGS = ("seed", "mode", "stages", "simulator")
 
 
 def changed_settings(raw: dict[str, Any], assignment: str) -> dict[str, Any]:
@@ -103,6 +104,8 @@ def record_config(
         "controller": config.controller,
         "physics_hash": hashes["physics_hash"],
         "controller_config_hash": hashes["controller_config_hash"],
+        # The hashes above cover the Rapier car only.
+        **(mujoco_provenance() if config.simulator == "mujoco" else {}),
     }
     if not survives_json(settings):
         raise ValueError("the changed config holds a value the log cannot store")
@@ -152,6 +155,7 @@ def train_and_score_stages(config: TrainConfig, minutes: float, episodes: int) -
             episodes,
             EVAL_SEED,
             policy_json=policy_json,
+            simulator=config.simulator,
         )["summary"]
         for stage in config.stages
     }
