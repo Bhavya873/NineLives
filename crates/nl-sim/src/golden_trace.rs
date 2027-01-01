@@ -11,7 +11,8 @@
 use nl_rules::hash::{FNV_OFFSET_BASIS, fnv1a_add_bytes};
 use serde::{Deserialize, Serialize};
 
-use crate::world::{DEFAULT_GROUND_FRICTION, SnapshotError, World};
+use crate::world::{SnapshotError, World};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_HZ};
 use nl_rules::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, InputFrame};
 use nl_rules::modes::{ModesConfig, ModesConfigError};

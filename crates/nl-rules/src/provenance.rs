@@ -3,9 +3,9 @@
 //! (plan G1). Built on the FNV-1a of `hash`; the Rust eval runner and the Python eval both
 //! call these, so one config gives one value in both.
 
-use nl_rules::hash::{FNV_OFFSET_BASIS, fnv1a_add_bytes};
-use nl_rules::modes::DEFAULT_MODES_TOML;
-use nl_rules::vehicle_config::DEFAULT_VEHICLE_TOML;
+use crate::hash::{FNV_OFFSET_BASIS, fnv1a_add_bytes};
+use crate::modes::DEFAULT_MODES_TOML;
+use crate::vehicle_config::DEFAULT_VEHICLE_TOML;
 
 /// The repo's approach rules (docs/contracts/traversal.md), embedded like the other defaults.
 pub const DEFAULT_APPROACH_TOML: &str = include_str!("../../../configs/approach.toml");

@@ -8,10 +8,11 @@
 mod common;
 
 use common::{LEVEL, realistic, vehicle};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::course::CourseSpec;
 use nl_rules::events::SimEvent;
 use nl_rules::input::InputFrame;
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_sim::world::World;
 
 fn course() -> CourseSpec {
     CourseSpec::from_json_str(

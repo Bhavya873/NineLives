@@ -28,11 +28,11 @@ use nl_policy::Policy;
 use nl_practice::{Method, Practice, PracticeProgress};
 use nl_rules::course::CourseSpec;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::play_moment::{MomentCourse, PlayMoment};
+use nl_rules::randomization::EpisodeVariation;
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::episode::Episode;
-use nl_sim::play_moment::{MomentCourse, PlayMoment};
-use nl_sim::randomization::EpisodeVariation;
-use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 use serde::Serialize;
 
 use crate::crashes::CrashSource;

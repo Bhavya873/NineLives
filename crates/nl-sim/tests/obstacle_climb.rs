@@ -9,9 +9,10 @@
 mod common;
 
 use common::{LEVEL, realistic, vehicle};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::course::CourseSpec;
 use nl_rules::input::InputFrame;
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_sim::world::World;
 
 /// Approach speeds tried for every obstacle, in m/s.
 const SPEEDS_M_S: [f32; 4] = [8.0, 12.0, 16.0, 20.0];

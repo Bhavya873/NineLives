@@ -13,13 +13,14 @@ use nl_control::allocation::{ActuatorPlan, AllocationConfig, Allocator};
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
 use nl_control::{ControlCtx, Controller, Pd};
 use nl_rules::car_state::{CarModel, WRENCH_SIZE, Wrench};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::{GRAVITY_M_S2, NOZZLE_COUNT, PHYSICS_DT_S};
 use nl_rules::course::{CourseSpec, PieceSpec};
 use nl_rules::events::SimEvent;
 use nl_rules::input::InputFrame;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_sim::world::World;
 use serde_json::{Value, json};
 
 /// Spin tests run this high, far from the ground, so only the nozzles turn the car.

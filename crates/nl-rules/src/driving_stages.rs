@@ -8,13 +8,13 @@ use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::Deserialize;
 
+use crate::conventions::PHYSICS_HZ;
+use crate::course::{BoundsSpec, CourseSpec, PieceSpec, StartSpec};
+use crate::course_build::car_row_length_m;
 use crate::course_gen::PieceCatalog;
+use crate::hop_profile::HopProfile;
 use crate::scenarios::{Stage, draw};
-use nl_rules::conventions::PHYSICS_HZ;
-use nl_rules::course::{BoundsSpec, CourseSpec, PieceSpec, StartSpec};
-use nl_rules::course_build::car_row_length_m;
-use nl_rules::hop_profile::HopProfile;
-use nl_rules::vehicle_config::VehicleConfig;
+use crate::vehicle_config::VehicleConfig;
 
 /// The ChaCha8 stream for Stage C draws (scenario starts use 1 for Stages A and B too,
 /// but a C episode never draws an A or B start).
@@ -232,7 +232,7 @@ pub fn draw_target_speed(range_m_s: [f32; 2], at_least_m_s: f32, seed: u64) -> f
 }
 
 /// One of `choices`, each as likely as its weight (weights ≥ 0, not all zero).
-pub(crate) fn pick_weighted<T: Copy>(choices: &[T], weights: &[f32], rng: &mut ChaCha8Rng) -> T {
+pub fn pick_weighted<T: Copy>(choices: &[T], weights: &[f32], rng: &mut ChaCha8Rng) -> T {
     let total: f32 = weights.iter().sum();
     let mut left = rng.random_range(0.0..1.0) * total;
     for (choice, weight) in choices.iter().zip(weights) {
@@ -253,7 +253,7 @@ pub(crate) fn pick_weighted<T: Copy>(choices: &[T], weights: &[f32], rng: &mut C
 }
 
 /// A generator for the episode with `seed` on ChaCha8 stream `stream`.
-pub(crate) fn stream_rng(seed: u64, stream: u64) -> ChaCha8Rng {
+pub fn stream_rng(seed: u64, stream: u64) -> ChaCha8Rng {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     rng.set_stream(stream);
     rng

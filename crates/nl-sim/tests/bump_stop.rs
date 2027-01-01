@@ -8,10 +8,11 @@
 mod common;
 
 use common::{LEVEL, realistic, vehicle};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::PHYSICS_HZ;
 use nl_rules::course::{BoundsSpec, CourseSpec, PieceSpec, StartSpec};
 use nl_rules::input::InputFrame;
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_sim::world::World;
 
 const HZ: usize = PHYSICS_HZ as usize;
 

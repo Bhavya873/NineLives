@@ -5,9 +5,9 @@
 
 use nl_control::HybridSwitch;
 use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::obs::Observation;
 use nl_rules::reward::RewardTerms;
-use nl_sim::obs::Observation;
-use nl_sim::scenarios::Stage;
+use nl_rules::scenarios::Stage;
 use nl_sim::training::{FinishedEpisode, TrainingEnv};
 use rand::Rng;
 use rand_chacha::ChaCha8Rng;

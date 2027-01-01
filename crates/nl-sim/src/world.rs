@@ -15,10 +15,8 @@ use rand_chacha::ChaCha8Rng;
 use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::actuator_model::ActuatorState;
 use crate::car::Car;
 use crate::car_state::{height_above_ground_m, read_car_model, terrain_probe_heights_m};
-use crate::chaos::apply_chaos_knock;
 use crate::contacts::{is_touching, is_touching_tagged, motion_before_step, read_body_contacts};
 use crate::course_build::{OBSTACLE_USER_DATA, shape_collider};
 use crate::diagnostics::{
@@ -26,9 +24,9 @@ use crate::diagnostics::{
 };
 use crate::floor_hook::FloorNormalHook;
 use crate::forecast::{ForecastSettings, LandingForecast, LandingView, forecast, landing_view};
-use crate::traversal::{ApproachConfig, CarSample, TraversalNote, TraversalTracker};
-use crate::wind::{Wind, WindLevelConfig};
+use nl_rules::actuator_model::ActuatorState;
 use nl_rules::car_state::{CarModel, CarState, TERRAIN_PROBE_COUNT, Touchdown};
+use nl_rules::chaos::draw_chaos_knock;
 use nl_rules::checkpoint::{Checkpoint, PlaceCarError};
 use nl_rules::contacts::{BodyContacts, BodyPose, MotionBeforeStep, ScrapeRule};
 use nl_rules::conventions::{
@@ -48,11 +46,9 @@ use nl_rules::modes::ModeParams;
 use nl_rules::pose::Pose;
 use nl_rules::tank::AirTank;
 use nl_rules::thrusters::{full_throttle_force_body_n, thrusters_locked};
+use nl_rules::traversal::{ApproachConfig, CarSample, TraversalNote, TraversalTracker};
 use nl_rules::vehicle_config::VehicleConfig;
-
-/// Ground friction for flat-ground worlds when nothing else is chosen (SPEC §7.2).
-/// It only matters when the car's body scrapes the ground.
-pub const DEFAULT_GROUND_FRICTION: f32 = 1.0;
+use nl_rules::wind::{Wind, WindLevelConfig};
 
 /// Half-size of the flat ground box, in metres. Big enough that M1 tests never
 /// drive off it. Courses build their own floor instead (`course_build`).
@@ -376,8 +372,16 @@ impl World {
 
     /// Gives the car a random Chaos knock (SPEC §7.12).
     fn knock(&mut self) -> Push {
+        let knock = draw_chaos_knock(&self.car.config().chaos, &mut self.rng);
+        self.push_chassis(knock);
+        knock
+    }
+
+    /// Gives the chassis a one-off push now.
+    fn push_chassis(&mut self, push: Push) {
         let body = &mut self.physics.bodies[self.car.chassis];
-        apply_chaos_knock(body, &self.car.config().chaos, &mut self.rng)
+        body.apply_impulse(Vector::from_array(push.impulse_n_s), true);
+        body.apply_torque_impulse(Vector::from_array(push.angular_n_m_s), true);
     }
 
     /// Counts the frozen wreck's time and respawns once the auto-respawn delay is up.
@@ -638,9 +642,10 @@ impl World {
                 impulse_n_s,
                 angular_n_m_s,
             } => {
-                let body = &mut self.physics.bodies[self.car.chassis];
-                body.apply_impulse(Vector::from_array(impulse_n_s), true);
-                body.apply_torque_impulse(Vector::from_array(angular_n_m_s), true);
+                self.push_chassis(Push {
+                    impulse_n_s,
+                    angular_n_m_s,
+                });
                 self.keep_event(SimEvent::Kicked { piece });
             }
         }

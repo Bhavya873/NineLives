@@ -4,7 +4,7 @@
 
 use nl_control::build_controller;
 use nl_control::moment::{MomentFlight, fly_moment};
-use nl_sim::play_moment::{MomentMode, PlayMoment};
+use nl_rules::play_moment::{MomentMode, PlayMoment};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rayon::prelude::*;

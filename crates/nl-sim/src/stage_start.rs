@@ -3,19 +3,20 @@
 //! driver bot, the Chaos knocks and the car rows that must not be touched.
 //! `episode::Episode` draws a `StagePlan` once per reset, then applies the rules each step.
 
-use crate::course_gen::generate_course;
-use crate::driver_bot::{Centerline, DriverBot, HopTrigger, has_hop_rows, row_hop_triggers};
-use crate::driving_stages::{
-    HopSetup, draw_chaos_plan, draw_hop_setup, draw_target_speed, hop_course,
-};
-use crate::flight_stage::{FlightSetup, StartAttitude, draw_flight_setup, flight_course};
-use crate::randomization::EpisodeVariation;
-use crate::scenarios::{ScenariosConfig, Stage, start_episode_tagged};
+use crate::scenarios::start_episode_tagged;
 use crate::world::World;
 use nl_rules::checkpoint::PlaceCarError;
 use nl_rules::course::{CourseSpec, PieceSpec};
 use nl_rules::course_build::{PARKED_CAR_WIDTH_M, car_row_length_m};
+use nl_rules::course_gen::generate_course;
+use nl_rules::driver_bot::{Centerline, DriverBot, HopTrigger, has_hop_rows, row_hop_triggers};
+use nl_rules::driving_stages::{
+    HopSetup, draw_chaos_plan, draw_hop_setup, draw_target_speed, hop_course,
+};
+use nl_rules::flight_stage::{FlightSetup, StartAttitude, draw_flight_setup, flight_course};
 use nl_rules::hop_profile::HopProfile;
+use nl_rules::randomization::EpisodeVariation;
+use nl_rules::scenarios::{ScenariosConfig, Stage};
 use nl_rules::spin_axis::ScenarioTag;
 use nl_rules::vehicle_config::VehicleConfig;
 

@@ -10,8 +10,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use nl_rules::course::{CourseSpec, PieceSpec};
-use nl_rules::course_build::{LANE_WIDTH_M, wall_ramp_total_length_m};
+use crate::course::{CourseSpec, PieceSpec};
+use crate::course_build::{LANE_WIDTH_M, wall_ramp_total_length_m};
 
 /// The repo's `configs/approach.toml`, built in like the other configs.
 pub use crate::provenance::DEFAULT_APPROACH_TOML;

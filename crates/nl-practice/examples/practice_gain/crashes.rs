@@ -5,14 +5,16 @@
 use std::error::Error;
 
 use nl_control::{ControlCtx, Controller, ControllerKind};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::course::{CourseSpec, PieceSpec};
 use nl_rules::input::InputFrame;
 use nl_rules::modes::ModesConfig;
+use nl_rules::play_moment::{MomentCourse, MomentMode, PlayMoment};
+use nl_rules::scenarios::ScenariosConfig;
 use nl_rules::vehicle_config::VehicleConfig;
-use nl_sim::play_moment::{MomentCourse, MomentMode, PlayMoment};
-use nl_sim::scenarios::ScenariosConfig;
-use nl_sim::wind::WindLevel;
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::wind::WindLevel;
+use nl_sim::play_moment::moment_of_world;
+use nl_sim::world::World;
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
@@ -110,7 +112,7 @@ impl CrashSource {
                 None => None,
                 // A new upset began on this step, as `MomentRecorder` in nl-wasm sees it.
                 Some(now_s) if before_s.is_none_or(|before_s| now_s < before_s) => {
-                    PlayMoment::of_world(&world, MomentCourse::Playground, moment_mode, wind).ok()
+                    moment_of_world(&world, MomentCourse::Playground, moment_mode, wind).ok()
                 }
                 Some(_) => upset,
             };

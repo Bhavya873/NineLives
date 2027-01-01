@@ -6,18 +6,16 @@
 
 use rand::RngExt;
 use rand_chacha::ChaCha8Rng;
-use rapier3d::prelude::*;
 
-use nl_rules::external::Push;
-use nl_rules::vehicle_config::ChaosConfig;
+use crate::external::Push;
+use crate::math::Vector;
+use crate::vehicle_config::ChaosConfig;
 
-/// Applies one random knock to `body` and returns it, for a car another engine moves.
-pub fn apply_chaos_knock(body: &mut RigidBody, config: &ChaosConfig, rng: &mut ChaCha8Rng) -> Push {
+/// Draws one random knock within the limits in `config`.
+pub fn draw_chaos_knock(config: &ChaosConfig, rng: &mut ChaCha8Rng) -> Push {
     let push_n_s = random_direction(rng) * rng.random_range(0.0..=config.max_linear_impulse_n_s);
     let twist_n_m_s =
         random_direction(rng) * rng.random_range(0.0..=config.max_angular_impulse_n_m_s);
-    body.apply_impulse(push_n_s, true);
-    body.apply_torque_impulse(twist_n_m_s, true);
     Push {
         impulse_n_s: push_n_s.to_array(),
         angular_n_m_s: twist_n_m_s.to_array(),
@@ -26,7 +24,7 @@ pub fn apply_chaos_knock(body: &mut RigidBody, config: &ChaosConfig, rng: &mut C
 
 /// A random unit vector, evenly spread over all directions.
 /// Picks points in a cube and keeps the first one inside the unit ball.
-pub(crate) fn random_direction(rng: &mut ChaCha8Rng) -> Vector {
+pub fn random_direction(rng: &mut ChaCha8Rng) -> Vector {
     loop {
         let candidate = Vector::new(
             rng.random_range(-1.0..=1.0),

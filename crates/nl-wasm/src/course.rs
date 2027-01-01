@@ -3,10 +3,11 @@
 //! built from, so what the player sees is what the car hits.
 
 use nl_control::Controller;
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::course::CourseSpec;
 use nl_rules::course_build::build_course_shapes;
-use nl_sim::play_moment::MomentCourse;
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::play_moment::MomentCourse;
+use nl_sim::world::World;
 use wasm_bindgen::prelude::*;
 
 use crate::{Game, moment};

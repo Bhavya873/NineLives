@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use nl_policy::{Policy, PolicyError};
 use nl_rules::checkpoint::PlaceCarError;
-use nl_sim::play_moment::{PlayMoment, PlayMomentError};
+use nl_rules::play_moment::{PlayMoment, PlayMomentError};
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use serde::Serialize;

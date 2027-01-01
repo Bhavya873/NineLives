@@ -7,10 +7,10 @@
 use nl_control::{ControlCtx, RESIDUAL_ACTION_COUNT, ResidualPd};
 use nl_rules::conventions::NOZZLE_COUNT;
 use nl_rules::input::InputFrame;
+use nl_rules::obs::Observation;
+use nl_rules::play_starts::PlayStarts;
 use nl_rules::reward::RewardTerms;
-use nl_sim::obs::Observation;
-use nl_sim::play_starts::PlayStarts;
-use nl_sim::scenarios::Stage;
+use nl_rules::scenarios::Stage;
 use nl_sim::training::{FinishedEpisode, StageChoice, StepOutcome, TrainingConfig, TrainingEnv};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;

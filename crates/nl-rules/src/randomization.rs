@@ -13,12 +13,11 @@ use rand_chacha::ChaCha8Rng;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 
+use crate::car_state::{CarState, MAX_HEIGHT_M};
+use crate::conventions::{DEFAULT_GROUND_FRICTION, NOZZLE_COUNT, NOZZLE_NAMES};
+use crate::modes::ModeParams;
 use crate::scenarios::draw;
-use crate::world::DEFAULT_GROUND_FRICTION;
-use nl_rules::car_state::{CarState, MAX_HEIGHT_M};
-use nl_rules::conventions::{NOZZLE_COUNT, NOZZLE_NAMES};
-use nl_rules::modes::ModeParams;
-use nl_rules::vehicle_config::{NozzleConfig, VehicleConfig};
+use crate::vehicle_config::{NozzleConfig, VehicleConfig};
 
 /// The ChaCha8 stream for variation draws (Chaos uses 0, scenario starts 1).
 const VARIATION_RNG_STREAM: u64 = 2;

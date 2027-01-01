@@ -12,14 +12,14 @@
 //! viewer flies: on D and F a crowd shares one generated course) and `--seed 0` (the first
 //! drop seed; crowd `k` starts at seed `crowd * k`). The file records
 //! `physics_hash`, `controller_config_hash`, each checkpoint's `policy_hash` and
-//! `git_sha` (`nl_sim::provenance`, as the eval artifacts do).
+//! `git_sha` (`nl_rules::provenance`, as the eval artifacts do).
 
 use std::error::Error;
 use std::path::PathBuf;
 use std::process::Command;
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_sim::provenance::{default_physics_hash, text_hash};
+use nl_rules::provenance::{default_physics_hash, text_hash};
 use nl_wasm::crowd::{Crowd, CrowdOutcome, CrowdStage};
 use serde_json::{Value, json};
 

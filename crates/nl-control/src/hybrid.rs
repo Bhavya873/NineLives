@@ -7,7 +7,7 @@ use nl_rules::car_state::CarState;
 use nl_rules::conventions::{CONTROL_DT_S, NOZZLE_COUNT, WHEEL_COUNT};
 use nl_rules::vehicle_config::VehicleConfig;
 
-use nl_sim::obs::Observation;
+use nl_rules::obs::Observation;
 
 use crate::allocation::AllocationDiagnostics;
 use crate::envelope::PolicyEnvelope;
@@ -258,7 +258,7 @@ impl Controller for Hybrid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nl_sim::obs::OBS_DIM;
+    use nl_rules::obs::OBS_DIM;
 
     /// An observation with nothing clamped.
     const CALM: Observation = [0.0; OBS_DIM];

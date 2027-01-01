@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::process::Command;
 
-use nl_sim::provenance::{default_physics_hash, text_hash};
+use nl_rules::provenance::{default_physics_hash, text_hash};
 use serde_json::{Map, Value, json};
 
 use crate::{Args, Judge, ORDINARY_STARTS, Run, SHIPPED};

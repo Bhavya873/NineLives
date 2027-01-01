@@ -7,9 +7,9 @@ use nl_control::moment::{MomentFlight, fly_moment};
 use nl_control::{BuildControllerError, ControllerChoices, ControllerKind};
 use nl_rules::checkpoint::PlaceCarError;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
+use nl_rules::play_moment::{MomentMode, PlayMoment};
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::play_moment::{MomentMode, PlayMoment};
-use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig};
 
 /// The released policy, the one the game flies.
 const POLICY_JSON: &str = include_str!("../../../models/policy.json");

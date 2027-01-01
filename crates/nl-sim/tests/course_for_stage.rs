@@ -9,9 +9,9 @@ mod common;
 
 use common::{realistic, scenarios, vehicle};
 use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::randomization::EpisodeVariation;
+use nl_rules::scenarios::Stage;
 use nl_sim::episode::{Episode, course_for_stage};
-use nl_sim::randomization::EpisodeVariation;
-use nl_sim::scenarios::Stage;
 
 fn course(stage: Stage, seed: u64) -> Option<nl_rules::course::CourseSpec> {
     let plain = EpisodeVariation::none(&vehicle(), realistic());

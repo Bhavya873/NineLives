@@ -5,10 +5,10 @@
 use nl_rules::checkpoint::PlaceCarError;
 use nl_rules::conventions::NOZZLE_COUNT;
 use nl_rules::modes::ModesConfig;
+use nl_rules::play_moment::PlayMoment;
+use nl_rules::scenarios::ScenariosConfig;
 use nl_rules::vehicle_config::VehicleConfig;
 use nl_sim::episode::{Episode, EpisodeStatus};
-use nl_sim::play_moment::PlayMoment;
-use nl_sim::scenarios::ScenariosConfig;
 
 use crate::eval::step_episode;
 use crate::{Controller, ControllerKind};
@@ -77,13 +77,15 @@ fn ai_has_nozzles(controller: &ControllerKind) -> bool {
 mod tests {
     // Test helpers may panic on bad setup; that is a test failure, not a library bug.
     #![allow(clippy::unwrap_used)]
+    use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
     use nl_rules::modes::DEFAULT_MODES_TOML;
+    use nl_rules::play_moment::{MomentCourse, MomentMode};
+    use nl_rules::provenance::default_physics_hash;
+    use nl_rules::scenarios::DEFAULT_SCENARIOS_TOML;
     use nl_rules::vehicle_config::DEFAULT_VEHICLE_TOML;
-    use nl_sim::play_moment::{MomentCourse, MomentMode};
-    use nl_sim::provenance::default_physics_hash;
-    use nl_sim::scenarios::DEFAULT_SCENARIOS_TOML;
-    use nl_sim::wind::WindLevel;
-    use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+    use nl_rules::wind::WindLevel;
+    use nl_sim::play_moment::moment_of_world;
+    use nl_sim::world::World;
     use serde_json::{Value, json};
 
     use super::*;
@@ -344,7 +346,7 @@ mod tests {
         world.set_mode(setup.modes.arcade);
         assert_eq!(world.air_kg(), 50.0);
 
-        let captured = PlayMoment::of_world(
+        let captured = moment_of_world(
             &world,
             MomentCourse::Flat,
             MomentMode::Arcade,

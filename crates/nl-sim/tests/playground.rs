@@ -11,9 +11,9 @@ use common::{realistic, scenarios, vehicle};
 use nl_rules::conventions::NOZZLE_COUNT;
 use nl_rules::course::{CourseSpec, PLAYGROUND_JSON, PieceSpec};
 use nl_rules::course_build::{CourseShape, ShapeGeometry, Surface, build_course_shapes};
+use nl_rules::randomization::EpisodeVariation;
+use nl_rules::scenarios::Stage;
 use nl_sim::episode::{Episode, EpisodeStatus};
-use nl_sim::randomization::EpisodeVariation;
-use nl_sim::scenarios::Stage;
 use rapier3d::prelude::Vector;
 
 /// Drop seeds checked against the spawn (the viewer's eval seeds and more).

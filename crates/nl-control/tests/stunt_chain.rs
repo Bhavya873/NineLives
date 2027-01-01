@@ -11,11 +11,12 @@ use nl_control::stunt::{
 };
 use nl_control::{ControlCtx, Controller, Pd};
 use nl_rules::car_state::CarState;
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::input::InputFrame;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::forecast::LandingForecast;
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_sim::world::World;
 
 const DT: f32 = 1.0 / 60.0;
 const BACK: StuntKind = StuntKind::BackFlip;

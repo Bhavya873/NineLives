@@ -8,7 +8,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use nl_sim::play_moment::{PlayMoment, PlayMomentError};
+use nl_rules::play_moment::{PlayMoment, PlayMomentError};
 
 /// The open file and what it holds.
 pub struct Store {

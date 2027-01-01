@@ -15,7 +15,7 @@ use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_DT_S, WHEEL_COUNT};
 use nl_rules::input::InputFrame;
 use nl_rules::pose::Pose;
 use nl_rules::thrusters::Valves;
-use nl_rules::vehicle_config::{DriveConfig, SteeringConfig, VehicleConfig};
+use nl_rules::vehicle_config::{DriveConfig, VehicleConfig, steering_limit_rad};
 
 /// Index of the front-left wheel. The front wheels (0 and 1) steer.
 const FRONT_LEFT_WHEEL: usize = 0;
@@ -420,16 +420,6 @@ pub(crate) fn engine_force_limit_n(drive: &DriveConfig, speed_m_s: f32) -> f32 {
     drive.max_engine_force_per_wheel_n.min(power_limited_n)
 }
 
-/// The largest steering angle allowed at `speed_m_s`: the low-speed limit when
-/// stopped, sliding linearly down to the high-speed limit at `high_speed_m_s` and
-/// above (SPEC §7.3).
-pub(crate) fn steering_limit_rad(steering: &SteeringConfig, speed_m_s: f32) -> f32 {
-    let low_rad = steering.max_angle_low_speed_rad;
-    let high_rad = steering.max_angle_high_speed_rad;
-    let progress = (speed_m_s / steering.high_speed_m_s).clamp(0.0, 1.0);
-    low_rad + (high_rad - low_rad) * progress
-}
-
 /// The chassis rigid body: mass, inertia and centre of mass are set by hand (SPEC §7.3),
 /// so the colliders below have zero density and add no mass.
 fn build_chassis_body(
@@ -520,26 +510,6 @@ fn build_wheels(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn steering_config() -> SteeringConfig {
-        SteeringConfig {
-            max_angle_low_speed_rad: 0.5,
-            max_angle_high_speed_rad: 0.15,
-            high_speed_m_s: 40.0,
-            max_rate_rad_s: 2.0,
-        }
-    }
-
-    #[test]
-    fn steering_limit_is_the_low_speed_value_when_stopped() {
-        assert_eq!(steering_limit_rad(&steering_config(), 0.0), 0.5);
-    }
-
-    #[test]
-    fn steering_limit_is_the_high_speed_value_at_and_above_high_speed() {
-        assert_eq!(steering_limit_rad(&steering_config(), 40.0), 0.15);
-        assert_eq!(steering_limit_rad(&steering_config(), 90.0), 0.15);
-    }
 
     fn drive_config() -> DriveConfig {
         DriveConfig {

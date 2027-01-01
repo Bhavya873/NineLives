@@ -9,7 +9,7 @@
 //! controllers.toml. Nothing above 55 m/s has been validated yet.
 
 use nl_rules::car_state::CarState;
-use nl_sim::obs::{OBS_SPEC, Observation};
+use nl_rules::obs::{OBS_SPEC, Observation};
 
 /// The default validated speed limit, in m/s (the speed the policy was evaluated up to).
 pub const DEFAULT_POLICY_MAX_SPEED_M_S: f32 = 55.0;
@@ -62,7 +62,7 @@ pub fn observation_is_clamped(observation: &Observation) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nl_sim::obs::OBS_DIM;
+    use nl_rules::obs::OBS_DIM;
 
     fn with_forward_speed(speed: f32) -> CarState {
         CarState {

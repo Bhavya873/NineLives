@@ -12,10 +12,10 @@ use nl_control::config::DEFAULT_CONTROLLERS_TOML;
 use nl_control::eval::{run_episode, step_episode};
 use nl_control::{ControllerKind, build_controller};
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
+use nl_rules::randomization::EpisodeVariation;
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus};
-use nl_sim::randomization::EpisodeVariation;
-use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 
 fn vehicle() -> VehicleConfig {
     VehicleConfig::from_toml_str(DEFAULT_VEHICLE_TOML).unwrap()

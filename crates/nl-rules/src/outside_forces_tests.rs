@@ -1,5 +1,5 @@
 use super::*;
-use nl_rules::vehicle_config::DEFAULT_VEHICLE_TOML;
+use crate::vehicle_config::DEFAULT_VEHICLE_TOML;
 
 const TIME_S: [f32; 2] = [0.5, 6.0];
 

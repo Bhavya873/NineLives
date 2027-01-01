@@ -151,7 +151,7 @@ fn nozzle_torques_are_about_the_true_centre_of_mass() {
     let world = nl_sim::world::World::new_on_flat_ground(
         &config,
         common::realistic(),
-        nl_sim::world::DEFAULT_GROUND_FRICTION,
+        nl_rules::conventions::DEFAULT_GROUND_FRICTION,
         0,
     );
     let nozzle = &config.thrusters.nozzles[0];

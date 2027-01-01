@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use nl_policy::Policy;
 use nl_rules::conventions::NOZZLE_COUNT;
-use nl_sim::training::throttles_from_action;
+use nl_rules::conventions::throttles_from_action;
 
 use crate::{ControlCtx, Controller};
 

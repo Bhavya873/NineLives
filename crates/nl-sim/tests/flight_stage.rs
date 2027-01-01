@@ -9,9 +9,9 @@ mod common;
 
 use common::{realistic, scenarios, vehicle};
 use nl_rules::conventions::{INVERTED_TILT_DEG, NOZZLE_COUNT};
+use nl_rules::randomization::EpisodeVariation;
+use nl_rules::scenarios::Stage;
 use nl_sim::episode::{Episode, EpisodeStatus};
-use nl_sim::randomization::EpisodeVariation;
-use nl_sim::scenarios::Stage;
 
 const NO_THRUST: [f32; NOZZLE_COUNT] = [0.0; NOZZLE_COUNT];
 /// Observation index of the driver's throttle (`ObsSpec` field "driver_throttle").

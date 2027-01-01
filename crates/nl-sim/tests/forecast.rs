@@ -7,8 +7,9 @@
 mod common;
 
 use common::{LEVEL, realistic, vehicle};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::course::{BoundsSpec, CourseSpec, PieceSpec, StartSpec};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_sim::world::World;
 
 fn flat_world() -> World {
     World::new_on_flat_ground(&vehicle(), realistic(), DEFAULT_GROUND_FRICTION, 1)

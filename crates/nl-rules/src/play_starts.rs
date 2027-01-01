@@ -7,8 +7,8 @@ use std::sync::Arc;
 use rand::RngExt;
 
 use crate::driving_stages::stream_rng;
+use crate::modes::ModesConfig;
 use crate::play_moment::PlayMoment;
-use nl_rules::modes::ModesConfig;
 
 /// The ChaCha8 stream of the episode seed that decides whether a training episode starts
 /// from a play moment, and which.

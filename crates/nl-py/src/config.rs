@@ -4,10 +4,10 @@
 
 use nl_control::ResidualSettings;
 use nl_rules::modes::ModesConfig;
+use nl_rules::randomization::CarChange;
 use nl_rules::reward::RewardConfig;
+use nl_rules::scenarios::{ScenariosConfig, Stage};
 use nl_rules::vehicle_config::VehicleConfig;
-use nl_sim::randomization::CarChange;
-use nl_sim::scenarios::{ScenariosConfig, Stage};
 use nl_sim::training::TrainingConfig;
 use serde::Deserialize;
 

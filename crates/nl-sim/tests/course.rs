@@ -8,10 +8,11 @@
 mod common;
 
 use common::{LEVEL, realistic, run_and_collect, vehicle};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::course::{CourseError, CourseSpec, GAUNTLET_JSON};
 use nl_rules::course_build::{CourseShape, ShapeGeometry, Surface, build_course_shapes};
 use nl_rules::events::{CrashCause, SimEvent};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_sim::world::World;
 use rapier3d::prelude::Vector;
 
 /// A course with one piece, given as JSON, inside a 200 × 80 × 100 m box.

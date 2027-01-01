@@ -13,6 +13,7 @@ use nl_control::{ControlCtx, Controller, ControllerChoices, ControllerKind};
 use std::sync::Arc;
 
 use nl_policy::Policy;
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::{CONTROL_DT_S, INVERTED_TILT_DEG, NOZZLE_COUNT, PHYSICS_DT_S};
 use nl_rules::events::{CrashCause, SimEvent};
 use nl_rules::hop_boost::HopBlockedReason;
@@ -21,13 +22,14 @@ use nl_rules::input::{
     INPUT_FRAME_BYTES, InputFrame,
 };
 use nl_rules::modes::{ModeParams, ModesConfig};
+use nl_rules::play_moment::MomentMode;
 use nl_rules::pose::Pose;
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 use nl_rules::vehicle_config::VehicleConfig;
+use nl_rules::wind::WindLevel;
 use nl_sim::golden_trace::run_golden_trace;
-use nl_sim::play_moment::MomentMode;
-use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage, start_episode};
-use nl_sim::wind::WindLevel;
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_sim::scenarios::start_episode;
+use nl_sim::world::World;
 use wasm_bindgen::prelude::*;
 
 mod course;

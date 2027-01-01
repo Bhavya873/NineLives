@@ -10,8 +10,10 @@ use common::{LEVEL, UPSIDE_DOWN, buttons, new_world, run_and_collect};
 use nl_rules::car_state::TERRAIN_PROBE_DISTANCES_M;
 use nl_rules::input::BUTTON_HOP;
 use nl_rules::input::InputFrame;
-use nl_sim::obs::{OBS_DIM, OBS_SPEC, Observation, obs_schema_hash, observe};
-use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage, start_episode};
+use nl_rules::obs::{OBS_DIM, OBS_SPEC, Observation, obs_schema_hash};
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
+use nl_sim::obs::observe;
+use nl_sim::scenarios::start_episode;
 
 /// The index of the field called `name`.
 fn index_of(name: &str) -> usize {

@@ -5,11 +5,11 @@
 use nl_control::{ControllerChoices, HybridSwitch, RESIDUAL_ACTION_COUNT, ResidualPd};
 use nl_rules::conventions::NOZZLE_COUNT;
 use nl_rules::modes::ModesConfig;
+use nl_rules::obs::{OBS_DIM, Observation};
+use nl_rules::play_moment::PlayMoment;
+use nl_rules::play_starts::PlayStarts;
 use nl_rules::reward::RewardTerms;
-use nl_sim::obs::{OBS_DIM, Observation};
-use nl_sim::play_moment::PlayMoment;
-use nl_sim::play_starts::PlayStarts;
-use nl_sim::scenarios::ScenariosConfig;
+use nl_rules::scenarios::ScenariosConfig;
 use nl_sim::training::{FinishedEpisode, StageChoice};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};

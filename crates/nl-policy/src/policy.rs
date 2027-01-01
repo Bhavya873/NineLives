@@ -5,7 +5,7 @@
 //! the policy back as the same file format.
 
 use nl_rules::conventions::NOZZLE_COUNT;
-use nl_sim::obs::{OBS_DIM, Observation, obs_schema_hash};
+use nl_rules::obs::{OBS_DIM, Observation, obs_schema_hash};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 

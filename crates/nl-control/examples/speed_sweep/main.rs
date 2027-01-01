@@ -24,20 +24,21 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
 use nl_control::{ControlCtx, Controller, build_controller};
 use nl_rules::contacts::{ScrapeRule, is_underbody_scrape};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::{PHYSICS_DT_S, PHYSICS_HZ};
 use nl_rules::course::{BoundsSpec, CourseSpec, PieceSpec, Side, StartSpec};
 use nl_rules::course_build::{
     MIN_CONCAVE_RADIUS_M, bump_spacing_m, ramp_lip_height_m, wall_ramp_total_length_m,
 };
+use nl_rules::course_gen::PieceCatalog;
 use nl_rules::events::SimEvent;
 use nl_rules::input::InputFrame;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
+use nl_rules::traversal::ApproachConfig;
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::course_build::OBSTACLE_USER_DATA;
-use nl_sim::course_gen::PieceCatalog;
 use nl_sim::diagnostics::{ChassisContactPoint, ChassisPart};
-use nl_sim::traversal::ApproachConfig;
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_sim::world::World;
 use serde::Serialize;
 
 mod args;

@@ -3,10 +3,11 @@
 //! ends in a crash. The type and its checks are `nl_sim::play_moment`.
 
 use nl_rules::course::CourseSpec;
-use nl_sim::course_gen::DEFAULT_PIECES_JSON;
-use nl_sim::play_moment::{MomentCourse, MomentMode, PlayMoment};
-use nl_sim::provenance::{DEFAULT_APPROACH_TOML, default_physics_hash, physics_hash};
-use nl_sim::wind::WindLevel;
+use nl_rules::course_gen::DEFAULT_PIECES_JSON;
+use nl_rules::play_moment::{MomentCourse, MomentMode, PlayMoment};
+use nl_rules::provenance::{DEFAULT_APPROACH_TOML, default_physics_hash, physics_hash};
+use nl_rules::wind::WindLevel;
+use nl_sim::play_moment::moment_of_world;
 use nl_sim::world::World;
 use wasm_bindgen::prelude::*;
 
@@ -108,7 +109,7 @@ impl MomentRecorder {
             return None;
         }
         // A car outside what a moment may hold (e.g. impossibly fast) gives none.
-        PlayMoment::of_world(world, self.course?, mode?, wind_level).ok()
+        moment_of_world(world, self.course?, mode?, wind_level).ok()
     }
 }
 

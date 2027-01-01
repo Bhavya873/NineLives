@@ -7,7 +7,7 @@
 #![allow(clippy::unwrap_used)]
 
 use nl_rules::course::{CourseSpec, PieceSpec};
-use nl_sim::course_gen::{DEFAULT_PIECES_JSON, PieceCatalog, PieceTemplate, generate_course};
+use nl_rules::course_gen::{DEFAULT_PIECES_JSON, PieceCatalog, PieceTemplate, generate_course};
 
 const SEEDS: u64 = 300;
 
