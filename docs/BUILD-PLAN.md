@@ -30,7 +30,7 @@ This plan turns the spec into an ordered build. It doesn't restate the spec. Sec
 | D4 | **Small-feature PRs, authored by the owner, reviewed by the owner.** | §6. The GitHub connection acts as `Bhavya873`, so PRs show you as the author. Commits are authored as Bhavya Modi. |
 | D5 | **Code a junior developer could have written and can read.** | New coding standard (§7). `CONTRIBUTING.md` gets updated to match. |
 | D6 | **Watch the cars learn.** Training stays PPO (many headless cars feed one shared policy), plus a *training viewer*: a crowd of cars (about 64) runs each saved checkpoint through an obstacle arena, so you see them improve round by round. | M5 exports a few evenly spaced checkpoints as policy JSON; M6 adds the viewer on Stage A drops; M7's obstacle arena course gives it ramps and blocks. |
-| D7 | **Lab-arena look everywhere:** checkered floor, neutral lighting, plain-coloured ramps and blocks, like a physics simulator's test arena. | Done for the floor, light and backdrop after M3; course pieces use plain colours in M7. |
+| D7 | **Lab-arena look everywhere:** checkered floor, neutral lighting, plain-coloured ramps and blocks, like a physics simulator's test arena. | Done for the floor, light and backdrop after M3; course pieces use plain colours in M7. Floor, light and sky replaced 2026-12-31 by a daylight test track (SPEC 11.4). |
 
 ---
 

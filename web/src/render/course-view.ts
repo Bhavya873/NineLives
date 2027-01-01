@@ -19,7 +19,7 @@ import {
 } from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 
-import { buildCheckerMaterial } from './scene.ts';
+import { groundMaterial, isGroundMaterial, mapByMetres } from './ground.ts';
 import {
   type VehiclePlacement,
   buildVehicleMaterial,
@@ -66,8 +66,7 @@ const GATE_OPACITY = 0.18;
 export function buildCourseView(shapesJson: string, courseJson?: string): Group {
   const shapes = JSON.parse(shapesJson) as CourseShape[];
   const pieceTypes = courseJson === undefined ? null : readPieceTypes(courseJson);
-  // One material per look, shared by every mesh that has it (floors each get their
-  // own, since their checker repeat depends on their size).
+  // One material per look, shared by every mesh that has it.
   const materials = new Map<string, Material>();
   const group = new Group();
   const vehicles: VehiclePlacement[] = [];
@@ -158,13 +157,16 @@ export function swapCourseView(
   return next;
 }
 
-/** Frees the GPU memory of a course built by `buildCourseView` (disposing a shared
- * material more than once is harmless). */
+/** Frees the GPU memory of a course built by `buildCourseView`, except the ground material,
+ * which outlives every course. Disposing a material twice is harmless. */
 export function disposeCourseView(group: Group): void {
   group.traverse((object) => {
     if (object instanceof Mesh) {
       (object.geometry as BufferGeometry).dispose();
       const material = object.material as Material & { map?: { dispose(): void } | null };
+      if (isGroundMaterial(material)) {
+        return;
+      }
       material.map?.dispose();
       material.dispose();
     }
@@ -174,9 +176,14 @@ export function disposeCourseView(group: Group): void {
 /** One shape as a mesh at its pose. */
 function buildShapeMesh(shape: CourseShape, materials: Map<string, Material>): Mesh {
   const geometry = buildGeometry(shape);
-  const mesh = new Mesh(geometry, buildMaterial(shape, materials));
   const [x = 0, y = 0, z = 0] = shape.pose.position_m;
   const [qx = 0, qy = 0, qz = 0, qw = 1] = shape.pose.rotation_xyzw;
+  // Floor boxes are the same concrete as the endless ground; floors are never rotated.
+  const isGround = shape.surface === 'floor' && 'box' in shape.geometry;
+  if (isGround) {
+    mapByMetres(geometry, { x, y, z });
+  }
+  const mesh = new Mesh(geometry, isGround ? groundMaterial() : buildMaterial(shape, materials));
   mesh.position.set(x, y, z);
   mesh.quaternion.set(qx, qy, qz, qw);
   mesh.castShadow = shape.solid && shape.surface !== 'floor';
@@ -211,12 +218,8 @@ function buildMeshGeometry(points: number[][], triangles: number[][]): BufferGeo
   return geometry;
 }
 
-/** The checkered floor for floor boxes, a plain flat-shaded colour for the rest. */
+/** A plain flat-shaded colour for every shape but a floor box. */
 function buildMaterial(shape: CourseShape, materials: Map<string, Material>): Material {
-  if (shape.surface === 'floor' && 'box' in shape.geometry) {
-    const [hx = 0, , hz = 0] = shape.geometry.box.half_extents_m;
-    return buildCheckerMaterial(2 * hx, 2 * hz);
-  }
   const surface = shape.surface === 'floor' ? 'obstacle' : shape.surface;
   const look = SURFACE_LOOK[surface];
   return sharedMaterial(

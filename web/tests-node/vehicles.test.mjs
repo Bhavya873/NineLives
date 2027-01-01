@@ -27,7 +27,7 @@ const playgroundJson = readFileSync(
 const HEIGHTS_M = [1.0, 1.2, 1.4, 1.6, 1.7, 1.8, 2.0, 2.2];
 const EPSILON_M = 1e-4;
 
-/** The playground's shapes without the floor (its checker texture needs a browser canvas). */
+/** The playground's shapes without the floor (its concrete texture needs a browser canvas). */
 function playgroundShapes() {
   const game = new Game(vehicleToml, modesToml, controllersToml, 0n);
   return JSON.parse(game.load_course(playgroundJson)).filter((shape) => shape.surface !== 'floor');

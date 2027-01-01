@@ -18,6 +18,7 @@ import {
   recordTick,
   togglePerfOverlay,
 } from '../ui/perf-overlay.ts';
+import { drawsWithoutGpu } from '../render/gpu.ts';
 import { createArena, setArenaPixelRatio } from '../render/scene.ts';
 import { newQuality, recordQualityFrame } from './adaptive-quality.ts';
 import {
@@ -62,6 +63,8 @@ const CARS_PER_CHECKPOINT = 8;
 const PAUSE_BETWEEN_MS = 2500;
 /** The crowd is many see-through cars, so the viewer draws at most this many pixels per CSS pixel. */
 const VIEWER_MAX_PIXEL_RATIO = 1.5;
+/** The dark surround that shows in the gaps between panels (--viewer-scene in theme.css). */
+const GAP_COLOUR = '#16202b';
 /** The longest frame the cars are moved for, in s, so a hidden tab does not jump the picture. */
 const MAX_FRAME_S = 0.1;
 
@@ -172,9 +175,14 @@ async function loadViewerData(): Promise<ViewerData> {
 
 /** The renderer and scene of the page's canvas, set up for a crowd of see-through cars. */
 function createViewerArena(): ReturnType<typeof createArena> {
-  const arena = createArena(requireElement('viewer'), VIEWER_MAX_PIXEL_RATIO);
-  arena.renderer.setClearColor('#16202b');
-  // The sun's shadow box covers only 30 m around the origin and the crowd casts no shadows, so
+  const arena = createArena(requireElement('viewer'), {
+    maxPixelRatio: VIEWER_MAX_PIXEL_RATIO,
+    // Sampling an environment map over five panels is too slow without a GPU.
+    skyLight: 'flat',
+    // Without a GPU, smoothing the edges of five panels takes most of each frame.
+    antialias: !drawsWithoutGpu(),
+  });
+  // The sun's shadow box reaches only around the origin and the crowd casts no shadows, so
   // the viewer skips the shadow pass (it would run once per panel).
   arena.renderer.shadowMap.enabled = false;
   return arena;
@@ -454,7 +462,9 @@ function drawFrame(
   const focus = shownFocus(state);
   const canvas = boxOf('viewer');
   const rects = layoutPanels(boxOf('viewer-panels'), focus);
-  // The gaps show the clear colour.
+  // The gaps show the clear colour. Set it every frame: rendering a panel replaces it with the
+  // scene's sky colour.
+  renderer.setClearColor(GAP_COLOUR);
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, canvas.w, canvas.h);
   renderer.clear();

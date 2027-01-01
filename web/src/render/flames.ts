@@ -1,16 +1,9 @@
 // Thruster ports and their cold-gas flames (SPEC §11.4): a small flush port on the body
-// for each nozzle (nozzle-ports.ts) and an additive blue-white cone from it whose length
+// for each nozzle (nozzle-ports.ts) and a see-through blue-white cone from it whose length
 // and opacity follow the nozzle's effective throttle. Cold gas, so never fire colours.
 // They hang off the car body group, so they move and hide with the car. Rendering only:
 // the sim decides thrust.
-import {
-  AdditiveBlending,
-  ConeGeometry,
-  type Group,
-  Mesh,
-  MeshBasicMaterial,
-  Vector3,
-} from 'three';
+import { ConeGeometry, type Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 
 import type { NozzlePlace } from '../wasm-bridge/nozzle-layout.ts';
 import { SIDE_PORT_RADIUS_M, buildNozzlePort, portPositionM, portSurface } from './nozzle-ports.ts';
@@ -23,8 +16,12 @@ const FLAME_RADIUS_M = 0.08;
 const SIDE_FLAME_RADIUS_M = SIDE_PORT_RADIUS_M * 1.3;
 /** Below this throttle the flame is hidden rather than drawn as a sliver. */
 const FLAME_MIN_THROTTLE = 0.02;
-const FLAME_MAX_OPACITY = 0.85;
-const FLAME_COLOUR = 0xd6ecff;
+/** The faintest a shown flame is, and how solid it is at full throttle: a pale jet against a
+ * pale sky needs a floor to be seen at all. */
+const FLAME_MIN_OPACITY = 0.55;
+const FLAME_MAX_OPACITY = 0.95;
+/** Blue enough to stand out from the horizon, light enough to stand out from the concrete. */
+const FLAME_COLOUR = 0x9fd2ff;
 
 /** One nozzle's flame. */
 type Flame = Mesh<ConeGeometry, MeshBasicMaterial>;
@@ -68,7 +65,8 @@ export function updateFlames(flames: Flame[], throttles: Float32Array): void {
     flame.visible = throttle >= FLAME_MIN_THROTTLE;
     if (flame.visible) {
       flame.scale.set(1, throttle * FLAME_MAX_LENGTH_M, 1);
-      flame.material.opacity = throttle * FLAME_MAX_OPACITY;
+      flame.material.opacity =
+        FLAME_MIN_OPACITY + throttle * (FLAME_MAX_OPACITY - FLAME_MIN_OPACITY);
     }
   }
 }
@@ -78,12 +76,12 @@ function unitCone(radiusM: number): ConeGeometry {
   return new ConeGeometry(radiusM, 1, 12, 1, true).translate(0, 0.5, 0);
 }
 
-/** Additive and see-through, so overlapping flames glow brighter like gas jets. */
+/** Blended over the scene, not added to it: added light vanishes against a bright sky. */
 function buildFlameMaterial(): MeshBasicMaterial {
   return new MeshBasicMaterial({
     color: FLAME_COLOUR,
     transparent: true,
-    blending: AdditiveBlending,
     depthWrite: false,
+    toneMapped: false,
   });
 }

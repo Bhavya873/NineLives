@@ -39,6 +39,11 @@ a {
   outline: 3px solid var(--sand);
   outline-offset: 2px;
 }
+/* These two lie straight on the scene, where sand alone is lost on the sky: a dark rim too. */
+#hud-mode:focus-visible,
+#hud-wind:focus-visible {
+  box-shadow: 0 0 0 7px var(--slate);
+}
 /* Numbers: Barlow Condensed 700. */
 .num {
   font-family: var(--font-display);
@@ -168,14 +173,16 @@ a {
   align-items: baseline;
   justify-content: center;
   gap: 8px;
+  padding: 0 12px;
   font-size: var(--text-xl);
 }
 #hud-speed-value {
   min-width: 3ch;
   text-align: right;
 }
+/* Rust beside the digits, not in them: rust text on a see-through pane misses 4.5:1. */
 #hud-speed.fast {
-  color: var(--rust);
+  box-shadow: inset 6px 0 0 var(--rust);
 }
 #hud-air {
   display: flex;
@@ -334,7 +341,9 @@ a {
   font-size: var(--text-m);
   font-weight: 600;
 }
+/* Red text reads at 4.5:1 only on a nearly solid pane. */
 #hud-toast[data-tone='danger'] {
+  --glass-tint: 0.95;
   color: var(--red);
 }
 /* Rust beside the text, not in it: small rust text on a dark pane misses 4.5:1. */
@@ -416,6 +425,8 @@ a {
   }
 }
 .card {
+  /* The rust wordmark is large text: 3:1 over a white scene needs a darker pane. */
+  --glass-tint: 0.8;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
@@ -473,7 +484,7 @@ a {
   text-transform: uppercase;
   cursor: pointer;
 }
-/* slate-deep on rust is 4.1:1, and the label is 18 px bold */
+/* slate-deep on rust is 5.0:1; a light label would be only 3.3:1 */
 .card button.primary,
 #paused button.primary {
   background: var(--rust);

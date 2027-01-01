@@ -53,6 +53,19 @@ async function readStage(page: Page, arena: string): Promise<StageReading | unde
 
 const ARENAS = ['flat', 'side', 'obstacles', 'driving', 'flight'];
 
+/** The colour on screen at one point of the page, as [red, green, blue]. */
+async function pixelAt(page: Page, x: number, y: number): Promise<number[]> {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    return Array.from(context.getImageData(0, 0, 1, 1).data.subarray(0, 3));
+  }, png.toString('base64'));
+}
+
 test('the training viewer flies every stage at once and cars land', async ({ page }) => {
   test.setTimeout(2 * SLOW_MACHINE_TIMEOUT_MS);
   const consoleErrors = collectConsoleErrors(page);
@@ -194,7 +207,7 @@ test('?arena=driving opens focused on Stage D and has no Gauntlet anywhere', asy
   expect(consoleErrors).toEqual([]);
 });
 
-test('the stage panels tile the area beside the side column', async ({ page }) => {
+test('the stage panels tile the area beside the side column, with dark gaps', async ({ page }) => {
   test.setTimeout(2 * SLOW_MACHINE_TIMEOUT_MS);
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/viewer.html');
@@ -206,7 +219,7 @@ test('the stage panels tile the area beside the side column', async ({ page }) =
   const titles = await page.locator('.panel-title').evaluateAll((elements) =>
     elements.map((element) => {
       const box = element.getBoundingClientRect();
-      return { left: box.left, right: box.right, top: box.top };
+      return { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
     }),
   );
   expect(side).not.toBeNull();
@@ -216,6 +229,16 @@ test('the stage panels tile the area beside the side column', async ({ page }) =
   }
   // Two rows of panels: the titles have two distinct heights.
   expect(new Set(titles.map((title) => Math.round(title.top))).size).toBe(2);
+
+  // Each panel's render changes the clear colour to its sky, so look after several frames.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  const gapX = Math.round((titles[0]!.right + titles[1]!.left) / 2);
+  expect(await pixelAt(page, gapX, Math.round(titles[0]!.bottom) + 100)).toEqual([22, 32, 43]);
 });
 
 test("F3 shows the frame rate and the workers' stepping cost", async ({ page }) => {

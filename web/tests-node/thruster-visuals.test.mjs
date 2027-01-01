@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Box3, Group, Vector3 } from 'three';
+import { Box3, Group, NormalBlending, Vector3 } from 'three';
 
 import { airGaugeText, createAirGauge, updateAirGauge } from '../src/ui/air-gauge.ts';
 import { mapPercent } from '../src/ui/nozzle-map.ts';
@@ -47,6 +47,18 @@ test('a flame shows only when its nozzle fires, and grows with the throttle', ()
   // Each nozzle is a port plus its flame, both on the car body.
   assert.equal(carBody.children.length, 20);
   assert.equal(flames[0].parent, carBody);
+});
+
+test('a flame can be seen on a light sky: laid over it and mostly solid at half throttle', () => {
+  const flames = createFlames(new Group(), readNozzleLayout(nozzleLayout()));
+
+  updateFlames(flames, new Float32Array(10).fill(0.5));
+
+  for (const flame of flames) {
+    // Added light vanishes against a bright background.
+    assert.equal(flame.material.blending, NormalBlending);
+    assert.ok(flame.material.opacity >= 0.7, `opacity ${flame.material.opacity}`);
+  }
 });
 
 test('every port sits on the body surface, a short way from its nozzle', () => {

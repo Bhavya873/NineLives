@@ -1,7 +1,7 @@
 {
   "generated_by": "web/scripts/measure-crowd-frame.mjs",
-  "note": "Headless Chromium on this computer; the phone row is a phone-sized window, not a phone. work_ms: update and draw, waiting for the GPU. interval_ms: time between animation frames.",
-  "date": "2026-12-29",
+  "note": "Headed Chromium on this computer; the phone row is a phone-sized window, not a phone. work_ms: update and draw, waiting for the GPU. interval_ms: time between animation frames.",
+  "date": "2027-01-01",
   "machine": {
     "cpu": "Apple M1 Pro",
     "os": "darwin 27.0.0",
@@ -19,16 +19,16 @@
       "triangles": 2057154,
       "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
       "work_ms": {
-        "mean": 7.2,
-        "median": 7.2,
-        "p95": 9.7,
-        "max": 13.9
+        "mean": 7.28,
+        "median": 7.3,
+        "p95": 8.3,
+        "max": 10.9
       },
       "interval_ms": {
-        "mean": 16.67,
-        "median": 16.7,
-        "p95": 16.8,
-        "max": 16.8
+        "mean": 8.33,
+        "median": 8.3,
+        "p95": 8.4,
+        "max": 9.2
       }
     },
     {
@@ -41,16 +41,16 @@
       "triangles": 2057154,
       "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
       "work_ms": {
-        "mean": 9.81,
-        "median": 9.9,
-        "p95": 14.2,
-        "max": 14.9
+        "mean": 7.39,
+        "median": 7.5,
+        "p95": 8.7,
+        "max": 11.6
       },
       "interval_ms": {
-        "mean": 16.67,
-        "median": 16.7,
-        "p95": 16.8,
-        "max": 16.8
+        "mean": 8.33,
+        "median": 8.3,
+        "p95": 8.4,
+        "max": 8.5
       }
     }
   ]

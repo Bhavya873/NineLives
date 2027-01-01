@@ -1,6 +1,7 @@
-// Times the crowd view's frames in headless Chromium and writes
+// Times the crowd view's frames in a shown Chromium window and writes
 // results/crowd_view_frame_time.json. Run `npm run build` first, then
 // `node scripts/measure-crowd-frame.mjs`. Uses the machine's GPU on macOS.
+// The window is shown: headless Chromium spaces animation frames unevenly on some Macs.
 /* global window -- the page.evaluate callbacks run in the browser */
 import { writeFileSync } from 'node:fs';
 import { cpus, platform, release } from 'node:os';
@@ -19,6 +20,7 @@ const SCREENS = [
 
 const server = await preview({ preview: { port: PORT, strictPort: true } });
 const browser = await chromium.launch({
+  headless: false,
   executablePath: process.env['PLAYWRIGHT_CHROMIUM_PATH'] || undefined,
   args: platform() === 'darwin' ? ['--use-angle=metal', '--enable-gpu'] : [],
 });
@@ -49,7 +51,7 @@ for (const { name, width, height, deviceScaleFactor } of SCREENS) {
 
 const result = {
   generated_by: 'web/scripts/measure-crowd-frame.mjs',
-  note: 'Headless Chromium on this computer; the phone row is a phone-sized window, not a phone. work_ms: update and draw, waiting for the GPU. interval_ms: time between animation frames.',
+  note: 'Headed Chromium on this computer; the phone row is a phone-sized window, not a phone. work_ms: update and draw, waiting for the GPU. interval_ms: time between animation frames.',
   date: new Date().toISOString().slice(0, 10),
   machine: { cpu: cpus()[0]?.model, os: `${platform()} ${release()}`, browser: browser.version() },
   frames: FRAMES,

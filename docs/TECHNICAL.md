@@ -616,7 +616,7 @@ and drained events as flat `Float32Array`s, whose layouts are checked at start-u
 The loop (`web/src/game/game-loop.ts`) collects real time and spends it in fixed 1/120 s ticks, at most
 8 per frame. The renderer blends the last two physics poses, so motion is smooth at any frame
 rate. Rendering (`web/src/render`), input (`web/src/ui/keyboard.ts`) and the HUD (`web/src/ui`) are
-separate modules. The look is a physics simulator's: a checkered floor, a gradient sky and fog.
+separate modules. The look is an outdoor test track in daylight: a sky dome, sun and sky light, concrete ground and fog (SPEC 11.4).
 The game flies the Hybrid by default (PD, with the trained policy taking over past 120 degrees of tilt and handing back above the 55 m/s envelope; `?controller=pd` flies PD alone and skips loading the policy), shows the keys at all times,
 pauses on Esc, and gives the player nine lives, one lost per crash.
 
