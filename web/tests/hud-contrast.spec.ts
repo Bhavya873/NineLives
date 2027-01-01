@@ -5,9 +5,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 const SCENES = ['#ffffff', '#000000'];
 const MIN_RATIO = 4.5;
-/** The rust wordmark and the white text on the solid rust buttons count as large text. */
+/** The rust wordmark counts as large text. */
 const MIN_RATIO_LARGE = 3;
-const LARGE_TEXT = '.wordmark, button.primary';
+const LARGE_TEXT = '.wordmark';
 
 interface TextBox {
   name: string;

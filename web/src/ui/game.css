@@ -484,7 +484,7 @@ a {
   text-transform: uppercase;
   cursor: pointer;
 }
-/* slate-deep on rust is 4.1:1, and the label is 18 px bold */
+/* slate-deep on rust is 5.0:1; a light label would be only 3.3:1 */
 .card button.primary,
 #paused button.primary {
   background: var(--rust);

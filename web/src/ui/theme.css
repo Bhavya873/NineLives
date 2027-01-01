@@ -42,7 +42,7 @@
   --heart-lost: #2c3138; /* an empty heart */
   /* Edge of the scene seen through a gap; matches BACKDROP_HORIZON in src/render/backdrop.ts. */
   --scene: #d3d9da;
-  /* The training viewer's clear colour; matches setClearColor in src/viewer/main.ts. */
+  /* The training viewer's surround; matches GAP_COLOUR in src/viewer/main.ts. */
   --viewer-scene: #16202b;
   --font-text: 'Barlow', 'Helvetica Neue', Arial, sans-serif;
   --font-display: 'Barlow Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
