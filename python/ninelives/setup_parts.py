@@ -323,6 +323,8 @@ SCENARIO_RULES = [
     ),
     *rules("wind", "scenarios", LEARNING, "randomization.wind_strength"),
     *rules("wind", "scenarios", WORLD, "wind.storm"),
+    # Wind and shoves on every stage, in training and evals alike.
+    *rules("wind", "scenarios", WORLD, "outside_forces"),
     # Read only by play moments, which MuJoCo training refuses.
     *rules(
         "wind",

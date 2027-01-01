@@ -20,6 +20,7 @@ use crate::driver_bot::DriverBotConfig;
 use crate::driving_stages::{ChaosStageConfig, CourseStageConfig, HopStageConfig};
 use crate::flight_stage::{FlightStageConfig, FlightWidening};
 use crate::obs::MAX_THRUST_SCALE;
+use crate::outside_forces::OutsideForcesConfig;
 use crate::randomization::RandomizationConfig;
 use crate::spin_axis::{ScenarioTag, SpinAxis};
 use crate::wind::WindConfig;
@@ -195,6 +196,10 @@ pub struct ScenariosConfig {
     /// The `[widening]` section; absent is the same as `enabled = false`.
     #[serde(default)]
     pub widening: Option<WideningConfig>,
+    /// The `[outside_forces]` section: wind and shoves on cars MuJoCo moves. Absent is the
+    /// same as strength 0.
+    #[serde(default)]
+    pub outside_forces: Option<OutsideForcesConfig>,
     /// The Stage D course pieces (pieces.json), set with `with_pieces_json`; None uses
     /// the built-in copy. Not part of scenarios.toml.
     #[serde(skip)]
@@ -240,6 +245,13 @@ pub enum ScenariosConfigError {
         rule: &'static str,
     },
 
+    #[error("scenarios.toml: `{field}` must be {rule}, but it is {value}")]
+    BadOutsideForces {
+        field: &'static str,
+        rule: &'static str,
+        value: f32,
+    },
+
     #[error(
         "scenarios.toml: `wind.{level}.{field}` must be a finite number, zero or more (the time constant above zero)"
     )]
@@ -258,6 +270,7 @@ impl ScenariosConfig {
         config.check_curriculum()?;
         config.check_randomization()?;
         config.check_wind()?;
+        config.check_outside_forces()?;
         config.check_driving_stages()?;
         config.check_widening()?;
         Ok(config)
@@ -425,6 +438,23 @@ impl ScenariosConfig {
             }
         }
         Ok(())
+    }
+
+    /// The outside forces, if the section is there with a strength above 0.
+    pub fn active_outside_forces(&self) -> Option<OutsideForcesConfig> {
+        self.outside_forces.filter(OutsideForcesConfig::acts)
+    }
+
+    fn check_outside_forces(&self) -> Result<(), ScenariosConfigError> {
+        let bad = self
+            .outside_forces
+            .and_then(|forces| forces.first_bad_field());
+        match bad {
+            Some((field, rule, value)) => {
+                Err(ScenariosConfigError::BadOutsideForces { field, rule, value })
+            }
+            None => Ok(()),
+        }
     }
 
     /// The curriculum must have a level and start no harder than it ends.

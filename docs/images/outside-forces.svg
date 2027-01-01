@@ -1,0 +1,216 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1184 700" font-family="system-ui, sans-serif" font-size="11">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="44" y="18" font-weight="600">Success on MuJoCo against the strength of outside forces, 1000 episodes per point</text>
+<text x="44" y="48">Stage A: Wind only</text>
+<line x1="44" x2="200" y1="206.0" y2="206.0" stroke="#ddd"/>
+<text x="38" y="210.0" text-anchor="end" fill="#555">0%</text>
+<line x1="44" x2="200" y1="131.0" y2="131.0" stroke="#ddd"/>
+<text x="38" y="135.0" text-anchor="end" fill="#555">50%</text>
+<line x1="44" x2="200" y1="56.0" y2="56.0" stroke="#ddd"/>
+<text x="38" y="60.0" text-anchor="end" fill="#555">100%</text>
+<text x="44.0" y="220" text-anchor="middle" fill="#555">0</text>
+<text x="83.0" y="220" text-anchor="middle" fill="#555">0.25</text>
+<text x="122.0" y="220" text-anchor="middle" fill="#555">0.5</text>
+<text x="161.0" y="220" text-anchor="middle" fill="#555">0.75</text>
+<text x="200.0" y="220" text-anchor="middle" fill="#555">1</text>
+<polyline points="44.0,93.6 83.0,93.6 122.0,94.0 161.0,94.6 200.0,93.8" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="44.0,97.4 83.0,97.1 122.0,97.6 161.0,98.3 200.0,98.6" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="234" y="48">Stage B: Wind only</text>
+<line x1="234" x2="390" y1="206.0" y2="206.0" stroke="#ddd"/>
+<line x1="234" x2="390" y1="131.0" y2="131.0" stroke="#ddd"/>
+<line x1="234" x2="390" y1="56.0" y2="56.0" stroke="#ddd"/>
+<text x="234.0" y="220" text-anchor="middle" fill="#555">0</text>
+<text x="273.0" y="220" text-anchor="middle" fill="#555">0.25</text>
+<text x="312.0" y="220" text-anchor="middle" fill="#555">0.5</text>
+<text x="351.0" y="220" text-anchor="middle" fill="#555">0.75</text>
+<text x="390.0" y="220" text-anchor="middle" fill="#555">1</text>
+<polyline points="234.0,56.0 273.0,56.0 312.0,56.0 351.0,56.0 390.0,56.0" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="234.0,56.0 273.0,56.0 312.0,56.0 351.0,56.0 390.0,56.0" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="424" y="48">Stage C: Wind only</text>
+<line x1="424" x2="580" y1="206.0" y2="206.0" stroke="#ddd"/>
+<line x1="424" x2="580" y1="131.0" y2="131.0" stroke="#ddd"/>
+<line x1="424" x2="580" y1="56.0" y2="56.0" stroke="#ddd"/>
+<text x="424.0" y="220" text-anchor="middle" fill="#555">0</text>
+<text x="463.0" y="220" text-anchor="middle" fill="#555">0.25</text>
+<text x="502.0" y="220" text-anchor="middle" fill="#555">0.5</text>
+<text x="541.0" y="220" text-anchor="middle" fill="#555">0.75</text>
+<text x="580.0" y="220" text-anchor="middle" fill="#555">1</text>
+<polyline points="424.0,56.0 463.0,56.1 502.0,56.0 541.0,56.1 580.0,56.3" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="424.0,56.0 463.0,56.1 502.0,56.0 541.0,56.1 580.0,56.3" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="614" y="48">Stage D: Wind only</text>
+<line x1="614" x2="770" y1="206.0" y2="206.0" stroke="#ddd"/>
+<line x1="614" x2="770" y1="131.0" y2="131.0" stroke="#ddd"/>
+<line x1="614" x2="770" y1="56.0" y2="56.0" stroke="#ddd"/>
+<text x="614.0" y="220" text-anchor="middle" fill="#555">0</text>
+<text x="653.0" y="220" text-anchor="middle" fill="#555">0.25</text>
+<text x="692.0" y="220" text-anchor="middle" fill="#555">0.5</text>
+<text x="731.0" y="220" text-anchor="middle" fill="#555">0.75</text>
+<text x="770.0" y="220" text-anchor="middle" fill="#555">1</text>
+<polyline points="614.0,63.8 653.0,65.3 692.0,65.7 731.0,65.0 770.0,68.7" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="614.0,63.8 653.0,65.3 692.0,65.7 731.0,65.0 770.0,68.7" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="804" y="48">Stage E: Wind only</text>
+<line x1="804" x2="960" y1="206.0" y2="206.0" stroke="#ddd"/>
+<line x1="804" x2="960" y1="131.0" y2="131.0" stroke="#ddd"/>
+<line x1="804" x2="960" y1="56.0" y2="56.0" stroke="#ddd"/>
+<text x="804.0" y="220" text-anchor="middle" fill="#555">0</text>
+<text x="843.0" y="220" text-anchor="middle" fill="#555">0.25</text>
+<text x="882.0" y="220" text-anchor="middle" fill="#555">0.5</text>
+<text x="921.0" y="220" text-anchor="middle" fill="#555">0.75</text>
+<text x="960.0" y="220" text-anchor="middle" fill="#555">1</text>
+<polyline points="804.0,81.4 843.0,82.3 882.0,81.8 921.0,83.5 960.0,81.5" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="804.0,82.4 843.0,83.3 882.0,82.4 921.0,84.2 960.0,82.3" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="994" y="48">Stage F: Wind only</text>
+<line x1="994" x2="1150" y1="206.0" y2="206.0" stroke="#ddd"/>
+<line x1="994" x2="1150" y1="131.0" y2="131.0" stroke="#ddd"/>
+<line x1="994" x2="1150" y1="56.0" y2="56.0" stroke="#ddd"/>
+<text x="994.0" y="220" text-anchor="middle" fill="#555">0</text>
+<text x="1033.0" y="220" text-anchor="middle" fill="#555">0.25</text>
+<text x="1072.0" y="220" text-anchor="middle" fill="#555">0.5</text>
+<text x="1111.0" y="220" text-anchor="middle" fill="#555">0.75</text>
+<text x="1150.0" y="220" text-anchor="middle" fill="#555">1</text>
+<polyline points="994.0,168.4 1033.0,168.4 1072.0,168.2 1111.0,169.2 1150.0,171.6" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="994.0,149.6 1033.0,148.8 1072.0,151.7 1111.0,151.4 1150.0,149.9" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="44" y="258">Stage A: Shoves only</text>
+<line x1="44" x2="200" y1="416.0" y2="416.0" stroke="#ddd"/>
+<text x="38" y="420.0" text-anchor="end" fill="#555">0%</text>
+<line x1="44" x2="200" y1="341.0" y2="341.0" stroke="#ddd"/>
+<text x="38" y="345.0" text-anchor="end" fill="#555">50%</text>
+<line x1="44" x2="200" y1="266.0" y2="266.0" stroke="#ddd"/>
+<text x="38" y="270.0" text-anchor="end" fill="#555">100%</text>
+<text x="44.0" y="430" text-anchor="middle" fill="#555">0</text>
+<text x="83.0" y="430" text-anchor="middle" fill="#555">0.25</text>
+<text x="122.0" y="430" text-anchor="middle" fill="#555">0.5</text>
+<text x="161.0" y="430" text-anchor="middle" fill="#555">0.75</text>
+<text x="200.0" y="430" text-anchor="middle" fill="#555">1</text>
+<polyline points="44.0,303.6 83.0,305.0 122.0,303.8 161.0,306.5 200.0,309.3" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="44.0,307.4 83.0,307.2 122.0,308.0 161.0,309.2 200.0,313.1" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="234" y="258">Stage B: Shoves only</text>
+<line x1="234" x2="390" y1="416.0" y2="416.0" stroke="#ddd"/>
+<line x1="234" x2="390" y1="341.0" y2="341.0" stroke="#ddd"/>
+<line x1="234" x2="390" y1="266.0" y2="266.0" stroke="#ddd"/>
+<text x="234.0" y="430" text-anchor="middle" fill="#555">0</text>
+<text x="273.0" y="430" text-anchor="middle" fill="#555">0.25</text>
+<text x="312.0" y="430" text-anchor="middle" fill="#555">0.5</text>
+<text x="351.0" y="430" text-anchor="middle" fill="#555">0.75</text>
+<text x="390.0" y="430" text-anchor="middle" fill="#555">1</text>
+<polyline points="234.0,266.0 273.0,266.0 312.0,266.0 351.0,266.3 390.0,267.4" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="234.0,266.0 273.0,266.0 312.0,266.0 351.0,266.3 390.0,267.4" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="424" y="258">Stage C: Shoves only</text>
+<line x1="424" x2="580" y1="416.0" y2="416.0" stroke="#ddd"/>
+<line x1="424" x2="580" y1="341.0" y2="341.0" stroke="#ddd"/>
+<line x1="424" x2="580" y1="266.0" y2="266.0" stroke="#ddd"/>
+<text x="424.0" y="430" text-anchor="middle" fill="#555">0</text>
+<text x="463.0" y="430" text-anchor="middle" fill="#555">0.25</text>
+<text x="502.0" y="430" text-anchor="middle" fill="#555">0.5</text>
+<text x="541.0" y="430" text-anchor="middle" fill="#555">0.75</text>
+<text x="580.0" y="430" text-anchor="middle" fill="#555">1</text>
+<polyline points="424.0,266.0 463.0,268.2 502.0,274.1 541.0,279.9 580.0,285.4" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="424.0,266.0 463.0,268.2 502.0,274.1 541.0,279.9 580.0,285.4" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="614" y="258">Stage D: Shoves only</text>
+<line x1="614" x2="770" y1="416.0" y2="416.0" stroke="#ddd"/>
+<line x1="614" x2="770" y1="341.0" y2="341.0" stroke="#ddd"/>
+<line x1="614" x2="770" y1="266.0" y2="266.0" stroke="#ddd"/>
+<text x="614.0" y="430" text-anchor="middle" fill="#555">0</text>
+<text x="653.0" y="430" text-anchor="middle" fill="#555">0.25</text>
+<text x="692.0" y="430" text-anchor="middle" fill="#555">0.5</text>
+<text x="731.0" y="430" text-anchor="middle" fill="#555">0.75</text>
+<text x="770.0" y="430" text-anchor="middle" fill="#555">1</text>
+<polyline points="614.0,273.8 653.0,276.6 692.0,285.2 731.0,294.2 770.0,305.7" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="614.0,273.8 653.0,276.6 692.0,285.2 731.0,294.2 770.0,305.7" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="804" y="258">Stage E: Shoves only</text>
+<line x1="804" x2="960" y1="416.0" y2="416.0" stroke="#ddd"/>
+<line x1="804" x2="960" y1="341.0" y2="341.0" stroke="#ddd"/>
+<line x1="804" x2="960" y1="266.0" y2="266.0" stroke="#ddd"/>
+<text x="804.0" y="430" text-anchor="middle" fill="#555">0</text>
+<text x="843.0" y="430" text-anchor="middle" fill="#555">0.25</text>
+<text x="882.0" y="430" text-anchor="middle" fill="#555">0.5</text>
+<text x="921.0" y="430" text-anchor="middle" fill="#555">0.75</text>
+<text x="960.0" y="430" text-anchor="middle" fill="#555">1</text>
+<polyline points="804.0,291.4 843.0,292.1 882.0,297.7 921.0,303.2 960.0,305.6" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="804.0,292.4 843.0,293.1 882.0,299.0 921.0,304.7 960.0,307.7" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="994" y="258">Stage F: Shoves only</text>
+<line x1="994" x2="1150" y1="416.0" y2="416.0" stroke="#ddd"/>
+<line x1="994" x2="1150" y1="341.0" y2="341.0" stroke="#ddd"/>
+<line x1="994" x2="1150" y1="266.0" y2="266.0" stroke="#ddd"/>
+<text x="994.0" y="430" text-anchor="middle" fill="#555">0</text>
+<text x="1033.0" y="430" text-anchor="middle" fill="#555">0.25</text>
+<text x="1072.0" y="430" text-anchor="middle" fill="#555">0.5</text>
+<text x="1111.0" y="430" text-anchor="middle" fill="#555">0.75</text>
+<text x="1150.0" y="430" text-anchor="middle" fill="#555">1</text>
+<polyline points="994.0,378.4 1033.0,382.0 1072.0,385.6 1111.0,387.2 1150.0,389.0" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="994.0,359.6 1033.0,363.8 1072.0,368.9 1111.0,373.9 1150.0,378.4" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="44" y="468">Stage A: Wind and shoves</text>
+<line x1="44" x2="200" y1="626.0" y2="626.0" stroke="#ddd"/>
+<text x="38" y="630.0" text-anchor="end" fill="#555">0%</text>
+<line x1="44" x2="200" y1="551.0" y2="551.0" stroke="#ddd"/>
+<text x="38" y="555.0" text-anchor="end" fill="#555">50%</text>
+<line x1="44" x2="200" y1="476.0" y2="476.0" stroke="#ddd"/>
+<text x="38" y="480.0" text-anchor="end" fill="#555">100%</text>
+<text x="44.0" y="640" text-anchor="middle" fill="#555">0</text>
+<text x="83.0" y="640" text-anchor="middle" fill="#555">0.25</text>
+<text x="122.0" y="640" text-anchor="middle" fill="#555">0.5</text>
+<text x="161.0" y="640" text-anchor="middle" fill="#555">0.75</text>
+<text x="200.0" y="640" text-anchor="middle" fill="#555">1</text>
+<polyline points="44.0,513.6 83.0,514.7 122.0,513.0 161.0,515.3 200.0,518.0" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="44.0,517.4 83.0,517.2 122.0,518.0 161.0,518.8 200.0,521.6" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="234" y="468">Stage B: Wind and shoves</text>
+<line x1="234" x2="390" y1="626.0" y2="626.0" stroke="#ddd"/>
+<line x1="234" x2="390" y1="551.0" y2="551.0" stroke="#ddd"/>
+<line x1="234" x2="390" y1="476.0" y2="476.0" stroke="#ddd"/>
+<text x="234.0" y="640" text-anchor="middle" fill="#555">0</text>
+<text x="273.0" y="640" text-anchor="middle" fill="#555">0.25</text>
+<text x="312.0" y="640" text-anchor="middle" fill="#555">0.5</text>
+<text x="351.0" y="640" text-anchor="middle" fill="#555">0.75</text>
+<text x="390.0" y="640" text-anchor="middle" fill="#555">1</text>
+<polyline points="234.0,476.0 273.0,476.0 312.0,476.0 351.0,476.3 390.0,477.1" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="234.0,476.0 273.0,476.0 312.0,476.0 351.0,476.3 390.0,477.1" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="424" y="468">Stage C: Wind and shoves</text>
+<line x1="424" x2="580" y1="626.0" y2="626.0" stroke="#ddd"/>
+<line x1="424" x2="580" y1="551.0" y2="551.0" stroke="#ddd"/>
+<line x1="424" x2="580" y1="476.0" y2="476.0" stroke="#ddd"/>
+<text x="424.0" y="640" text-anchor="middle" fill="#555">0</text>
+<text x="463.0" y="640" text-anchor="middle" fill="#555">0.25</text>
+<text x="502.0" y="640" text-anchor="middle" fill="#555">0.5</text>
+<text x="541.0" y="640" text-anchor="middle" fill="#555">0.75</text>
+<text x="580.0" y="640" text-anchor="middle" fill="#555">1</text>
+<polyline points="424.0,476.0 463.0,478.1 502.0,486.2 541.0,487.6 580.0,493.4" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="424.0,476.0 463.0,478.1 502.0,486.2 541.0,487.6 580.0,493.4" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="614" y="468">Stage D: Wind and shoves</text>
+<line x1="614" x2="770" y1="626.0" y2="626.0" stroke="#ddd"/>
+<line x1="614" x2="770" y1="551.0" y2="551.0" stroke="#ddd"/>
+<line x1="614" x2="770" y1="476.0" y2="476.0" stroke="#ddd"/>
+<text x="614.0" y="640" text-anchor="middle" fill="#555">0</text>
+<text x="653.0" y="640" text-anchor="middle" fill="#555">0.25</text>
+<text x="692.0" y="640" text-anchor="middle" fill="#555">0.5</text>
+<text x="731.0" y="640" text-anchor="middle" fill="#555">0.75</text>
+<text x="770.0" y="640" text-anchor="middle" fill="#555">1</text>
+<polyline points="614.0,483.8 653.0,487.8 692.0,496.6 731.0,507.3 770.0,518.9" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="614.0,483.8 653.0,487.8 692.0,496.6 731.0,507.3 770.0,518.9" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="804" y="468">Stage E: Wind and shoves</text>
+<line x1="804" x2="960" y1="626.0" y2="626.0" stroke="#ddd"/>
+<line x1="804" x2="960" y1="551.0" y2="551.0" stroke="#ddd"/>
+<line x1="804" x2="960" y1="476.0" y2="476.0" stroke="#ddd"/>
+<text x="804.0" y="640" text-anchor="middle" fill="#555">0</text>
+<text x="843.0" y="640" text-anchor="middle" fill="#555">0.25</text>
+<text x="882.0" y="640" text-anchor="middle" fill="#555">0.5</text>
+<text x="921.0" y="640" text-anchor="middle" fill="#555">0.75</text>
+<text x="960.0" y="640" text-anchor="middle" fill="#555">1</text>
+<polyline points="804.0,501.4 843.0,503.6 882.0,507.2 921.0,511.9 960.0,514.6" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="804.0,502.4 843.0,504.4 882.0,508.1 921.0,513.2 960.0,516.1" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<text x="994" y="468">Stage F: Wind and shoves</text>
+<line x1="994" x2="1150" y1="626.0" y2="626.0" stroke="#ddd"/>
+<line x1="994" x2="1150" y1="551.0" y2="551.0" stroke="#ddd"/>
+<line x1="994" x2="1150" y1="476.0" y2="476.0" stroke="#ddd"/>
+<text x="994.0" y="640" text-anchor="middle" fill="#555">0</text>
+<text x="1033.0" y="640" text-anchor="middle" fill="#555">0.25</text>
+<text x="1072.0" y="640" text-anchor="middle" fill="#555">0.5</text>
+<text x="1111.0" y="640" text-anchor="middle" fill="#555">0.75</text>
+<text x="1150.0" y="640" text-anchor="middle" fill="#555">1</text>
+<polyline points="994.0,588.4 1033.0,591.3 1072.0,593.2 1111.0,598.2 1150.0,598.9" fill="none" stroke="#2e86ab" stroke-width="1.8"/>
+<polyline points="994.0,569.6 1033.0,573.5 1072.0,575.9 1111.0,584.0 1150.0,587.8" fill="none" stroke="#e4572e" stroke-width="1.8"/>
+<rect x="44" y="681" width="10" height="10" fill="#2e86ab"/>
+<text x="58" y="690">PD</text>
+<rect x="134" y="681" width="10" height="10" fill="#e4572e"/>
+<text x="148" y="690">Hybrid</text>
+<text x="244" y="690" fill="#555">Across: strength, 0 (none) to 1 (storm wind, full shoves).</text>
+</svg>

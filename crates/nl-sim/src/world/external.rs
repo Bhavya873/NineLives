@@ -7,8 +7,9 @@
 //! Rapier never steps such a world. It still holds the car's pose and the course for the
 //! ground queries (height, terrain probes, landing view), so removing Rapier must
 //! replace those queries. A kick plate's push goes to the other engine with the next
-//! step's command, and so does a Chaos knock on its own step. The other engine blows the
-//! wind itself, from the level and direction set here (`World::wind_level`).
+//! step's command, and so does a Chaos knock or a shove (`outside_forces`) on its own
+//! step. The other engine blows the wind itself, from the level and direction set here
+//! (`World::wind_level`).
 
 use rapier3d::prelude::*;
 
@@ -40,7 +41,8 @@ pub const COMMAND_FIELDS: [(&str, usize); 5] = [
 /// How many numbers a command row holds.
 pub const COMMAND_LEN: usize = NOZZLE_COUNT + 8;
 
-/// A one-off push on the car (a kick plate's or a Chaos knock), in the world frame.
+/// A one-off push on the car (a kick plate's, a Chaos knock or a shove), in the world
+/// frame unless said otherwise.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Push {
     /// Change of momentum, in N·s.
@@ -50,6 +52,18 @@ pub struct Push {
 }
 
 impl Push {
+    /// This push, given in the body frame, in the world frame of a car turned by
+    /// `rotation_xyzw`.
+    pub(crate) fn turned(self, rotation_xyzw: [f32; 4]) -> Push {
+        let [x, y, z, w] = rotation_xyzw;
+        let rotation = Rotation::from_xyzw(x, y, z, w);
+        let turn = |v: [f32; 3]| (rotation * Vector::from_array(v)).to_array();
+        Push {
+            impulse_n_s: turn(self.impulse_n_s),
+            angular_n_m_s: turn(self.angular_n_m_s),
+        }
+    }
+
     /// Both pushes at once.
     pub(crate) fn add(&mut self, other: Push) {
         for axis in 0..3 {

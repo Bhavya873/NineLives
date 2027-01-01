@@ -83,6 +83,8 @@ PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --stage A -
 PYTHONPATH=build/cpp/python python -m ninelives.measure_reported_car   # results/reported_car.json (docs/reported-car.md)
 # where each controller starts to fail as delay, mass, grip or a nozzle changes
 PYTHONPATH=build/cpp/python python -m ninelives.robustness_sweep        # results/robustness_sweep.json
+# PD and the Hybrid on every stage under rising wind and shoves (docs/EXPERIMENTS.md); about 40 minutes
+PYTHONPATH=build/cpp/python python -m ninelives.outside_force_sweep     # results/outside_forces.json
 # does the car still fly: PD and the shipped AI against results/flight_check/ (see below)
 PYTHONPATH=build/cpp/python python -m ninelives.flight_check
 # training to replay as one run (see "The whole chain" below)

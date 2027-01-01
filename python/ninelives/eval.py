@@ -3,12 +3,17 @@
     python -m ninelives.eval --controller ai --stage A --mode realistic --episodes 1000 --seed 0
     ... --dr   # with domain randomization (SPEC §9.8); off by default
     ... --simulator mujoco --out results/mujoco   # on MuJoCo (ADR-004)
+    ... --simulator mujoco --outside-forces 0.5   # wind and shoves (scenarios.toml)
 
 With `--simulator mujoco --dr` the episodes draw the same cars and wind levels as Rapier's,
 but the gusts come from the C++ generator.
 
 `--car reported` flies the car built from published figures (docs/reported-car.md), on
-MuJoCo only, without `--dr`; its files are named `..._reported.*`.
+MuJoCo only; its files are named `..._reported.*`.
+
+`--outside-forces <0 to 1>` (MuJoCo only) replaces the strength in scenarios.toml's
+`[outside_forces]`, with `--no-wind` and `--no-shoves` to switch one off. Above 0 the
+report names the setting and its files end in `_outside<strength>`.
 
 Episodes run in Rust (`ninelives_sim.run_eval`, the same code as the Rust eval runner),
 so the numbers match it exactly; with `--simulator mujoco` the same rules and controllers
@@ -27,6 +32,7 @@ import argparse
 import csv
 import json
 import logging
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -43,9 +49,11 @@ from ninelives.sim_config import (
     DEFAULT_CAR,
     REPO_ROOT,
     SIMULATORS,
+    OutsideForces,
     SimInputs,
     car_files,
     load_sim_config,
+    scenarios_text,
 )
 from ninelives.train_config import STAGE_NAMES
 from ninelives_sim import run_eval
@@ -71,6 +79,7 @@ def evaluate(
     car: str = DEFAULT_CAR,
     inputs: SimInputs | None = None,
     boost: bool = False,
+    outside_forces: OutsideForces | None = None,
 ) -> dict[str, Any]:
     """The eval report: settings, the SPEC §10 summary and every episode's row. `policy` is the
     exported policy file the AI and Hybrid controllers load; `randomize` gives every episode
@@ -83,9 +92,10 @@ def evaluate(
     randomized episodes' gusts differ from Rapier's.
     `record` (MuJoCo only) writes the runs it chooses; the report is the same. A
     `car` other than the default (`sim_config.CARS`) is named in the report; it flies on
-    MuJoCo only, without `randomize`. `inputs` (a training setup's car and texts) is flown
-    instead of `car`'s files. `boost` (MuJoCo only) holds the Boost button on every car for
-    its whole episode; the report names it."""
+    MuJoCo only. `inputs` (a training setup's car and texts) is flown instead of `car`'s
+    files. `boost` (MuJoCo only) holds the Boost button on every car for its whole
+    episode; the report names it. `outside_forces` (MuJoCo only) replaces the scenarios'
+    setting; above strength 0 the report names it."""
     if simulator not in SIMULATORS:
         raise ValueError(f"simulator must be one of {SIMULATORS}, not {simulator!r}")
     if record is not None and simulator != "mujoco":
@@ -95,13 +105,20 @@ def evaluate(
     if inputs is not None and car not in (DEFAULT_CAR, inputs.car):
         raise ValueError(f"car {car!r} was asked for, but the inputs are of {inputs.car!r}")
     car = car if inputs is None else inputs.car
-    check_car(car, simulator, randomize)
+    check_car(car, simulator)
     inputs = inputs or SimInputs.read(car)
     if policy_json is None and controller in ("ai", "hybrid"):
         policy_json = policy.read_text()
     config = load_sim_config(
-        mode, stage, randomize, randomize_mode=randomize_mode, widened=widened, inputs=inputs
+        mode,
+        stage,
+        randomize,
+        randomize_mode=randomize_mode,
+        widened=widened,
+        inputs=inputs,
+        outside_forces=outside_forces,
     )
+    forces = OutsideForces.of(json.loads(config)["scenarios_toml"])
     header = {
         "controller": controller,
         "stage": stage,
@@ -111,6 +128,7 @@ def evaluate(
         "widened": widened,
         **({} if car == DEFAULT_CAR else {"car": car}),
         **({"boost": True} if boost else {}),
+        **({"outside_forces": asdict(forces)} if forces.strength > 0 else {}),
         **provenance(config, policy_json),
         **(_mujoco_header(config, inputs.urdf) if simulator == "mujoco" else {}),
     }
@@ -139,19 +157,21 @@ def _mujoco_header(config_json: str, urdf: str) -> dict[str, Any]:
     }
 
 
-def check_car(car: str, simulator: str, randomize: bool) -> None:
-    """Refuses an unknown car, and what only the default car supports."""
+def check_car(car: str, simulator: str) -> None:
+    """Refuses an unknown car, and a simulator it does not fly on."""
     car_files(car)
-    if car == DEFAULT_CAR:
-        return
-    if simulator != "mujoco":
+    if car != DEFAULT_CAR and simulator != "mujoco":
         raise ValueError(f'car {car!r} flies on simulator "mujoco" only')
-    if randomize:
-        raise ValueError(f"car {car!r}: randomized tank sizes are drawn for the current car")
 
 
 def run_name(
-    controller: str, stage: str, mode: str, randomized: bool, car: str, boost: bool
+    controller: str,
+    stage: str,
+    mode: str,
+    randomized: bool,
+    car: str,
+    boost: bool,
+    forces: OutsideForces | None = None,
 ) -> str:
     """What an eval's result files and recordings are named after."""
     name = f"{controller}_{stage}_{mode}"
@@ -161,6 +181,10 @@ def run_name(
         name += f"_{car}"
     if boost:
         name += "_boost"
+    if forces is not None and forces.strength > 0:
+        name += f"_outside{forces.strength:g}"
+        name += "" if forces.wind else "_no_wind"
+        name += "" if forces.shoves else "_no_shoves"
     return name
 
 
@@ -174,6 +198,7 @@ def write_report(report: dict[str, Any], results_dir: Path = RESULTS_DIR) -> Pat
         report["randomized"],
         report.get("car", DEFAULT_CAR),
         report.get("boost", False),
+        OutsideForces(**report.get("outside_forces", {})),
     )
     stem = f"eval_{name}"
     json_path = results_dir / f"{stem}.json"
@@ -195,6 +220,16 @@ def positive_int(text: str) -> int:
     return value
 
 
+def outside_forces_request(args: argparse.Namespace) -> OutsideForces | None:
+    """The outside forces the command line asks for; None leaves scenarios.toml's."""
+    switched_off = args.no_wind or args.no_shoves
+    if switched_off and not args.outside_forces:
+        raise ValueError("--no-wind and --no-shoves need --outside-forces above 0")
+    if args.outside_forces is None:
+        return None
+    return OutsideForces(args.outside_forces, not args.no_wind, not args.no_shoves)
+
+
 def record_request(args: argparse.Namespace) -> RecordRequest | None:
     """The recording the command line asks for, if any."""
     if args.record is None:
@@ -203,7 +238,10 @@ def record_request(args: argparse.Namespace) -> RecordRequest | None:
         return None
     directory = args.record_dir
     if directory is None:
-        name = run_name(args.controller, args.stage, args.mode, args.dr, args.car, args.boost)
+        forces = outside_forces_request(args) or OutsideForces.of(scenarios_text(True))
+        name = run_name(
+            args.controller, args.stage, args.mode, args.dr, args.car, args.boost, forces
+        )
         directory = load_storage().recordings / name
     return RecordRequest(parse_choice(args.record), directory, args.baseline)
 
@@ -226,6 +264,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--boost", action="store_true", help="with mujoco, hold Boost for every whole episode"
     )
+    parser.add_argument(
+        "--outside-forces",
+        type=float,
+        default=None,
+        help="with mujoco, the strength of wind and shoves, 0 to 1 (default: scenarios.toml's)",
+    )
+    parser.add_argument("--no-wind", action="store_true", help="with --outside-forces, no wind")
+    parser.add_argument("--no-shoves", action="store_true", help="with --outside-forces, no shoves")
     parser.add_argument(
         "--out",
         type=Path,
@@ -261,6 +307,7 @@ def main(argv: list[str] | None = None) -> None:
             record=record_request(args),
             car=args.car,
             boost=args.boost,
+            outside_forces=outside_forces_request(args),
         )
     except ValueError as error:
         # Refused arguments and failed recordings (the C++ module's errors are ValueErrors).

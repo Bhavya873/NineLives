@@ -4,8 +4,8 @@
 to its own [MCAP](https://mcap.dev) file of protobuf messages in zstd chunks, which the
 official MCAP libraries and other robotics tools can open. The recorder is C++
 (`cpp/src/recorder.cpp`). Every run a MuJoCo eval flies can be recorded: on the current or
-the reported car (`--car`), on randomized cars (`--dr`, with or without `--keep-mode`) and
-on each car's own course. Training, Rapier and the game are not recorded.
+the reported car (`--car`), on randomized cars (`--dr`, with or without `--keep-mode`), with
+wind and shoves (`--outside-forces`) and on each car's own course. Training, Rapier and the game are not recorded.
 
 ## Commands
 
@@ -15,6 +15,7 @@ python -m ninelives.eval --controller pd --stage A --simulator mujoco --record a
 python -m ninelives.eval ... --stage F --dr --record all # randomized cars on their courses
 python -m ninelives.eval ... --stage E --dr --record all # Chaos knocks in wind
 python -m ninelives.eval ... --stage C --boost --record all # Boost held all the way
+python -m ninelives.eval ... --stage F --outside-forces 0.5 --record all # wind and shoves
 python -m ninelives.eval ... --record failed            # runs that did not succeed
 python -m ninelives.eval ... --record 3,17,40           # these seeds
 python -m ninelives.eval ... --record changed --baseline results/mujoco/eval_pd_A_realistic.json
@@ -24,13 +25,14 @@ python -m ninelives.measure_recording --before <PYTHONPATH>
 ```
 
 Files go to `--record-dir`, by default `recordings/<controller>_<stage>_<mode>/` (with
-`_dr` for randomized cars and `_reported` for the reported car, as the report is named) under the
+`_dr` for randomized cars, `_reported` for the reported car and `_outside<strength>` for wind
+and shoves, as the report is named) under the
 storage root (`configs/run_storage.toml`; unless set, `runs/` in the main checkout, which all
 git worktrees share), one `seed_<n>.mcap` per run. [run-analysis.md](run-analysis.md) turns
 them into Parquet tables and shows the space they take. A folder that already holds recordings is
 refused, so nothing is overwritten. `changed` keeps the runs whose `success` or
 `crash_cause` differs from the baseline report's, which must be of the same simulator
-(MuJoCo), controller, stage, mode, car, `widened` and `randomized` settings and seeds (a
+(MuJoCo), controller, stage, mode, car, `widened`, `randomized` and outside-force settings and seeds (a
 report does not say whether `--keep-mode` was given). The eval's report is the same with or without recording.
 
 ## The Runs page
@@ -117,7 +119,9 @@ or `no fingerprint` in a file made without one.
 
 It also holds what is needed to draw the car again: `car` (`current` or `reported`),
 `randomized`, `randomize_mode` (false with `--keep-mode`) and `boost` (true with `--boost`,
-which holds Boost for the whole run). A randomized run has `drawn`,
+which holds Boost for the whole run). `outside_forces` is the run's `[outside_forces]` setting
+as JSON (`strength`, `wind`, `shoves`). Each wind and shove comes from `seed`, so nothing else
+is kept. A randomized run has `drawn`,
 a JSON object of every value the run drew:
 
 | Name | What |
@@ -138,7 +142,9 @@ them, so a reader needs none of this repo. A field may be added within v1. Chang
 field means takes a new package, v2, and `replay_recording` refuses a version it does not
 read. Files from before randomized cars and courses were recorded lack `car`, `randomized`,
 `randomize_mode` and `/world/course`; they are read as the current car, not randomized. A file
-without `boost` flew without it. `foxglove.FrameTransform` is Foxglove's published schema, copied unchanged.
+without `boost` flew without it, and one without `outside_forces` flew without wind and shoves
+from that setting. Its start is still refused if `scenarios.toml` has changed since, as it did
+when `[outside_forces]` was added. `foxglove.FrameTransform` is Foxglove's published schema, copied unchanged.
 
 ## Flying a run again
 

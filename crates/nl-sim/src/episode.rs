@@ -7,6 +7,7 @@
 //! measures landing quality (PLAN §3.3): hard landings, heading error, speed kept,
 //! settle time and air left. On the driving stages (C, D, E) the driver bot's input and
 //! the Chaos knocks are applied inside `step`, so every runner drives them the same way.
+//! Outside forces (`outside_forces`) are only for a car MuJoCo moves.
 
 use std::collections::VecDeque;
 
@@ -24,13 +25,14 @@ use crate::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, InputFrame};
 use crate::landing::LandingQuality;
 use crate::modes::ModesConfig;
 use crate::obs::{Observation, PREV_ACTION_INDEX, observe};
+use crate::outside_forces::{Moment, Shoves};
 use crate::play_moment::{MomentMode, PlayMoment};
 use crate::randomization::{EpisodeVariation, ObsNoise, add_state_noise, noise_rng};
 use crate::scenarios::{EpisodeConfig, ScenariosConfig, Stage};
 use crate::spin_axis::SpinAxis;
 use crate::stage_start::{Goal, StagePlan, StageStart, begin_stage, no_driver};
 use crate::vehicle_config::VehicleConfig;
-use crate::world::external::{PhysicsCommand, PhysicsSample};
+use crate::world::external::{PhysicsCommand, PhysicsSample, Push};
 use crate::world::{DEFAULT_GROUND_FRICTION, PlaceCarError, World};
 
 /// Where an episode stands after a step.
@@ -189,6 +191,8 @@ pub struct Episode {
     variation: EpisodeVariation,
     /// The course the world was built on; None on flat ground.
     course: Option<CourseSpec>,
+    /// The outside forces' shoves that have not landed yet; None without them.
+    shoves: Option<Shoves>,
 }
 
 /// The course `Episode::start` would run `stage` on from `seed`, as a spec the web can
@@ -349,7 +353,26 @@ impl Episode {
             noise_rng: noise_rng(seed),
             variation: variation.clone(),
             course: None,
+            shoves: None,
         }
+    }
+
+    /// Gives a fresh episode the scenarios' outside forces (`[outside_forces]`): their
+    /// wind replaces the episode's, and their shoves are drawn from its seed. Without
+    /// them, or at strength 0, nothing changes. Only for a car another engine moves
+    /// (`begin_external_step`), before its first step.
+    pub fn add_outside_forces(&mut self, scenarios: &ScenariosConfig) {
+        let Some(forces) = scenarios.active_outside_forces() else {
+            return;
+        };
+        let wind = forces.wind_draw(self.seed);
+        let level = scenarios.wind.storm.scaled(wind.strength);
+        self.world.set_wind(level, wind.direction_yaw_rad);
+        self.variation.wind = wind;
+        self.shoves = forces.shoves.then(|| {
+            let time_s = scenarios.stage_e.knock_time_s;
+            Shoves::draw(&forces, &self.variation.vehicle, time_s, self.seed)
+        });
     }
 
     /// Starts from this pose and motion instead of the stage's draw (world frame, see
@@ -493,7 +516,14 @@ impl Episode {
     /// On a control step they join the latency queue (SPEC §9.8), and the valves get the
     /// ones from `latency` control steps ago. The driver bot (if any) drives and any
     /// Chaos knock due now is applied. Does nothing once the episode has ended.
+    ///
+    /// # Panics
+    /// If the episode was given shoves, which only `begin_external_step` applies.
     pub fn step(&mut self, throttles: [f32; NOZZLE_COUNT]) -> EpisodeStatus {
+        assert!(
+            self.shoves.is_none(),
+            "outside forces work only for a car MuJoCo moves"
+        );
         if self.status() != EpisodeStatus::Running {
             return self.status();
         }
@@ -513,7 +543,27 @@ impl Episode {
             return None;
         }
         let input = self.prepare_step(throttles);
-        Some(self.world.begin_external_step(input))
+        let mut command = self.world.begin_external_step(input);
+        if let Some(shove) = self.due_shove() {
+            command.push.add(shove);
+            // As after a knock: success means the car settled after the last one.
+            self.tally.wheels_down_since_s = None;
+        }
+        Some(command)
+    }
+
+    /// The push of the shoves due on the step about to be taken, in the world frame.
+    fn due_shove(&mut self) -> Option<Push> {
+        let moment = Moment {
+            step: self.steps,
+            airborne: !self.touching,
+            tilt_rad: self.world.tilt_rad(),
+            landing_counts: self.contact_is_landing(self.world.time_s() as f32),
+        };
+        let world = &self.world;
+        let touchdown_in_s = || world.landing_view().map(|view| view.time_s);
+        let push = self.shoves.as_mut()?.take_due(moment, touchdown_in_s)?;
+        Some(push.turned(world.chassis_pose().rotation_xyzw))
     }
 
     /// The rest of `step` after `begin_external_step`, on the state the engine reached.

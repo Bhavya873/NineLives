@@ -40,6 +40,9 @@ pub fn run_eval(
 ) -> PyResult<String> {
     let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
     config.refuse_change().map_err(PyValueError::new_err)?;
+    config
+        .refuse_outside_forces()
+        .map_err(PyValueError::new_err)?;
     let training = &config.training;
     let prototype = build_controller(
         controller,
@@ -84,6 +87,9 @@ pub fn driving_air_kg(
 ) -> PyResult<f32> {
     let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
     config.refuse_change().map_err(PyValueError::new_err)?;
+    config
+        .refuse_outside_forces()
+        .map_err(PyValueError::new_err)?;
     let training = &config.training;
     let mut controller = build_controller(
         controller,

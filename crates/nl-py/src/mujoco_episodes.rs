@@ -700,6 +700,7 @@ impl MujocoEval {
                     None => Episode::start(&variation, scenarios, stage, seed),
                 }
                 .map_err(|error| refuse(&format!("episode seed {seed}: {error}")))?;
+                episode.add_outside_forces(scenarios);
                 episode.hold_buttons(HeldButtons { hop: false, boost });
                 Ok(Flight {
                     episode,

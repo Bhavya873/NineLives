@@ -8,12 +8,12 @@
 import json
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 from ninelives import fingerprint
-from ninelives.sim_config import DEFAULT_CAR
+from ninelives.sim_config import DEFAULT_CAR, OutsideForces
 from ninelives_sim import text_hash
 
 log = logging.getLogger(__name__)
@@ -23,12 +23,13 @@ SCHEMA_VERSION = "ninelives.recording.v1"
 OUTCOME_CHOICES = ("all", "failed", "changed")
 # What a changed run differs from the baseline's in.
 OUTCOME_FIELDS = ("success", "crash_cause")
-# What a file written before drawn cars were recorded means by leaving these out.
+# What a file written before these were recorded means by leaving them out.
 EARLIER_DEFAULTS = {
     "randomized": "false",
     "randomize_mode": "true",
     "car": DEFAULT_CAR,
     "boost": "false",
+    "outside_forces": json.dumps(asdict(OutsideForces())),
     fingerprint.KEY: fingerprint.NO_FINGERPRINT,
 }
 
@@ -81,6 +82,7 @@ def read_baseline(path: Path, header: dict[str, Any], seeds: range) -> dict[int,
                 "randomized",
                 "car",
                 "boost",
+                "outside_forces",
             )
             if report.get(key, unnamed.get(key)) != header.get(key, unnamed.get(key))
         ]
@@ -122,6 +124,7 @@ class RunRecording:
             raise ValueError(f"seeds {outside} are not in this eval ({seeds.start} to {seeds[-1]})")
         self.request = request
         self.header = header
+        self.outside_forces = OutsideForces.of(scenarios_toml)
         self.scenarios_hash = text_hash([scenarios_toml])
         self.seeds = seeds
         self.randomize_mode = randomize_mode
@@ -172,6 +175,7 @@ class RunRecording:
             "randomize_mode": json.dumps(self.randomize_mode),
             "car": header.get("car", DEFAULT_CAR),
             "boost": json.dumps(header.get("boost", False)),
+            "outside_forces": json.dumps(asdict(self.outside_forces)),
             "schema_version": SCHEMA_VERSION,
             "seed": str(row["seed"]),
             "result": json.dumps(row, sort_keys=True),

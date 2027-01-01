@@ -392,7 +392,7 @@ and the policy alone in training. Residual control, Hybrid training and play mom
 message.
 
 A placement also carries the car's wind (mean speed, gust size, gust time constant and direction) and
-the seed of its gusts. A Chaos knock and a kick plate's push travel in the command row, so C++
+the seed of its gusts. A Chaos knock, a shove (§7.5) and a kick plate's push travel in the command row, so C++
 applies them; Hop and Boost are already in the command's throttles. Each contact in the state row says
 whether it is on a course solid, which is how the rules see a car row being hit.
 
@@ -408,8 +408,8 @@ An eval can record its runs as MCAP files (`--record`, [recording.md](recording.
 **Courses.** An episode's course (`crates/nl-sim/src/course_solids.rs`) reaches that car's world
 when it is placed. For a course with solid pieces the car's model is compiled again with them;
 every other car copies the one compiled at the start. Each physics step takes one command row per car
-(`COMMAND_FIELDS`: the ten throttles, pedal, steer, and a push from a flip plate as an impulse and
-an angular impulse). Unsupported pieces are refused by name. Stage D's generated courses leave out the pieces whose hits cannot be trusted
+(`COMMAND_FIELDS`: the ten throttles, pedal, steer, and a push, from a flip plate, a knock or a
+shove, as an impulse and an angular impulse). Unsupported pieces are refused by name. Stage D's generated courses leave out the pieces whose hits cannot be trusted
 ([research/hard-hits.md](research/hard-hits.md#course-pieces)). What a reset costs and the speeds
 of Stages A, D and F are in `results/mujoco_stage_d_speed.json`
 (`python -m ninelives.measure_course_speed`).
@@ -472,15 +472,25 @@ for a crash and −1 per hard landing; success adds +5 plus the share of the tan
 survival bonus. Paying for being alive teaches a policy to hover, which the
 `configs/train/hover-*.yaml` experiment demonstrates.
 
-### 7.5 Domain randomization
+### 7.5 Domain randomization and outside forces
 
 Drawn per episode from its own seed: mass and inertia ×0.9–1.1, centre-of-mass offset ±0.1 m,
 per-nozzle force ×0.85–1.15, valve τ 0.02–0.06 s, latency 0–2 control steps, observation noise,
 ground friction 0.6–1.2, wind up to Storm, thrust scale 1–2, unlimited air with probability
 0.4 (otherwise a 150–350 kg tank), tyre grip ×0.6–1.2, and one nozzle stuck shut with
 probability 0.1. `[randomization.vary]` switches each part off. Eval leaves it all off unless
-`--dr` is given. `python -m ninelives.robustness_sweep` instead changes one thing at a time
+`--dr` is given. The reported car's tank range is scaled by its own tank
+([reported-car.md](reported-car.md)). `python -m ninelives.robustness_sweep` instead changes one thing at a time
 (`configs/robustness.toml`) and finds where each controller starts to fail.
+
+`[outside_forces]` adds wind and shoves to any stage on MuJoCo, apart from randomization: one
+strength from 0 to 1, with wind and shoves each switchable. The wind is the Storm level times
+the strength, from a direction drawn per episode, and replaces the randomized wind. A shove is
+one physics step's push on a random point of the body box, up to the `[chaos]` sizes times the
+strength: at most one at a drawn time, one in a flip and one just before a touchdown
+([adr/004](adr/004-mujoco-simulator-in-cpp.md#outside-forces)). Neither is observed.
+`python -m ninelives.outside_force_sweep` scores PD and the Hybrid on Stages A to F at each
+strength of `configs/outside_force_sweep.toml`.
 
 ### 7.6 Training
 

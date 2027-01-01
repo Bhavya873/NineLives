@@ -235,3 +235,31 @@ gust_time_constant_s = 2.0
 mean_speed_m_s = 15.0
 gust_std_m_s = 5.0
 gust_time_constant_s = 1.5
+
+[outside_forces]
+# Wind and sudden shoves on every stage, in MuJoCo training and evals only: the game and
+# Rapier do not have them (the Rapier runners refuse a strength above 0). The controller is
+# not told about either, and neither is in its observation.
+# 0 is no outside force. 1 is the [wind.storm] wind with its gusts and shoves up to the
+# [chaos] sizes of vehicle.toml; everything between scales straight. Above 0 this wind
+# replaces the one [randomization] draws (with `wind = false` the air is calm), and Stage E
+# keeps its own knocks at full size with the shoves on top. Eval: --outside-forces.
+strength = 0.0
+# Wind: each car's blows towards a horizontal direction of its own.
+wind = true
+# Shoves: one physics step each, on a random point of the body box, in a random direction
+# into it, with a random size. An episode has at most one of each of three kinds; one that
+# has not come when the episode ends is missed. Success does not wait for them.
+#   timed:     at a time drawn from [stage_e] knock_time_s.
+#   flip:      on the first step with nothing (wheels, body or roof) touching and the car
+#              tilted past an angle drawn between [events] upset_tilt_deg and
+#              upside_down_tilt_deg of vehicle.toml. A car that starts tipped past it, as
+#              on Stage B, gets it on its first step.
+#   touchdown: on the first step with nothing touching, where a contact would count as a
+#              landing (a driven car must have flown, so its start drop does not), and the
+#              landing forecast is under a time drawn from 0 to touchdown_lead_s. The
+#              forecast is a free fall, so with thrusters braking the fall the real lead
+#              is longer.
+shoves = true
+# (start) A choice, not a measurement: the length of events.hard_landing_window_s.
+touchdown_lead_s = 0.2

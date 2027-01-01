@@ -298,6 +298,7 @@ def test_each_choice_keeps_its_runs(tmp_path):
         ({"mode": "arcade"}, "another mode"),
         ({"simulator": "rapier"}, "another simulator"),
         ({"widened": "other"}, "another widened"),
+        ({"outside_forces": {"strength": 0.5}}, "another outside_forces"),
         ({"episodes": []}, "does not hold exactly the seeds"),
         ({"episodes": None}, "cannot read the baseline"),
     ],

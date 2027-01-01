@@ -1,0 +1,11 @@
+# The outside-force sweep (`python -m ninelives.outside_force_sweep`): PD and the shipped
+# Hybrid on every stage as wind and shoves get stronger (scenarios.toml [outside_forces]),
+# wind only, shoves only and both. These values were written before the sweep was first run.
+
+mode = "realistic"
+stages = ["A", "B", "C", "D", "E", "F"]
+# Rising, from 0: the run with no outside force.
+strengths = [0.0, 0.25, 0.5, 0.75, 1.0]
+# Every point flies the same seeds.
+episodes = 1000
+first_seed = 28_100_000
