@@ -15,7 +15,7 @@ use rand::RngExt;
 use rand_chacha::ChaCha8Rng;
 use rapier3d::prelude::{Rotation, Vector};
 
-use crate::conventions::NOZZLE_COUNT;
+use crate::conventions::{GRAVITY_M_S2, NOZZLE_COUNT};
 use crate::course::{BoundsSpec, CourseError, CourseSpec, PieceSpec, Side, StartSpec, check_piece};
 use crate::course_build::{KICK_PLATE_LENGTH_M, TableTop, ramp_lip_height_m, wall_ramp_dims};
 use crate::course_gen::{FlipPlates, FlipPreset, flight_distance_m};
@@ -34,7 +34,6 @@ use crate::world::PlaceCarError;
 
 /// Named streams have this bit set, clear of the numbered streams the other draws use.
 const NAMED_STREAM_BIT: u64 = 1 << 63;
-const GRAVITY_M_S2: f32 = 9.81;
 
 /// One named stream of a seed's draws.
 struct Draws {
@@ -117,7 +116,6 @@ fn pick(catalogue: &Obstacles, seed: u64) -> Option<(&str, &Obstacle, &str, &Var
 /// How a spinning take-off starts.
 #[derive(Clone, Copy)]
 struct Spin {
-    run_up_m: f32,
     tilt_rad: f32,
     tilt_axis_rad: f32,
     spin_rad_s: [f32; 3],
@@ -130,6 +128,8 @@ struct Mixed {
     /// How far right of the line the car starts, in m, and its turn off it, in rad.
     off_centre: Option<(f32, f32)>,
     spin: Option<Spin>,
+    /// The flat before the first piece, in m, if a take-off condition shortens it.
+    run_up_m: Option<f32>,
     air_share: Option<f32>,
     /// Share of the storm wind, and where it blows towards in rad.
     wind: Option<(f32, f32)>,
@@ -151,6 +151,14 @@ fn mix(catalogue: &Obstacles, seed: u64) -> Mixed {
     mixed
 }
 
+impl Mixed {
+    /// A take-off condition starts close to the first piece, so the car reaches it as it
+    /// started.
+    fn shorten_run_up(&mut self, run_up_m: f32) {
+        self.run_up_m = Some(self.run_up_m.map_or(run_up_m, |other| other.min(run_up_m)));
+    }
+}
+
 /// Draws `kind`'s sizes into `mixed`. The catalogue check guarantees they are there.
 fn add_condition(mixed: &mut Mixed, kind: ConditionKind, condition: &Condition, draws: &mut Draws) {
     let sizes = &condition.sizes;
@@ -160,14 +168,14 @@ fn add_condition(mixed: &mut Mixed, kind: ConditionKind, condition: &Condition, 
             let offset_m = size(draws, "offset_m") * draws.sign();
             let yaw_rad = size(draws, "yaw_deg").to_radians() * draws.sign();
             mixed.off_centre = Some((offset_m, yaw_rad));
+            mixed.shorten_run_up(size(draws, "run_up_m"));
         }
         ConditionKind::Spinning => {
-            let run_up_m = size(draws, "run_up_m");
+            mixed.shorten_run_up(size(draws, "run_up_m"));
             let tilt_rad = size(draws, "tilt_deg").to_radians();
             let tilt_axis_rad = draws.direction_rad();
             let spin = crate::chaos::random_direction(&mut draws.rng) * size(draws, "spin_rad_s");
             mixed.spin = Some(Spin {
-                run_up_m,
                 tilt_rad,
                 tilt_axis_rad,
                 spin_rad_s: spin.to_array(),
@@ -488,7 +496,8 @@ fn draw_shape<'a>(
 /// Builds every piece of the catalogue at both ends of its sizes and refuses one the course
 /// rules would refuse, naming it.
 pub(crate) fn check_catalogue_pieces(catalogue: &Obstacles) -> Result<(), String> {
-    let far = BoundsSpec {
+    // Each piece is built at the origin, so bounds around it are enough.
+    let around_origin = BoundsSpec {
         min: [-1.0; 3],
         max: [1.0; 3],
     };
@@ -507,12 +516,14 @@ pub(crate) fn check_catalogue_pieces(catalogue: &Obstacles) -> Result<(), String
                         side: None,
                         preset: None,
                     };
-                    check_piece(index, &shape.piece([0.0; 3], 0.0), &far).map_err(|error| {
-                        format!(
-                            "obstacles.toml: {id}.variations.{name}: {}",
-                            without_file(&error)
-                        )
-                    })?;
+                    check_piece(index, &shape.piece([0.0; 3], 0.0), &around_origin).map_err(
+                        |error| {
+                            format!(
+                                "obstacles.toml: {id}.variations.{name}: {}",
+                                without_file(&error)
+                            )
+                        },
+                    )?;
                 }
             }
         }
@@ -565,7 +576,7 @@ pub fn generate_scenario(
     let pieces = scenarios.piece_catalog()?;
     let plates = pieces.flip_plates();
     let design = pieces.design;
-    let run_up_m = mixed.spin.map_or(generator.run_up_m, |spin| spin.run_up_m);
+    let run_up_m = mixed.run_up_m.unwrap_or(generator.run_up_m);
     let mut layout = Layout::new();
     for (index, entry) in variation.pieces.iter().enumerate() {
         let shape = draw_shape(

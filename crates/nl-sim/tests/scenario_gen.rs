@@ -9,6 +9,7 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::{realistic, scenarios, vehicle};
+use nl_sim::conventions::PHYSICS_HZ;
 use nl_sim::course::{PieceSpec, Side};
 use nl_sim::course_gen::DEFAULT_PIECES_JSON;
 use nl_sim::episode::Episode;
@@ -402,15 +403,30 @@ fn a_saved_scenario_reads_back_as_it_was_and_starts_an_episode() {
 }
 
 #[test]
+fn a_file_states_the_length_of_the_physics_step_its_shoves_count() {
+    let file = file_of(generate(&scenarios(), FIRST_SEED));
+
+    let text: Value = serde_json::from_str(&file.to_json().unwrap()).unwrap();
+
+    assert_eq!(PHYSICS_HZ, 120);
+    assert_eq!(text["units"]["time"], "s, and steps of 1/120 s");
+}
+
+#[test]
 fn a_bad_field_is_refused_by_name() {
     let file = file_of(generate(&scenarios(), FIRST_SEED));
     let good: Value = serde_json::from_str(&file.to_json().unwrap()).unwrap();
-    let cases: [(&str, Value, &str); 16] = [
+    let cases: [(&str, Value, &str); 17] = [
         ("/version", json!(2), "version"),
         ("/units/length", json!("ft"), "units"),
         ("/seed", json!(30_000_000), "seed"),
         ("/car", json!(3), "car"),
         ("/start/position_m", json!([0.0, 1.0]), "start.position_m"),
+        (
+            "/start/position_m",
+            json!([0.0, 1.0, 900.0]),
+            "start.position_m",
+        ),
         (
             "/start/rotation_xyzw",
             json!([1.0, 1.0, 0.0, 0.0]),

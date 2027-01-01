@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-use crate::conventions::NOZZLE_NAMES;
+use crate::conventions::{NOZZLE_NAMES, PHYSICS_HZ};
 use crate::course::{CourseSpec, PieceSpec};
 use crate::outside_forces::{Shove, Trigger};
 use crate::randomization::{CarValues, MAX_DELAY_CONTROL_STEPS};
@@ -31,16 +31,20 @@ pub const TRAINING_SEEDS: Range<u64> = 10_000_000..20_000_000;
 pub const VALIDATION_SEEDS: Range<u64> = 20_000_000..30_000_000;
 
 /// The units every scenario file is in; a file states them and may not change them.
-const UNITS: [(&str, &str); 8] = [
-    ("length", "m"),
-    ("speed", "m/s"),
-    ("angle", "rad, and deg in the course and car"),
-    ("spin", "rad/s"),
-    ("time", "s, and steps of 1/240 s"),
-    ("mass", "kg"),
-    ("impulse", "N·s"),
-    ("angular_impulse", "N·m·s"),
-];
+fn units() -> [(&'static str, String); 8] {
+    // A shove's `at_step` counts physics steps.
+    let time = format!("s, and steps of 1/{PHYSICS_HZ} s");
+    [
+        ("length", "m".to_string()),
+        ("speed", "m/s".to_string()),
+        ("angle", "rad, and deg in the course and car".to_string()),
+        ("spin", "rad/s".to_string()),
+        ("time", time),
+        ("mass", "kg".to_string()),
+        ("impulse", "N·s".to_string()),
+        ("angular_impulse", "N·m·s".to_string()),
+    ]
+}
 
 /// Refuses a seed outside the training and validation blocks.
 pub fn check_scenario_seed(seed: u64) -> Result<(), String> {
@@ -155,8 +159,8 @@ impl ScenarioFile {
             .course
             .to_json()
             .map_err(|error| refuse("course", error.to_string()))?;
-        let units: Map<String, Value> = UNITS
-            .iter()
+        let units: Map<String, Value> = units()
+            .into_iter()
             .map(|(name, unit)| (name.to_string(), json!(unit)))
             .collect();
         let file = FileOut {
@@ -323,17 +327,17 @@ fn check_finite(field: &str, values: &[f32]) -> Result<(), ScenarioError> {
     Err(refuse(field, "must be finite numbers"))
 }
 
-fn read_units(mut units: Fields) -> Result<(), ScenarioError> {
-    for (name, unit) in UNITS {
-        let given: String = units.take(name)?;
-        if given != unit {
+fn read_units(mut given: Fields) -> Result<(), ScenarioError> {
+    for (name, unit) in units() {
+        let stated: String = given.take(name)?;
+        if stated != unit {
             return Err(refuse(
-                units.name(name),
-                format!("must be {unit:?}, not {given:?}"),
+                given.name(name),
+                format!("must be {unit:?}, not {stated:?}"),
             ));
         }
     }
-    units.finish()
+    given.finish()
 }
 
 fn read_scenario(file: &mut Fields) -> Result<Scenario, ScenarioError> {
@@ -346,6 +350,7 @@ fn read_scenario(file: &mut Fields) -> Result<Scenario, ScenarioError> {
     let settings_hash = file.take("settings_hash")?;
     let course = read_course(file.value("course")?)?;
     let start = read_start(file.object("start")?)?;
+    check_start_on_course(start.position_m, &course)?;
     let driver = read_driver(file.object("driver")?)?;
     let time_limit_s = file.number("time_limit_s", "above 0 and at most 600", |limit| {
         limit > 0.0 && limit <= MAX_TIME_LIMIT_S
@@ -369,6 +374,16 @@ fn read_scenario(file: &mut Fields) -> Result<Scenario, ScenarioError> {
         wind,
         shoves,
     })
+}
+
+fn check_start_on_course(position_m: [f32; 3], course: &CourseSpec) -> Result<(), ScenarioError> {
+    let bounds = course.bounds;
+    let inside =
+        (0..3).all(|axis| (bounds.min[axis]..=bounds.max[axis]).contains(&position_m[axis]));
+    if !inside {
+        return Err(refuse("start.position_m", "must be inside course.bounds"));
+    }
+    Ok(())
 }
 
 fn check_air_fits(air_kg: f32, tank_capacity_kg: f32) -> Result<(), ScenarioError> {

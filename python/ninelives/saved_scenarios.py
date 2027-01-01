@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ninelives_sim import scenario_header
+from ninelives_sim import scenario_header, text_hash
 
 
 @dataclass(frozen=True)
@@ -62,10 +62,11 @@ def write_scenarios(folder: Path, texts: Sequence[str]) -> None:
         raise ValueError(f"cannot save the scenarios to {folder}: {error}") from error
 
 
-def shared_hash(scenarios: Sequence[SavedScenario]) -> str | None:
-    """The obstacle settings hash every scenario states, or None if they differ."""
-    hashes = {scenario.obstacles_hash for scenario in scenarios}
-    return hashes.pop() if len(hashes) == 1 else None
+def flown_hash(scenarios: Sequence[SavedScenario]) -> str:
+    """The obstacle settings hash every scenario states; if they differ, one hash of them
+    all, so that reports of different mixes never look alike."""
+    hashes = sorted({scenario.obstacles_hash for scenario in scenarios})
+    return hashes[0] if len(hashes) == 1 else text_hash(hashes)
 
 
 def obstacle_counts(rows: Sequence[dict[str, Any]]) -> dict[str, dict[str, dict[str, int]]]:

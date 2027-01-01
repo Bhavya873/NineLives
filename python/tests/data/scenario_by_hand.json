@@ -5,7 +5,7 @@
     "speed": "m/s",
     "angle": "rad, and deg in the course and car",
     "spin": "rad/s",
-    "time": "s, and steps of 1/240 s",
+    "time": "s, and steps of 1/120 s",
     "mass": "kg",
     "impulse": "N·s",
     "angular_impulse": "N·m·s"

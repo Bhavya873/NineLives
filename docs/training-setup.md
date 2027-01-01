@@ -141,7 +141,9 @@ python -m ninelives.eval ... --stage G --save-scenarios <folder>                
 python -m ninelives.eval --controller pd --simulator mujoco --scenarios <file or folder>
 ```
 
-A report counts episodes and successes by obstacle and variation, and `obstacles_hash` is the fingerprint of `obstacles.toml` with the setup's changes. Wind and shoves come from `obstacles.conditions`; `wind.outside_forces` and `wind.randomization` do not apply, and a strength above 0 is refused.
+A report counts episodes and successes by obstacle and variation, and `obstacles_hash` is the fingerprint of `obstacles.toml` with the setup's changes (for saved files drawn with different settings, one fingerprint of all of theirs). Wind and shoves come from `obstacles.conditions`; `wind.outside_forces` and `wind.randomization` do not apply, and a strength above 0 is refused.
+
+**Take-offs.** The off-centre and spinning take-offs shorten the run-up before the first piece (their `run_up_m`), so the car reaches it before the driver has steered back to the line or the spin has died.
 
 **Top speeds are provisional.** Each is the last tested speed below the first failure for the nearest shape in [research/hard-hits.md](research/hard-hits.md), and no scenario starts or drives faster. Pairs, turns, spin and wind were not tested. Plates have no solids; theirs is the top of `scenarios.toml`'s `stage_f.speed_m_s`.
 
@@ -149,7 +151,7 @@ A report counts episodes and successes by obstacle and variation, and `obstacles
 
 ### The scenario file
 
-A saved scenario is one JSON file that flies again without the generator and after `obstacles.toml` changes. `--scenarios` takes one file or a folder; the files of a folder share a car and a mode, and each has its own seed. A file can be written by hand (`python/tests/data/scenario_by_hand.json`); a bad field is refused by name. The course needs a `finish`, and `start.air_kg` may be at most `car_values.tank_capacity_kg`.
+A saved scenario is one JSON file that flies again without the generator and after `obstacles.toml` changes. `--scenarios` takes one file or a folder; the files of a folder share a car and a mode, and each has its own seed. A file can be written by hand (`python/tests/data/scenario_by_hand.json`); a bad field is refused by name. The course needs a `finish`, `start.position_m` must be inside `course.bounds`, and `start.air_kg` may be at most `car_values.tank_capacity_kg`.
 
 | Field | Holds |
 |---|---|

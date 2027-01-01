@@ -17,7 +17,12 @@ from ninelives import eval as eval_module
 from ninelives.eval import evaluate, write_report
 from ninelives.eval import main as eval_main
 from ninelives.run_storage import RunStorage
-from ninelives.saved_scenarios import SavedScenario, read_scenarios, write_scenarios
+from ninelives.saved_scenarios import (
+    SavedScenario,
+    flown_hash,
+    read_scenarios,
+    write_scenarios,
+)
 from ninelives.saved_settings import differing_settings, saved_text, settings_hash, start_record
 from ninelives.setup_loader import load_setup
 from ninelives.sim_config import CONFIGS_DIR, REPO_ROOT, SimInputs, load_sim_config
@@ -136,6 +141,20 @@ def test_a_bad_field_is_refused_with_the_file_and_the_field(change, named):
         SavedScenario.of("mine.json", json.dumps(scenario))
 
 
+def test_saved_files_of_mixed_settings_report_one_hash_of_them_all():
+    def report_of(*settings_hashes: str) -> str:
+        saved = []
+        for index, settings in enumerate(settings_hashes):
+            scenario = json.loads(BY_HAND.read_text())
+            scenario.update(seed=VALIDATION_SEED + index, settings_hash=settings)
+            saved.append(SavedScenario.of(f"{index}.json", json.dumps(scenario)))
+        return flown_hash(saved)
+
+    assert report_of("aa", "aa") == "aa"
+    assert report_of("aa", "bb") == report_of("bb", "aa") == text_hash(["aa", "bb"])
+    assert report_of("aa", "bb") != report_of("aa", "cc")
+
+
 def test_files_of_two_cars_or_one_seed_twice_are_refused(tmp_path):
     scenario = json.loads(BY_HAND.read_text())
     (tmp_path / "a.json").write_text(json.dumps(scenario))
@@ -161,6 +180,46 @@ def test_an_empty_folder_and_an_existing_file_are_refused(tmp_path):
         write_scenarios(BY_HAND, [BY_HAND.read_text()])
     with pytest.raises(ValueError, match="cannot read"):
         read_scenarios(tmp_path / "missing.json")
+
+
+# Take-offs
+
+
+def only_condition(wanted: str) -> SimInputs:
+    """The catalogue with `wanted` in every scenario and no other condition in any."""
+    text = INPUTS.obstacles_toml
+    conditions = ("off_centre", "spinning", "low_air", "wind", "shoves", "stuck_nozzle")
+    for condition in conditions:
+        chance = "1.0" if condition == wanted else "0.0"
+        text, count = re.subn(
+            rf"(\[conditions\.{condition}\].*?chance = )[\d.]+", rf"\g<1>{chance}", text, flags=re.S
+        )
+        assert count == 1
+    return dataclasses.replace(INPUTS, obstacles_toml=text)
+
+
+def test_an_off_centre_car_is_still_off_the_line_at_the_first_piece():
+    count = 200
+    config = stage_g(only_condition("off_centre"))
+    flights = MujocoEval("pd", config, count, VALIDATION_SEED, None)
+    scenarios = [json.loads(text) for text in flights.scenario_jsons()]
+    # The first piece starts at the line's second point, and the run-up lies along +X.
+    first_piece_x_m = np.array([s["driver"]["line_m"][1][0] for s in scenarios])
+    offset_m = np.full(count, np.nan)
+    batch = MujocoCars(count, config, 8)
+    batch.place(flights)
+
+    def watch(_commands: np.ndarray, active: np.ndarray) -> None:
+        x_m, z_m = batch.rows[:, 0], batch.rows[:, 2]
+        arrived = np.asarray(active, bool) & np.isnan(offset_m) & (x_m >= first_piece_x_m)
+        offset_m[arrived] = z_m[arrived]
+
+    batch.fly(flights, watch=watch)
+
+    arrived = np.abs(offset_m[~np.isnan(offset_m)])
+    assert arrived.size > 0.9 * count
+    # The smallest offset a start may have is 0.5 m.
+    assert np.median(arrived) > 0.5, np.median(arrived)
 
 
 # Seeds

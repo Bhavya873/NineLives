@@ -94,7 +94,11 @@ impl ConditionKind {
     /// The sizes the condition needs, each with the largest value it may take.
     fn sizes(self) -> &'static [(&'static str, f32)] {
         match self {
-            ConditionKind::OffCentre => &[("offset_m", f32::MAX), ("yaw_deg", 45.0)],
+            ConditionKind::OffCentre => &[
+                ("offset_m", f32::MAX),
+                ("run_up_m", f32::MAX),
+                ("yaw_deg", 45.0),
+            ],
             ConditionKind::Spinning => &[
                 ("run_up_m", f32::MAX),
                 ("spin_rad_s", f32::MAX),

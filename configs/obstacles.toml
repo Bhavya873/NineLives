@@ -31,12 +31,13 @@ min_time_limit_s = 10.0
 
 [conditions.off_centre]
 name = "Off-centre take-off"
-text = "The car starts beside the line and turned off its heading."
+text = "The car starts beside the line and turned off its heading, just before the first piece."
 enabled = true
 # (start)
 chance = 0.25
-# offset_m is (start); yaw_deg ends at widening.stage_f.start_yaw_deg.
-sizes = { offset_m = [0.5, 2.0], yaw_deg = [2.0, 8.0] }
+# offset_m is (start); yaw_deg ends at widening.stage_f.start_yaw_deg; run_up_m is
+# stage_f.plate_ahead_m, so the driver has not steered back to the line by the take-off.
+sizes = { offset_m = [0.5, 2.0], yaw_deg = [2.0, 8.0], run_up_m = [5.0, 5.0] }
 
 [conditions.spinning]
 name = "Spinning take-off"

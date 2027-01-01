@@ -54,9 +54,9 @@ from ninelives.run_files import DEFAULT_POLICY_PATH
 from ninelives.run_storage import load_storage
 from ninelives.saved_scenarios import (
     SavedScenario,
+    flown_hash,
     obstacle_counts,
     read_scenarios,
-    shared_hash,
 )
 from ninelives.sim_config import (
     CARS,
@@ -192,12 +192,12 @@ def evaluate(
 
 def _obstacles_header(
     stage: str, inputs: SimInputs, scenarios: Sequence[SavedScenario] | None
-) -> dict[str, str | None]:
+) -> dict[str, str]:
     """What a stage G report says about the obstacle settings as flown."""
     if stage != SCENARIO_STAGE:
         return {}
     if scenarios is not None:
-        return {"obstacles_hash": shared_hash(scenarios)}
+        return {"obstacles_hash": flown_hash(scenarios)}
     return {"obstacles_hash": text_hash([inputs.obstacles_toml])}
 
 
