@@ -162,7 +162,7 @@ def load_sim_config(
     controller: str | None = None,
     randomize_share: float = 1.0,
     widened: bool = True,
-    change: dict[str, float] | None = None,
+    change: dict[str, float] | dict[str, str] | None = None,
     car: str = DEFAULT_CAR,
     inputs: SimInputs | None = None,
     outside_forces: OutsideForces | None = None,

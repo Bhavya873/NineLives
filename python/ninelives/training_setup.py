@@ -38,8 +38,12 @@ def base_source(setup: Setup, setting: Setting) -> str:
     if setting.source == "vehicle":
         return files.vehicle.name
     if setting.source == "modes":
-        in_air_table = setting.path.startswith("pressure_air.")
-        return (files.pressure_air if in_air_table else files.modes).name
+        if not setting.path.startswith("pressure_air."):
+            return files.modes.name
+        if files.pressure_air is None:
+            car = setup.config.inputs.car
+            raise ValueError(f"{setting.path}: car {car!r} has no pressure air table")
+        return files.pressure_air.name
     return f"{setting.source}.toml"
 
 
