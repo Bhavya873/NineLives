@@ -25,7 +25,7 @@ use nl_rules::external::{
     COMMAND_FIELDS, COMMAND_LEN, PhysicsCommand, PhysicsSample, ROW_FIELDS, ROW_LEN,
 };
 use nl_rules::input::InputFrame;
-use nl_rules::randomization::{CarValues, EpisodeVariation};
+use nl_rules::randomization::{CarChange, CarValues, EpisodeVariation};
 use nl_rules::scenario::{Scenario, ScenarioFile};
 use nl_rules::scenario_gen::generate_scenario;
 use nl_rules::scenarios::{ScenariosConfig, Stage};
@@ -885,6 +885,12 @@ impl MujocoEval {
         let (scenarios, stage) = (&training.scenarios, config.stage);
         if stage == Stage::G && course.is_some() {
             return Err(refuse("stage G lays its own course: leave course_json out"));
+        }
+        if stage == Stage::G && matches!(config.change, Some(CarChange::StuckNozzle(_))) {
+            return Err(refuse(
+                "a stuck_nozzle change does not apply to stage G, whose scenarios decide \
+                 their own: set obstacles.conditions.stuck_nozzle instead",
+            ));
         }
         let flights = pilots
             .map(|(seed, pilot)| {

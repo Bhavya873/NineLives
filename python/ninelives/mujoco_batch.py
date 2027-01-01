@@ -258,7 +258,9 @@ def run_mujoco_eval(
 
     def end_flights(found: list[Any]) -> None:
         for fault in found:
-            log.warning(f"episode seed {first_seed + fault.car}: {fault.message}")
+            # Saved files need not have consecutive seeds.
+            seed = first_seed + fault.car if scenarios is None else scenarios[fault.car].seed
+            log.warning(f"episode seed {seed}: {fault.message}")
         flights.end_faulted([fault.car for fault in found])
 
     cars.fly(flights, recorder, on_fault=end_flights)

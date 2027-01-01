@@ -93,6 +93,52 @@ fn every_obstacle_variation_and_condition_appears() {
 }
 
 #[test]
+fn low_air_and_a_stuck_nozzle_are_set_exactly_where_a_scenario_names_them() {
+    let (mut low_air, mut stuck) = (0, 0);
+
+    for scenario in many(&scenarios(), 2000) {
+        let named = |wanted: &str| scenario.conditions.iter().any(|name| name == wanted);
+        let car = &scenario.car_values;
+        let share = scenario.start.air_kg / car.tank_capacity_kg;
+        if named("low_air") {
+            low_air += 1;
+            assert!(
+                (0.2..=0.5).contains(&share),
+                "seed {}: {share}",
+                scenario.seed
+            );
+            assert!(!car.unlimited_air, "seed {}", scenario.seed);
+        } else {
+            assert_eq!(share, 1.0, "seed {}", scenario.seed);
+        }
+        assert_eq!(
+            car.stuck_nozzle.is_some(),
+            named("stuck_nozzle"),
+            "seed {}",
+            scenario.seed
+        );
+        if let Some((nozzle, healthy_n)) = &car.stuck_nozzle {
+            stuck += 1;
+            assert_eq!(car.max_force_n[nozzle], 0.0, "seed {}", scenario.seed);
+            assert!(*healthy_n > 0.0, "seed {}", scenario.seed);
+        }
+    }
+    assert!(low_air > 200 && stuck > 100, "{low_air} {stuck}");
+}
+
+#[test]
+fn a_flip_plate_whose_preset_the_pieces_lack_is_an_error() {
+    let renamed = DEFAULT_PIECES_JSON.replace("\"front_flip\"", "\"nose_flip\"");
+    // Without `with_obstacles_toml`, which checks the presets itself.
+    let config = scenarios().with_pieces_json(&renamed).unwrap();
+    let car = EpisodeVariation::none(&vehicle(), realistic());
+
+    let error = generate_scenario(&car, &config, FIRST_SEED).unwrap_err();
+
+    assert!(error.to_string().contains("\"front_flip\""), "{error}");
+}
+
+#[test]
 fn every_flip_plate_preset_has_a_variation() {
     let catalogue = Obstacles::from_toml_str(DEFAULT_OBSTACLES_TOML).unwrap();
     let pieces: Value = serde_json::from_str(DEFAULT_PIECES_JSON).unwrap();

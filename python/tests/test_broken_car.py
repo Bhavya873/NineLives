@@ -3,7 +3,9 @@ training goes on up to a limit, the saved case breaks the same way again, and an
 counts it apart from crashes. Skipped without the C++ build."""
 
 import csv
+import dataclasses
 import json
+import re
 import shutil
 
 import numpy as np
@@ -12,7 +14,7 @@ import yaml
 
 pytest.importorskip("ninelives_mujoco")
 
-from ninelives import env, replay_fault  # noqa: E402
+from ninelives import env, fault_cases, replay_fault  # noqa: E402
 from ninelives.callbacks import check_fault_limit  # noqa: E402
 from ninelives.curriculum import Curriculum  # noqa: E402
 from ninelives.env import NineLivesVecEnv, batched_sim  # noqa: E402
@@ -20,7 +22,9 @@ from ninelives.eval import evaluate, write_report  # noqa: E402
 from ninelives.fault_cases import read_case  # noqa: E402
 from ninelives.mujoco_batch import MujocoBatchedSim, MujocoCars  # noqa: E402
 from ninelives.run_files import RunState  # noqa: E402
-from ninelives.sim_config import load_sim_config  # noqa: E402
+from ninelives.saved_scenarios import SavedScenario  # noqa: E402
+from ninelives.setup_loader import load_setup  # noqa: E402
+from ninelives.sim_config import CONFIGS_DIR, load_sim_config  # noqa: E402
 from ninelives.train import train  # noqa: E402
 from ninelives_sim import MujocoEval  # noqa: E402
 
@@ -200,6 +204,55 @@ def test_too_many_faults_stop_the_run_and_a_saved_one_breaks_the_same_way_again(
     changed["actions"] = changed["actions"][:1]
     (moved / cases[0].name).write_text(json.dumps(changed))
     assert replay_fault.main([str(moved / cases[0].name)]) == 1
+
+
+def test_a_broken_saved_scenario_is_logged_by_its_own_seed(monkeypatch, caplog):
+    real = MujocoCars.fly
+
+    def fly_one_broken(self, rules, *args, **kwargs):
+        if isinstance(rules, MujocoEval) and "on_fault" in kwargs:
+            break_car(self, 1)
+        real(self, rules, *args, **kwargs)
+
+    config = load_sim_config(stage="G")
+    saved = [
+        SavedScenario.of(str(seed), MujocoEval("off", config, 1, seed).scenario_jsons()[0])
+        for seed in (20_000_007, 20_000_003)
+    ]
+    monkeypatch.setattr(MujocoCars, "fly", fly_one_broken)
+
+    evaluate("pd", "G", "realistic", 2, 20_000_003, simulator="mujoco", scenarios=saved)
+
+    assert "episode seed 20000003:" in caplog.text
+
+
+def test_a_saved_scenario_stage_fault_breaks_the_same_way_again(tmp_path, capsys):
+    setup = load_setup(CONFIGS_DIR / "train" / "scenarios.yaml").config
+    # Only flip plates, each far past what MuJoCo will step.
+    catalogue = setup.inputs.obstacles_toml.replace(
+        "strength = [1.0, 3.0]", "strength = [1e12, 1e12]"
+    )
+    for obstacle in ("ramp", "kicker", "kick_plate", "halfpipe", "table_top"):
+        catalogue, count = re.subn(
+            rf"(\[{obstacle}\]\n.*?enabled = )true", r"\g<1>false", catalogue, flags=re.S
+        )
+        assert count == 1
+    inputs = dataclasses.replace(setup.inputs, obstacles_toml=catalogue)
+    config = dataclasses.replace(setup, inputs=inputs)
+    sim = batched_sim("mujoco", 1, fault_cases.training_sim_config(config, "G"), 7, threads=1)
+    sim.reset()
+    faults = []
+    for _ in range(1200):
+        faults = sim.step(np.zeros((1, 10), np.float32))[4]["faults"]
+        if faults:
+            break
+    (fault,) = faults
+
+    case = fault_cases.save_case(tmp_path, config, fault, run_steps=0)
+
+    assert read_case(case).stage == "G"
+    assert replay_fault.main([str(case)]) == 0
+    assert "the same fault again" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("text", ["not json", '{"car": 1}', "[]"])

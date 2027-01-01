@@ -13,7 +13,8 @@ but the gusts come from the C++ generator.
 each one as a file, and `--scenarios <file or folder>` flies saved files instead of
 drawing from seeds; those files are named `..._scenarios.*`. A stage G report counts
 successes by obstacle and variation and carries `obstacles_hash`, the fingerprint of the
-obstacle settings the scenarios were drawn with (null if the files differ).
+obstacle settings the scenarios were drawn with (files drawn with different settings get
+one hash of all of theirs).
 
 `--car reported` flies the car built from published figures (docs/reported-car.md), on
 MuJoCo only; its files are named `..._reported.*`.

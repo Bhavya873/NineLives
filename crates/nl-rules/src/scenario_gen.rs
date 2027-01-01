@@ -575,6 +575,10 @@ pub fn generate_scenario(
 
     let pieces = scenarios.piece_catalog()?;
     let plates = pieces.flip_plates();
+    // `with_obstacles_toml` checks this too, but the built-in catalogue skips that.
+    catalogue
+        .check_presets(plates.as_ref())
+        .map_err(|error| refuse(error.to_string()))?;
     let design = pieces.design;
     let run_up_m = mixed.run_up_m.unwrap_or(generator.run_up_m);
     let mut layout = Layout::new();

@@ -15,7 +15,7 @@ from ninelives.provenance import provenance
 from ninelives.safe_files import write_atomically
 from ninelives.saved_settings import save_settings_once, settings_hash
 from ninelives.sim_config import load_sim_config
-from ninelives.train_config import STAGE_NAMES, TrainConfig
+from ninelives.train_config import ALL_STAGE_NAMES, TrainConfig
 from ninelives_sim import nozzle_names
 
 FAULTS_DIR = "faults"
@@ -96,6 +96,6 @@ def read_case(path: Path) -> FaultCase:
         raise ValueError(f"{path} is not a saved fault: {error}") from error
     if len(shape) != 2 or shape[0] < 1 or shape[1] != len(nozzle_names()):
         raise ValueError(f"{path}: actions must be one row per control step, not {shape}")
-    if case.stage not in STAGE_NAMES or type(case.seed) is not int or case.seed < 0:
+    if case.stage not in ALL_STAGE_NAMES or type(case.seed) is not int or case.seed < 0:
         raise ValueError(f"{path}: no episode has stage {case.stage!r} and seed {case.seed!r}")
     return case
