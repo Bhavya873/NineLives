@@ -16,6 +16,8 @@ def random_policy() -> tuple[PPO, VecNormalize]:
     so the parity check exercises every layer and the normalization."""
     rng = np.random.default_rng(0)
     torch.manual_seed(0)
+    # One serial MKL vector call first: pytorch/pytorch#188792, fixed in torch 2.16.
+    torch.sqrt(torch.ones(1))
     normalizer = VecNormalize(NineLivesVecEnv(n_envs=2), clip_obs=10.0)
     model = PPO(
         "MlpPolicy",
