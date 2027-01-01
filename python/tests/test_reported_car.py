@@ -216,3 +216,17 @@ def test_the_comparison_command_writes_both_cars(tmp_path):
     written = json.loads(out.read_text())
     assert set(written["cars"]) == set(CARS)
     assert written["cars"]["reported"]["pd_episodes"] == 2
+
+
+def test_a_car_mujoco_broke_stops_the_comparison_instead_of_counting_as_a_failure(
+    tmp_path, monkeypatch, capsys
+):
+    report = {"summary": {"simulator_faults": 3}}
+    monkeypatch.setattr(measure_reported_car, "evaluate", lambda *_args, **_kwargs: report)
+    out = tmp_path / "comparison.json"
+
+    with pytest.raises(SystemExit):
+        measure_reported_car.main(["--out", str(out)])
+
+    assert "car: MuJoCo broke the car in 3 runs" in capsys.readouterr().err
+    assert not out.exists()

@@ -251,6 +251,14 @@ def run_mujoco_eval(
     return report
 
 
+def refuse_faults(summary: dict[str, Any], flown: str) -> None:
+    """For published scores, where a car MuJoCo broke would read as the controller's
+    failure: raises ValueError, naming what was `flown`, if an eval's `summary` has one."""
+    faults = summary["simulator_faults"]
+    if faults:
+        raise ValueError(f"{flown}: MuJoCo broke the car in {faults} runs, so nothing is written")
+
+
 def mujoco_provenance(urdf: str | None = None) -> dict[str, str]:
     """What a MuJoCo result must record besides the Rapier one's hashes."""
     import mujoco

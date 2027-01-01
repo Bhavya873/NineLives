@@ -2,7 +2,6 @@
 config, preset or list is refused by name, and one failed run does not stop the rest.
 Skipped without the C++ build."""
 
-import contextlib
 import fcntl
 import hashlib
 import json
@@ -310,13 +309,15 @@ def test_a_run_killed_after_its_last_checkpoint_is_closed_without_more_training(
     trained = steps_of(runs / "a")
     manifest_file = runs / "lists" / "night" / "manifest.json"
     manifest_file.write_text(manifest_file.read_text().replace('"finished"', '"running"'))
-    # As if the kill also fell between the two renames of a save.
-    (runs / "a" / "latest").rename(runs / "a" / "latest.old")
+    # As if the kill also fell between the two renames of a save, of either checkpoint.
+    for name in ("latest", "best"):
+        (runs / "a" / name).rename(runs / "a" / f"{name}.old")
 
     assert run(list_file, runs) == 0
 
     assert states(runs) == {"a": "finished"}
     assert steps_of(runs / "a") == trained
+    assert (runs / "a" / "best").is_dir()
 
 
 def test_a_save_that_fails_halfway_leaves_the_checkpoint_as_it_was(tmp_path):
@@ -332,7 +333,7 @@ def test_a_save_that_fails_halfway_leaves_the_checkpoint_as_it_was(tmp_path):
     folder.mkdir()
     (folder / "model.zip").write_text("old")
 
-    with contextlib.suppress(OSError):
+    with pytest.raises(OSError, match="no space left"):
         save_checkpoint(folder, Model(), Normalizer())
 
     assert (folder / "model.zip").read_text() == "old"

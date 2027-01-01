@@ -85,6 +85,26 @@ def test_a_backup_restores_with_the_same_checksums(repo):
     store.close()
 
 
+def test_runs_that_mlflow_never_tracked_are_saved_and_restored(repo, tmp_path, caplog):
+    shutil.rmtree(repo.mlruns)
+    original = sums(repo.runs)
+    with caplog.at_level(logging.INFO):
+        made = save(repo)
+
+    assert f"there is no {repo.mlruns}" in caplog.text
+    assert set(backup.read_sums(made)) == {"runs/a/state.json", "backup.json"}
+    shutil.rmtree(repo.runs)
+
+    assert backup.main(["restore", str(made)]) == 0
+    assert backup.main(["restore", str(made), "--to", str(tmp_path / "elsewhere")]) == 0
+
+    # The backup also holds no settings file, which named the folder.
+    assert sums(repo.runs) == {"a/state.json": original["a/state.json"]}
+    assert sums(tmp_path / "elsewhere" / "runs") == sums(repo.runs)
+    assert not repo.mlruns.exists()
+    assert "only works at" not in caplog.text
+
+
 def test_a_second_backup_keeps_the_first(repo):
     first = save(repo)
     kept = sums(first)

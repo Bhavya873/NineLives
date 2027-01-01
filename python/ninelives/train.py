@@ -421,6 +421,7 @@ def train(argv: list[str] | None = None) -> RunState:
     config = load_config_for_run(args)
     run_dir = args.runs_dir / args.run_id
     recover_checkpoint(run_dir / "latest")
+    recover_checkpoint(run_dir / "best")
     if not args.resume and (run_dir / "latest").exists():
         raise SystemExit(f"{run_dir} already has a run; pass --resume or pick a new --run-id")
     moments = load_play_moments(config)

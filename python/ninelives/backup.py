@@ -6,9 +6,9 @@ back (docs/TRAINING.md).
 
 `runs/backup.toml` (in the git-ignored `runs/` of the main checkout) names the folder:
 `folder = "/Volumes/<drive>/ninelives"`. Each `save` makes a new `ninelives-<time>/` there
-with `runs/`, `mlruns/`, their checksums (`SHA256SUMS`, which `shasum -a 256 -c` reads)
-and where they came from (`backup.json`). No source file or older backup is ever deleted,
-and `restore` never overwrites a file.
+with `runs/`, `mlruns/` (if there is one), their checksums (`SHA256SUMS`, which
+`shasum -a 256 -c` reads) and where they came from (`backup.json`). No source file or older
+backup is ever deleted, and `restore` never overwrites a file.
 """
 
 import argparse
@@ -151,6 +151,9 @@ def source_files(runs_dir: Path) -> dict[str, tuple[Path, int, int]]:
     """Every file to copy by its name in the backup, with its size and time of change."""
     files = {}
     for name, root in source_folders(runs_dir).items():
+        # MLflow is optional, so `mlruns/` may never have been made.
+        if not root.exists():
+            continue
         for folder, folders, names in os.walk(root, onerror=raise_error):
             for entry in (*folders, *names):
                 if (Path(folder) / entry).is_symlink():
@@ -255,6 +258,9 @@ def save(runs_dir: Path) -> Path:
     files = source_files(runs_dir)
     if not files:
         raise ValueError(f"there is nothing to back up in {runs_dir}")
+    for root in source_folders(runs_dir).values():
+        if not root.exists():
+            log.info(f"there is no {root}, so the backup holds none")
     needed = sum(size for _, size, _ in files.values())
     free = shutil.disk_usage(folder).free
     if needed > free:
@@ -292,7 +298,7 @@ def restore(backup: Path, to: Path | None = None) -> dict[str, Path]:
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError(f"{backup / ORIGIN_FILE} is not a backup's origin: {error!r}") from error
     folders = original if to is None else source_folders(to.resolve() / "runs")
-    if folders["mlruns"] != original["mlruns"]:
+    if f"mlruns/{STORE_FILE}" in sums and folders["mlruns"] != original["mlruns"]:
         log.warning(
             f"warning: {STORE_FILE} holds full paths, so it only works at {original['mlruns']}"
         )
