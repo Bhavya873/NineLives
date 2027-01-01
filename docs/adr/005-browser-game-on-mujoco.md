@@ -66,7 +66,7 @@ Height, terrain probes, the forecast and the landing view still answer from Rapi
 
 **Flights:** the fingerprint's flights (`FLIGHTS` in `python/ninelives/physics_fingerprint.py`), one 20 s flat drive (2,400 steps), and from step 5 one drive over each course piece.
 
-**Method:** a Python script flies them on the training build and writes each step's command row, state row and events into `build/`. A Node test (`web/tests-node/native-vs-wasm.test.mjs`) flies the same starts and inputs in wasm, through the same three calls as the page (a test-only entry sets a flight's start, car, wind and throttles), and compares all three at every step.
+**Method:** a Python script flies them on the training build and writes each step's command row, state row and events into `build/`. A Node test (`web/tests-node/native/native-vs-wasm.test.mjs`) flies the same starts and inputs in wasm, through the same three calls as the page (a test-only entry sets a flight's start, car, wind and throttles), and compares all three at every step.
 
 | Compared at every step | Limit |
 |---|---|
@@ -95,7 +95,22 @@ Numbers are compared as 32-bit floats, and a value missing on one side must be m
 
 All these limits are proposals; none has been measured on today's car. 1 mm follows the height check in ADR-004: far above the 1e-12 m seen before and the rounding of a 32-bit row, far below anything a player sees. The equal events are the strict part, since a crash rule is an exact threshold. The test prints the largest difference of each field. A limit is loosened only with a written reason. If an event or an "equal" field differs and no bug explains it, the step stops and the owner decides; no limit is loosened and no flight or episode is dropped without that decision.
 
-**Where it runs:** on this Mac (`scripts/check.sh`, a new step) and in CI's `mujoco` job, which then also needs Emscripten and Node. The rows are never committed, because native results differ by platform. Browsers all run the same wasm, so the web build agrees with itself.
+**Where it runs:** `npm run test:native`, as a new step `native-vs-wasm` in `scripts/check.sh`. The test has a folder of its own because `npm run test:wasm` runs `tests-node/*.test.mjs`, in `web-checks`, which builds neither Python module. It never skips: with the rows or the car module missing, it fails and names the step that makes them. The rows are never committed, because native results differ by platform. Browsers all run the same wasm, so the web build agrees with itself.
+
+- **CI:** in `cpp-test` (the `mujoco` group), which already builds the two Python modules that write the rows. It adds the [car module](#githubs-checks), Node and the rules' wasm. `cpp-test` took 141 s with full caches; the added time is not measured. If it goes over 4.5 minutes, the test needs a job of its own and the owner's choice of where that fits: a push with images already uses all 20 places.
+- **This Mac:** `scripts/check.sh` runs it for a change that would run it on GitHub, after the parts have finished, because the `python` part rebuilds the module that writes the rows.
+
+## GitHub's checks
+
+[CONTRIBUTING.md](../../CONTRIBUTING.md) sets the limits: with full caches a job takes at most about 4.5 minutes, and at most 20 jobs run at once. The jobs named `rust`, `python`, `mujoco`, `web` and `docker` only gather results; the work is in the jobs under them. `python/tests/test_check_script.py` holds the job list, each job's steps and these rules, so it changes with every job or path below.
+
+**The car module is built once a run**, by a new job, `car-module`. From step 6, 11 jobs use it: `cpp-test`, `web-checks`, the 8 `web-e2e` shards and `web-size`.
+
+- It restores the module from a cache keyed by everything it is built from: `cpp/` (which pins MuJoCo), the Emscripten version, the build script and `scripts/check.sh`. On a miss it builds it. MuJoCo's own build is cached apart, by its version and the compiler, so a change to `cpp/` does not rebuild MuJoCo.
+- It hands the module to the run's other jobs as an artifact, and they `need` it. A cache alone is not enough: pull requests write none, so after a change to `cpp/` each of the 11 would build MuJoCo.
+- One of the waiting jobs takes its place, so no more jobs run at once.
+
+**The cost is time, none of it measured.** The jobs that need the module start later by what `car-module` takes, even with full caches. Step 2 measures that job cold and warm. Step 6 measures the whole run, which took 258 s with full caches before this move. If a push with full caches then takes over 5 minutes, the owner chooses what gives.
 
 ## Files that use Rapier
 
@@ -185,7 +200,7 @@ No web source imports Rapier. It arrives inside `web/src/wasm/nl_wasm.js` (gener
 | `web/src/wasm-bridge/layout-check.ts` | Also compares the row layouts of the two modules |
 | `web/src/game/hud-parts.ts`, `out-of-bounds.ts`, `web/src/ui/hud.ts`, `toasts.ts`, `web/src/viewer/stage-panel.ts`, `web/src/wasm-bridge/hud-values.ts`, `policy.ts`, `sim-events.ts` | No change: `Game` and `Crowd` keep these names and layouts |
 | `web/tests-node/load-wasm.mjs` | Loads both modules |
-| `web/tests-node/golden-trace.test.mjs` | Replaced by `native-vs-wasm.test.mjs` |
+| `web/tests-node/golden-trace.test.mjs` | Replaced by `native/native-vs-wasm.test.mjs` |
 | `web/tests-node/`: `controllers.test.mjs`, `course.test.mjs`, `crowd.test.mjs`, `game-api.test.mjs`, `play-moment.test.mjs`, `share-menu.test.mjs`, `stunt-game.test.mjs` | Drive the car module too; expected values come from MuJoCo |
 | `web/tests-node/policy.test.mjs` | Its drop tests drive the car module too. Its last test compares 30 AI episodes from `eval_episodes` bit for bit with a Rapier result (`results/eval_ai_A_realistic.json`): deleted in step 12, after the whole-episode check has run beside it since step 7. The result file stays as a record |
 | `web/tests-node/`: `crowd-grid.test.mjs`, `hud-zones.test.mjs`, `out-of-bounds.test.mjs`, `text-audit.test.mjs`, `thruster-visuals.test.mjs`, `toasts.test.mjs`, `vehicles.test.mjs` | No change of their own: they use constants, the policy text or a `Game` that never steps. The loader changes under them |
@@ -204,16 +219,16 @@ For the owner to approve. Nothing was installed for this plan.
 
 | Item | Version | Needed on | Now |
 |---|---|---|---|
-| Emscripten | 7.0.0 | Mac, CI `web` and `mujoco` jobs, game `Dockerfile` | On this Mac (`/opt/homebrew/bin/emcc`, "7.0.0-git"). Not in CI or Docker; check that a pinned 7.0.0 release and image exist |
-| MuJoCo source | 4.2.0, pinned by hash | Everywhere the web module is built | Only the prebuilt library (Python) and npm module are here. Neither can hold our C++ car in wasm |
+| Emscripten | 7.0.0 | Mac, CI `car-module` job, game `Dockerfile` | On this Mac (`/opt/homebrew/bin/emcc`, "7.0.0-git"). Not in CI or Docker; check that a pinned 7.0.0 release and image exist |
+| MuJoCo source | 4.2.0, pinned by hash | Everywhere Emscripten is | Only the prebuilt library (Python) and npm module are here. Neither can hold our C++ car in wasm |
 | What MuJoCo's build downloads | As MuJoCo 4.2.0 pins them: libccd, qhull, tinyxml2, tinyobjloader, miniz, lodepng (the earlier web build linked these) | The same places | Not here |
-| MuJoCo Linux library | 4.2.0 | Moments server image; CI `rust` job once Rust tests fly the car | Not in either |
-| CMake 3.25+, a C++20 compiler, MuJoCo | as `cpp/CMakeLists.txt` | Moments image, game image, CI `rust` and `web` jobs | On this Mac |
+| MuJoCo Linux library | 4.2.0 | Moments server image; CI `rust-checks` and `rust-control` jobs from step 4, from the Python venv as `cpp-test` has it | Not in them |
+| CMake 3.25+, a C++20 compiler | as `cpp/CMakeLists.txt` | Moments image, game image, CI `car-module`, `rust-checks` and `rust-control` jobs | On this Mac and GitHub's runners |
 | Debian base for the moments image | `bookworm`, replacing `alpine` | `deploy/moments.Dockerfile` | MuJoCo 4.2.0 on PyPI has glibc Linux, macOS and Windows builds, none for Alpine's musl |
 | `glam` as a direct dependency | 0.33.12, which Rapier already uses, with its `libm` feature (same bits native and in wasm) | `crates/nl-sim` | Already downloaded |
 | Playwright WebKit (optional) | matching Playwright 1.64.1 | Mac, to test Safari's engine | Not installed |
 
-No new npm package, Rust crate from crates.io (other than `glam`) or server-side wasm runtime.
+CI also gains `actions/download-artifact`, GitHub's own, for the car module. No new npm package, Rust crate from crates.io (other than `glam`) or server-side wasm runtime.
 
 ## Checks used by the steps
 
@@ -255,10 +270,10 @@ Each step needs the ones before it, except step 9, which needs only step 1. Size
 
 ### 2. The car in wasm, and the native test (large: a new build of MuJoCo)
 
-- **Do:** build MuJoCo 4.2.0 and `ninelives_core` with Emscripten; add a single-threaded web entry over `Simulator`; move the row writing out of `batch.cpp` so both use one copy; let CMake skip the recorder, protobuf, zstd and Python, and take MuJoCo from a folder. Add the [native against wasm test](#native-against-wasm-test).
-- **Files:** `cpp/CMakeLists.txt`, `cpp/web/`, a new row source, `cpp/src/batch.cpp`, the test's entry in `crates/nl-wasm`, `web/scripts/`, the test, `scripts/check.sh`, `.github/workflows/ci.yml`. `cpp/` and `assets/` changes now run the web jobs too.
+- **Do:** build MuJoCo 4.2.0 and `ninelives_core` with Emscripten; add a single-threaded web entry over `Simulator`; move the row writing out of `batch.cpp` so both use one copy; let CMake skip the recorder, protobuf, zstd and Python, and take MuJoCo from a folder. Add the [native against wasm test](#native-against-wasm-test) and the [`car-module` job](#githubs-checks), which `cpp-test` needs.
+- **Files:** `cpp/CMakeLists.txt`, `cpp/web/`, a new row source, `cpp/src/batch.cpp`, the test's entry in `crates/nl-wasm`, `web/scripts/`, `web/package.json`, the test, its rows script in `python/ninelives/`, `scripts/check.sh` (the `car-module-build` and `native-vs-wasm` steps; a change to `web/tests-node/native/` runs the `mujoco` jobs), `.github/workflows/ci.yml`, `.github/actions/setup-emscripten/`, `python/tests/test_check_script.py`, `CONTRIBUTING.md`.
 - **Training code:** yes (`batch.cpp`, CMake). **Fingerprint:** F.
-- **Done:** the test passes; the module's gzipped size and the time per step with the copy are measured and written down.
+- **Done:** the test passes; the module's gzipped size, the time per step with the copy, and the times of `car-module` (cold and warm) and `cpp-test` are measured and written down.
 
 ### 3. Ground queries (medium)
 
@@ -275,9 +290,9 @@ Each step needs the ones before it, except step 9, which needs only step 1. Size
   - snapshot and restore of the C++ state (`mj_getState` with `mjSTATE_INTEGRATION`, plus valves, tank, gusts, steering and roll correction);
   - the state row gains wheel spin, steering angle and wind, for the wheels and the wind display, which the Rust world no longer updates;
   - a new crate, `nl-mujoco`, links the C++ car natively so Rust tests can fly it. It holds all the `unsafe`, with its own lint table, since the workspace forbids it. **The owner approves this.**
-- **Files:** `crates/nl-sim/src/world.rs`, `world/external.rs`, `car.rs`, `crates/nl-mujoco/`, `cpp/include/ninelives/simulator.hpp`, `batch.hpp`, `cpp/src/`, `python/ninelives/mujoco_batch.py`.
+- **Files:** `crates/nl-sim/src/world.rs`, `world/external.rs`, `car.rs`, `crates/nl-mujoco/`, `cpp/include/ninelives/simulator.hpp`, `batch.hpp`, `cpp/src/`, `python/ninelives/mujoco_batch.py`, `.github/workflows/ci.yml` (`rust-checks` and `rust-control` set up Python for MuJoCo), `scripts/check.sh` (`cpp/` and `assets/` changes now run the `rust` jobs), `python/tests/test_check_script.py`.
 - **Training code:** yes. **Fingerprint:** F, E and R.
-- **Done:** each feature has a test on the MuJoCo car; bad rows are refused with a message.
+- **Done:** each feature has a test on the MuJoCo car; bad rows are refused with a message; both Rust jobs are timed against 4.5 minutes (`rust-control` took 192 s before).
 
 ### 5. Course pieces (large: physics to measure)
 
@@ -289,21 +304,21 @@ Each step needs the ones before it, except step 9, which needs only step 1. Size
 ### 6. The game behind a switch (medium)
 
 - **Do:** `?physics=mujoco` runs the three-call loop; the default stays Rapier. The C++ module is fetched only with the switch. Sharing moments is off with the switch until step 8. `report-wasm-size.mjs` reports the total. The production-build test in `mujoco-bench.test.mjs`, which requires exactly one wasm file and no "mujoco" text, changes to require the two game modules (the car's is `nl_car`) and to bar only the bench page and the `@mujoco` npm package.
-- **Files:** `crates/nl-wasm/src/lib.rs`, `course.rs`, `web/src/game/`, `web/src/wasm-bridge/`, `web/scripts/report-wasm-size.mjs`, `web/tests-node/mujoco-bench.test.mjs`, tests.
+- **Files:** `crates/nl-wasm/src/lib.rs`, `course.rs`, `web/src/game/`, `web/src/wasm-bridge/`, `web/scripts/report-wasm-size.mjs`, `web/tests-node/mujoco-bench.test.mjs`, tests. The web jobs now [need `car-module`](#githubs-checks): `.github/workflows/ci.yml`, `scripts/check.sh` (the local `web` part builds the module; `cpp/` and `assets/` changes run the web jobs; `web/src/wasm-bridge/`, which holds the three calls the native test imports, runs the `mujoco` jobs), `python/tests/test_check_script.py` (its count of jobs at once must allow several to wait for one), `CONTRIBUTING.md`.
 - **Training code:** no (what `nl-sim` needs is done in step 4). **Fingerprint:** F.
-- **Done:** the game's Node and browser tests pass with the switch; the phone test passes or its failures are recorded; the download is measured.
+- **Done:** the game's Node and browser tests pass with the switch; the phone test passes or its failures are recorded; the download and the time of a whole CI run are measured.
 
 ### 7. Viewer and crowd view (medium)
 
 - **Do:** stage workers step crowds on the C++ car; record the crowd sample again; add the [whole-episode check](#native-against-wasm-test). A crowd's Stage D course follows MuJoCo's piece weights and step 5's decisions. The car's 1 MiB arena makes 64 cars in a worker 64 MiB and all 320 cars 320 MiB of arena alone (arithmetic, not measured): measure the heap, and fly fewer cars on a phone if it does not fit.
-- **Files:** `crates/nl-wasm/src/crowd.rs`, `web/src/viewer/`, `web/scripts/make-crowd-sample.mjs`, `web/public/crowd/sample.json`, `web/tests-node/native-vs-wasm.test.mjs` and its script.
+- **Files:** `crates/nl-wasm/src/crowd.rs`, `web/src/viewer/`, `web/scripts/make-crowd-sample.mjs`, `web/public/crowd/sample.json`, `web/tests-node/native/native-vs-wasm.test.mjs` and its rows script.
 - **Training code:** no. **Fingerprint:** F.
-- **Done:** the whole-episode check passes; viewer frames and memory are measured on a computer and a phone.
+- **Done:** the whole-episode check passes; viewer frames and memory are measured on a computer and a phone, and `cpp-test` is timed again with the 60 episodes.
 
 ### 8. Moments server (medium)
 
-- **Do:** `nl-moments` judges through `nl-mujoco`, the build training uses, so "useful to train on" is judged in training's physics. Running wasm on the server was rejected: it needs a wasm runtime and a second copy of the TypeScript loop, to judge in physics training does not use. A moment's `physics_hash` also covers the engine's name and version, so Rapier moments count as old physics, which the store already handles. This is a moment-only hash in `play_moment.rs`, built on the shared one; `provenance::physics_hash` does not change, so eval and practice reports keep their values. It is deployed with step 10, not before: until then players send Rapier moments.
-- **Files:** `crates/nl-moments/`, `crates/nl-control/src/moment.rs`, `crates/nl-sim/src/play_moment.rs`, `crates/nl-py/src/play.rs`, `python/ninelives/eval_play.py`, `deploy/moments.Dockerfile`, `docs/DEPLOY-MOMENTS.md`, `docs/contracts/play-moments.md`.
+- **Do:** `nl-moments` judges through `nl-mujoco`, the build training uses, so "useful to train on" is judged in training's physics. Running wasm on the server was rejected: it needs a wasm runtime and a second copy of the TypeScript loop, to judge in physics training does not use. A moment's `physics_hash` also covers the engine's name and version, so Rapier moments count as old physics, which the store already handles. This is a moment-only hash in `play_moment.rs`, built on the shared one; `provenance::physics_hash` does not change, so eval and practice reports keep their values. `ninelives_sim` then links the C++ car, so the Rust module's cache key (`.github/actions/module-cache-keys`) gains `cpp/`, or `pytest` would restore a stale module. The moments image's cached `deps` stage gets CMake, the compiler and MuJoCo. It is deployed with step 10, not before: until then players send Rapier moments.
+- **Files:** `crates/nl-moments/`, `crates/nl-control/src/moment.rs`, `crates/nl-sim/src/play_moment.rs`, `crates/nl-py/src/play.rs`, `python/ninelives/eval_play.py`, `deploy/moments.Dockerfile`, `.github/actions/module-cache-keys/`, `scripts/check.sh` (`cpp/CMakeLists.txt` now shapes an image, so it runs `docker`), `python/tests/test_check_script.py`, `docs/DEPLOY-MOMENTS.md`, `docs/contracts/play-moments.md`.
 - **Training code:** yes (play moments in eval). **Fingerprint:** F and R.
 - **Done:** the server's tests and the Docker smoke test pass; a Rapier moment is refused with a message.
 
@@ -316,11 +331,11 @@ Each step needs the ones before it, except step 9, which needs only step 1. Size
 
 ### 10. MuJoCo as the default (medium: build and deploy)
 
-- **Do:** default to MuJoCo, with `?physics=rapier` to go back. The game image gets Emscripten, `cpp/` and `assets/`. Deploy the game and moments server together. The limit of 2.5 MB gzipped applies to all the wasm and the car module's loader that one page load downloads. Until step 12 the Rust module still holds Rapier: if the total is over, the owner chooses between waiting for a Rapier-free web build and accepting it until step 12.
+- **Do:** default to MuJoCo, with `?physics=rapier` to go back. The game image gets Emscripten, `cpp/` and `assets/`, with Emscripten and the MuJoCo build in its cached `deps` stage. Deploy the game and moments server together. The limit of 2.5 MB gzipped applies to all the wasm and the car module's loader that one page load downloads. Until step 12 the Rust module still holds Rapier: if the total is over, the owner chooses between waiting for a Rapier-free web build and accepting it until step 12.
 - **The AI:** the shipped policy was trained on Rapier. On MuJoCo the shipped Hybrid lands 75.1% on Stage A to PD's 75.9%, and 37.6% on Stage F to PD's 25.0% (ADR-004). This step does not wait for a new one; the pages say which physics trained it.
-- **Files:** `web/src/game/`, `web/src/viewer/`, `Dockerfile`, `deploy/`, `.github/workflows/ci.yml`, `SPEC.md`, `docs/TECHNICAL.md`, `README.md`.
+- **Files:** `web/src/game/`, `web/src/viewer/`, `Dockerfile`, `deploy/`, `.github/workflows/ci.yml`, `scripts/check.sh` (what shapes the car module's build runs `docker`), `python/tests/test_check_script.py`, `SPEC.md`, `docs/TECHNICAL.md`, `README.md`.
 - **Training code:** no. **Fingerprint:** F. **Undo:** switch the default back.
-- **Done:** all web tests pass on the default; the phone test passes or its failures are recorded.
+- **Done:** all web tests pass on the default; the phone test passes or its failures are recorded; the game image is timed cold and warm.
 
 ### 11. Phone test again (small; after the card "Ship the chosen AI into the game")
 
@@ -339,7 +354,7 @@ Only steps 11 and 12 wait for other cards.
 
 Needs a computer and a phone on the same network. Others on that network can reach the servers while they run.
 
-1. In `web/`: `npm ci`, then `npm run wasm:release`.
+1. In `web/`: `npm ci`, then `npm run wasm:release`. From step 6 also run `scripts/check.sh --step car-module-build`.
 2. Bench: `npx vite --host`. On the phone open `http://<the Network address Vite prints>:5173/bench/`.
 3. Write down the phone model, system, browser and version, then load time, frames a second, frame work (p95), steps a second and memory **as each appears**: the 64-car run may run out of memory and close the tab. Stop the server with Ctrl-C.
 4. The real game has rules, tracks and drawing the bench lacks: `npx vite build && npx vite preview --host`, then open `http://<address>:4173/?play&perf` (the playground). Drive for 60 s. Record frames a second, steps a second, ms per tick and ms per frame, and the lowest frames seen.
@@ -363,6 +378,7 @@ Air and tyres change the physics on purpose, so they change the fingerprint. The
 ## Risks
 
 - **Download size** is the largest unknown. Step 2 measures the car module first.
+- **CI may get slower than its limits** with the C++ car's builds. Steps 2, 4, 6, 7 and 10 measure it.
 - **A course piece may not pass** hard hits, and the playground then changes (step 5).
 - **The tolerance may be too tight** over contacts, where a tiny difference can grow. Step 2 shows it early.
 - **The first game on MuJoCo flies a Rapier-trained AI** until the trained-on-MuJoCo policy ships.
