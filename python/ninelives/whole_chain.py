@@ -103,7 +103,9 @@ class Chain:
         return self.out / "summary.json"
 
     def name(self, controller: str) -> str:
-        return run_name(controller, STAGE, self.mode, False, self.inputs.car, False)
+        return run_name(
+            controller, STAGE, self.mode, False, self.inputs.car, False, air=self.inputs.air
+        )
 
     def report(self, controller: str) -> Path:
         return self.out / "results" / f"eval_{self.name(controller)}.json"
@@ -160,6 +162,7 @@ def fly(
         simulator="mujoco",
         record=record,
         car=chain.inputs.car,
+        air=chain.inputs.air,
     )
 
 
@@ -204,7 +207,7 @@ def write_runs_page(chain: Chain) -> None:
         FIRST_SEED,
         PAGE_SEEDS,
         PAGE_SHARED_FAILURES,
-        cars=build_run_triage.Cars(car=chain.inputs.car),
+        cars=build_run_triage.Cars(car=chain.inputs.car, air=chain.inputs.air),
     )
 
 
@@ -259,6 +262,7 @@ def summarize(chain: Chain, seconds: dict[str, float]) -> dict[str, Any]:
         "notice": NOTICE,
         "config": str(chain.config_path),
         "car": chain.inputs.car,
+        "air": chain.inputs.air,
         "stage": STAGE,
         "mode": chain.mode,
         "first_seed": FIRST_SEED,
@@ -310,7 +314,7 @@ def require_new_folder(out: Path) -> None:
 
 def require_car_files(config_path: Path, inputs: SimInputs) -> None:
     """Scoring, replay and the Runs page read the car's files, so training must too."""
-    files = SimInputs.read(inputs.car)
+    files = SimInputs.read(inputs.car, inputs.air)
     differing = [
         name
         for name in ("vehicle_toml", "modes_toml", "controllers_toml", "scenarios_toml", "urdf")

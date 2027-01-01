@@ -141,6 +141,7 @@ def fly_again(metadata: dict[str, str], policy: Path) -> Run:
             randomize=metadata["randomized"] == "true",
             randomize_mode=metadata["randomize_mode"] == "true",
             car=metadata["car"],
+            air=metadata["air"],
             boost=metadata["boost"] == "true",
             outside_forces=OutsideForces(**json.loads(metadata["outside_forces"])),
             widened=metadata["widened"] == "true",

@@ -176,6 +176,19 @@ void add_free_joint(mjSpec& spec) {
     root->align = mjALIGNFREE_FALSE;
 }
 
+// The tank's gas as a point fixed to the chassis, weightless until `CarModel::set_gas`.
+void add_gas(mjSpec& spec, const Vec3& centre_m) {
+    mjsBody* gas = mjs_addBody(body(spec, "chassis"), nullptr);
+    set_name(gas->element, "gas");
+    const Vec3 centre = to_mujoco(centre_m);
+    std::copy(centre.begin(), centre.end(), gas->pos);
+    // Left unset, the compiler would offset the mass by `pos` a second time.
+    std::fill_n(gas->ipos, 3, 0.0);
+    gas->mass = 0.0;
+    std::fill_n(gas->inertia, 3, 0.0);
+    gas->explicitinertial = 1;
+}
+
 void set_tyre(mjSpec& spec, std::size_t wheel, float friction_slip,
               const ContactResponse& response) {
     const std::string link_name = wheel_part("wheel", wheel);
@@ -344,6 +357,7 @@ int find_roof(const mjModel& model, int chassis_body) {
 CarIds find_ids(const mjModel& model) {
     CarIds ids{};
     ids.chassis_body = id_of(model, mjOBJ_BODY, "chassis");
+    ids.gas_body = mj_name2id(&model, mjOBJ_BODY, "gas");
     ids.ground_geom = id_of(model, mjOBJ_GEOM, "ground");
     ids.roof_geom = find_roof(model, ids.chassis_body);
     ids.root_qpos = joint_qpos(model, "root");
@@ -376,6 +390,23 @@ std::array<double, 9> point_inertia(double mass_kg, const Vec3& at) {
         }
     }
     return inertia;
+}
+
+// `share` of the way from `empty` to `full`, into `out`.
+void blend(const std::vector<mjtNum>& empty, const std::vector<mjtNum>& full, double share,
+           mjtNum* out) {
+    for (std::size_t i = 0; i < empty.size(); ++i) {
+        out[i] = std::lerp(empty[i], full[i], share);
+    }
+}
+
+// The same between the reciprocals; a zero, as a fixed body's, stays zero.
+void blend_reciprocals(const std::vector<mjtNum>& empty, const std::vector<mjtNum>& full,
+                       double share, mjtNum* out) {
+    for (std::size_t i = 0; i < empty.size(); ++i) {
+        const bool zero = empty[i] == 0.0 || full[i] == 0.0;
+        out[i] = zero ? empty[i] : 1.0 / std::lerp(1.0 / empty[i], 1.0 / full[i], share);
+    }
 }
 
 // The car's bodies, without `skipped` (-1 for none).
@@ -492,8 +523,25 @@ Inertial chassis_inertial(const DrawnCar& car, const MassProperties& rest) {
 
 }  // namespace
 
+MassProperties with_point_mass(const MassProperties& body, double mass_kg, const Vec3& at_m) {
+    MassProperties whole = body;
+    whole.mass_kg += mass_kg;
+    const double share = mass_kg / whole.mass_kg;
+    Vec3 arm{};
+    for (std::size_t k = 0; k < 3; ++k) {
+        arm[k] = at_m[k] - body.centre_m[k];
+        whole.centre_m[k] += share * arm[k];
+    }
+    // Two bodies about their shared centre: their reduced mass times the arm between them.
+    const std::array<double, 9> spread = point_inertia(share * body.mass_kg, arm);
+    for (std::size_t i = 0; i < 9; ++i) {
+        whole.inertia_kg_m2[i] += spread[i];
+    }
+    return whole;
+}
+
 CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double timestep_s,
-                   const Scene& scene)
+                   const Scene& scene, const std::optional<Vec3>& gas_centre_m)
     : contact_(scene.contact) {
     SpecPtr spec = parse_urdf(urdf);
     set_options(*spec, timestep_s);
@@ -506,6 +554,9 @@ CarModel::CarModel(const std::string& urdf, const VehicleConfig& vehicle, double
     add_ground(*spec, contact_);
     add_solids(*spec, scene.solids, "solid", contact_);
     add_free_joint(*spec);
+    if (gas_centre_m) {
+        add_gas(*spec, *gas_centre_m);
+    }
     add_imu(*spec);
     for (std::size_t i = 0; i < kNozzleCount; ++i) {
         add_thruster(*spec, i);
@@ -603,7 +654,45 @@ void CarModel::apply(const DrawnCar& car, mjData& scratch) {
 }
 
 MassProperties CarModel::mass_properties(mjData& scratch) const {
-    return car_mass_properties(*model_, scratch, ids_.chassis_body, -1);
+    return car_mass_properties(*model_, scratch, ids_.chassis_body, ids_.gas_body);
+}
+
+void CarModel::weigh_gas(double full_kg, mjData& scratch) {
+    full_gas_kg_ = full_kg;
+    read_constants(0.0, scratch, empty_tank_);
+    read_constants(full_kg, scratch, full_tank_);
+}
+
+void CarModel::read_constants(double gas_kg, mjData& scratch, GasConstants& constants) {
+    mjModel& model = *model_;
+    model.body_mass[ids_.gas_body] = gas_kg;
+    mj_setConst(&model, &scratch);
+    constants.body_subtreemass.assign(model.body_subtreemass,
+                                      model.body_subtreemass + model.nbody);
+    constants.body_invweight0.assign(model.body_invweight0,
+                                     model.body_invweight0 + 2 * model.nbody);
+    constants.dof_invweight0.assign(model.dof_invweight0, model.dof_invweight0 + model.nv);
+    constants.dof_M0.assign(model.dof_M0, model.dof_M0 + model.nv);
+    constants.meaninertia = model.stat.meaninertia;
+    constants.meanmass = model.stat.meanmass;
+}
+
+// Masses and inertias grow in a straight line with the gas. The inverse weights are close
+// to one over a mass, so their reciprocals do: tests/test_pressure_air.cpp holds them to
+// 0.2 % of `mj_setConst`.
+void CarModel::set_gas(double gas_kg) {
+    mjModel& model = *model_;
+    const double share = gas_kg / full_gas_kg_;
+    model.body_mass[ids_.gas_body] = gas_kg;
+    blend(empty_tank_.body_subtreemass, full_tank_.body_subtreemass, share,
+          model.body_subtreemass);
+    blend(empty_tank_.dof_M0, full_tank_.dof_M0, share, model.dof_M0);
+    blend_reciprocals(empty_tank_.body_invweight0, full_tank_.body_invweight0, share,
+                      model.body_invweight0);
+    blend_reciprocals(empty_tank_.dof_invweight0, full_tank_.dof_invweight0, share,
+                      model.dof_invweight0);
+    model.stat.meaninertia = std::lerp(empty_tank_.meaninertia, full_tank_.meaninertia, share);
+    model.stat.meanmass = std::lerp(empty_tank_.meanmass, full_tank_.meanmass, share);
 }
 
 }  // namespace ninelives

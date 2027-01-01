@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ninelives import fingerprint
-from ninelives.sim_config import DEFAULT_CAR, OutsideForces
+from ninelives.sim_config import DEFAULT_AIR, DEFAULT_CAR, OutsideForces
 from ninelives_sim import text_hash
 
 log = logging.getLogger(__name__)
@@ -28,6 +28,7 @@ EARLIER_DEFAULTS = {
     "randomized": "false",
     "randomize_mode": "true",
     "car": DEFAULT_CAR,
+    "air": DEFAULT_AIR,
     "boost": "false",
     "outside_forces": json.dumps(asdict(OutsideForces())),
     fingerprint.KEY: fingerprint.NO_FINGERPRINT,
@@ -68,9 +69,9 @@ def read_baseline(path: Path, header: dict[str, Any], seeds: range) -> dict[int,
         rows = {
             row["seed"]: {key: row[key] for key in OUTCOME_FIELDS} for row in report["episodes"]
         }
-        # A report that names no simulator is a Rapier one, and one that names no car
-        # flew the default.
-        unnamed = {"simulator": "rapier", "car": DEFAULT_CAR, "boost": False}
+        # A report that names no simulator is a Rapier one, and one that names no car or
+        # air flew the default.
+        unnamed = {"simulator": "rapier", "car": DEFAULT_CAR, "air": DEFAULT_AIR, "boost": False}
         differing = [
             key
             for key in (
@@ -81,6 +82,7 @@ def read_baseline(path: Path, header: dict[str, Any], seeds: range) -> dict[int,
                 "widened",
                 "randomized",
                 "car",
+                "air",
                 "boost",
                 "outside_forces",
             )
@@ -174,6 +176,7 @@ class RunRecording:
             "randomized": json.dumps(header["randomized"]),
             "randomize_mode": json.dumps(self.randomize_mode),
             "car": header.get("car", DEFAULT_CAR),
+            "air": header.get("air", DEFAULT_AIR),
             "boost": json.dumps(header.get("boost", False)),
             "outside_forces": json.dumps(asdict(self.outside_forces)),
             "schema_version": SCHEMA_VERSION,

@@ -2,6 +2,7 @@
 // config files. Every test program takes the repo root as its argument.
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -11,6 +12,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "ninelives/simulator.hpp"
 
@@ -99,6 +101,16 @@ inline void step_for(ninelives::Simulator& sim, int steps,
     }
 }
 
+// One line of a CSV file with no quoted fields.
+inline std::vector<std::string> fields(const std::string& line) {
+    std::istringstream stream(line);
+    std::vector<std::string> result;
+    for (std::string field; std::getline(stream, field, ',');) {
+        result.push_back(field);
+    }
+    return result;
+}
+
 // `text` with the first `from` replaced; fails if it is not there.
 inline std::string replaced(std::string text, const std::string& from, const std::string& to) {
     const std::size_t at = text.find(from);
@@ -122,6 +134,67 @@ inline ninelives::Controls lift(float throttle) {
         controls.throttles[i] = throttle;
     }
     return controls;
+}
+
+// `--car reported` with the pressure air model.
+inline ninelives::SimulatorSetup reported_pressure_setup(const std::string& repo) {
+    return {.urdf = read(repo + "/assets/car/car_reported.urdf"),
+            .vehicle_toml = read(repo + "/configs/vehicle_reported.toml"),
+            .modes_toml = read(repo + "/configs/modes_reported.toml") + "\n" +
+                          read(repo + "/configs/pressure_air.toml"),
+            .scenarios_toml = read(repo + "/configs/scenarios.toml")};
+}
+
+struct Weighed {
+    double mass_kg = 0.0;
+    // Repo axes, from the chassis origin.
+    ninelives::Vec3 centre_m{};
+    // MuJoCo chassis axes, about the centre of mass, row major.
+    std::array<double, 9> inertia{};
+};
+
+// Sums every body of the model with its joints at zero, without the simulator's own sum.
+inline Weighed weigh(const ninelives::Simulator& sim) {
+    const mjModel& model = sim.model().mujoco();
+    const int chassis = sim.model().ids().chassis_body;
+    const ninelives::DataPtr data(mj_makeData(&model));
+    mj_kinematics(&model, data.get());
+    std::vector<ninelives::Vec3> at(static_cast<std::size_t>(model.nbody));
+    Weighed total;
+    ninelives::Vec3 moment{};
+    for (int body = 1; body < model.nbody; ++body) {
+        for (int k = 0; k < 3; ++k) {
+            at[static_cast<std::size_t>(body)][static_cast<std::size_t>(k)] =
+                data->xipos[3 * body + k] - data->xpos[3 * chassis + k];
+        }
+        total.mass_kg += model.body_mass[body];
+        for (std::size_t k = 0; k < 3; ++k) {
+            moment[k] += model.body_mass[body] * at[static_cast<std::size_t>(body)][k];
+        }
+    }
+    const ninelives::Vec3 centre = {moment[0] / total.mass_kg, moment[1] / total.mass_kg,
+                         moment[2] / total.mass_kg};
+    for (int body = 1; body < model.nbody; ++body) {
+        ninelives::Vec3 r{};
+        for (std::size_t k = 0; k < 3; ++k) {
+            r[k] = at[static_cast<std::size_t>(body)][k] - centre[k];
+        }
+        const double square = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
+        const mjtNum* axes = data->ximat + 9 * body;
+        for (std::size_t row = 0; row < 3; ++row) {
+            for (std::size_t column = 0; column < 3; ++column) {
+                double value = model.body_mass[body] *
+                               ((row == column ? square : 0.0) - r[row] * r[column]);
+                for (std::size_t k = 0; k < 3; ++k) {
+                    value += axes[3 * row + k] * model.body_inertia[3 * body + static_cast<int>(k)] *
+                             axes[3 * column + k];
+                }
+                total.inertia[3 * row + column] += value;
+            }
+        }
+    }
+    total.centre_m = ninelives::to_repo(centre);
+    return total;
 }
 
 }  // namespace check

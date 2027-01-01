@@ -8,16 +8,8 @@
 
 namespace {
 
+using check::fields;
 using ninelives::kNozzleCount;
-
-std::vector<std::string> fields(const std::string& line) {
-    std::istringstream stream(line);
-    std::vector<std::string> result;
-    for (std::string field; std::getline(stream, field, ',');) {
-        result.push_back(field);
-    }
-    return result;
-}
 
 // Both sims work in f32; their exp() may differ in the last bit.
 constexpr double kOpeningTolerance = 1e-6;

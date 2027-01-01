@@ -35,7 +35,9 @@ from ninelives.env import performance_cores
 from ninelives.fingerprint import PhysicsFingerprint
 from ninelives.mujoco_batch import MujocoCars
 from ninelives.sim_config import (
+    AIR_MODELS,
     CARS,
+    DEFAULT_AIR,
     DEFAULT_CAR,
     OutsideForces,
     SimInputs,
@@ -189,6 +191,8 @@ def flight_plan(config: dict[str, Any]) -> tuple[list[Flight], dict[str, str]]:
     """The flights these settings allow, each in its mode, and the parts left out."""
     vehicle = tomllib.loads(config["vehicle_toml"])
     modes = tomllib.loads(config["modes_toml"])
+    # The air model's table is not a mode.
+    modes.pop("pressure_air", None)
     storm = tomllib.loads(config["scenarios_toml"])["wind"]["storm"]
     forces = {n["name"]: n["max_force_n"] for n in vehicle["thrusters"]["nozzles"]}
     limited = [name for name, mode in modes.items() if not mode["unlimited_air"]]
@@ -367,14 +371,15 @@ def cached_physics_fingerprint(config_json: str, urdf: str) -> PhysicsFingerprin
     return physics_fingerprint(config_json, urdf, performance_cores())
 
 
-def car_fingerprint(car: str) -> PhysicsFingerprint:
-    """The fingerprint of `car`'s files as they are now."""
-    inputs = SimInputs.read(car)
+def car_fingerprint(car: str, air: str = DEFAULT_AIR) -> PhysicsFingerprint:
+    """The fingerprint of `car`'s files as they are now, with the `air` model."""
+    inputs = SimInputs.read(car, air)
     return physics_fingerprint(load_sim_config(inputs=inputs), inputs.urdf, performance_cores())
 
 
-def read_saved(path: Path, car: str) -> PhysicsFingerprint:
-    """The fingerprint in a saved file or report of `car`; ValueError if it has none."""
+def read_saved(path: Path, car: str, air: str = DEFAULT_AIR) -> PhysicsFingerprint:
+    """The fingerprint in a saved file or report of `car` and `air`; ValueError if it has
+    none."""
     try:
         data = json.loads(path.read_text())
         if not isinstance(data, dict):
@@ -384,10 +389,13 @@ def read_saved(path: Path, car: str) -> PhysicsFingerprint:
         raise ValueError(f"cannot read {path}: {error}") from error
     if saved is None:
         raise ValueError(f"{path} has {fingerprint.NO_FINGERPRINT}")
-    # A report names its car only when it is not the default.
+    # A report names its car and air only when they are not the defaults.
     saved_car = data.get("car", DEFAULT_CAR)
     if saved_car != car:
         raise ValueError(f"{path} is of the car {saved_car!r}, not {car!r}: pass --car")
+    saved_air = data.get("air", DEFAULT_AIR)
+    if saved_air != air:
+        raise ValueError(f"{path} is of the air model {saved_air!r}, not {air!r}: pass --air")
     return saved
 
 
@@ -395,6 +403,7 @@ def main(argv: list[str] | None = None) -> None:
     """The command line (see the module docstring)."""
     parser = argparse.ArgumentParser(description="Show whether the physics moved.")
     parser.add_argument("--car", choices=tuple(CARS), default=DEFAULT_CAR, help="which car")
+    parser.add_argument("--air", choices=AIR_MODELS, default=DEFAULT_AIR, help="the air model")
     parser.add_argument("--save", type=Path, help="write the fingerprint to this file")
     parser.add_argument(
         "--compare", type=Path, help="compare with a saved fingerprint or an eval report"
@@ -404,14 +413,15 @@ def main(argv: list[str] | None = None) -> None:
     try:
         # Read before flying, so that a bad file fails at once, and before --save, which
         # may name the same one.
-        saved = None if args.compare is None else read_saved(args.compare, args.car)
+        saved = None if args.compare is None else read_saved(args.compare, args.car, args.air)
         start_s = time.perf_counter()
-        current = car_fingerprint(args.car)
+        current = car_fingerprint(args.car, args.air)
         seconds = time.perf_counter() - start_s
         if args.save is not None:
             stored = {
                 fingerprint.KEY: current.to_dict(),
                 "car": args.car,
+                "air": args.air,
                 "seconds": round(seconds, 3),
             }
             args.save.write_text(json.dumps(stored, indent=2) + "\n")

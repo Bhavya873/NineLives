@@ -7,12 +7,14 @@ use crate::contacts::{BodyPose, MotionBeforeStep, ScrapeRule, sampled_body_conta
 use crate::conventions::WHEEL_COUNT;
 use crate::course::PieceSpec;
 use crate::episode::course_for_stage;
+use crate::input::InputFrame;
 use crate::modes::ModesConfig;
+use crate::world::DEFAULT_GROUND_FRICTION;
 use crate::world::external::{
     COMMAND_FIELDS, COMMAND_LEN, ContactPoint, MAX_BODY_CONTACTS, PhysicsCommand, PhysicsSample,
     Push, ROW_FIELDS, ROW_LEN, SampleError,
 };
-use rapier3d::prelude::{Pose3, Vector};
+use rapier3d::prelude::{Pose3, Rotation, Vector};
 
 const SEEDS: u64 = 300;
 
@@ -361,6 +363,136 @@ fn a_kick_plate_crossed_on_one_step_pushes_once_on_the_next() {
     assert!(
         pushes[2].impulse_n_s[1] > 0.0,
         "the plate throws the car up"
+    );
+}
+
+/// `--car reported` with the pressure air model, and shoves on.
+fn reported_pressure_config() -> TrainingConfig {
+    const MODES: &str = concat!(
+        include_str!("../../../configs/modes_reported.toml"),
+        "\n",
+        include_str!("../../../configs/pressure_air.toml")
+    );
+    let mut config = config();
+    config.vehicle =
+        VehicleConfig::from_toml_str(include_str!("../../../configs/vehicle_reported.toml"))
+            .expect("vehicle");
+    config.mode = ModesConfig::from_toml_str(MODES).expect("modes").realistic;
+    let forces = config.scenarios.outside_forces.as_mut().expect("section");
+    forces.strength = 1.0;
+    forces.wind = false;
+    forces.shoves = true;
+    config
+}
+
+/// A level reported car in the air with `air_kg` in its tank, spinning at `spin_rad_s`
+/// about the world's axes, its frame at `position_m` and its velocity zero.
+fn spinning(position_m: [f32; 3], spin_rad_s: [f32; 3], air_kg: f32) -> PhysicsSample {
+    PhysicsSample {
+        position_m,
+        rotation_xyzw: [0.0, 0.0, 0.0, 1.0],
+        angular_velocity_rad_s: spin_rad_s,
+        angular_velocity_before_step_rad_s: spin_rad_s,
+        air_kg,
+        ..PhysicsSample::default()
+    }
+}
+
+fn reported_world(air_kg: f32) -> World {
+    let config = reported_pressure_config();
+    let mut world =
+        World::new_on_flat_ground(&config.vehicle, config.mode, DEFAULT_GROUND_FRICTION, 0);
+    world.set_air_kg(air_kg);
+    world
+}
+
+// A point 1 m ahead of the dry car's centre of mass, pitching nose down at 5.9 rad/s, meets
+// a surface below at 5.9 m/s about that centre. A full tank moves the centre 38 mm back, so
+// the point is 1.038 m ahead of it and arrives at 6.13 m/s: past the 6 m/s crash speed.
+#[test]
+fn a_spinning_contact_is_judged_about_the_centre_of_mass_with_its_gas() {
+    for (air_kg, crashes) in [(250.0, true), (0.0, false)] {
+        let mut world = reported_world(air_kg);
+        let start = world.chassis_pose().position_m;
+        let mut sample = spinning(start, [0.0, 0.0, -5.9], air_kg);
+        sample.contact_count = 1;
+        sample.contacts[0] = ContactPoint {
+            position_m: [start[0] + 1.0, start[1], start[2]],
+            normal: [0.0, -1.0, 0.0],
+            ..ContactPoint::default()
+        };
+
+        world.begin_external_step(InputFrame::default());
+        world.finish_external_step(&sample);
+
+        assert_eq!(world.is_crashed(), crashes, "{air_kg} kg");
+    }
+}
+
+// The seat is at (-0.2, 0.15, -0.35) from the dry centre of mass. Yawing at 5 rad/s it
+// feels 25 × (x, z) of its arm on top of gravity: 1.434 g with an empty tank, and 1.402 g
+// with a full one, whose centre of mass is 38 mm nearer the seat.
+#[test]
+fn the_seats_g_load_is_measured_from_the_centre_of_mass_with_its_gas() {
+    for (air_kg, seat_g) in [(250.0, 1.4018), (0.0, 1.4336)] {
+        let mut world = reported_world(air_kg);
+        let sample = spinning([0.0, 20.0, 0.0], [0.0, 5.0, 0.0], air_kg);
+
+        for _ in 0..360 {
+            world.begin_external_step(InputFrame::default());
+            world.finish_external_step(&sample);
+        }
+
+        let found_g = world.g_load();
+        assert!((found_g - seat_g).abs() < 1e-3, "{air_kg} kg: {found_g}");
+    }
+}
+
+/// The first shove of `seed`'s episode with a full tank of `tank_kg`, turned into the
+/// car's frame. A Stage A car starts tipped, so a flip shove lands on its first step.
+fn first_shove(seed: u64, tank_kg: f32) -> (Vector, Vector) {
+    let mut config = reported_pressure_config();
+    config.mode.tank_capacity_kg = tank_kg;
+    let variation = EpisodeVariation::none(&config.vehicle, config.mode);
+    let mut episode = Episode::start(&variation, &config.scenarios, Stage::A, seed).expect("start");
+    episode.add_outside_forces(&config.scenarios);
+    let sample = spinning([0.0, 50.0, 0.0], [0.0; 3], tank_kg);
+    loop {
+        let [x, y, z, w] = episode.world().chassis_pose().rotation_xyzw;
+        let to_body = Rotation::from_xyzw(x, y, z, w).inverse();
+        let command = episode
+            .begin_external_step([0.0; NOZZLE_COUNT])
+            .expect("the shove comes before the episode ends");
+        if command.push != Push::default() {
+            let turned = |v| to_body * Vector::from_array(v);
+            return (
+                turned(command.push.impulse_n_s),
+                turned(command.push.angular_n_m_s),
+            );
+        }
+        episode.finish_external_step(&sample);
+    }
+}
+
+// A full tank's centre of mass is 0.3 × 250 / 1950 m behind a nearly empty one's, so the
+// same push at the same point turns the car by that much more arm.
+#[test]
+fn an_episodes_shove_turns_the_car_about_the_centre_of_mass_with_its_gas() {
+    // A tank must hold something; a gram moves the centre by nothing that shows.
+    const NEARLY_NONE_KG: f32 = 0.001;
+    let shift_m = 0.3 * 250.0 / 1950.0;
+
+    // A shove shrunk to the angular limit is shrunk by another share on each tank.
+    let (full, empty) = (0..50)
+        .map(|seed| (first_shove(seed, 250.0), first_shove(seed, NEARLY_NONE_KG)))
+        .find(|(full, empty)| (full.0 - empty.0).length() < 0.1)
+        .expect("a shove under the angular limit");
+
+    let added = Vector::new(shift_m, 0.0, 0.0).cross(empty.0);
+    assert!(added.length() > 1.0, "{added}");
+    assert!(
+        (full.1 - empty.1 - added).length() < 0.05,
+        "{full:?} {empty:?}"
     );
 }
 

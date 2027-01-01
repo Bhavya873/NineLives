@@ -29,7 +29,7 @@ from ninelives.mujoco_batch import car_urdf
 from ninelives.recording import OUTCOME_FIELDS, RecordRequest
 from ninelives.replay_recording import Run, read_run
 from ninelives.run_files import DEFAULT_POLICY_PATH
-from ninelives.sim_config import CARS, DEFAULT_CAR
+from ninelives.sim_config import CARS, DEFAULT_AIR, DEFAULT_CAR
 from ninelives.train_config import STAGE_NAMES
 from ninelives_sim import text_hash
 
@@ -61,6 +61,7 @@ class Cars:
     randomize: bool = False
     randomize_mode: bool = True
     car: str = DEFAULT_CAR
+    air: str = DEFAULT_AIR
 
 
 DEFAULT_CARS = Cars()
@@ -224,6 +225,7 @@ def fly(
         simulator="mujoco",
         record=record,
         car=cars.car,
+        air=cars.air,
     )
 
 

@@ -97,8 +97,21 @@ enum Trigger {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Shove {
     trigger: Trigger,
-    /// In the body frame: the impulse, and its moment about the car's centre of mass.
-    push: Push,
+    /// Where it lands, body frame, from the frame's origin.
+    point_m: Vector,
+    impulse_n_s: Vector,
+    angular_limit_n_m_s: f32,
+}
+
+impl Shove {
+    /// The shove on a car whose centre of mass is at `centre_of_mass_m` (body frame).
+    fn push(&self, centre_of_mass_m: Vector) -> Push {
+        push_at(
+            self.point_m - centre_of_mass_m,
+            self.impulse_n_s,
+            self.angular_limit_n_m_s,
+        )
+    }
 }
 
 /// What a shove's trigger is judged on, as a physics step begins.
@@ -112,6 +125,8 @@ pub(crate) struct Moment {
     pub(crate) tilt_rad: f32,
     /// A contact that began now would count as a landing.
     pub(crate) landing_counts: bool,
+    /// Where the centre of mass is now, body frame.
+    pub(crate) centre_of_mass_m: Vector,
 }
 
 /// The shoves of one episode that have not landed yet.
@@ -169,7 +184,8 @@ impl Shoves {
                 }
             };
             if lands {
-                due.get_or_insert_default().add(shove.push);
+                due.get_or_insert_default()
+                    .add(shove.push(moment.centre_of_mass_m));
             }
             !lands
         });
@@ -192,12 +208,11 @@ fn draw_shove(
     }
     let size = rng.random_range(0.0..=1.0);
     let chaos = &vehicle.chaos;
-    let impulse_n_s = direction * (size * strength * chaos.max_linear_impulse_n_s);
-    let arm_m = point_m - Vector::from_array(vehicle.chassis.center_of_mass_offset_m);
-    let limit_n_m_s = strength * chaos.max_angular_impulse_n_m_s;
     Shove {
         trigger,
-        push: push_at(arm_m, impulse_n_s, limit_n_m_s),
+        point_m,
+        impulse_n_s: direction * (size * strength * chaos.max_linear_impulse_n_s),
+        angular_limit_n_m_s: strength * chaos.max_angular_impulse_n_m_s,
     }
 }
 

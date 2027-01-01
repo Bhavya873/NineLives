@@ -18,6 +18,7 @@
 #include "ninelives/drive.hpp"
 #include "ninelives/frames.hpp"
 #include "ninelives/mujoco_ptr.hpp"
+#include "ninelives/pressure_air.hpp"
 #include "ninelives/sample.hpp"
 #include "ninelives/wind.hpp"
 
@@ -140,7 +141,8 @@ public:
     float steering_angle_rad() const { return steering_angle_rad_; }
     const Valves& valves() const { return valves_; }
     const AirTank& tank() const { return tank_; }
-    void set_air_kg(float air_kg) { tank_.set_air_kg(air_kg); }
+    // Sets the air left. Where air has weight the car keeps its centre of mass's velocity.
+    void set_air_kg(float air_kg);
     void set_wind_direction(float yaw_rad) { wind_.set_direction(yaw_rad); }
     // Blows `wind` from now on, its gusts from the start. Throws, keeping the wind it had,
     // on a negative or non-finite speed, a time constant of zero or less, or a non-finite
@@ -173,7 +175,10 @@ private:
     };
     std::optional<FixedContact> fixed_contact(int contact_index) const;
     CarPart car_part(int geom) const;
-    float apply_thrust(const Throttles& commanded, float dt_s);
+    float apply_thrust(const Throttles& commanded, float gate, float dt_s);
+    // The tank gate and exhaust speed now (`AirTank::flow`). The ground is at sea level.
+    NozzleFlow air_flow() const;
+    float altitude_m() const;
     void set_suspension(std::size_t wheel);
     void set_wheel_drive(std::size_t wheel, const WheelCommand& command, bool touching);
     void check_health() const;
@@ -184,25 +189,37 @@ private:
 
     void set_car(const std::optional<DrawnCar>& car);
     void set_course(std::span<const Solid> course, const std::optional<DrawnCar>& car);
+    // The car without its tank's gas, as it was just built.
     void weigh();
+    // Puts the tank's gas into the car: MuJoCo's model and the figures below. Does nothing
+    // where air has no weight.
+    void load_gas();
+    void set_mass(const MassProperties& mass);
+    // Gives the centre of mass `velocity`, world frame (MuJoCo axes).
+    void set_com_velocity(const Vec3& velocity);
     // The centre of mass's velocity, world frame (MuJoCo axes).
     Vec3 com_velocity() const;
     // How much faster the centre of mass moves than the chassis origin, world frame.
     Vec3 com_lever_velocity() const;
 
-    // The configs' car. A drawn car changes only the members after `plain_mode_`, and the
-    // model; the springs stay those of this car, however heavy the drawn one is.
+    // The configs' car. A drawn car changes only the members after `pressure_`, and the
+    // model; the springs stay those of this car without gas, however heavy the car is.
     VehicleConfig vehicle_;
     ModeConfig plain_mode_;
+    // The second air model, if modes.toml has it.
+    std::optional<PressureAir> pressure_;
     ThrusterConfig thrusters_;
     float friction_slip_;
     ModeConfig mode_;
-    // From the chassis origin to the centre of mass, body frame (MuJoCo axes).
+    // From the chassis origin to the centre of mass, body frame (MuJoCo axes): now, and
+    // without the tank's gas.
     Vec3 com_m_{};
+    Vec3 dry_com_m_{};
     bool drawn_ = false;
     bool on_course_ = false;
-    // The whole car's as of the latest reset, joints at zero, and the Cholesky factor of
-    // its inertia, for `push`.
+    // The whole car's, joints at zero: as of the latest reset without gas, and now; and
+    // the Cholesky factor of the inertia now, for `push`.
+    MassProperties dry_;
     MassProperties mass_;
     std::array<double, 9> inertia_factor_{};
     int steps_per_tick_;

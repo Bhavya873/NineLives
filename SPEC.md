@@ -212,7 +212,7 @@ Pin the latest stable versions at scaffold time and record them in lockfiles (`C
 ### 7.2 World
 - Ground: large flat cuboid or heightfield, friction 1.0 *(start)*; randomized in training.
 - Course pieces are static colliders (cuboids, convex hulls, trimeshes) built from course JSON (7.11).
-- Air drag on the chassis, per body axis: `F_i = −0.5 · ρ · CdA_i · |v| · v_i`, with v the velocity through the air (ground velocity minus the wind) in the body frame, ρ = 1.2 and CdA = 0.6 front (X), 8.0 top (Y), 5.5 side (Z) m² *(start)* (`[air_drag] drag_area_m2`). It acts at a centre of pressure 0.3 m behind and 0.1 m above the centre of mass *(start)* (`center_of_pressure_offset_m`), so a side wind pushes the car downwind, turns its nose into the wind and leans it over.
+- Air drag on the chassis, per body axis: `F_i = −0.5 · ρ · CdA_i · |v| · v_i`, with v the velocity through the air (ground velocity minus the wind) in the body frame, ρ = 1.2 and CdA = 0.6 front (X), 8.0 top (Y), 5.5 side (Z) m² *(start)* (`[air_drag] drag_area_m2`). It acts at a centre of pressure 0.3 m behind and 0.1 m above the centre of mass without gas *(start)* (`center_of_pressure_offset_m`), so a side wind pushes the car downwind, turns its nose into the wind and leans it over. Under the pressure air model (7.5, MuJoCo only) ρ is the standard atmosphere's at the car's height instead.
 - Wind (`nl-sim/src/wind.rs`): a steady mean wind blowing in a horizontal direction, plus gusts: an Ornstein–Uhlenbeck process on each horizontal axis (exact step `g ← a·g + σ·√(1 − a²)·N(0,1)`, a = e^(−dt/τ)), stepped once per physics step from its own ChaCha8 stream (9) of the world seed. Levels in `[wind]` of `configs/scenarios.toml` *(start)*: Off (0 m/s), Breeze (5 m/s mean, σ 1.5 m/s, τ 2 s), Storm (15 m/s, σ 5 m/s, τ 1.5 s). The game picks a level (`Game.set_wind_level("off"|"breeze"|"storm")`, direction drawn from the seed; the HUD reads it from `HudField.WindXMS` and `WindZMS`); `World::set_wind(level, direction_yaw_rad)` sets it exactly. Training draws it per episode (§9.8). Wind is saved in snapshots.
 - **Landing forecast** (`nl-sim/src/forecast.rs`, `World::forecast_landing()`): read-only. It flies a gravity-only path from the car's state (drag, wind and thrust ignored) and calls the first step within 0.6 m of the ground below the touchdown. It returns the touchdown time and point, the surface normal and tilt, the usable landing length (flat, obstacle-free surface along the heading, up to 30 m ahead and 8 m behind) and the uncertainty, the worst time and horizontal-position spread over ±2% speed and ±1° pitch samples. The stunt planner (11.8) is its only user; it changes nothing in `step()`.
 
@@ -231,7 +231,7 @@ Pin the latest stable versions at scaffold time and record them in lockfiles (`C
 | Brakes | brake impulse per wheel *(start: tune)*; handbrake not needed |
 | Wheel contact | from each wheel's `raycast_info()`. Count a wheel as touching only if its ray hits **and** the car is upright enough (up·world_up > 0) so upward rays on an inverted car never count as contact. |
 
-The air mass adds to the dry mass (update mass properties when the tank changes by > 5 kg) *(start: optional in v1, required in v2)*.
+The air has no weight under the constant air model. Under the pressure model (7.5) it adds to the dry mass at the tank's centre, and mass, centre of mass and inertia follow it every physics step.
 
 ### 7.4 Thrusters *(req layout; start forces)*
 Force direction is the force **on the car** (opposite to the exhaust). Positions are in the body frame relative to the centre of mass.
@@ -274,7 +274,7 @@ The 6×10 allocation matrix (force + torque per unit throttle) has rank 6, so ev
 - Mass flow per nozzle: `ṁ = F_actual / v_e`, with `v_e = 600 m/s` (cold-gas air). At full lift (48 kN) that is 80 kg/s.
 - **Realistic:** capacity 260 kg (the reported figure), so full lift lasts about 3.25 s. Refill +20 kg/s while ≥ 3 wheels touch and no thruster has fired for 0.5 s (`refill_delay_s`); empty to full in about 13 s. This refill rate is a gameplay concession; label it so in the UI help text.
 - **Empty tank:** thrust scales to 0 smoothly over the last 2% of air, so nothing pops.
-- **Pressure falloff** *(v2, flag)*: `F_max · (0.5 + 0.5 · fill)`.
+- **Pressure air model** (`--air pressure`, `configs/pressure_air.toml`; MuJoCo and `--car reported` only, in place of the two rules above): the tank's gas follows nitrogen's constant-entropy curve (NIST) as it empties, a regulator holds the nozzles' pressure until the tank drops below it, choked-nozzle equations give mass flow and thrust, and the outside pressure and density follow the U.S. Standard Atmosphere 1976. The tank gate is thrust now over a full tank's at sea level (a little above 1 high up), and `v_e` is thrust over mass flow. Below about 2.6 outside pressures there is no thrust. [docs/reported-car.md](docs/reported-car.md#the-pressure-air-model).
 - **Arcade:** unlimited air. Still track "air used" for stats.
 
 ### 7.6 Modes
@@ -802,7 +802,7 @@ Buttons are edge-detected: a held button requests once.
 
 **M9 — Optional**
 - [ ] Anatomy figure (car teardown: nozzles, tank, valves) for the landing page.
-- [ ] Pressure falloff and the mass update in v2 physics.
+- [x] Pressure falloff and the mass update, as a second air model for `--car reported` on MuJoCo (7.5).
 - [ ] Gamepad support.
 
 ---

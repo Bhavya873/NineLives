@@ -12,6 +12,7 @@ use crate::car_state::{WRENCH_SIZE, Wrench};
 use crate::conventions::{NOZZLE_COUNT, PHYSICS_DT_S, PHYSICS_STEPS_PER_CONTROL_STEP};
 use crate::hop_boost::{HopBoost, combine_throttles};
 use crate::modes::ModeParams;
+use crate::pressure_air::NozzleFlow;
 use crate::randomization::StuckNozzle;
 use crate::tank::AirTank;
 use crate::thrusters::{Valves, full_throttle_force_body_n, safe_throttle, scaled_push_n};
@@ -31,6 +32,8 @@ pub struct ActuatorState {
     pub(crate) wheels_down: usize,
     /// `World::thrusters_locked` now.
     pub(crate) thrusters_locked: bool,
+    /// The chassis' height above sea level now; the pressure air model reads it.
+    pub(crate) altitude_m: f32,
     pub(crate) valve_time_constant_s: f32,
     pub(crate) exhaust_speed_m_s: f32,
     /// Each nozzle's push at full throttle in a ×1 mode, body frame, in N.
@@ -63,7 +66,8 @@ pub struct IntervalPrediction {
     pub air_used_kg: f32,
     /// Air left at the end, in kg.
     pub air_left_kg: f32,
-    /// The tank gate at the end, 0..1 (SPEC §7.5).
+    /// The tank gate at the end (SPEC §7.5): 0..1, and a little above 1 high up with the
+    /// pressure air model.
     pub final_tank_gate: f32,
     /// The interlock cut the controller's throttles.
     pub thrusters_locked: bool,
@@ -89,31 +93,42 @@ impl ActuatorState {
     /// Predicts one control interval with the controller holding `controller_throttles`
     /// (0..1, nozzle order). The driver is assumed to press nothing new and keep holding
     /// what they hold; the car's speed, wheel contact and interlock are taken as they are
-    /// now for the whole interval.
+    /// now for the whole interval, as its height is.
     pub fn predict(&self, controller_throttles: [f32; NOZZLE_COUNT]) -> IntervalPrediction {
-        let mut valves = self.valves;
-        let mut hop_boost = self.hop_boost;
-        let mut tank = self.tank;
+        let mut next = *self;
+        next.run_interval(controller_throttles)
+    }
+
+    /// `predict`, leaving the valves, tank and Hop/Boost as the interval ends.
+    pub(crate) fn run_interval(
+        &mut self,
+        controller_throttles: [f32; NOZZLE_COUNT],
+    ) -> IntervalPrediction {
+        let air_used_before_kg = self.tank.air_used_kg();
         let mut sums = IntervalSums::default();
         let controller = self.unlocked_throttles(controller_throttles);
         // World::step_car, one physics step at a time.
         for _ in 0..PHYSICS_STEPS_PER_CONTROL_STEP {
-            hop_boost.update(
+            self.hop_boost.update(
                 false,
                 self.boost_held,
                 self.wheels_down,
-                tank.air_kg(),
+                self.tank.air_kg(),
                 &self.mode,
                 PHYSICS_DT_S,
             );
-            let feed_forward = hop_boost.feed_forward_throttles(&self.mode, self.boost_share);
+            let feed_forward = self
+                .hop_boost
+                .feed_forward_throttles(&self.mode, self.boost_share);
             let commanded = combine_throttles(feed_forward, controller);
-            let multiplier = self.mode.thrust_scale * tank.thrust_gate(&self.mode);
-            valves.update(commanded, PHYSICS_DT_S, self.valve_time_constant_s);
-            let openings = valves.effective_throttles();
+            let flow = self.flow();
+            let multiplier = self.mode.thrust_scale * flow.gate;
+            self.valves
+                .update(commanded, PHYSICS_DT_S, self.valve_time_constant_s);
+            let openings = self.valves.effective_throttles();
             let (wrench, total_force_n) = self.push(openings, multiplier);
             let (feed_forward_wrench, _) = self.push(feed_forward, multiplier);
-            self.pay_for_thrust(&mut tank, total_force_n);
+            self.pay_for_thrust(total_force_n, flow.exhaust_speed_m_s);
             sums.add_step(
                 &wrench,
                 &feed_forward_wrench,
@@ -122,14 +137,14 @@ impl ActuatorState {
                 controller,
             );
         }
-        let air_used_kg = tank.air_used_kg() - self.tank.air_used_kg();
-        sums.into_prediction(
-            valves,
-            &tank,
-            &self.mode,
-            air_used_kg,
-            self.thrusters_locked,
-        )
+        let air_used_kg = self.tank.air_used_kg() - air_used_before_kg;
+        sums.into_prediction(self, air_used_kg)
+    }
+
+    /// The tank gate and exhaust speed now (`AirTank::flow`).
+    fn flow(&self) -> NozzleFlow {
+        self.tank
+            .flow(&self.mode, self.altitude_m, self.exhaust_speed_m_s)
     }
 
     /// The controller's throttles, or all zero while the interlock has the thrusters locked.
@@ -143,14 +158,10 @@ impl ActuatorState {
 
     /// One physics step of the tank: pays for `total_force_n` of thrust, then refills if
     /// the wheels are on the ground.
-    fn pay_for_thrust(&self, tank: &mut AirTank, total_force_n: f32) {
-        tank.use_air(
-            total_force_n,
-            self.exhaust_speed_m_s,
-            PHYSICS_DT_S,
-            &self.mode,
-        );
-        tank.refill(self.wheels_down, PHYSICS_DT_S, &self.mode);
+    fn pay_for_thrust(&mut self, total_force_n: f32, exhaust_speed_m_s: f32) {
+        self.tank
+            .use_air(total_force_n, exhaust_speed_m_s, PHYSICS_DT_S, &self.mode);
+        self.tank.refill(self.wheels_down, PHYSICS_DT_S, &self.mode);
     }
 
     /// How much of a change in the controller's throttle shows up in the interval's
@@ -228,14 +239,8 @@ impl IntervalSums {
         }
     }
 
-    fn into_prediction(
-        self,
-        valves: Valves,
-        tank: &AirTank,
-        mode: &ModeParams,
-        air_used_kg: f32,
-        thrusters_locked: bool,
-    ) -> IntervalPrediction {
+    /// The sums as means over the interval, with how `end` left the actuators.
+    fn into_prediction(self, end: &ActuatorState, air_used_kg: f32) -> IntervalPrediction {
         let steps = PHYSICS_STEPS_PER_CONTROL_STEP as f32;
         IntervalPrediction {
             mean_wrench: self.wrench.map(|sum| sum / steps),
@@ -244,11 +249,15 @@ impl IntervalSums {
             mean_feed_forward: self.feed_forward.map(|sum| sum / steps),
             max_feed_forward: self.max_feed_forward,
             saturated: self.saturated,
-            final_valve_openings: valves.effective_throttles(),
+            final_valve_openings: end.valves.effective_throttles(),
             air_used_kg,
-            air_left_kg: tank.air_kg(),
-            final_tank_gate: tank.thrust_gate(mode),
-            thrusters_locked,
+            air_left_kg: end.tank.air_kg(),
+            final_tank_gate: end.flow().gate,
+            thrusters_locked: end.thrusters_locked,
         }
     }
 }
+
+#[cfg(test)]
+#[path = "pressure_trace_tests.rs"]
+mod pressure_trace_tests;

@@ -1,0 +1,78 @@
+# The second air model, `--air pressure` (docs/reported-car.md, SPEC 7.5). The simulator appends
+# this file to the reported car's modes text, so `physics_hash` covers every number in it.
+# Every number has a source or says "our estimate". Sources:
+#   S1  Tesla North on the engineering chief's Hagerty interview (docs/reported-car.md)
+#   S3  CarBuzz, reveal report (docs/reported-car.md)
+#   US  U.S. Standard Atmosphere, 1976, NOAA-S/T 76-1562: Tables 2, 3, 4 and I, read 1 January
+#       2027 from NOAA's copy, https://www.ngdc.noaa.gov/stp/space-weather/online-publications/
+#       miscellaneous/us-standard-atmosphere-1976/us-standard-atmosphere_st76-1562_noaa.pdf
+#   NIST  NIST Chemistry WebBook, fluid properties of nitrogen, read 1 January 2027
+#       https://webbook.nist.gov/cgi/fluid.cgi?ID=C7727379&Action=Page
+
+[pressure_air]
+# Source: S1, 200 L and the 400 L added on the flying car.
+tank_volume_m3 = 0.6
+# Source: S3, the gas in that volume. A car with another tank size holds the same density.
+tank_fill_kg = 250.0
+# Where the gas weighs, body frame (+X forward, +Y up, +Z right), from the frame's origin, which
+# is the plain car's centre of mass without gas: our estimate.
+tank_centre_m = [-0.3, 0.0, 0.0]
+# The regulator holds the nozzles at this pressure while the tank is above it: our estimate.
+regulator_pressure_pa = 3500000.0
+# The nozzles are shaped to leave at this pressure when fed by the regulator, which is sea
+# level: our estimate.
+nozzle_exit_pressure_pa = 101325.0
+# Source: NIST, cp / cv of nitrogen at 293.15 K and 0.1 MPa, rounded to the diatomic 1.4.
+heat_capacity_ratio = 1.4
+# Source: US, the gas constant 8314.32 J/(kmol K) over nitrogen's 28.0134 kg/kmol.
+nitrogen_gas_constant_j_per_kg_k = 296.80
+
+# The air outside, from the ground at sea level (our estimate) up. Its density at the car's
+# height replaces the vehicle config's air_density_kg_m3.
+# Source: US, sea level and the first layer. Height is used as geopotential height.
+sea_level_pressure_pa = 101325.0
+sea_level_temperature_k = 288.15
+lapse_rate_k_per_m = 0.0065
+# Source: US, the top of that layer. Higher up the values stay those found here.
+troposphere_top_m = 11000.0
+# Source: US, 8314.32 J/(kmol K) over air's 28.9644 kg/kmol.
+air_gas_constant_j_per_kg_k = 287.053
+# Source: US, the gravity its pressure formula uses (the car's own is the simulator's).
+standard_gravity_m_s2 = 9.80665
+
+# The gas left in the tank as it empties: [density kg/m3, pressure Pa, temperature K] at the
+# entropy of the full tank, 416.667 kg/m3 at 293.15 K (4.79611 J/g/K), so no heat gets in
+# (our estimate). Source: NIST, isobars above 1.6 MPa; below it the gas condenses, and the
+# rows are the saturation table's mix of liquid and vapour at that entropy. Reading a
+# density between two rows as a straight line is within 1 % of NIST. A nozzle draws the mix
+# as it is, and a refill walks back up these rows (our estimate: a game concession).
+curve = [
+    [2.607, 38622.0, 70.00],
+    [4.708, 76074.0, 75.00],
+    [7.834, 136572.0, 79.98],
+    [14.275, 271973.0, 86.83],
+    [23.255, 474807.0, 93.34],
+    [34.648, 745340.0, 99.38],
+    [51.209, 1151846.0, 105.98],
+    [69.097, 1597293.0, 111.50],
+    [73.745, 1750000.0, 114.58],
+    [81.011, 2000000.0, 119.28],
+    [94.494, 2500000.0, 127.57],
+    [106.809, 3000000.0, 134.75],
+    [118.158, 3500000.0, 141.12],
+    [128.682, 4000000.0, 146.85],
+    [147.696, 5000000.0, 156.87],
+    [164.507, 6000000.0, 165.46],
+    [193.199, 8000000.0, 179.77],
+    [217.095, 10000000.0, 191.48],
+    [237.555, 12000000.0, 201.46],
+    [263.600, 15000000.0, 214.19],
+    [285.608, 18000000.0, 225.02],
+    [304.671, 21000000.0, 234.51],
+    [326.699, 25000000.0, 245.61],
+    [350.232, 30000000.0, 257.68],
+    [370.510, 35000000.0, 268.27],
+    [388.353, 40000000.0, 277.76],
+    [404.311, 45000000.0, 286.38],
+    [416.667, 49247600.0, 293.15],
+]

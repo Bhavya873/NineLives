@@ -39,6 +39,21 @@ Quat to_repo_quat(const mjtNum* wxyz) {
     return {axis[0], axis[1], axis[2], wxyz[0]};
 }
 
+std::optional<PressureAir> pressure_air_of(std::string_view modes_toml) {
+    std::optional<PressureAirConfig> config = parse_pressure_air(modes_toml);
+    if (!config) {
+        return std::nullopt;
+    }
+    return PressureAir(std::move(*config));
+}
+
+std::optional<Vec3> gas_centre_of(const std::optional<PressureAir>& air) {
+    if (!air) {
+        return std::nullopt;
+    }
+    return air->tank_centre_m();
+}
+
 // A mesh's vertices in its geom's own frame: the compiler moves them to the mesh's centre
 // and folds that move into the geom's pose.
 std::vector<Vec3> mesh_points(const mjModel& model, int mesh) {
@@ -86,13 +101,14 @@ int checked_steps_per_tick(int steps) {
 Simulator::Simulator(const SimulatorSetup& setup)
     : vehicle_(parse_vehicle_config(setup.vehicle_toml)),
       plain_mode_(parse_mode_config(setup.modes_toml, setup.mode)),
+      pressure_(pressure_air_of(setup.modes_toml)),
       thrusters_(vehicle_.thrusters),
       friction_slip_(vehicle_.wheels.friction_slip),
       mode_(plain_mode_),
       steps_per_tick_(checked_steps_per_tick(setup.mujoco_steps_per_tick)),
       model_(setup.urdf, vehicle_,
              static_cast<double>(kPhysicsDtS) / static_cast<double>(steps_per_tick_),
-             setup.scene),
+             setup.scene, gas_centre_of(pressure_)),
       data_(mj_makeData(&model_.mujoco())),
       wind_(parse_wind_config(setup.scenarios_toml, setup.wind), setup.seed),
       tank_(mode_) {
@@ -105,6 +121,7 @@ Simulator::Simulator(const SimulatorSetup& setup)
 Simulator::Simulator(const Simulator& other)
     : vehicle_(other.vehicle_),
       plain_mode_(other.plain_mode_),
+      pressure_(other.pressure_),
       thrusters_(vehicle_.thrusters),
       friction_slip_(vehicle_.wheels.friction_slip),
       mode_(plain_mode_),
@@ -177,7 +194,7 @@ void Simulator::set_car(const std::optional<DrawnCar>& car) {
     thrusters_ = vehicle_.thrusters;
     friction_slip_ = vehicle_.wheels.friction_slip;
     mode_ = plain_mode_;
-    com_m_ = {};
+    dry_com_m_ = {};
     if (!car) {
         return;
     }
@@ -187,22 +204,22 @@ void Simulator::set_car(const std::optional<DrawnCar>& car) {
     mode_.thrust_scale = car->thrust_scale;
     mode_.unlimited_air = car->unlimited_air;
     mode_.tank_capacity_kg = car->tank_capacity_kg;
-    com_m_ = to_mujoco(
+    dry_com_m_ = to_mujoco(
         {car->center_of_mass_m[0], car->center_of_mass_m[1], car->center_of_mass_m[2]});
 }
 
 DrawnCar Simulator::current_car() const {
     const mjModel& model = model_.mujoco();
-    const Vec3 centre = to_repo(mass_.centre_m);
+    const Vec3 centre = to_repo(dry_.centre_m);
     const CarIds& ids = model_.ids();
     DrawnCar car{};
-    car.mass_kg = static_cast<float>(mass_.mass_kg);
+    car.mass_kg = static_cast<float>(dry_.mass_kg);
     car.center_of_mass_m = {static_cast<float>(centre[0]), static_cast<float>(centre[1]),
                             static_cast<float>(centre[2])};
     // MuJoCo's x, y, z are roll, pitch and yaw.
-    car.inertia_kg_m2 = {static_cast<float>(mass_.inertia_kg_m2[0]),
-                         static_cast<float>(mass_.inertia_kg_m2[8]),
-                         static_cast<float>(mass_.inertia_kg_m2[4])};
+    car.inertia_kg_m2 = {static_cast<float>(dry_.inertia_kg_m2[0]),
+                         static_cast<float>(dry_.inertia_kg_m2[8]),
+                         static_cast<float>(dry_.inertia_kg_m2[4])};
     car.max_force_n = thrusters_.max_force_n;
     car.valve_time_constant_s = thrusters_.valve_time_constant_s;
     car.friction_slip =
@@ -243,6 +260,11 @@ void Simulator::reset(const Pose& pose) {
 
     mjModel& model = model_.mujoco();
     weigh();
+    tank_ = AirTank(mode_);
+    if (pressure_) {
+        model_.weigh_gas(static_cast<double>(mode_.tank_capacity_kg), *data_);
+        load_gas();
+    }
     mj_resetData(&model, data_.get());
     const CarIds& ids = model_.ids();
     mjtNum* qpos = data_->qpos + ids.root_qpos;
@@ -256,15 +278,10 @@ void Simulator::reset(const Pose& pose) {
     const Vec3 angular = to_body(to_mujoco(pose.angular_velocity_rad_s));
     std::copy(angular.begin(), angular.end(), qvel + 3);
     // The pose gives the centre of mass's velocity; the joint moves the chassis origin.
-    const Vec3 linear = to_mujoco(pose.linear_velocity_m_s);
-    const Vec3 lever = com_lever_velocity();
-    for (std::size_t k = 0; k < 3; ++k) {
-        qvel[k] = linear[k] - lever[k];
-    }
+    set_com_velocity(to_mujoco(pose.linear_velocity_m_s));
 
     wind_.restart();
     valves_.close_all();
-    tank_ = AirTank(mode_);
     steering_angle_rad_ = 0.0F;
     roll_correction_n_m_ = {};
     for (const int equality : ids.steering_equality) {
@@ -281,7 +298,25 @@ void Simulator::reset(const Pose& pose) {
 }
 
 void Simulator::weigh() {
-    mass_ = model_.mass_properties(*data_);
+    dry_ = model_.mass_properties(*data_);
+    com_m_ = dry_com_m_;
+    set_mass(dry_);
+}
+
+void Simulator::load_gas() {
+    if (!pressure_) {
+        return;
+    }
+    const double gas_kg = static_cast<double>(tank_.air_kg());
+    const Vec3 tank = to_mujoco(pressure_->tank_centre_m());
+    model_.set_gas(gas_kg);
+    set_mass(with_point_mass(dry_, gas_kg, tank));
+    com_m_ = with_point_mass({.mass_kg = dry_.mass_kg, .centre_m = dry_com_m_}, gas_kg, tank)
+                 .centre_m;
+}
+
+void Simulator::set_mass(const MassProperties& mass) {
+    mass_ = mass;
     inertia_factor_ = mass_.inertia_kg_m2;
     if (mju_cholFactor(inertia_factor_.data(), 3, 0.0) != 3) {
         throw Error("the car's inertia is not that of a solid body");
@@ -304,9 +339,23 @@ void Simulator::push(const Vec3& impulse_n_s, const Vec3& angular_n_m_s) {
     for (std::size_t k = 0; k < 3; ++k) {
         qvel[3 + k] += spin_change[k];
     }
+    set_com_velocity(linear);
+}
+
+void Simulator::set_com_velocity(const Vec3& velocity) {
+    mjtNum* qvel = data_->qvel + model_.ids().root_dof;
     const Vec3 lever = com_lever_velocity();
     for (std::size_t k = 0; k < 3; ++k) {
-        qvel[k] = linear[k] - lever[k];
+        qvel[k] = velocity[k] - lever[k];
+    }
+}
+
+void Simulator::set_air_kg(float air_kg) {
+    const Vec3 velocity = com_velocity();
+    tank_.set_air_kg(air_kg);
+    if (pressure_) {
+        load_gas();
+        set_com_velocity(velocity);
     }
 }
 
@@ -327,7 +376,8 @@ void Simulator::step(const Controls& controls,
 void Simulator::advance(const Throttles& throttles, double pedal, double steer, float dt_s) {
     drive(pedal, steer, dt_s);
     apply_body_forces();
-    const float thrust_n = apply_thrust(throttles, dt_s);
+    const NozzleFlow flow = air_flow();
+    const float thrust_n = apply_thrust(throttles, flow.gate, dt_s);
     mj_step(&model_.mujoco(), data_.get());
     check_health();
     roll_correction_n_m_ = tyre_roll_correction();
@@ -336,8 +386,18 @@ void Simulator::advance(const Throttles& throttles, double pedal, double steer, 
     for (const bool touching : wheels_touching()) {
         wheels_down += touching ? 1 : 0;
     }
-    tank_.use_air(thrust_n, vehicle_.thrusters.exhaust_speed_m_s, dt_s);
+    tank_.use_air(thrust_n, flow.exhaust_speed_m_s, dt_s);
     tank_.refill(wheels_down, dt_s);
+    // The gas that left had the tank's velocity, so the car keeps its own.
+    load_gas();
+}
+
+NozzleFlow Simulator::air_flow() const {
+    return tank_.flow(pressure_, altitude_m(), vehicle_.thrusters.exhaust_speed_m_s);
+}
+
+float Simulator::altitude_m() const {
+    return static_cast<float>(data_->qpos[model_.ids().root_qpos + 2]);
 }
 
 void Simulator::drive(double pedal, double steer, float dt_s) {
@@ -421,20 +481,24 @@ void Simulator::apply_body_forces() {
     const Vec3 body_velocity = to_repo(unrotate(rotation, air_velocity));
     const double speed = std::hypot(body_velocity[0], body_velocity[1], body_velocity[2]);
     const DragConfig& drag = vehicle_.drag;
+    // The pressure model's atmosphere takes the place of the config's one density.
+    const float density_kg_m3 =
+        pressure_ ? pressure_->air_density_kg_m3(altitude_m()) : drag.air_density_kg_m3;
     Vec3 drag_body{};
     Vec3 pressure_body{};
     for (std::size_t i = 0; i < 3; ++i) {
-        drag_body[i] = -0.5 * static_cast<double>(drag.air_density_kg_m3) *
+        drag_body[i] = -0.5 * static_cast<double>(density_kg_m3) *
                        static_cast<double>(drag.drag_area_m2[i]) * speed * body_velocity[i];
         pressure_body[i] = static_cast<double>(drag.center_of_pressure_offset_m[i]);
     }
     const Vec3 force = rotate(rotation, to_mujoco(drag_body));
     // MuJoCo applies xfrc at the chassis link's own centre of mass, not at the car's.
     const mjtNum* link_com = model_.mujoco().body_ipos + 3 * ids.chassis_body;
-    // The centre of pressure is measured from the car's centre of mass.
+    // The centre of pressure is a point on the bodywork, measured from the centre of mass
+    // without gas, so it stays put as the tank empties.
     Vec3 arm = to_mujoco(pressure_body);
     for (std::size_t i = 0; i < 3; ++i) {
-        arm[i] += com_m_[i] - link_com[i];
+        arm[i] += dry_com_m_[i] - link_com[i];
     }
     Vec3 torque = cross(rotate(rotation, arm), force);
     for (std::size_t i = 0; i < 3; ++i) {
@@ -527,8 +591,8 @@ Vec3 Simulator::contact_force(int contact_index) const {
 }
 
 // Moves the valves and sets each thruster's push; returns the total for the air tank.
-float Simulator::apply_thrust(const Throttles& commanded, float dt_s) {
-    const float multiplier = mode_.thrust_scale * tank_.thrust_gate();
+float Simulator::apply_thrust(const Throttles& commanded, float gate, float dt_s) {
+    const float multiplier = mode_.thrust_scale * gate;
     valves_.update(commanded, dt_s, thrusters_.valve_time_constant_s);
     const mjModel& model = model_.mujoco();
     float total_n = 0.0F;
@@ -590,7 +654,7 @@ CarState Simulator::car_state() const {
         std::clamp(data_->qpos[ids.root_qpos + 2], 0.0, kMaxHeightM),
         wheels_touching(),
         mode_.thrust_scale,
-        tank_.thrust_gate(),
+        air_flow().gate,
     };
 }
 
@@ -684,7 +748,7 @@ void Simulator::sample(RunSample& out) const {
     out.air_kg = tank_.air_kg();
     out.air_used_kg = tank_.air_used_kg();
     out.tank_idle_s = tank_.idle_s();
-    out.thrust_gate = tank_.thrust_gate();
+    out.thrust_gate = air_flow().gate;
     out.steering_angle_rad = steering_angle_rad_;
     const Sensors reading = sensors();
     out.wheel_contact = reading.wheel_contact;

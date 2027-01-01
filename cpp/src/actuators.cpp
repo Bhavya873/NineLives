@@ -16,6 +16,21 @@ void Valves::update(const Throttles& commanded, float dt_s, float time_constant_
     }
 }
 
+float AirTank::fill_share() const {
+    if (mode_.unlimited_air) {
+        return 1.0F;
+    }
+    return std::clamp(air_kg_ / mode_.tank_capacity_kg, 0.0F, 1.0F);
+}
+
+NozzleFlow AirTank::flow(const std::optional<PressureAir>& pressure, float height_m,
+                         float exhaust_speed_m_s) const {
+    if (pressure) {
+        return pressure->nozzle_flow(fill_share(), height_m);
+    }
+    return {thrust_gate(), exhaust_speed_m_s};
+}
+
 float AirTank::thrust_gate() const {
     if (mode_.unlimited_air) {
         return 1.0F;

@@ -4,8 +4,10 @@
 #pragma once
 
 #include <array>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "ninelives/conventions.hpp"
 
@@ -81,9 +83,37 @@ struct WindLevelConfig {
     float gust_time_constant_s;
 };
 
+// The tank's gas at one density, on the curve it follows as it empties.
+struct CurvePoint {
+    float density_kg_m3;
+    float pressure_pa;
+    float temperature_k;
+};
+
+// The `[pressure_air]` table of modes.toml (configs/pressure_air.toml).
+struct PressureAirConfig {
+    float tank_volume_m3;
+    float tank_fill_kg;
+    std::array<float, 3> tank_centre_m;
+    float regulator_pressure_pa;
+    float nozzle_exit_pressure_pa;
+    float heat_capacity_ratio;
+    float nitrogen_gas_constant_j_per_kg_k;
+    float sea_level_pressure_pa;
+    float sea_level_temperature_k;
+    float lapse_rate_k_per_m;
+    float troposphere_top_m;
+    float air_gas_constant_j_per_kg_k;
+    float standard_gravity_m_s2;
+    // At least two rows, each above the one before in all three values.
+    std::vector<CurvePoint> curve;
+};
+
 VehicleConfig parse_vehicle_config(std::string_view vehicle_toml);
 // `mode` is "realistic" or "arcade".
 ModeConfig parse_mode_config(std::string_view modes_toml, const std::string& mode);
+// None when modes.toml has no `[pressure_air]` table: the constant air model.
+std::optional<PressureAirConfig> parse_pressure_air(std::string_view modes_toml);
 // `level` is "off", "breeze" or "storm": the [wind.<level>] table of scenarios.toml.
 WindLevelConfig parse_wind_config(std::string_view scenarios_toml, const std::string& level);
 

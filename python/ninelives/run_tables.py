@@ -52,6 +52,8 @@ def read_report(path: Path) -> dict[str, Any]:
             raise ValueError(f"{path} is a {simulator} report; only MuJoCo runs are tabled")
         if report.get("boost"):
             raise ValueError(f"{path} held Boost, which the tables do not record")
+        if report.get("air"):
+            raise ValueError(f"{path} flew another air model, which the tables do not record")
         if report.get("outside_forces"):
             raise ValueError(f"{path} flew outside forces, which the tables do not record")
         report.setdefault("car", DEFAULT_CAR)
