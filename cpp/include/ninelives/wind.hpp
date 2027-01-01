@@ -1,5 +1,5 @@
 // Wind (SPEC §7.2): a steady wind plus Ornstein-Uhlenbeck gusts, as in
-// crates/nl-sim/src/wind.rs. Vectors are in the repo's world frame (+Y up). The gust
+// crates/nl-rules/src/wind.rs. Vectors are in the repo's world frame (+Y up). The gust
 // sequence comes from a different generator than Rust's, so a seed gives other gusts.
 #pragma once
 

@@ -18,7 +18,7 @@ const RESET_KEYS = ['KeyR'];
 const STUNT_KEY_CODES = ['KeyA', 'KeyS', 'KeyD', 'KeyF'];
 
 /**
- * Button bits, matching the BUTTON_* constants in crates/nl-sim/src/input.rs.
+ * Button bits, matching the BUTTON_* constants in crates/nl-rules/src/input.rs.
  * layout-check.ts checks them against the wasm build at start-up.
  */
 export const BUTTON_HOP = 1 << 0;

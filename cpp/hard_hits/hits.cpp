@@ -104,7 +104,7 @@ Obstacle block(std::string name, const Vec3& low, const Vec3& high,
             far_face_x_m};
 }
 
-// The game's pieces below follow crates/nl-sim/src/course_build.rs; their sizes are the
+// The game's pieces below follow crates/nl-rules/src/course_build.rs; their sizes are the
 // hardest ends of the ranges in configs/pieces.json.
 
 // Length of a ramp or kicker: the tightest radius (110 m) times the steepest lip (8 deg).

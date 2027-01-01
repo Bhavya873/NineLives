@@ -4,7 +4,7 @@
 
 import { readInputFrame } from './keyboard.ts';
 
-/** Full scale of the throttle and steer bytes (crates/nl-sim/src/input.rs). */
+/** Full scale of the throttle and steer bytes (crates/nl-rules/src/input.rs). */
 const FULL_SCALE = 127;
 
 /** What one source wants this tick. Axes run -1 to 1; steer is positive to the LEFT (SPEC §4). */

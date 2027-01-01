@@ -82,7 +82,7 @@ The shipped policy converts to ONNX (after the setup in [docs/TRAINING.md](docs/
 PYTHONPATH=python .venv/bin/python -m ninelives.export --onnx runs/policy.onnx
 ```
 
-- **Input** `observations`: float32 `[batch, 43]`, raw values in the order of `ObsSpec` (`crates/nl-sim/src/obs.rs`). Normalization and clipping are inside the model.
+- **Input** `observations`: float32 `[batch, 43]`, raw values in the order of `ObsSpec` (`crates/nl-rules/src/obs.rs`). Normalization and clipping are inside the model.
 - **Output** `actions`: float32 `[batch, 10]`, one per nozzle, in [−1, 1]. The throttle is `(a + 1) / 2`.
 
 The policy is the AI half only: the game also flies PD and decides when to hand over.

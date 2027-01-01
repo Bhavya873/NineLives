@@ -17,7 +17,7 @@ impl Game {
     /// Starts a fresh run on the course in `course_json` (the text of a `courses/*.json`
     /// file): the car at the start with a full tank, the clock, saves and crashes back
     /// at 0, the same mode and controller. Returns the course's shapes as JSON, a list
-    /// of `{piece, surface, geometry, pose, solid}` (see `nl_sim::course_build`).
+    /// of `{piece, surface, geometry, pose, solid}` (see `nl_rules::course_build`).
     /// Throws, naming the piece and field, if the course is invalid.
     pub fn load_course(&mut self, course_json: &str) -> Result<String, JsError> {
         let course = CourseSpec::from_json_str(course_json)?;

@@ -20,7 +20,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { WHEEL_RADIUS_M, WHEEL_WIDTH_M, rimGeometry, tyreGeometry } from './car-mesh.ts';
 
-/** The collider box of one parked car (`nl_sim::course_build`), in m. */
+/** The collider box of one parked car (`nl_rules::course_build`), in m. */
 export const VEHICLE_LENGTH_M = 4.5;
 export const VEHICLE_WIDTH_M = 1.9;
 

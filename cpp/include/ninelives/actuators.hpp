@@ -1,5 +1,5 @@
 // The thruster valves and the air tank: the same rules and f32 arithmetic as
-// crates/nl-sim/src/thrusters.rs and tank.rs. No physics engine here.
+// crates/nl-rules/src/thrusters.rs and tank.rs. No physics engine here.
 #pragma once
 
 #include "ninelives/config.hpp"

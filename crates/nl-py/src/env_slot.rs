@@ -180,7 +180,7 @@ pub(crate) fn controller_ctx(env: &TrainingEnv) -> ControlCtx {
         input: InputFrame::default(),
         state,
         observation,
-        // As eval's `ControlCtx::for_episode`, so a base PD plans with the same
+        // As eval's `nl_sim::control::ctx_for_episode`, so a base PD plans with the same
         // allocation the game and eval use.
         actuators: env.actuator_state(),
         // The same landing summary eval gives PD, so a zero residual flies exactly as PD does.

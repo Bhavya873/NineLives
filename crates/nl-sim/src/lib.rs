@@ -1,8 +1,8 @@
 //! The Nine Lives simulation.
 //!
-//! This crate is the only place where physics, thruster forces, the air tank,
-//! events, observations and rewards are computed. Python (through `nl-py`) and
-//! the browser (through `nl-wasm`) both call into it.
+//! The Rapier car, world and ground queries, and everything that flies a world. The rules
+//! that need no engine are in `nl-rules`. Python (through `nl-py`) and the browser
+//! (through `nl-wasm`) call into both.
 
 pub mod car;
 pub mod contacts;

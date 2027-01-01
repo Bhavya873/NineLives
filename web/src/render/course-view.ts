@@ -27,7 +27,7 @@ import {
   isParkedCarBox,
 } from './vehicle-model.ts';
 
-/** What a shape is for, as `nl_sim::course_build::Surface` names it. */
+/** What a shape is for, as `nl_rules::course_build::Surface` names it. */
 type Surface =
   'floor' | 'ramp' | 'obstacle' | 'landing_pad' | 'kick_plate' | 'checkpoint' | 'finish';
 

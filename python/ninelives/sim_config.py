@@ -155,7 +155,7 @@ def load_sim_config(
     `widened=False` turns scenarios.toml's `[widening]` off: the Stage A and F draws every
     result before the widening was made with; `change` (e.g. `{"mass_factor": 1.2}`, MuJoCo
     eval only, not with `randomize`) makes one fixed change to the plain car: see
-    `nl_sim::randomization::CarChange`. `car` picks the vehicle and modes configs
+    `nl_rules::randomization::CarChange`. `car` picks the vehicle and modes configs
     (`CARS`); `inputs` (a training setup's texts) is used instead of the files;
     `outside_forces` (MuJoCo only) replaces the scenarios text's `[outside_forces]`."""
     inputs = inputs or SimInputs.read(car)
