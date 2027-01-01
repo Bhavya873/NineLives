@@ -13,7 +13,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use crate::conventions::NOZZLE_NAMES;
-use crate::course::CourseSpec;
+use crate::course::{CourseSpec, PieceSpec};
 use crate::outside_forces::{Shove, Trigger};
 use crate::randomization::{CarValues, MAX_DELAY_CONTROL_STEPS};
 use crate::world::external::Push;
@@ -351,6 +351,7 @@ fn read_scenario(file: &mut Fields) -> Result<Scenario, ScenarioError> {
         limit > 0.0 && limit <= MAX_TIME_LIMIT_S
     })?;
     let car_values = read_car_values(file.object("car_values")?)?;
+    check_air_fits(start.air_kg, car_values.tank_capacity_kg)?;
     let wind = read_wind(file.object("wind")?)?;
     let shoves = read_shoves(file.take("shoves")?)?;
     Ok(Scenario {
@@ -370,6 +371,16 @@ fn read_scenario(file: &mut Fields) -> Result<Scenario, ScenarioError> {
     })
 }
 
+fn check_air_fits(air_kg: f32, tank_capacity_kg: f32) -> Result<(), ScenarioError> {
+    if air_kg > tank_capacity_kg {
+        return Err(refuse(
+            "start.air_kg",
+            format!("must be at most the tank's {tank_capacity_kg} kg, not {air_kg}"),
+        ));
+    }
+    Ok(())
+}
+
 fn read_label(file: &mut Fields, key: &str) -> Result<String, ScenarioError> {
     let label: String = file.take(key)?;
     if label.trim().is_empty() {
@@ -379,11 +390,22 @@ fn read_label(file: &mut Fields, key: &str) -> Result<String, ScenarioError> {
 }
 
 fn read_course(value: Value) -> Result<CourseSpec, ScenarioError> {
-    CourseSpec::from_json_str(&value.to_string()).map_err(|error| {
+    let course = CourseSpec::from_json_str(&value.to_string()).map_err(|error| {
         let message = error.to_string();
         let problem = message.strip_prefix("course.json: ").unwrap_or(&message);
         refuse("course", problem)
-    })
+    })?;
+    let has_finish = course
+        .pieces
+        .iter()
+        .any(|piece| matches!(piece, PieceSpec::Finish { .. }));
+    if !has_finish {
+        return Err(refuse(
+            "course.pieces",
+            "needs a finish, or no flight can succeed",
+        ));
+    }
+    Ok(course)
 }
 
 fn read_start(mut start: Fields) -> Result<ScenarioStart, ScenarioError> {

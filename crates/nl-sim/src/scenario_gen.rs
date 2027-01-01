@@ -212,7 +212,7 @@ fn turned([x, y, z]: [f32; 3], yaw_rad: f32) -> [f32; 3] {
 /// One piece as drawn: everything but where it goes.
 struct Shape<'a> {
     kind: PieceKind,
-    sizes: BTreeMap<&'a str, f32>,
+    sizes: BTreeMap<String, f32>,
     /// −1 left, 1 right, for a piece with a side.
     side: Option<f32>,
     preset: Option<&'a FlipPreset>,
@@ -462,12 +462,11 @@ fn draw_shape<'a>(
     latest_side: f32,
     draws: &mut Draws,
 ) -> Shape<'a> {
-    let merged = entry.merged_sizes(obstacle_sizes);
-    let mut sizes = BTreeMap::new();
-    for (name, range) in &merged {
-        let known = size_name(name);
-        sizes.insert(known, draws.size(*range));
-    }
+    let sizes = entry
+        .merged_sizes(obstacle_sizes)
+        .into_iter()
+        .map(|(name, range)| (name, draws.size(range)))
+        .collect();
     let side = entry.side.map(|rule| match rule {
         SideRule::Left => -1.0,
         SideRule::Right => 1.0,
@@ -486,25 +485,6 @@ fn draw_shape<'a>(
     }
 }
 
-/// The catalogue's size name as a constant, so a shape borrows nothing from the merged map.
-fn size_name(name: &str) -> &'static str {
-    const NAMES: [&str; 12] = [
-        "angle_deg",
-        "angular_roll_n_m_s",
-        "deck_m",
-        "end_height_m",
-        "height_m",
-        "impulse_side_n_s",
-        "impulse_up_n_s",
-        "length_m",
-        "radius_m",
-        "strength",
-        "upper_height_m",
-        "width_m",
-    ];
-    NAMES.into_iter().find(|known| *known == name).unwrap_or("")
-}
-
 /// Builds every piece of the catalogue at both ends of its sizes and refuses one the course
 /// rules would refuse, naming it.
 pub(crate) fn check_catalogue_pieces(catalogue: &Obstacles) -> Result<(), String> {
@@ -518,8 +498,8 @@ pub(crate) fn check_catalogue_pieces(catalogue: &Obstacles) -> Result<(), String
                 for end in 0..2 {
                     let sizes = entry
                         .merged_sizes(&obstacle.sizes)
-                        .iter()
-                        .map(|(name, range)| (size_name(name), range[end]))
+                        .into_iter()
+                        .map(|(name, range)| (name, range[end]))
                         .collect();
                     let shape = Shape {
                         kind: entry.kind,

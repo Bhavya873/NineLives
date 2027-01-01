@@ -9,7 +9,8 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::{realistic, scenarios, vehicle};
-use nl_sim::course::PieceSpec;
+use nl_sim::course::{PieceSpec, Side};
+use nl_sim::course_gen::DEFAULT_PIECES_JSON;
 use nl_sim::episode::Episode;
 use nl_sim::obstacles::{DEFAULT_OBSTACLES_TOML, Obstacles};
 use nl_sim::randomization::EpisodeVariation;
@@ -88,6 +89,30 @@ fn every_obstacle_variation_and_condition_appears() {
         .collect();
     assert_eq!(conditions, all);
     assert!(drawn.iter().any(|s| s.conditions.is_empty()));
+}
+
+#[test]
+fn every_flip_plate_preset_has_a_variation() {
+    let catalogue = Obstacles::from_toml_str(DEFAULT_OBSTACLES_TOML).unwrap();
+    let pieces: Value = serde_json::from_str(DEFAULT_PIECES_JSON).unwrap();
+
+    let presets: BTreeSet<&str> = pieces["pieces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|piece| piece["presets"].as_array())
+        .flatten()
+        .map(|preset| preset["name"].as_str().unwrap())
+        .collect();
+    let used: BTreeSet<&str> = catalogue.obstacles["flip_plate"]
+        .variations
+        .values()
+        .flat_map(|variation| &variation.pieces)
+        .filter_map(|piece| piece.preset.as_deref())
+        .collect();
+
+    assert!(!presets.is_empty());
+    assert_eq!(used, presets);
 }
 
 #[test]
@@ -206,6 +231,73 @@ fn a_variations_chance_moves_no_size_drawn_for_the_others() {
 }
 
 #[test]
+fn a_variation_switched_off_never_appears_and_moves_no_draw_of_the_others() {
+    let off = edited(
+        DEFAULT_OBSTACLES_TOML,
+        "ramp.variations.turned",
+        "enabled = true",
+        "enabled = false",
+    );
+    let changed = with_catalogue(&off);
+    let mut moved = 0;
+
+    for before in many(&scenarios(), 600) {
+        let after = generate(&changed, before.seed);
+        assert_eq!(after.obstacle, before.obstacle);
+        assert_ne!(after.variation, "turned");
+        if before.variation == "turned" {
+            moved += 1;
+        } else {
+            assert_eq!(unsigned(after), unsigned(before));
+        }
+    }
+    assert!(moved > 0);
+}
+
+#[test]
+fn an_obstacle_with_every_variation_off_never_appears() {
+    let off = ["up", "sideways", "two"].iter().fold(
+        DEFAULT_OBSTACLES_TOML.to_string(),
+        |text, variation| {
+            let table = format!("kick_plate.variations.{variation}");
+            edited(&text, &table, "enabled = true", "enabled = false")
+        },
+    );
+    let changed = with_catalogue(&off);
+
+    for before in many(&scenarios(), 400) {
+        let after = generate(&changed, before.seed);
+        assert_ne!(after.obstacle, "kick_plate");
+        if before.obstacle != "kick_plate" {
+            assert_eq!(unsigned(after), unsigned(before));
+        }
+    }
+}
+
+#[test]
+fn an_obstacles_chance_moves_no_size_drawn_for_the_others() {
+    let heavier = edited(
+        DEFAULT_OBSTACLES_TOML,
+        "ramp",
+        "chance = 1.0",
+        "chance = 5.0",
+    );
+    let changed = with_catalogue(&heavier);
+    let mut moved = 0;
+
+    for before in many(&scenarios(), 600) {
+        let after = generate(&changed, before.seed);
+        if after.obstacle == before.obstacle {
+            assert_eq!(unsigned(after), unsigned(before));
+        } else {
+            assert_eq!(after.obstacle, "ramp");
+            moved += 1;
+        }
+    }
+    assert!(moved > 0);
+}
+
+#[test]
 fn switching_a_condition_off_changes_only_what_it_set() {
     let off = edited(
         DEFAULT_OBSTACLES_TOML,
@@ -313,7 +405,7 @@ fn a_saved_scenario_reads_back_as_it_was_and_starts_an_episode() {
 fn a_bad_field_is_refused_by_name() {
     let file = file_of(generate(&scenarios(), FIRST_SEED));
     let good: Value = serde_json::from_str(&file.to_json().unwrap()).unwrap();
-    let cases: [(&str, Value, &str); 14] = [
+    let cases: [(&str, Value, &str); 16] = [
         ("/version", json!(2), "version"),
         ("/units/length", json!("ft"), "units"),
         ("/seed", json!(30_000_000), "seed"),
@@ -325,6 +417,8 @@ fn a_bad_field_is_refused_by_name() {
             "start.rotation_xyzw",
         ),
         ("/start/air_kg", json!(-1.0), "start.air_kg"),
+        ("/start/air_kg", json!(500.0), "start.air_kg"),
+        ("/course/pieces", json!([]), "course.pieces"),
         ("/driver/speed_m_s", json!(0.0), "driver.speed_m_s"),
         ("/driver/line_m", json!([[0.0, 0.0]]), "driver.line_m"),
         ("/time_limit_s", json!(601.0), "time_limit_s"),
@@ -392,5 +486,149 @@ fn a_bad_catalogue_is_refused_with_the_place_to_fix() {
         let error = scenarios().with_obstacles_toml(&text).unwrap_err();
 
         assert!(error.contains(named), "{table} {to}: {error}");
+    }
+}
+
+/// 600 scenarios of one variation, drawn with only its obstacle switched on.
+fn only(obstacle: &str, variation: &str) -> Vec<Scenario> {
+    let catalogue = Obstacles::from_toml_str(DEFAULT_OBSTACLES_TOML).unwrap();
+    let mut text = DEFAULT_OBSTACLES_TOML.to_string();
+    for (id, other) in &catalogue.obstacles {
+        if id != obstacle {
+            text = edited(&text, id, "enabled = true", "enabled = false");
+            continue;
+        }
+        for name in other.variations.keys().filter(|name| *name != variation) {
+            let table = format!("{id}.variations.{name}");
+            text = edited(&text, &table, "enabled = true", "enabled = false");
+        }
+    }
+    many(&with_catalogue(&text), 600)
+}
+
+/// The course's obstacles, without the finish.
+fn placed(scenario: &Scenario) -> &[PieceSpec] {
+    let pieces = &scenario.course.pieces;
+    &pieces[..pieces.len() - 1]
+}
+
+fn ground(piece: &PieceSpec) -> [f32; 2] {
+    let [x, _, z] = piece.position();
+    [x, z]
+}
+
+fn yaw_deg(piece: &PieceSpec) -> f32 {
+    match *piece {
+        PieceSpec::Ramp { yaw, .. }
+        | PieceSpec::Kicker { yaw, .. }
+        | PieceSpec::Halfpipe { yaw, .. }
+        | PieceSpec::Finish { yaw, .. } => yaw,
+        _ => panic!("no yaw read for {piece:?}"),
+    }
+}
+
+/// −1 for a left kicker, 1 for a right one.
+fn kicker_side(piece: &PieceSpec) -> f32 {
+    match piece {
+        PieceSpec::Kicker {
+            side: Side::Left, ..
+        } => -1.0,
+        PieceSpec::Kicker {
+            side: Side::Right, ..
+        } => 1.0,
+        _ => panic!("not a kicker: {piece:?}"),
+    }
+}
+
+fn close(a: [f32; 2], b: [f32; 2]) -> bool {
+    (a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3
+}
+
+#[test]
+fn a_turned_ramp_turns_the_drivers_line_with_it() {
+    let mut to_the_left = 0;
+    let drawn = only("ramp", "turned");
+    for scenario in &drawn {
+        let line = &scenario.driver.line_m;
+        let pieces = &scenario.course.pieces;
+        let yaw = yaw_deg(&pieces[0]);
+        assert!((3.0..=10.0).contains(&yaw.abs()), "{yaw}");
+        assert!(close(ground(&pieces[0]), line[1]));
+        assert_eq!(line[1][1], 0.0, "the run-up is straight");
+        // Positive yaw swings +X towards −Z.
+        let (sin, cos) = yaw.to_radians().sin_cos();
+        for pair in line[1..].windows(2) {
+            let (dx, dz) = (pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]);
+            let length = dx.hypot(dz);
+            assert!((dx / length - cos).abs() < 1e-3 && (dz / length + sin).abs() < 1e-3);
+        }
+        assert!((yaw_deg(&pieces[1]) - yaw).abs() < 1e-3);
+        to_the_left += usize::from(yaw > 0.0);
+    }
+    assert!(to_the_left > 0 && to_the_left < drawn.len());
+}
+
+#[test]
+fn two_ramps_stand_on_the_line_with_the_gap_between_them() {
+    for scenario in only("ramp", "two") {
+        let line = &scenario.driver.line_m;
+        let pieces = placed(&scenario);
+        assert_eq!(pieces.len(), 2);
+        assert!(close(ground(&pieces[0]), line[1]) && close(ground(&pieces[1]), line[3]));
+        assert!(line.iter().all(|point| point[1] == 0.0));
+        // gap_m is [60, 40]; the landing room may make it longer.
+        assert!(line[3][0] - line[2][0] >= 40.0 - 1e-3, "{line:?}");
+    }
+}
+
+#[test]
+fn a_zigzag_moves_the_line_with_each_kicker_towards_its_side() {
+    for scenario in only("kicker", "zigzag") {
+        let line = &scenario.driver.line_m;
+        let pieces = placed(&scenario);
+        assert_eq!(pieces.len(), 3);
+        for (index, piece) in pieces.iter().enumerate() {
+            let (before, start) = (line[2 * index], line[2 * index + 1]);
+            let shift = (start[1] - before[1]) * kicker_side(piece);
+            assert!((0.5..=1.5).contains(&shift), "{shift}: {line:?}");
+            assert!(close(ground(piece), start));
+        }
+        for pair in pieces.windows(2) {
+            assert_eq!(kicker_side(&pair[0]), -kicker_side(&pair[1]));
+        }
+    }
+}
+
+#[test]
+fn a_pair_of_kickers_stands_side_by_side() {
+    for scenario in only("kicker", "pair") {
+        let pieces = placed(&scenario);
+        assert_eq!(pieces.len(), 2);
+        assert!(close(ground(&pieces[0]), scenario.driver.line_m[1]));
+        assert!(close(ground(&pieces[1]), ground(&pieces[0])));
+        assert_eq!(kicker_side(&pieces[0]), -kicker_side(&pieces[1]));
+    }
+}
+
+#[test]
+fn an_off_centre_halfpipe_sits_off_a_straight_line() {
+    for scenario in only("halfpipe", "off_centre") {
+        let line = &scenario.driver.line_m;
+        let [x, z] = ground(&placed(&scenario)[0]);
+        assert!((x - line[1][0]).abs() < 1e-3);
+        assert!((0.5..=2.0).contains(&z.abs()), "{z}");
+        assert!(line.iter().all(|point| point[1] == 0.0));
+    }
+}
+
+#[test]
+fn the_second_of_two_shifted_halfpipes_takes_the_line_with_it() {
+    for scenario in only("halfpipe", "two_shifted") {
+        let line = &scenario.driver.line_m;
+        let pieces = placed(&scenario);
+        assert!(close(ground(&pieces[0]), line[1]) && close(ground(&pieces[1]), line[3]));
+        let shift = (line[3][1] - line[2][1]).abs();
+        assert!((2.0..=5.0).contains(&shift), "{shift}");
+        assert!(line[3][0] - line[2][0] >= 40.0 - 1e-3, "{line:?}");
     }
 }

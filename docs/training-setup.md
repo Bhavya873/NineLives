@@ -149,7 +149,7 @@ A report counts episodes and successes by obstacle and variation, and `obstacles
 
 ### The scenario file
 
-A saved scenario is one JSON file that flies again without the generator and after `obstacles.toml` changes. `--scenarios` takes one file or a folder; the files of a folder share a car and a mode, and each has its own seed. A file can be written by hand (`python/tests/data/scenario_by_hand.json`); a bad field is refused by name.
+A saved scenario is one JSON file that flies again without the generator and after `obstacles.toml` changes. `--scenarios` takes one file or a folder; the files of a folder share a car and a mode, and each has its own seed. A file can be written by hand (`python/tests/data/scenario_by_hand.json`); a bad field is refused by name. The course needs a `finish`, and `start.air_kg` may be at most `car_values.tank_capacity_kg`.
 
 | Field | Holds |
 |---|---|

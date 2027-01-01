@@ -259,8 +259,7 @@ impl EpisodeVariation {
 
 /// Everything an episode drew for its car and ground, by name: what a recording and a
 /// saved scenario keep. The wind is kept apart.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CarValues {
     pub mass_kg: f32,
     pub center_of_mass_m: [f32; 3],

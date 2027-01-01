@@ -468,6 +468,14 @@ def test_a_wrong_obstacle_setting_is_refused(assignment, message):
         load_setup(SCENARIO_SETUP, [assignment])
 
 
+def test_settings_without_a_catalogue_report_the_hash_of_the_one_they_fly():
+    old = dataclasses.replace(INPUTS, obstacles_toml="")
+
+    report = evaluate("pd", "G", "realistic", 2, VALIDATION_SEED, simulator="mujoco", inputs=old)
+
+    assert report["obstacles_hash"] == text_hash([INPUTS.obstacles_toml])
+
+
 def test_settings_saved_before_stage_g_still_load_and_keep_their_hash(tmp_path):
     config = load_setup(CONFIGS_DIR / "train" / "base.yaml").config
     old = dataclasses.replace(config, inputs=dataclasses.replace(config.inputs, obstacles_toml=""))

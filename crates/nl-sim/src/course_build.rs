@@ -510,10 +510,10 @@ fn bumps(frame: PieceFrame, count: u32, height: f32) -> Vec<CourseShape> {
 }
 
 /// A wall across the lane, or with `with_ramp` a table top of its height (see
-/// `table_top_profile`).
+/// `TableTop::profile`).
 fn wall(frame: PieceFrame, top: &TableTop, with_ramp: bool) -> Vec<CourseShape> {
     if with_ramp {
-        // A table top starting at the piece's position (see `TableTop::profile`).
+        // The table top starts at the piece's position.
         let profile = top.profile();
         let section = |z: f32| profile_section(&profile, 0.0, z, 1.0);
         let near = section(-LANE_WIDTH_M / 2.0);
@@ -738,7 +738,7 @@ fn push_s_rise(profile: &mut SideProfile, rise_m: f32) -> f32 {
     let (start_m, start_height_m) = last_point(profile);
     let half = way_up(rise_m / 2.0);
     let (half_length_m, half_height_m) = last_point(&half);
-    // The sampled curve ends a little low: stretched so the two halves rise exactly.
+    // The sampled curve does not end at exactly half the rise: scaled so the two halves do.
     let scale = rise_m / (2.0 * half_height_m);
     for (x_m, y_m) in half.iter().skip(1) {
         profile.push((start_m + x_m, start_height_m + scale * y_m));

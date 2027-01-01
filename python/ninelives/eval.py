@@ -40,7 +40,7 @@ import csv
 import json
 import logging
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
@@ -136,6 +136,9 @@ def evaluate(
         seeds = [scenario.seed for scenario in scenarios]
         first_seed, episodes = min(seeds), len(seeds)
     inputs = inputs or SimInputs.read(car)
+    if stage == SCENARIO_STAGE and not inputs.obstacles_toml:
+        # Settings saved before stage G hold no catalogue: fly, and hash, the repo's.
+        inputs = replace(inputs, obstacles_toml=SimInputs.read(car).obstacles_toml)
     if policy_json is None and controller in ("ai", "hybrid"):
         policy_json = policy.read_text()
     config = load_sim_config(
