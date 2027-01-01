@@ -332,7 +332,8 @@ impl World {
             self.commanded_last_step = commanded;
         }
         self.physics.step_with_events(&FloorNormalHook, &());
-        self.update_g_load();
+        // Rapier's car has no gas weight.
+        self.update_g_load(Vector::ZERO);
         let touching_after = self.wheels_touching();
         let wheels_down_after = count_true(touching_after);
         // 10. The tank: pay for this step's thrust, then refill if on the ground.
@@ -386,12 +387,14 @@ impl World {
     }
 
     /// Folds this step's seat g-load into the smoothed passenger g-load (SPEC §9.4).
-    fn update_g_load(&mut self) {
+    /// `gas_shift_m` is how far the centre of mass that the velocities are of lies from
+    /// the dry car's, which the seat is measured from.
+    fn update_g_load(&mut self, gas_shift_m: Vector) {
         let passenger = &self.car.config().passenger;
         let body = &self.physics.bodies[self.car.chassis];
         self.g_load.update(
             body,
-            passenger.seat_offset_m,
+            (Vector::from_array(passenger.seat_offset_m) - gas_shift_m).to_array(),
             PHYSICS_DT_S,
             passenger.smoothing_s,
         );
@@ -846,8 +849,10 @@ impl World {
         self.tank.air_kg()
     }
 
-    /// True once the tank is so low that thrust fades (below `empty_fade_fraction`,
-    /// SPEC §7.5); never with unlimited air. The HUD shows "NO AIR" then.
+    /// True once the tank gate is below 1; never with unlimited air on the ground or above.
+    /// In the constant model the tank is then below `empty_fade_fraction` (SPEC §7.5) and the HUD
+    /// shows "NO AIR"; in the pressure model, which the game does not fly, it is below the
+    /// regulator's pressure with gas still left.
     pub fn is_out_of_air(&self) -> bool {
         self.air_flow().gate < 1.0
     }

@@ -494,10 +494,11 @@ void Simulator::apply_body_forces() {
     const Vec3 force = rotate(rotation, to_mujoco(drag_body));
     // MuJoCo applies xfrc at the chassis link's own centre of mass, not at the car's.
     const mjtNum* link_com = model_.mujoco().body_ipos + 3 * ids.chassis_body;
-    // The centre of pressure is measured from the car's centre of mass.
+    // The centre of pressure is a point on the bodywork, measured from the centre of mass
+    // without gas, so it stays put as the tank empties.
     Vec3 arm = to_mujoco(pressure_body);
     for (std::size_t i = 0; i < 3; ++i) {
-        arm[i] += com_m_[i] - link_com[i];
+        arm[i] += dry_com_m_[i] - link_com[i];
     }
     Vec3 torque = cross(rotate(rotation, arm), force);
     for (std::size_t i = 0; i < 3; ++i) {

@@ -298,6 +298,12 @@ impl Game {
     ) -> Result<Game, JsError> {
         let config = VehicleConfig::from_toml_str(vehicle_toml)?;
         let modes = ModesConfig::from_toml_str(modes_toml)?;
+        if modes.realistic.pressure_air.is_some() {
+            return Err(JsError::new(
+                "the pressure air model flies only on MuJoCo: take [pressure_air] out of \
+                 the modes text",
+            ));
+        }
         let mut world =
             World::new_on_flat_ground(&config, modes.realistic, DEFAULT_GROUND_FRICTION, seed);
         world.enable_auto_respawn(config.events.respawn_delay_s);

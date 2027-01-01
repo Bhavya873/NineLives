@@ -43,6 +43,27 @@ fn a_push_off_the_centre_turns_the_car_by_its_moment() {
 }
 
 #[test]
+fn a_shove_turns_the_car_about_the_centre_of_mass_it_has_when_it_lands() {
+    let shove = Shove {
+        trigger: Trigger::AtStep(0),
+        point_m: Vector::new(2.1, 0.0, 0.0),
+        impulse_n_s: Vector::new(0.0, 0.0, 1000.0),
+        angular_limit_n_m_s: 3000.0,
+    };
+    let mut shoves = Shoves {
+        pending: vec![shove],
+    };
+    let moment = Moment {
+        centre_of_mass_m: Vector::new(-0.1, 0.0, 0.0),
+        ..flying(0, 0.0)
+    };
+
+    let push = shoves.take_due(moment, || None).expect("due");
+
+    assert!(close(push.angular_n_m_s, [0.0, -2200.0, 0.0]), "{push:?}");
+}
+
+#[test]
 fn a_push_that_would_twist_too_hard_shrinks_whole() {
     let push = push_at(
         Vector::new(2.1, 0.0, 0.0),
@@ -64,17 +85,15 @@ fn shoves_stay_within_the_chaos_sizes_and_scale_straight_with_the_strength() {
         assert_eq!(full.len(), 3);
         for (full, half) in full.iter().zip(&half) {
             assert_eq!(full.trigger, half.trigger, "seed {seed}");
-            let impulse = length(full.push.impulse_n_s);
-            let angular = length(full.push.angular_n_m_s);
+            let (full, half) = (full.push(Vector::ZERO), half.push(Vector::ZERO));
+            let impulse = length(full.impulse_n_s);
+            let angular = length(full.angular_n_m_s);
             assert!(impulse <= chaos.max_linear_impulse_n_s * 1.0001);
             assert!(angular <= chaos.max_angular_impulse_n_m_s * 1.0001);
+            assert!(close(half.impulse_n_s, full.impulse_n_s.map(|v| 0.5 * v)));
             assert!(close(
-                half.push.impulse_n_s,
-                full.push.impulse_n_s.map(|v| 0.5 * v)
-            ));
-            assert!(close(
-                half.push.angular_n_m_s,
-                full.push.angular_n_m_s.map(|v| 0.5 * v)
+                half.angular_n_m_s,
+                full.angular_n_m_s.map(|v| 0.5 * v)
             ));
             largest_n_s = largest_n_s.max(impulse);
         }
@@ -126,10 +145,9 @@ fn an_episodes_shoves_have_the_timed_flip_and_touchdown_triggers_in_range() {
 fn scripted_shoves() -> Shoves {
     let shove = |trigger, size| Shove {
         trigger,
-        push: Push {
-            impulse_n_s: [size, 0.0, 0.0],
-            angular_n_m_s: [0.0; 3],
-        },
+        point_m: Vector::ZERO,
+        impulse_n_s: Vector::new(size, 0.0, 0.0),
+        angular_limit_n_m_s: 0.0,
     };
     Shoves {
         pending: vec![
@@ -147,6 +165,7 @@ fn flying(step: u64, tilt_rad: f32) -> Moment {
         airborne: true,
         tilt_rad,
         landing_counts: true,
+        centre_of_mass_m: Vector::ZERO,
     }
 }
 

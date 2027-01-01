@@ -73,7 +73,7 @@ void the_choked_nozzles_match_the_hand_worked_values(const std::string& repo) {
     check::that(air.nozzle_flow(0.04F, 0.0F).gate > 0.0F, "4 % of the fill still pushes");
 }
 
-// U.S. Standard Atmosphere, 1976 (https://ntrs.nasa.gov/citations/19770009539).
+// U.S. Standard Atmosphere, 1976, Table I (configs/pressure_air.toml), at geopotential heights.
 void the_atmosphere_matches_its_published_table(const std::string& repo) {
     const PressureAir air = repo_model(repo);
     constexpr std::array<std::array<double, 3>, 4> table = {{{0.0, 101325.0, 1.2250},
@@ -277,6 +277,33 @@ void thinner_air_drags_less_and_thrusts_more(const std::string& repo) {
     check::near(high_thrust_n / low_thrust_n, 1.0519, 1e-3, "thrust ratio");
 }
 
+// Sliding sideways, drag turns the car about its centre of mass from a point fixed on the
+// bodywork, 0.3 m behind the dry car's centre: gas aft of that shortens the arm.
+void drag_turns_the_car_about_the_mass_it_has_now(const std::string& repo) {
+    Simulator sim(check::reported_pressure_setup(repo));
+    const mjModel& model = sim.model().mujoco();
+    const int chassis = sim.model().ids().chassis_body;
+    for (const double gas_kg : {250.0, 0.0}) {
+        sim.reset({.position_m = {0.0, 100.0, 0.0}, .linear_velocity_m_s = {0.0, 0.0, 30.0}});
+        sim.set_air_kg(static_cast<float>(gas_kg));
+        const Vec3 centre = weigh(sim).centre_m;
+
+        sim.step({});
+
+        const mjtNum* applied = sim.mujoco_data().xfrc_applied + 6 * chassis;
+        const Vec3 force = ninelives::to_repo({applied[0], applied[1], applied[2]});
+        const Vec3 torque = ninelives::to_repo({applied[3], applied[4], applied[5]});
+        const mjtNum* link = model.body_ipos + 3 * chassis;
+        const Vec3 link_com = ninelives::to_repo({link[0], link[1], link[2]});
+        // About the car's centre of mass, from MuJoCo's torque about the chassis link's.
+        const double yaw_n_m = torque[1] + (link_com[2] - centre[2]) * force[0] -
+                               (link_com[0] - centre[0]) * force[2];
+        const double arm_m = -0.3 - kTankForwardM * gas_kg / (kDryKg + gas_kg);
+        check::that(force[2] < -2000.0, "a side wind of 30 m/s drags hard");
+        check::near(yaw_n_m, -arm_m * force[2], 1.0, "yaw moment of the drag, N m");
+    }
+}
+
 void an_empty_tank_gives_no_thrust_but_its_gas_still_weighs(const std::string& repo) {
     Simulator sim(check::reported_pressure_setup(repo));
     sim.reset(kHigh);
@@ -429,6 +456,8 @@ int main(int argc, char** argv) {
          {"a push moves the mass the car has now", a_push_moves_the_mass_the_car_has_now},
          {"momentum balances as the gas leaves", momentum_balances_as_the_gas_leaves},
          {"thinner air drags less and thrusts more", thinner_air_drags_less_and_thrusts_more},
+         {"drag turns the car about the mass it has now",
+          drag_turns_the_car_about_the_mass_it_has_now},
          {"an empty tank gives no thrust but its gas still weighs",
           an_empty_tank_gives_no_thrust_but_its_gas_still_weighs},
          {"refilling on the ground adds mass", refilling_on_the_ground_adds_mass},

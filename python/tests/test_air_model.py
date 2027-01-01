@@ -236,7 +236,10 @@ def test_a_recording_of_the_new_air_replays_exactly(tmp_path):
     )
     recording = tmp_path / "seed_0.mcap"
 
-    assert read_run(recording).metadata["air"] == "pressure"
+    metadata = read_run(recording).metadata
+    assert metadata["air"] == "pressure"
+    assert metadata["physics_hash"] == physics_hash(SimInputs.read("reported", "pressure"))
+    assert metadata["physics_hash"] != physics_hash(SimInputs.read("reported"))
     assert replay(recording) is None
 
 

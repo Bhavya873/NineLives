@@ -207,7 +207,10 @@ source or marked "our estimate", are in [`configs/pressure_air.toml`](../configs
 
 - **Gas has weight.** The car weighs 1,950 kg full and 1,700 kg empty. The gas is a point
   at the tank's centre, 0.3 m behind the dry car's centre of mass (our estimate), so mass,
-  centre of mass and inertia change after every physics step.
+  centre of mass and inertia change after every physics step. Crash speeds, the g-meter and
+  shoves are judged about the centre of mass with the gas. Drag acts at the same point of the
+  bodywork full or empty. Height, terrain probes and course markings are still read from the
+  dry car's centre of mass, at most 3.8 cm away.
 - **The tank cools as it empties.** Its gas follows nitrogen's constant-entropy curve from
   the NIST WebBook, with no heat from the walls. A full tank is 49 MPa (about 7,100 psi) at
   20 °C. Below about 111 K part of the nitrogen is liquid.
@@ -224,8 +227,19 @@ It is slower. With 512 reported cars on an Apple M1 Pro, the C++ batch fell from
 159,000 car control steps per second, and the training environment from 149,000 to 138,000
 (medians of 5, each build with the constant model then the pressure model).
 
+With the constant model, the default, the speed is as before. On the current car, medians
+of 5 before this model was added (commit `906eca4`) and after: the C++ batch with 512 cars
+172,000 and 171,000 car control steps per second, the training environment 146,000 and
+143,000, and PD's 1,000 Stage A episodes 1.58 s and 1.54 s on MuJoCo. Each difference is
+inside the spread between repeats.
+
+The nozzles are fed at the tank's temperature (our estimate). Real nitrogen changes
+temperature as a regulator throttles it, and this is ignored.
+
 Not modelled: heat from the tank's walls (a real tank would hold more pressure and give
-more), losses in pipes and the regulator, and the 200 L and 400 L tanks as two.
+more), losses in pipes, the regulator's own behaviour (droop under flow, dip and overshoot),
+flow separating from the walls of the nozzles when the tank is nearly empty, and the 200 L
+and 400 L tanks as two.
 
 ### Can the reported figures all be true?
 
@@ -254,17 +268,45 @@ high above the ground, and PD on Stage A, Realistic, seeds 0 to 999.
 | PD gas per save | 70.0 kg | 74.4 kg | |
 
 The file holds the thrust every 0.1 s. PD is not retuned: it plans with the car's mass
-without gas, and for the gas it keeps for landing it assumes a fixed 600 m/s exhaust. It
-reads the thrust left from the tank gate, and its predictor runs the same model as the
+without gas, its predicted torques use the centre of mass without gas, and for the gas it
+keeps for landing it assumes a fixed 600 m/s exhaust. It reads the thrust left from the tank gate, and its predictor runs the same model as the
 simulator. A test replays a trace of that predictor in C++.
 
 ### Compared with NASA/TM-2012-217271
 
-**Not done.** The memo ([ntrs.nasa.gov](https://ntrs.nasa.gov/citations/20120003741)), a
-tested model of a cold gas thruster, could not be read: on 1 January 2027 the NASA server
-timed out from our machine and the Internet Archive refused the request. So this model is
-checked against hand-worked choked-flow values and published gas and air tables, and not
-against any tested thruster.
+Hauser and Quinn, [Simulation of a Cold Gas Thruster System and Test Data
+Correlation](https://ntrs.nasa.gov/citations/20120003741), February 2012, read on 1 January
+2027 from [the Internet Archive's copy](https://archive.org/details/NASA_NTRS_Archive_20120003741).
+It models a nitrogen roll-control system (four tanks at 3,600 psig holding 400 lb, a
+regulator set to 600 psig, one valve and a 150 lbf nozzle) in the EASY5 fluid modeller and
+compares it with a ground test.
+
+| Part | The memo's model | This model |
+|---|---|---|
+| Tank | One supply volume | One volume, on nitrogen's constant-entropy curve |
+| Regulator | A sprung poppet, stepped in time | Holds its pressure exactly and at once |
+| Pipes | Gas momentum and losses at bends and fittings | None |
+| Valve | A pilot-operated poppet, stepped in time | A 30 ms lag |
+| Nozzle | Mass flow from the pressure and temperature upstream | The same, from the choked-flow equations |
+
+What its test shows that this model leaves out, read from Figures 9 and 10 (approximate):
+
+- **The regulator sags under flow.** 730 psia with the valve shut, about 510 to 560 psia
+  while firing, after a dip to about 360 psia that takes about 0.3 s to recover. It rises to
+  about 1,000 psia when the valve closes.
+- **The nozzle gets less than the regulator gives**: about 430 to 460 psia, some 15 % less.
+- **The dip can shut a pilot-operated valve** for a moment, which the test saw.
+
+A constant loss changes nothing here, because each nozzle is sized to give its configured
+force at the pressure it is fed. The rest makes this model optimistic: a real system would be
+slower to reach full thrust, and its thrust would start to fall with more gas still in the
+tank, so 1.1 s of full thrust is an upper figure. We have no figures for the car's regulator
+or pipes, so neither is added. The memo's valve closes within 40 ms, the same order as our
+30 ms lag.
+
+The memo reports no thrust, mass flow or gas temperature, so the thrust and flow figures here
+are still checked only against hand-worked values and published gas and air tables. Its own
+model's chamber pressure while firing was about a quarter above the measured one.
 
 ## Not modelled
 

@@ -1,13 +1,13 @@
 //! The second air model (`configs/pressure_air.toml`, docs/reported-car.md): the gas left in
 //! the tank cools and loses pressure, a regulator feeds choked nozzles, and the outside air
-//! thins with height. The same rules and f32 arithmetic as `cpp/src/pressure_air.cpp`; drag
-//! and the gas' weight are the other engine's, so they are only there.
+//! thins with height. The same rules and f32 arithmetic as `cpp/src/pressure_air.cpp`. Drag
+//! and the car's mass are the other engine's; here the gas' weight only says where the centre
+//! of mass is that engine's velocities are of.
 //!
 //! Every nozzle has the same shape, so its thrust and exhaust speed are the same multiple of
 //! its own full push: one gate and one exhaust speed serve them all.
 
 use serde::Deserialize;
-use serde::de::IgnoredAny;
 
 /// Most rows the tank's curve may have.
 const CURVE_CAPACITY: usize = 48;
@@ -23,15 +23,13 @@ struct CurvePoint {
     temperature_k: f32,
 }
 
-/// The `[pressure_air]` table as written. The fields with a leading underscore are only
-/// used by the engine that moves the car.
+/// The `[pressure_air]` table as written.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PressureAirTable {
     tank_volume_m3: f32,
     tank_fill_kg: f32,
-    #[serde(rename = "tank_centre_m")]
-    _tank_centre_m: IgnoredAny,
+    tank_centre_m: [f32; 3],
     regulator_pressure_pa: f32,
     nozzle_exit_pressure_pa: f32,
     heat_capacity_ratio: f32,
@@ -72,6 +70,8 @@ impl Atmosphere {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PressureAir {
     full_density_kg_m3: f32,
+    /// Where the gas weighs, body frame, from the frame's origin.
+    tank_centre_m: [f32; 3],
     regulator_pressure_pa: f32,
     gas_constant_j_per_kg_k: f32,
     exit_area_ratio: f32,
@@ -125,6 +125,18 @@ impl PressureAir {
         }
     }
 
+    /// How far `gas_kg` in the tank moves the centre of mass, body frame, of a car that
+    /// weighs `dry_mass_kg` without it, centred at `dry_centre_m`.
+    pub fn centre_of_mass_shift_m(
+        &self,
+        dry_centre_m: [f32; 3],
+        dry_mass_kg: f32,
+        gas_kg: f32,
+    ) -> [f32; 3] {
+        let share = gas_kg / (dry_mass_kg + gas_kg);
+        std::array::from_fn(|axis| (self.tank_centre_m[axis] - dry_centre_m[axis]) * share)
+    }
+
     /// The gas left at `density_kg_m3`, read between the curve's rows; None below its
     /// first row.
     fn tank_at(&self, density_kg_m3: f32) -> Option<CurvePoint> {
@@ -170,6 +182,7 @@ impl PressureAir {
         let choke_ratio = libm::powf(half, gamma / spread);
         let model = PressureAir {
             full_density_kg_m3: table.tank_fill_kg / table.tank_volume_m3,
+            tank_centre_m: table.tank_centre_m,
             regulator_pressure_pa: table.regulator_pressure_pa,
             gas_constant_j_per_kg_k: table.nitrogen_gas_constant_j_per_kg_k,
             exit_area_ratio,
@@ -242,6 +255,9 @@ fn check_numbers(table: &PressureAirTable) -> Result<(), String> {
         if !(value.is_finite() && value > 0.0) {
             return Err(format!("{name} must be a finite number above zero"));
         }
+    }
+    if !table.tank_centre_m.iter().all(|value| value.is_finite()) {
+        return Err("tank_centre_m must hold finite numbers".to_string());
     }
     if !(table.heat_capacity_ratio.is_finite() && table.heat_capacity_ratio > 1.0) {
         return Err("heat_capacity_ratio must be above 1".to_string());
@@ -334,7 +350,7 @@ mod tests {
         assert!((flow.exhaust_speed_m_s - 342.8).abs() < 1.5, "{flow:?}");
     }
 
-    // The 1976 standard atmosphere's table: 898.76 mb at 1,000 m, 540.19 mb at 5,000 m and
+    // The 1976 standard atmosphere's Table I: 898.76 mb at 1,000 m, 540.19 mb at 5,000 m and
     // 226.32 mb at 11,000 m.
     #[test]
     fn outside_pressure_follows_the_standard_atmosphere() {
@@ -393,9 +409,32 @@ mod tests {
         }
     }
 
+    // 250 kg at 0.3 m behind a 1,700 kg car: 0.3 × 250 / 1950 = 38.46 mm.
+    #[test]
+    fn the_gas_moves_the_centre_of_mass_towards_the_tank() {
+        let model = model();
+
+        let full = model.centre_of_mass_shift_m([0.0; 3], 1700.0, 250.0);
+        assert!((full[0] + 0.038_46).abs() < 1e-5, "{full:?}");
+        assert_eq!(
+            model.centre_of_mass_shift_m([0.0; 3], 1700.0, 0.0),
+            [0.0; 3]
+        );
+        // A car whose own centre is at the tank's does not move.
+        assert_eq!(
+            model.centre_of_mass_shift_m([-0.3, 0.0, 0.0], 1700.0, 250.0),
+            [0.0; 3]
+        );
+    }
+
     #[test]
     fn a_bad_value_is_refused_by_name() {
         for (from, to, named) in [
+            (
+                "tank_centre_m = [-0.3, 0.0, 0.0]",
+                "tank_centre_m = [inf, 0.0, 0.0]",
+                "tank_centre_m",
+            ),
             (
                 "tank_volume_m3 = 0.6",
                 "tank_volume_m3 = 0.0",

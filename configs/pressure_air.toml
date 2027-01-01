@@ -3,8 +3,9 @@
 # Every number has a source or says "our estimate". Sources:
 #   S1  Tesla North on the engineering chief's Hagerty interview (docs/reported-car.md)
 #   S3  CarBuzz, reveal report (docs/reported-car.md)
-#   US  U.S. Standard Atmosphere, 1976, NOAA-S/T 76-1562, NASA TM-X-74335
-#       https://ntrs.nasa.gov/citations/19770009539
+#   US  U.S. Standard Atmosphere, 1976, NOAA-S/T 76-1562: Tables 2, 3, 4 and I, read 1 January
+#       2027 from NOAA's copy, https://www.ngdc.noaa.gov/stp/space-weather/online-publications/
+#       miscellaneous/us-standard-atmosphere-1976/us-standard-atmosphere_st76-1562_noaa.pdf
 #   NIST  NIST Chemistry WebBook, fluid properties of nitrogen, read 1 January 2027
 #       https://webbook.nist.gov/cgi/fluid.cgi?ID=C7727379&Action=Page
 
@@ -13,8 +14,8 @@
 tank_volume_m3 = 0.6
 # Source: S3, the gas in that volume. A car with another tank size holds the same density.
 tank_fill_kg = 250.0
-# Where the gas weighs, body frame (+X forward, +Y up, +Z right), from the dry car's centre
-# of mass: our estimate.
+# Where the gas weighs, body frame (+X forward, +Y up, +Z right), from the frame's origin, which
+# is the plain car's centre of mass without gas: our estimate.
 tank_centre_m = [-0.3, 0.0, 0.0]
 # The regulator holds the nozzles at this pressure while the tank is above it: our estimate.
 regulator_pressure_pa = 3500000.0

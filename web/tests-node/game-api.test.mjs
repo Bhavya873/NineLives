@@ -2,6 +2,7 @@
 // It loads the wasm build from web/src/wasm, so run `npm run wasm` first.
 // Run with `npm run test:wasm` (CI runs it in the web job).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import {
@@ -63,6 +64,18 @@ test('a bad config is rejected with the field name', () => {
   const broken = vehicleToml.replace('dry_mass_kg = 1800.0', 'dry_mass_kg = -1.0');
 
   assert.throws(() => new Game(broken, modesToml, controllersToml, 0n), /chassis\.dry_mass_kg/);
+});
+
+test('the pressure air model is refused: it flies only on MuJoCo', () => {
+  const pressureAir = readFileSync(
+    new URL('../../configs/pressure_air.toml', import.meta.url),
+    'utf8',
+  );
+
+  assert.throws(
+    () => new Game(vehicleToml, `${modesToml}\n${pressureAir}`, controllersToml, 0n),
+    /only on MuJoCo/,
+  );
 });
 
 test('tick needs exactly 4 input bytes', () => {

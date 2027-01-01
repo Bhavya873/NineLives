@@ -46,7 +46,7 @@ Measured on 2026-12-30 on flat ground, realistic mode, from rest, with one-off s
 - **Body contacts** use MuJoCo's default friction (1), Rapier's average of 0.5 and 1. The underside chamfer is two boxes in the URDF, a hull in Rapier.
 - **Wind gusts** come from a different random generator, so a seed gives other gusts. The strength, direction and gust settings are the ones Rust drew.
 
-The pressure air model (`configs/pressure_air.toml`, added 2027-01-01) is MuJoCo's alone: Rapier refuses it. The Rust `World` and PD's predictor hold a copy of its thrust and gas rules (`crates/nl-sim/src/pressure_air.rs`, beside `cpp/src/pressure_air.cpp`); the gas' weight and the thinner drag are only in C++. A world with it cannot be saved as a snapshot.
+The pressure air model (`configs/pressure_air.toml`, added 2027-01-01) is MuJoCo's alone: the Rapier runners and the browser game refuse it. The Rust `World` and PD's predictor hold a copy of its thrust and gas rules (`crates/nl-sim/src/pressure_air.rs`, beside `cpp/src/pressure_air.cpp`); the gas' weight and the thinner drag are only in C++. The Rust rules move their centre of mass by the gas for crash speeds, the g-meter and shoves. A world with it cannot be saved as a snapshot.
 
 The gas is a point fixed to the chassis that weighs nothing as compiled. MuJoCo's own `mj_setConst` costs about as much as a step, so it runs twice at each reset (empty and full tank) and the simulator blends the mass constants after every step.
 
