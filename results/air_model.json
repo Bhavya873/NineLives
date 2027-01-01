@@ -236,7 +236,7 @@
         "controller_config_hash": "727118f1fa27ec3d",
         "car_model_hash": "6ba550ba43e8e41f",
         "mujoco_version": "4.2.0",
-        "git_sha": "906eca43e1d6abfa54b8d248211eeb5cd5435e24-dirty"
+        "git_sha": "cb3e30c730325325b9e02a22a1583b484b9b4f26"
       },
       "pressure": {
         "episodes": 1000,
@@ -247,7 +247,7 @@
         "controller_config_hash": "727118f1fa27ec3d",
         "car_model_hash": "6ba550ba43e8e41f",
         "mujoco_version": "4.2.0",
-        "git_sha": "906eca43e1d6abfa54b8d248211eeb5cd5435e24-dirty"
+        "git_sha": "cb3e30c730325325b9e02a22a1583b484b9b4f26"
       }
     },
     "pressure_vs_constant": {
