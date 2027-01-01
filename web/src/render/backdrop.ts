@@ -12,6 +12,15 @@ export const BACKDROP_RADIUS_M = 1500;
 /** How quickly the colour climbs from the horizon (below 1 brightens it sooner). */
 const GRADIENT_CURVE = 0.55;
 
+/**
+ * The one colour that lights flat ground as the whole dome does: the gradient averaged as a
+ * surface facing up sees it, which weights height `h` by `2h`.
+ */
+export function skyFillColour(): Color {
+  const topShare = 2 / (2 + GRADIENT_CURVE);
+  return new Color(BACKDROP_HORIZON).lerp(new Color(BACKDROP_TOP), topShare);
+}
+
 /** Builds the dome. Move it with the car each frame so the car stays at its centre. */
 export function buildBackdropDome(): Mesh {
   const geometry = new SphereGeometry(BACKDROP_RADIUS_M, 32, 16);

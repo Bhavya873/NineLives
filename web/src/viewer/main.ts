@@ -172,7 +172,11 @@ async function loadViewerData(): Promise<ViewerData> {
 
 /** The renderer and scene of the page's canvas, set up for a crowd of see-through cars. */
 function createViewerArena(): ReturnType<typeof createArena> {
-  const arena = createArena(requireElement('viewer'), VIEWER_MAX_PIXEL_RATIO);
+  const arena = createArena(requireElement('viewer'), {
+    maxPixelRatio: VIEWER_MAX_PIXEL_RATIO,
+    // Sampling an environment map over five panels is too slow without a GPU.
+    skyLight: 'flat',
+  });
   arena.renderer.setClearColor('#16202b');
   // The sun's shadow box covers only 30 m around the origin and the crowd casts no shadows, so
   // the viewer skips the shadow pass (it would run once per panel).

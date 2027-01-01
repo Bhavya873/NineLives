@@ -6,6 +6,7 @@ import {
   DirectionalLight,
   Fog,
   Group,
+  HemisphereLight,
   Mesh,
   NeutralToneMapping,
   PCFShadowMap,
@@ -17,7 +18,12 @@ import {
   WebGLRenderer,
 } from 'three';
 
-import { BACKDROP_HORIZON, BACKDROP_RADIUS_M, buildBackdropDome } from './backdrop.ts';
+import {
+  BACKDROP_HORIZON,
+  BACKDROP_RADIUS_M,
+  buildBackdropDome,
+  skyFillColour,
+} from './backdrop.ts';
 import { buildCarBody, buildWheel } from './car-mesh.ts';
 import { groundMaterial, mapByMetres } from './ground.ts';
 import { blendPose, type BlendedPose, newBlendedPose } from './pose-blend.ts';
@@ -46,6 +52,14 @@ interface Arena {
   backdrop: Mesh;
   /** The endless floor; hidden on a course, which brings its own floor. */
   ground: Mesh;
+}
+
+interface ArenaOptions {
+  /** The viewer draws many see-through cars, so it asks for a lower one. */
+  maxPixelRatio?: number;
+  /** `flat` swaps the sky's environment map for a plain light from above, which is much
+   * cheaper to draw. */
+  skyLight?: 'environment' | 'flat';
 }
 
 /** The game's view: the arena plus the one car. */
@@ -111,10 +125,12 @@ export function createGameScene(container: HTMLElement, wheelCount: number): Gam
 }
 
 /** The test track without any car (SPEC §11.4): renderer, concrete floor fading into the
- * sky dome, sun and sky light, and a camera kept matched to the window. The game
- * and the training viewer both build on it. The viewer draws many see-through cars, so it
- * asks for a lower `maxPixelRatio`. */
-export function createArena(container: HTMLElement, maxPixelRatio = 2): Arena {
+ * sky dome, sun and sky light, and a camera kept matched to the window. The game,
+ * the training viewer and the crowd view all build on it. */
+export function createArena(
+  container: HTMLElement,
+  { maxPixelRatio = 2, skyLight = 'environment' }: ArenaOptions = {},
+): Arena {
   const renderer = new WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
   renderer.shadowMap.enabled = true;
@@ -128,8 +144,13 @@ export function createArena(container: HTMLElement, maxPixelRatio = 2): Arena {
   // The floor fades into the dome's horizon colour, so ground and sky meet without a step.
   scene.fog = new Fog(new Color(BACKDROP_HORIZON), FOG_START_M, FOG_END_M);
   const backdrop = buildBackdropDome();
-  // Before the dome joins the scene: a three.js object has one parent at a time.
-  scene.environment = buildSkyLight(renderer, backdrop);
+  if (skyLight === 'environment') {
+    // Before the dome joins the scene: a three.js object has one parent at a time.
+    scene.environment = buildSkyEnvironment(renderer, backdrop);
+  } else {
+    // π makes a matte surface facing up as bright as the environment map would.
+    scene.add(new HemisphereLight(skyFillColour(), BACKDROP_HORIZON, Math.PI));
+  }
   scene.add(backdrop);
 
   const camera = new PerspectiveCamera(60, 1, 0.1, BACKDROP_RADIUS_M + 100);
@@ -158,7 +179,7 @@ function resizeToWindow({ renderer, camera }: Arena): void {
 }
 
 /** The soft light the whole sky gives, as an environment map rendered from `dome` alone. */
-function buildSkyLight(renderer: WebGLRenderer, dome: Mesh): Texture {
+function buildSkyEnvironment(renderer: WebGLRenderer, dome: Mesh): Texture {
   const generator = new PMREMGenerator(renderer);
   const sky = new Scene();
   sky.add(dome);
