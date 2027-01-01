@@ -1,14 +1,7 @@
 // Scrape sparks: a short burst of hot points at the car's underside when the sim raises
 // a Scrape (event 15). The burst size follows the normal speed (0 to 4 m/s). The
 // particle maths is pure (no three.js needed to test it); `createSparks` draws it.
-import {
-  AdditiveBlending,
-  BufferAttribute,
-  BufferGeometry,
-  Points,
-  PointsMaterial,
-  type Scene,
-} from 'three';
+import { BufferAttribute, BufferGeometry, Points, PointsMaterial, type Scene } from 'three';
 
 const MAX_SPARKS = 96;
 const SPARK_LIFE_S = 0.45;
@@ -106,7 +99,6 @@ export function createSparks(scene: Scene): Sparks {
   const material = new PointsMaterial({
     color: 0xffb347,
     size: 0.12,
-    blending: AdditiveBlending,
     transparent: true,
     depthWrite: false,
   });

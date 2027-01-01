@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three';
 
 import { disposeCourseView } from '../src/render/course-view.ts';
-import { GROUND_TILE_M, mapByMetres } from '../src/render/ground.ts';
+import { GROUND_TILE_M, groundMaterial, mapByMetres } from '../src/render/ground.ts';
 
 /** The texture coordinates, in metres, of the vertices facing along `axis`, as [u, v] ranges. */
 function spansM(geometry, axis) {
@@ -68,17 +68,28 @@ test('the endless ground repeats the tile once per tile of ground', () => {
   ]);
 });
 
-test('freeing a course frees its own materials and keeps the shared ground', () => {
+/** Just enough of a page for the ground to draw its tile on, without making a picture. */
+function standInPage() {
+  const context = {
+    fillRect() {},
+    createRadialGradient: () => ({ addColorStop() {} }),
+    getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+    putImageData() {},
+  };
+  return { createElement: () => ({ getContext: () => context }) };
+}
+
+test('freeing a course frees its own materials and keeps the shared ground', (t) => {
+  globalThis.document = standInPage();
+  t.after(() => delete globalThis.document);
   const freed = [];
-  const named = (name, shared) => {
-    const material = new MeshStandardMaterial();
-    material.userData['shared'] = shared;
+  const watched = (name, material) => {
     material.addEventListener('dispose', () => freed.push(name));
     return material;
   };
   const group = new Group();
-  group.add(new Mesh(new BoxGeometry(), named('ground', true)));
-  group.add(new Mesh(new BoxGeometry(), named('ramp', false)));
+  group.add(new Mesh(new BoxGeometry(), watched('ground', groundMaterial())));
+  group.add(new Mesh(new BoxGeometry(), watched('ramp', new MeshStandardMaterial())));
 
   disposeCourseView(group);
 

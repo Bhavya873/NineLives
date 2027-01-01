@@ -3,6 +3,7 @@
 import {
   type BufferGeometry,
   CanvasTexture,
+  type Material,
   MeshStandardMaterial,
   RepeatWrapping,
   SRGBColorSpace,
@@ -28,15 +29,19 @@ let material: MeshStandardMaterial | null = null;
 
 /**
  * The one ground material, drawn the first time it is asked for (Node tests import the
- * renderer without a page). It is marked `userData.shared`: never dispose it with a course.
- * Give its surfaces texture coordinates with `mapByMetres`.
+ * renderer without a page). Every course shares it, so never dispose it with one (see
+ * `isGroundMaterial`). Give its surfaces texture coordinates with `mapByMetres`.
  */
 export function groundMaterial(): MeshStandardMaterial {
   if (!material) {
     material = new MeshStandardMaterial({ map: buildConcreteTexture(), roughness: 0.9 });
-    material.userData['shared'] = true;
   }
   return material;
+}
+
+/** Whether `candidate` is the shared ground material. */
+export function isGroundMaterial(candidate: Material): boolean {
+  return candidate === material;
 }
 
 /**

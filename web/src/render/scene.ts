@@ -60,6 +60,8 @@ interface ArenaOptions {
   /** `flat` swaps the sky's environment map for a plain light from above, which is much
    * cheaper to draw. */
   skyLight?: 'environment' | 'flat';
+  /** Smooths jagged edges; expensive without a GPU. */
+  antialias?: boolean;
 }
 
 /** The game's view: the arena plus the one car. */
@@ -129,9 +131,9 @@ export function createGameScene(container: HTMLElement, wheelCount: number): Gam
  * the training viewer and the crowd view all build on it. */
 export function createArena(
   container: HTMLElement,
-  { maxPixelRatio = 2, skyLight = 'environment' }: ArenaOptions = {},
+  { maxPixelRatio = 2, skyLight = 'environment', antialias = true }: ArenaOptions = {},
 ): Arena {
-  const renderer = new WebGLRenderer({ antialias: true });
+  const renderer = new WebGLRenderer({ antialias });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPixelRatio));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;

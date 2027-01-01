@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const SCENES = ['#ffffff', '#000000'];
 const MIN_RATIO = 4.5;
-/** The wordmark and the solid rust buttons are large text over no scene colour of their own. */
+/** The rust wordmark and the white text on the solid rust buttons count as large text. */
 const MIN_RATIO_LARGE = 3;
 const LARGE_TEXT = '.wordmark, button.primary';
 

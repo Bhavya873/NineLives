@@ -19,7 +19,7 @@ import {
 } from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 
-import { groundMaterial, mapByMetres } from './ground.ts';
+import { groundMaterial, isGroundMaterial, mapByMetres } from './ground.ts';
 import {
   type VehiclePlacement,
   buildVehicleMaterial,
@@ -164,7 +164,7 @@ export function disposeCourseView(group: Group): void {
     if (object instanceof Mesh) {
       (object.geometry as BufferGeometry).dispose();
       const material = object.material as Material & { map?: { dispose(): void } | null };
-      if (material.userData['shared']) {
+      if (isGroundMaterial(material)) {
         return;
       }
       material.map?.dispose();

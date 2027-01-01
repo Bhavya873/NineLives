@@ -1,4 +1,4 @@
-// Times the real game's frames while the car drives in the playground, in headless Chromium, and
+// Times the real game's frames while the car drives in the playground, in a Chromium window, and
 // stores them under `old` or `new` in results/game_frame_time.json, so one change to the look
 // can be compared with what was there before. Run `npm run wasm:release` and `npm run build`
 // first, then `node scripts/measure-game-frame.mjs old|new`. Uses the machine's GPU on macOS.

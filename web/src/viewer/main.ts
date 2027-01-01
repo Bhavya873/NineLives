@@ -18,6 +18,7 @@ import {
   recordTick,
   togglePerfOverlay,
 } from '../ui/perf-overlay.ts';
+import { drawsWithoutGpu } from '../render/gpu.ts';
 import { createArena, setArenaPixelRatio } from '../render/scene.ts';
 import { newQuality, recordQualityFrame } from './adaptive-quality.ts';
 import {
@@ -176,9 +177,11 @@ function createViewerArena(): ReturnType<typeof createArena> {
     maxPixelRatio: VIEWER_MAX_PIXEL_RATIO,
     // Sampling an environment map over five panels is too slow without a GPU.
     skyLight: 'flat',
+    // Without a GPU, smoothing the edges of five panels takes most of each frame.
+    antialias: !drawsWithoutGpu(),
   });
   arena.renderer.setClearColor('#16202b');
-  // The sun's shadow box covers only 30 m around the origin and the crowd casts no shadows, so
+  // The sun's shadow box reaches only around the origin and the crowd casts no shadows, so
   // the viewer skips the shadow pass (it would run once per panel).
   arena.renderer.shadowMap.enabled = false;
   return arena;
