@@ -14,6 +14,7 @@ mod mujoco_episodes;
 mod pd;
 mod play;
 mod rows;
+mod situations;
 
 use nl_sim::conventions;
 use nl_sim::obs::{OBS_SPEC, obs_schema_hash};
@@ -30,11 +31,30 @@ use crate::mujoco_episodes::{
 use crate::pd::PdController;
 use crate::play::{fly_play_moments, read_play_moments};
 use crate::rows::take_rows;
+use crate::situations::{SITUATION_NAMES, THROTTLE_AT_LIMIT};
 
 /// The nozzle names in their fixed index order.
 #[pyfunction]
 fn nozzle_names() -> Vec<&'static str> {
     conventions::NOZZLE_NAMES.to_vec()
+}
+
+/// The eight rare situations an eval on MuJoCo counts, by name.
+#[pyfunction]
+fn situation_names() -> Vec<&'static str> {
+    SITUATION_NAMES.to_vec()
+}
+
+/// A valve told to open at least this far is at its limit.
+#[pyfunction]
+fn throttle_at_limit() -> f32 {
+    THROTTLE_AT_LIMIT
+}
+
+/// A contact point this close to a surface, or closer, counts as touching, in m.
+#[pyfunction]
+fn touch_distance_m() -> f32 {
+    nl_sim::contacts::TOUCH_DISTANCE_M
 }
 
 /// The physics step length, in seconds.
@@ -117,6 +137,9 @@ fn ninelives_sim(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(policy_format, module)?)?;
     module.add_function(wrap_pyfunction!(nozzle_names, module)?)?;
     module.add_function(wrap_pyfunction!(physics_dt_s, module)?)?;
+    module.add_function(wrap_pyfunction!(situation_names, module)?)?;
+    module.add_function(wrap_pyfunction!(throttle_at_limit, module)?)?;
+    module.add_function(wrap_pyfunction!(touch_distance_m, module)?)?;
     module.add_function(wrap_pyfunction!(obs_spec_py, module)?)?;
     module.add_function(wrap_pyfunction!(obs_schema_hash_py, module)?)?;
     module.add_function(wrap_pyfunction!(reward_term_names, module)?)?;

@@ -954,3 +954,28 @@ Success in percent, PD / Hybrid. Strength 0 is the same run in all three tables.
 - **Stage E** keeps its own knocks at every strength, so its column at 0 is not calm.
 
 The intervals treat the points as separate samples although they share seeds, so the bold test is strict and does not rule out smaller losses. [adr/004](adr/004-mujoco-simulator-in-cpp.md#outside-forces) lists what the shoves' timing cannot do.
+
+## Likely causes of failed runs on the reported car
+
+2027-01-01. `python -m ninelives.measure_failure_causes` and `python -m ninelives.planted_faults`, PD and the shipped Hybrid with the reported car on MuJoCo, seeds 28,400,000 to 28,400,999, rules of `configs/failure_rules.toml` fixed before these seeds were flown. **No policy was trained on this car.** The rules name likely causes, not proven ones ([run-analysis.md](run-analysis.md)). Full rows in `results/failure_causes.json` and `results/planted_faults.json`.
+
+A failed run can match several rules, so a column adds up to more than its failures. In brackets: successful runs the rule also matches.
+
+| | PD, A | Hybrid, A | PD, F | Hybrid, F |
+|---|---|---|---|---|
+| Success | 83.1% | 81.4% | 6.9% | 10.0% |
+| Failed runs | 169 | 186 | 931 | 900 |
+| Wrong heading | not measured | not measured | 427 (0) | 537 (0) |
+| Out of air | 0 (0) | 0 (0) | 59 (0) | 22 (0) |
+| Thruster at limit | 78 (316) | 56 (286) | 118 (0) | 72 (0) |
+| Late braking | 129 (45) | 135 (65) | 63 (0) | 66 (0) |
+| Hard hit | 161 (0) | 176 (0) | 132 (0) | 104 (0) |
+| Unknown | 5 (3.0%) | 5 (2.7%) | 403 (43.3%) | 301 (33.4%) |
+
+- **Stage A fails by hitting hard,** usually after braking too late. "Thruster at limit" matches successful drops about as often as failed ones, so it says nothing there.
+- **On Stage F heading is the commonest cause,** but 43% of PD's failures and 33% of the Hybrid's match no rule. The five rules do not explain Stage F.
+- **Margins agree with the independent verdicts** on every run that has both: no mismatch in 4,000 runs. The heading margin has such a verdict on only 93 (PD) and 142 (Hybrid) Stage F runs, those with a save.
+- **Stuck nozzle:** named in 883 of 1,000 (PD, A), 872 (Hybrid, A), 983 (PD, F) and 982 (Hybrid, F). None misnamed; every miss is a nozzle whose valve never opened. No run without the fault is said to have one.
+- **Turned car, Stage F:** named in 857 of 1,000 (PD) and 848 (Hybrid), none misnamed. PD: 72 never landed, so were not turned, 70 landed within 30° of the take-off heading because the car's own turn offset the planted one, and 1 had no take-off from the wheels. Hybrid: 51 and 101.
+- **Wrong heading without a planted turn** is claimed of 427 (PD) and 537 (Hybrid) Stage F runs, all of them failed, and of no Stage A run. The kick plate turns the car, so these are not known to be false.
+- **Not all the counted situations are rare:** a nozzle is at its limit in flight in 91% to 98% of runs. No run of these evals had a shove or a stuck nozzle, so those two read "too few to say".

@@ -97,6 +97,9 @@ PYTHONPATH=build/cpp/python python -m ninelives.replay_recording runs/recordings
 PYTHONPATH=build/cpp/python python -m ninelives.run_tables results/mujoco/eval_pd_A_realistic.json
 python -m ninelives.run_space
 PYTHONPATH=build/cpp/python python -m ninelives.measure_run_tables   # results/run_tables.json
+# likely causes of failed runs, and the check with planted faults (docs/run-analysis.md)
+PYTHONPATH=build/cpp/python python -m ninelives.measure_failure_causes  # results/failure_causes.json
+PYTHONPATH=build/cpp/python python -m ninelives.planted_faults          # results/planted_faults.json
 PYTHONPATH=build/cpp/python python -m ninelives.measure_mujoco_batch   # results/mujoco_batch_speed.json
 # throw the car at obstacles (docs/research/hard-hits.md)
 build/cpp/hard_hits .                                                   # results/hard_hits.json

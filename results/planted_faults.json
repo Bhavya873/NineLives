@@ -1,0 +1,112 @@
+{
+  "what": "Faults put into runs on purpose, and what the run measures made of them",
+  "git_sha": "5aa77ba5bc4cd6ab0d4b2de87fbe81b6ceea992b",
+  "car": "reported",
+  "mode": "realistic",
+  "first_seed": 28400000,
+  "episodes": 1000,
+  "turned_deg": 90.0,
+  "turned_steps_before_landing": 12,
+  "rules": {
+    "wrong_heading": 30.0,
+    "out_of_air": 0.02,
+    "thruster_at_limit": 0.5,
+    "late_braking": 0.0,
+    "hard_hit": 6.0
+  },
+  "cases": [
+    {
+      "controller": "pd",
+      "stage": "A",
+      "no_fault": {
+        "runs": 1000,
+        "stuck_nozzle_claimed": 0,
+        "wrong_heading_claimed": 0
+      },
+      "stuck_nozzle": {
+        "runs": 1000,
+        "named": 883,
+        "misnamed": 0,
+        "missed": 117,
+        "missed_because": {
+          "its valve never opened": 117
+        }
+      }
+    },
+    {
+      "controller": "pd",
+      "stage": "F",
+      "no_fault": {
+        "runs": 1000,
+        "stuck_nozzle_claimed": 0,
+        "wrong_heading_claimed": 427
+      },
+      "stuck_nozzle": {
+        "runs": 1000,
+        "named": 983,
+        "misnamed": 0,
+        "missed": 17,
+        "missed_because": {
+          "its valve never opened": 17
+        }
+      },
+      "turned_car": {
+        "runs": 1000,
+        "named": 857,
+        "misnamed": 0,
+        "missed": 143,
+        "missed_because": {
+          "never landed, so it was not turned": 72,
+          "landed within the limit of its take-off heading": 70,
+          "no take-off from the wheels": 1
+        }
+      }
+    },
+    {
+      "controller": "hybrid",
+      "stage": "A",
+      "no_fault": {
+        "runs": 1000,
+        "stuck_nozzle_claimed": 0,
+        "wrong_heading_claimed": 0
+      },
+      "stuck_nozzle": {
+        "runs": 1000,
+        "named": 872,
+        "misnamed": 0,
+        "missed": 128,
+        "missed_because": {
+          "its valve never opened": 128
+        }
+      }
+    },
+    {
+      "controller": "hybrid",
+      "stage": "F",
+      "no_fault": {
+        "runs": 1000,
+        "stuck_nozzle_claimed": 0,
+        "wrong_heading_claimed": 537
+      },
+      "stuck_nozzle": {
+        "runs": 1000,
+        "named": 982,
+        "misnamed": 0,
+        "missed": 18,
+        "missed_because": {
+          "its valve never opened": 18
+        }
+      },
+      "turned_car": {
+        "runs": 1000,
+        "named": 848,
+        "misnamed": 0,
+        "missed": 152,
+        "missed_because": {
+          "never landed, so it was not turned": 51,
+          "landed within the limit of its take-off heading": 101
+        }
+      }
+    }
+  ]
+}

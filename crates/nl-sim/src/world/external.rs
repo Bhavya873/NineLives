@@ -265,8 +265,9 @@ impl World {
     }
 
     /// Takes the state the external engine reached and applies the rules of `step` that
-    /// follow the physics.
-    pub fn finish_external_step(&mut self, sample: &PhysicsSample) {
+    /// follow the physics. Returns the closing speed the crash rule judged, in m/s: the
+    /// fastest the body or roof moved into anything on this step, scrapes left out.
+    pub fn finish_external_step(&mut self, sample: &PhysicsSample) -> f32 {
         // The body and the tank are still as the step started.
         let body = &self.physics.bodies[self.car.chassis];
         let motion_before = MotionBeforeStep {
@@ -288,6 +289,7 @@ impl World {
         self.apply_event_rules(&motion_before, touching_after, &contacts);
         self.update_traversal(touching_after);
         self.step_count += 1;
+        contacts.impact_speed_m_s
     }
 
     /// From the dry car's centre of mass to the centre of mass now, body frame: the other

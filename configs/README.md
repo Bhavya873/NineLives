@@ -14,6 +14,7 @@ Tunable numbers live here, not in code (CONTRIBUTING.md, golden rule 6).
 | `pieces.json` | M7 | procedural course pieces and their safe ranges (Stage D) |
 | `reward.toml` | M5 | reward weights |
 | `approach.toml` | G2 | when an entry onto a piece counts as clean and when a body touch is a Scrape (`docs/contracts/traversal.md`, `crash-scrape.md`) |
+| `failure_rules.toml` | run analysis | the five rules that name the likely causes of a failed run, and their limits (`docs/run-analysis.md`) |
 | `run_storage.toml` | run tables | where recorded runs and their tables are kept, and the space limit |
 | `play.toml` | play moments | the limits a play moment must pass (`docs/contracts/play-moments.md`) |
 | `train/*.yaml` | M5 | training setups, one per run (see below) |

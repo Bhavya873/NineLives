@@ -116,6 +116,8 @@ struct Tally {
     peak_tilt_rad: f32,
     /// The motion just before the landing (see `EpisodeResult::touchdown_spin_rad_s`).
     touchdown: Option<Touchdown>,
+    /// The step of that landing, counted from 1.
+    landing_step: Option<u64>,
     /// World time of the first touch, in s: the settle time and the reward count from it.
     first_touch_s: Option<f32>,
     /// World time the latest flight began (nothing touching), in s.
@@ -193,6 +195,10 @@ pub struct Episode {
     course: Option<CourseSpec>,
     /// The outside forces' shoves that have not landed yet; None without them.
     shoves: Option<Shoves>,
+    /// A shove landed on the latest step.
+    shoved: bool,
+    /// See `impact_speed_m_s`.
+    impact_speed_m_s: f32,
 }
 
 /// The course `Episode::start` would run `stage` on from `seed`, as a spec the web can
@@ -354,6 +360,8 @@ impl Episode {
             variation: variation.clone(),
             course: None,
             shoves: None,
+            shoved: false,
+            impact_speed_m_s: 0.0,
         }
     }
 
@@ -459,6 +467,23 @@ impl Episode {
         self.state
     }
 
+    /// The step of the landing (see `EpisodeResult::touchdown_spin_rad_s`), counted from 1;
+    /// None before it.
+    pub fn landing_step(&self) -> Option<u64> {
+        self.tally.landing_step
+    }
+
+    /// True if a shove of the outside forces landed on the latest step.
+    pub fn shoved(&self) -> bool {
+        self.shoved
+    }
+
+    /// The closing speed the crash rule judged on the latest step of a car another engine
+    /// moves, in m/s (see `World::finish_external_step`); 0 for a car Rapier moves.
+    pub fn impact_speed_m_s(&self) -> f32 {
+        self.impact_speed_m_s
+    }
+
     /// Save events so far.
     pub fn saves(&self) -> u32 {
         self.tally.saves
@@ -544,7 +569,9 @@ impl Episode {
         }
         let input = self.prepare_step(throttles);
         let mut command = self.world.begin_external_step(input);
-        if let Some(shove) = self.due_shove() {
+        let shove = self.due_shove();
+        self.shoved = shove.is_some();
+        if let Some(shove) = shove {
             command.push.add(shove);
             // As after a knock: success means the car settled after the last one.
             self.tally.wheels_down_since_s = None;
@@ -569,7 +596,7 @@ impl Episode {
 
     /// The rest of `step` after `begin_external_step`, on the state the engine reached.
     pub fn finish_external_step(&mut self, sample: &PhysicsSample) -> EpisodeStatus {
-        self.world.finish_external_step(sample);
+        self.impact_speed_m_s = self.world.finish_external_step(sample);
         self.finish_step()
     }
 
@@ -722,6 +749,7 @@ impl Episode {
         self.tally.first_touch_s.get_or_insert(now_s);
         if self.tally.touchdown.is_none() && self.contact_is_landing(now_s) {
             self.tally.touchdown = Some(Touchdown::of(before));
+            self.tally.landing_step = Some(self.steps);
         }
     }
 

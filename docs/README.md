@@ -8,7 +8,7 @@ Start with `../SPEC.md` (what to build) and `DECISIONS.md` (why it changed). Eve
 - `TECHNICAL.md`: how the system is built and where the code lives.
 - `reported-car.md`: the second car, from published figures: every value, its source and confidence, and which figures cannot all be true.
 - `recording.md`: eval runs recorded as MCAP files: topics, commands, versioning and cost.
-- `run-analysis.md`: recorded runs as Parquet tables, the SQL over them, and the space they take.
+- `run-analysis.md`: recorded runs as Parquet tables, the SQL over them, what each run is measured for, the rules that name likely causes of failure, and the space they take.
 - `training-setup.md`: one short file per training setup: parts, presets, `--set` and saved settings.
 - `TRAINING.md`: how to train, resume and inspect a policy on your own machine.
 - `AI-IN-PLAIN-WORDS.md`: the training pipeline explained without jargon.

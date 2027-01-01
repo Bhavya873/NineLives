@@ -77,7 +77,7 @@ pub struct BodyPose {
 
 /// A contact point counts as touching when the shapes are this close or overlapping.
 /// Rapier also keeps "predicted" points a few centimetres apart; those are ignored.
-pub(crate) const TOUCH_DISTANCE_M: f32 = 0.005;
+pub const TOUCH_DISTANCE_M: f32 = 0.005;
 
 /// Looks at every touching contact point of the body and roof colliders after a step.
 /// Other bodies are treated as still (true for the ground and course pieces).

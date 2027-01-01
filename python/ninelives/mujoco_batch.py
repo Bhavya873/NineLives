@@ -227,13 +227,15 @@ def run_mujoco_eval(
     recording: RunRecording | None = None,
     urdf: str | None = None,
     boost: bool = False,
+    watcher: Callable[[MujocoCars], Callable[[np.ndarray, np.ndarray], None]] | None = None,
 ) -> str:
     """`ninelives_sim.run_eval` on MuJoCo: the same report, as JSON, with the summary's
     `simulator_faults`. A car MuJoCo breaks ends its run there, as neither a success nor a
     crash, and its row has `simulator_fault`. With `recording`,
     also writes its runs; if that fails, this raises and returns no report. `urdf` must
     be of the car `config_json` was built for (without it, the default car). With `boost`,
-    every car holds Boost for its whole episode."""
+    every car holds Boost for its whole episode. `watcher` makes a `watch` for
+    `MujocoCars.fly` from the eval's cars, e.g. to interfere with them in flight."""
     flights = MujocoEval(controller, config_json, episodes, first_seed, policy_json, boost=boost)
     cars = MujocoCars(episodes, config_json, threads, urdf)
     cars.place(flights)
@@ -244,7 +246,8 @@ def run_mujoco_eval(
             log.warning(f"episode seed {first_seed + fault.car}: {fault.message}")
         flights.end_faulted([fault.car for fault in found])
 
-    cars.fly(flights, recorder, on_fault=end_flights)
+    watch = None if watcher is None else watcher(cars)
+    cars.fly(flights, recorder, watch=watch, on_fault=end_flights)
     report = flights.report()
     if recording is not None:
         recording.finish(json.loads(report)["episodes"])

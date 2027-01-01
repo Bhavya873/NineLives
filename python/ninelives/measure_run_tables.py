@@ -32,6 +32,7 @@ from ninelives.eval import evaluate, positive_int, write_report
 from ninelives.measure_speed import machine_details, run_in_fresh_process
 from ninelives.provenance import git_sha
 from ninelives.recording import RecordRequest
+from ninelives.run_measures import hardest_contact_force_n
 from ninelives.run_samples import sample_rows
 from ninelives.run_storage import RunStorage
 from ninelives.run_tables import (
@@ -78,11 +79,6 @@ def record(root: Path, episodes: int) -> None:
 
 def summary_of(samples: list[dict[str, Any]]) -> dict[str, Any]:
     """What the summary layout keeps of every run."""
-    forces = [
-        math.hypot(contact["force_x_n"], contact["force_y_n"], contact["force_z_n"])
-        for row in samples
-        for contact in row["contacts"]
-    ]
     return {
         "seed": samples[0]["seed"],
         "steps": len(samples),
@@ -91,7 +87,7 @@ def summary_of(samples: list[dict[str, Any]]) -> dict[str, Any]:
             for row in samples
         ),
         "peak_height_m": max(row["position_y_m"] for row in samples),
-        "peak_contact_force_n": max(forces, default=0.0),
+        "peak_contact_force_n": hardest_contact_force_n(samples) or 0.0,
         "lowest_air_kg": min(row["air_kg"] for row in samples),
     }
 

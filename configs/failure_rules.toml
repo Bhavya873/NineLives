@@ -1,0 +1,29 @@
+# The rules that name the likely causes of a failed run (docs/run-analysis.md), checked in
+# this order. Each has a signed margin: above 0 the run kept the rule, 0 or below it broke
+# it. They were fixed before the first report was flown. A match is a likely cause, not
+# proof of one.
+
+[wrong_heading]
+# Degrees the nose may turn from take-off to landing: scenarios.toml [episode]
+# max_landing_heading_error_deg.
+max_error_deg = 30.0
+
+[out_of_air]
+# The least share of the tank in flight. Thrust fades below it: modes_reported.toml
+# empty_fade_fraction.
+min_share = 0.02
+
+[thruster_at_limit]
+# The largest share of the flight one nozzle may be told to open fully. Our choice, tried
+# on seeds 0 to 999 only (docs/run-analysis.md).
+max_share = 0.5
+
+[late_braking]
+# The least spare height, in m. Below 0, full lift could no longer slow the fall to the
+# speed the car survives (vehicle_reported.toml [events] crash_impact_speed_m_s).
+min_spare_m = 0.0
+
+[hard_hit]
+# The fastest the body or roof may close on anything, in m/s: vehicle_reported.toml
+# [events] crash_impact_speed_m_s.
+max_closing_speed_m_s = 6.0
