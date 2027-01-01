@@ -20,7 +20,7 @@ Rules frozen before the stunts/speed/viewer work. Code comments point at them.
 - `stunt-states.md`: planned stunt states. `g-meter.md`: peak g per stunt. `events-hud.md`: event and HUD fields.
 
 ## Decisions with long reasons (`adr/`)
-- `001-one-deterministic-physics-core.md`, `002-pyo3-batched-sim.md`, `003-resumable-chunked-training.md`, `004-mujoco-simulator-in-cpp.md`, `005-browser-game-on-mujoco.md` (a plan, not built).
+- `001-one-deterministic-physics-core.md`, `002-pyo3-batched-sim.md`, `003-resumable-chunked-training.md`, `004-mujoco-simulator-in-cpp.md`, `005-browser-game-on-mujoco.md` (a plan, not built), `006-rules-without-a-physics-engine.md`.
 
 ## Research (`research/`)
 - `hard-hits.md`: whether the MuJoCo car bounces off obstacles, the contact settings chosen and the speeds that can be trusted.
