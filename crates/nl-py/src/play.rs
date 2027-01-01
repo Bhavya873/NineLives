@@ -4,7 +4,7 @@
 
 use nl_control::build_controller;
 use nl_control::moment::{MomentFlight, fly_moment};
-use nl_rules::play_moment::{MomentMode, PlayMoment};
+use nl_rules::play_moment::PlayMoment;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rayon::prelude::*;
@@ -22,8 +22,8 @@ pub fn read_play_moments(moments_jsonl: &str) -> PyResult<Vec<(String, String)>>
         .collect())
 }
 
-/// Replays each moment of `moments_jsonl` with `controller`, built as the game builds it
-/// for the moment's mode (the config's own mode is not used). Returns `(id, landed,
+/// Replays each moment of `moments_jsonl` with `controller`, built as the game builds it;
+/// each flies in its own mode (the config's is not used). Returns `(id, landed,
 /// ai_had_nozzles)` per moment, in order.
 #[pyfunction]
 #[pyo3(signature = (controller, config_json, moments_jsonl, policy_json=None))]
@@ -40,28 +40,19 @@ pub fn fly_play_moments(
         .refuse_outside_forces()
         .map_err(PyValueError::new_err)?;
     let moments = parse_moments(moments_jsonl)?;
-    let build = |mode| {
-        build_controller(
-            controller,
-            &config.training.vehicle,
-            mode,
-            &config.controllers_toml,
-            policy_json,
-        )
-        .map_err(|error| PyValueError::new_err(format!("fly_play_moments: {error}")))
-    };
-    let realistic = build(config.modes.realistic)?;
-    let arcade = build(config.modes.arcade)?;
+    let prototype = build_controller(
+        controller,
+        &config.training.vehicle,
+        &config.controllers_toml,
+        policy_json,
+    )
+    .map_err(|error| PyValueError::new_err(format!("fly_play_moments: {error}")))?;
     let flights: Result<Vec<(String, bool, bool)>, String> = py.detach(|| {
         moments
             .par_iter()
             .map_init(
-                || (realistic.clone(), arcade.clone()),
-                |(realistic, arcade), moment| {
-                    let controller = match moment.mode {
-                        MomentMode::Realistic => realistic,
-                        MomentMode::Arcade => arcade,
-                    };
+                || prototype.clone(),
+                |controller, moment| {
                     let flight = fly(&config, moment, controller)?;
                     Ok((moment.id(), flight.landed, flight.ai_had_nozzles))
                 },

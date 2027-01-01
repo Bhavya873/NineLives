@@ -30,13 +30,14 @@ impl PdController {
         let modes = ModesConfig::from_toml_str(modes_toml).map_err(value_error)?;
         let controllers =
             ControllersConfig::from_toml_str(controllers_toml).map_err(value_error)?;
-        let mode = modes.by_name(mode).ok_or_else(|| {
-            value_error(format!(
+        // PD flies the same in every mode; a mistyped mode is still refused.
+        if modes.by_name(mode).is_none() {
+            return Err(value_error(format!(
                 "mode must be \"realistic\" or \"arcade\", not {mode:?}"
-            ))
-        })?;
+            )));
+        }
         Ok(PdController {
-            pd: Pd::for_vehicle(&vehicle, mode, &controllers),
+            pd: Pd::for_vehicle(&vehicle, &controllers),
         })
     }
 

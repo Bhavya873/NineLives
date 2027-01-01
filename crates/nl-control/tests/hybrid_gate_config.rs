@@ -7,7 +7,6 @@
 
 use nl_control::ControllerChoices;
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
-use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 
 fn vehicle() -> VehicleConfig {
@@ -15,10 +14,7 @@ fn vehicle() -> VehicleConfig {
 }
 
 fn gate_enter_tilt_deg(controllers_toml: &str) -> f32 {
-    let mode = ModesConfig::from_toml_str(DEFAULT_MODES_TOML)
-        .unwrap()
-        .realistic;
-    let choices = ControllerChoices::from_configs(&vehicle(), mode, controllers_toml, None);
+    let choices = ControllerChoices::from_configs(&vehicle(), controllers_toml, None);
     choices.unwrap().hybrid_gate.enter_tilt_deg
 }
 

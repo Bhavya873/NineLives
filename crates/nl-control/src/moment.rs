@@ -120,14 +120,7 @@ mod tests {
 
     fn controller(setup: &Setup, name: &str) -> ControllerKind {
         let policy = include_str!("../../../models/policy.json");
-        build_controller(
-            name,
-            &setup.vehicle,
-            setup.modes.realistic,
-            DEFAULT_CONTROLLERS_TOML,
-            Some(policy),
-        )
-        .unwrap()
+        build_controller(name, &setup.vehicle, DEFAULT_CONTROLLERS_TOML, Some(policy)).unwrap()
     }
 
     fn fly(setup: &Setup, moment: &PlayMoment, name: &str) -> MomentFlight {

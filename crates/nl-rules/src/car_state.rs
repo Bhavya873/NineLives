@@ -5,9 +5,12 @@
 //! tank gate the allocation needs. `CarModel` is what does not change during a run: mass,
 //! inertia and what each nozzle can push.
 
+use crate::chassis_mass::as_rapier_stores;
 use crate::conventions::{NOZZLE_COUNT, ON_WHEELS_MIN_WHEELS, WHEEL_COUNT};
 use crate::ground::Ground;
 use crate::math::{Rotation, Vector};
+use crate::thrusters::nozzle_force_and_torque_at_full_throttle;
+use crate::vehicle_config::{ThrusterConfig, VehicleConfig};
 
 /// Longest downward ray for `CarState::height_m` (SPEC §9.2: capped at 20 m).
 pub const MAX_HEIGHT_M: f32 = 20.0;
@@ -121,6 +124,39 @@ pub struct CarModel {
     pub nozzle_wrenches: [Wrench; NOZZLE_COUNT],
     /// How fast the air leaves a nozzle, in m/s: air used per second = push / this.
     pub exhaust_speed_m_s: f32,
+}
+
+impl CarModel {
+    /// The model of the car `vehicle` describes, bit for bit what a Rapier world holding
+    /// it reports (`chassis_mass`).
+    pub fn from_config(vehicle: &VehicleConfig) -> CarModel {
+        let stored = as_rapier_stores(&vehicle.chassis);
+        CarModel {
+            mass_kg: stored.mass_kg,
+            principal_inertia_kg_m2: stored.inertia_kg_m2,
+            nozzle_wrenches: nozzle_wrenches(&vehicle.thrusters, stored.centre_of_mass_m),
+            exhaust_speed_m_s: vehicle.thrusters.exhaust_speed_m_s,
+        }
+    }
+}
+
+/// Each nozzle's push and twist at full throttle in Realistic mode, about the centre of
+/// mass at `centre_of_mass_m` (body frame).
+pub fn nozzle_wrenches(
+    thrusters: &ThrusterConfig,
+    centre_of_mass_m: Vector,
+) -> [Wrench; NOZZLE_COUNT] {
+    let mut wrenches = [[0.0; WRENCH_SIZE]; NOZZLE_COUNT];
+    for (wrench, nozzle) in wrenches.iter_mut().zip(&thrusters.nozzles) {
+        let (force_n, _) = nozzle_force_and_torque_at_full_throttle(nozzle);
+        // Rapier turns a push into torque about the true centre of mass.
+        let lever_m = Vector::from_array(nozzle.position_m) - centre_of_mass_m;
+        let torque_n_m = lever_m.cross(force_n);
+        let [fx, fy, fz] = force_n.to_array();
+        let [tx, ty, tz] = torque_n_m.to_array();
+        *wrench = [fx, fy, fz, tx, ty, tz];
+    }
+    wrenches
 }
 
 /// SPEC §9.2: a world-down ray from the centre of mass.

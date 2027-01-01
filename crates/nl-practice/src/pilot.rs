@@ -52,13 +52,8 @@ impl Pilot {
             .map_err(|error| PracticeError::Config(error.to_string()))?;
         let scenarios = ScenariosConfig::from_toml_str(DEFAULT_SCENARIOS_TOML)
             .map_err(|error| PracticeError::Config(error.to_string()))?;
-        let choices = ControllerChoices::from_configs(
-            &vehicle,
-            modes.realistic,
-            DEFAULT_CONTROLLERS_TOML,
-            None,
-        )
-        .map_err(|error| PracticeError::Config(error.to_string()))?;
+        let choices = ControllerChoices::from_configs(&vehicle, DEFAULT_CONTROLLERS_TOML, None)
+            .map_err(|error| PracticeError::Config(error.to_string()))?;
         Ok(Pilot {
             vehicle,
             modes,

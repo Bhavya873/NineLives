@@ -463,7 +463,6 @@ impl MujocoEval {
         let prototype = build_controller(
             controller,
             &training.vehicle,
-            training.mode,
             &config.controllers_toml,
             policy_json,
         )

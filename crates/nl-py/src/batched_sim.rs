@@ -323,13 +323,9 @@ fn slot_control(config: &SimConfig) -> PyResult<SlotControl> {
         return Ok(SlotControl::Direct);
     }
     let training = &config.training;
-    let choices = ControllerChoices::from_configs(
-        &training.vehicle,
-        training.mode,
-        &config.controllers_toml,
-        None,
-    )
-    .map_err(|error| PyValueError::new_err(format!("BatchedSim: {error}")))?;
+    let choices =
+        ControllerChoices::from_configs(&training.vehicle, &config.controllers_toml, None)
+            .map_err(|error| PyValueError::new_err(format!("BatchedSim: {error}")))?;
     let Some(settings) = config.residual else {
         let switch = HybridSwitch::new(choices.pd, choices.hybrid_gate);
         return Ok(SlotControl::Hybrid(HybridPd::new(switch)));

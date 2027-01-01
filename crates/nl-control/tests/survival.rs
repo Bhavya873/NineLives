@@ -148,7 +148,7 @@ fn crashes(pieces: &[PieceSpec], arcade: bool, speed_m_s: f32, seed: u64) -> boo
         )
         .unwrap();
     world.refill_tank();
-    let mut pd = build_controller("pd", &vehicle, mode, DEFAULT_CONTROLLERS_TOML, None).unwrap();
+    let mut pd = build_controller("pd", &vehicle, DEFAULT_CONTROLLERS_TOML, None).unwrap();
     pd.reset(seed);
     for _ in 0..(RUN_S * PHYSICS_HZ) {
         let error = speed_m_s - world.forward_speed_m_s();

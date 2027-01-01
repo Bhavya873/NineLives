@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 glam.workspace = true
+glamx.workspace = true
 libm.workspace = true
 rand.workspace = true
 rand_chacha.workspace = true

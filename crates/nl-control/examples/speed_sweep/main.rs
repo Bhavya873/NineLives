@@ -624,7 +624,7 @@ fn run_one(
     job: &Job,
 ) -> Result<RunRecord, Box<dyn Error>> {
     let mut world = start_run(vehicle, mode, case, job);
-    let mut controller = build_controller("pd", vehicle, mode, DEFAULT_CONTROLLERS_TOML, None)?;
+    let mut controller = build_controller("pd", vehicle, DEFAULT_CONTROLLERS_TOML, None)?;
     controller.reset(job.seed);
     let weight_n = vehicle.chassis.dry_mass_kg * STANDARD_GRAVITY_M_S2;
     let max_force_n = vehicle.wheels.max_suspension_force_n;

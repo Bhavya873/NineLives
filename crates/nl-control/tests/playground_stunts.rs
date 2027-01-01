@@ -147,7 +147,7 @@ fn run_chain(
         .place_car(start, rotation, heading.map(|c| c * speed_m_s), [0.0; 3])
         .unwrap();
 
-    let pd = Pd::for_vehicle(&vehicle, mode, &controllers);
+    let pd = Pd::for_vehicle(&vehicle, &controllers);
     let mut fallback = pd.clone();
     let mut director = StuntDirector::new(controllers.stunt, pd);
     let mut result = RunResult::default();

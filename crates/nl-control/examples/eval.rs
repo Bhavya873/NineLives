@@ -25,7 +25,7 @@ use nl_control::build_controller;
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
 use nl_control::eval::{run_episode, run_episode_on_course, summarise};
 use nl_rules::course::CourseSpec;
-use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_rules::provenance::{default_physics_hash, text_hash};
 use nl_rules::randomization::EpisodeVariation;
 use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
@@ -80,7 +80,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .by_name(&args.mode)
         .ok_or("--mode must be realistic or arcade")?;
 
-    let (mut controller, provenance) = build_named_controller(&args, &vehicle, mode)?;
+    let (mut controller, provenance) = build_named_controller(&args, &vehicle)?;
     let randomization = args.randomize.then_some(&scenarios.randomization);
     let course = match &args.course {
         Some(path) => Some(CourseSpec::from_json_str(&std::fs::read_to_string(path)?)?),
@@ -227,7 +227,6 @@ fn markdown_table(heading: &str, rows: &[GroupRow]) -> String {
 fn build_named_controller(
     args: &Args,
     vehicle: &VehicleConfig,
-    mode: ModeParams,
 ) -> Result<(ControllerKind, Provenance), Box<dyn Error>> {
     let mut policy_json = None;
     if args.controller == "ai" || args.controller == "hybrid" {
@@ -243,7 +242,6 @@ fn build_named_controller(
     let controller = build_controller(
         &args.controller,
         vehicle,
-        mode,
         &controllers_toml,
         policy_json.as_deref(),
     )?;

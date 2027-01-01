@@ -271,7 +271,6 @@ impl Crowd {
         let hybrid = build_controller(
             "hybrid",
             &vehicle,
-            mode,
             DEFAULT_CONTROLLERS_TOML,
             Some(policy_json),
         )?;
@@ -429,13 +428,9 @@ mod tests {
     /// The Hybrid the eval builds for the shipped policy, from the same configs.
     fn eval_hybrid() -> ControllerKind {
         let vehicle = VehicleConfig::from_toml_str(DEFAULT_VEHICLE_TOML).unwrap();
-        let mode = ModesConfig::from_toml_str(DEFAULT_MODES_TOML)
-            .unwrap()
-            .realistic;
         build_controller(
             "hybrid",
             &vehicle,
-            mode,
             DEFAULT_CONTROLLERS_TOML,
             Some(POLICY_JSON),
         )

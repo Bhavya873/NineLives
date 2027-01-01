@@ -304,8 +304,7 @@ impl Game {
         let mut world =
             World::new_on_flat_ground(&config, modes.realistic, DEFAULT_GROUND_FRICTION, seed);
         world.enable_auto_respawn(config.events.respawn_delay_s);
-        let choices =
-            ControllerChoices::from_configs(&config, modes.realistic, controllers_toml, None)?;
+        let choices = ControllerChoices::from_configs(&config, controllers_toml, None)?;
         let stunt = StuntDirector::new(
             ControllersConfig::from_toml_str(controllers_toml)?.stunt,
             choices.pd.clone(),
@@ -937,14 +936,8 @@ mod tests {
         let mut world =
             World::new_on_flat_ground(&config, modes.realistic, DEFAULT_GROUND_FRICTION, 0);
         world.enable_auto_respawn(config.events.respawn_delay_s);
-        let mut native = build_controller(
-            "hybrid",
-            &config,
-            modes.realistic,
-            DEFAULT_CONTROLLERS_TOML,
-            Some(policy),
-        )
-        .unwrap();
+        let mut native =
+            build_controller("hybrid", &config, DEFAULT_CONTROLLERS_TOML, Some(policy)).unwrap();
         world
             .place_car([0.0, 30.0, 0.0], upside_down, velocity, [0.0; 3])
             .unwrap();

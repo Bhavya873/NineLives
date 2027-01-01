@@ -37,7 +37,7 @@ fn gate(max_speed_m_s: Option<f32>) -> HybridGateSettings {
 
 fn pd() -> Pd {
     let controllers = ControllersConfig::from_toml_str(DEFAULT_CONTROLLERS_TOML).unwrap();
-    Pd::for_vehicle(&vehicle(), mode(), &controllers)
+    Pd::for_vehicle(&vehicle(), &controllers)
 }
 
 fn hybrid(max_speed_m_s: Option<f32>) -> Hybrid {

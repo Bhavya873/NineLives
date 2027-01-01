@@ -11,12 +11,11 @@ use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 
 use crate::thrusters::apply_nozzle_forces;
-use nl_rules::car_state::{CarModel, WRENCH_SIZE};
+use nl_rules::car_state::{CarModel, nozzle_wrenches};
 use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_DT_S, WHEEL_COUNT};
 use nl_rules::input::InputFrame;
 use nl_rules::pose::Pose;
 use nl_rules::thrusters::Valves;
-use nl_rules::thrusters::nozzle_force_and_torque_at_full_throttle;
 use nl_rules::vehicle_config::{DriveConfig, VehicleConfig, steering_limit_rad};
 
 /// Index of the front-left wheel. The front wheels (0 and 1) steer.
@@ -174,20 +173,10 @@ impl Car {
         let inertia = mass_properties.reconstruct_inertia_matrix();
         let inertia_body_kg_m2 = [inertia.x_axis.x, inertia.y_axis.y, inertia.z_axis.z];
         let centre_of_mass_m = mass_properties.local_com;
-        let mut nozzle_wrenches = [[0.0; WRENCH_SIZE]; NOZZLE_COUNT];
-        for (index, nozzle) in self.config().thrusters.nozzles.iter().enumerate() {
-            let (force_n, _) = nozzle_force_and_torque_at_full_throttle(nozzle);
-            // Rapier turns a push into torque about the true centre of mass.
-            let lever_m = Vector::from_array(nozzle.position_m) - centre_of_mass_m;
-            let torque_n_m = lever_m.cross(force_n);
-            let [fx, fy, fz] = force_n.to_array();
-            let [tx, ty, tz] = torque_n_m.to_array();
-            nozzle_wrenches[index] = [fx, fy, fz, tx, ty, tz];
-        }
         CarModel {
             mass_kg: body.mass(),
             principal_inertia_kg_m2: inertia_body_kg_m2,
-            nozzle_wrenches,
+            nozzle_wrenches: nozzle_wrenches(&self.config().thrusters, centre_of_mass_m),
             exhaust_speed_m_s: self.exhaust_speed_m_s(),
         }
     }

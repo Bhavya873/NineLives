@@ -32,7 +32,6 @@ pub fn eval_episodes(
     let mut controller = build_controller(
         controller,
         &vehicle,
-        mode,
         DEFAULT_CONTROLLERS_TOML,
         policy_json.as_deref(),
     )?;

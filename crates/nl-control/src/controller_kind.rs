@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use nl_policy::{Policy, PolicyError};
 use nl_rules::conventions::NOZZLE_COUNT;
-use nl_rules::modes::ModeParams;
 use nl_rules::vehicle_config::VehicleConfig;
 
 use crate::config::{ControllersConfig, ControllersConfigError};
@@ -51,12 +50,11 @@ pub struct ControllerChoices {
 }
 
 impl ControllerChoices {
-    /// The choices for the car `vehicle` describes in `mode`: PD with the gains in
+    /// The choices for the car `vehicle` describes: PD with the gains in
     /// `controllers_toml`, and the policy in `policy_json` if given. The game and every
     /// eval runner build their choices this way.
     pub fn from_configs(
         vehicle: &VehicleConfig,
-        mode: ModeParams,
         controllers_toml: &str,
         policy_json: Option<&str>,
     ) -> Result<ControllerChoices, BuildControllerError> {
@@ -66,7 +64,7 @@ impl ControllerChoices {
             None => None,
         };
         Ok(ControllerChoices {
-            pd: Pd::for_vehicle(vehicle, mode, &controllers),
+            pd: Pd::for_vehicle(vehicle, &controllers),
             policy,
             hybrid_gate: HybridGateSettings::for_vehicle(vehicle)
                 .with_enter_tilt(controllers.hybrid.enter_tilt_deg)
@@ -90,18 +88,17 @@ pub enum BuildControllerError {
 }
 
 /// The controller called `name` (see `CONTROLLER_NAMES`) for the car `vehicle`
-/// describes in `mode`. `policy_json` is read only for "ai" and "hybrid", so a stale
+/// describes. `policy_json` is read only for "ai" and "hybrid", so a stale
 /// policy file never stops PD or Off from being built.
 pub fn build_controller(
     name: &str,
     vehicle: &VehicleConfig,
-    mode: ModeParams,
     controllers_toml: &str,
     policy_json: Option<&str>,
 ) -> Result<ControllerKind, BuildControllerError> {
     let needs_policy = name == "ai" || name == "hybrid";
     let policy_json = if needs_policy { policy_json } else { None };
-    let choices = ControllerChoices::from_configs(vehicle, mode, controllers_toml, policy_json)?;
+    let choices = ControllerChoices::from_configs(vehicle, controllers_toml, policy_json)?;
     Ok(ControllerKind::from_name(name, &choices)?)
 }
 
@@ -199,7 +196,6 @@ impl Controller for ControllerKind {
 
 #[cfg(test)]
 mod tests {
-    use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
     use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 
     use super::*;
@@ -208,12 +204,9 @@ mod tests {
     /// PD for the repo's car and no policy.
     fn choices_without_policy() -> ControllerChoices {
         let vehicle = VehicleConfig::from_toml_str(DEFAULT_VEHICLE_TOML).unwrap();
-        let mode = ModesConfig::from_toml_str(DEFAULT_MODES_TOML)
-            .unwrap()
-            .realistic;
         let config = ControllersConfig::from_toml_str(DEFAULT_CONTROLLERS_TOML).unwrap();
         ControllerChoices {
-            pd: Pd::for_vehicle(&vehicle, mode, &config),
+            pd: Pd::for_vehicle(&vehicle, &config),
             policy: None,
             hybrid_gate: HybridGateSettings::for_vehicle(&vehicle),
         }

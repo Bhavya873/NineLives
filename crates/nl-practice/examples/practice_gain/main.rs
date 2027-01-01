@@ -117,7 +117,6 @@ impl Judge {
     fn new(source: CrashSource, unseen_flights: u64) -> Result<Judge, Box<dyn Error>> {
         let choices = ControllerChoices::from_configs(
             &source.vehicle,
-            source.modes.realistic,
             DEFAULT_CONTROLLERS_TOML,
             Some(SHIPPED),
         )?;

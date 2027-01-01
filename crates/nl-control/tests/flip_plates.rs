@@ -55,18 +55,18 @@ fn both_modes() -> [(&'static str, ModeParams); 2] {
     [("Realistic", modes.realistic), ("Arcade", modes.arcade)]
 }
 
-fn pd_for(mode: ModeParams) -> Pd {
+fn pd_for() -> Pd {
     let controllers = ControllersConfig::from_toml_str(DEFAULT_CONTROLLERS_TOML).unwrap();
-    Pd::for_vehicle(&vehicle(), mode, &controllers)
+    Pd::for_vehicle(&vehicle(), &controllers)
 }
 
 /// Hybrid with the shipped policy, parsed once for every test in this file.
-fn hybrid_for(mode: ModeParams) -> Hybrid {
+fn hybrid_for() -> Hybrid {
     static POLICY: OnceLock<Arc<Policy>> = OnceLock::new();
     let policy = POLICY.get_or_init(|| {
         Arc::new(Policy::from_json(include_str!("../../../models/policy.json")).unwrap())
     });
-    Hybrid::new(pd_for(mode), Ai::new(Arc::clone(policy)), shipped_gate())
+    Hybrid::new(pd_for(), Ai::new(Arc::clone(policy)), shipped_gate())
 }
 
 /// The shipped gate: the car's thresholds with controllers.toml's `[hybrid]` hand-over tilt.
@@ -177,9 +177,9 @@ fn pd_and_hybrid_land_every_mild_flip_plate_in_both_modes() {
         for (label, preset, strength, speed_m_s) in plates(&drawn, &flip.strength) {
             let plate = (preset, strength);
             let mut world = approach(mode, plate, speed_m_s, GENERATED_HALF_WIDTH_M);
-            let pd = fly(&mut world, &mut pd_for(mode), never_ai);
+            let pd = fly(&mut world, &mut pd_for(), never_ai);
             let mut world = approach(mode, plate, speed_m_s, GENERATED_HALF_WIDTH_M);
-            let hybrid = fly(&mut world, &mut hybrid_for(mode), Hybrid::ai_in_control);
+            let hybrid = fly(&mut world, &mut hybrid_for(), Hybrid::ai_in_control);
 
             for (name, pass) in [("PD", pd), ("Hybrid", hybrid)] {
                 passes += 1;
@@ -217,7 +217,7 @@ fn on_strong_flip_plates_the_car_turns_over_and_hybrids_ai_lands_it() {
         for (label, preset, strength, speed_m_s) in plates(&presets, &[flip.strong_strength]) {
             let mut world = approach(mode, (preset, strength), speed_m_s, STRONG_HALF_WIDTH_M);
 
-            let pass = fly(&mut world, &mut hybrid_for(mode), Hybrid::ai_in_control);
+            let pass = fly(&mut world, &mut hybrid_for(), Hybrid::ai_in_control);
 
             passes += 1;
             let label = format!("{mode_name} {label}: peak {}°", pass.peak_tilt_deg);

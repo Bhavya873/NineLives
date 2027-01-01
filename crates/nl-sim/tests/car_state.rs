@@ -6,8 +6,14 @@
 
 mod common;
 
-use common::{LEVEL, RIGHT_SIDE_DOWN, arcade, new_world, new_world_in, run_and_collect};
+use common::{LEVEL, RIGHT_SIDE_DOWN, arcade, new_world, new_world_in, realistic, run_and_collect};
+use nl_rules::car_state::CarModel;
 use nl_rules::car_state::MAX_HEIGHT_M;
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::randomization::sample_variation;
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::world::World;
 
 fn assert_close(actual: [f32; 3], expected: [f32; 3]) {
     for axis in 0..3 {
@@ -164,4 +170,61 @@ fn nozzle_torques_are_about_the_true_centre_of_mass() {
         (pitch_torque_n_m - expected_n_m).abs() < 1.0,
         "{pitch_torque_n_m} vs {expected_n_m}"
     );
+}
+
+/// The mass, moments and wrenches of `model` as bits, so that -0.0 and one last-place
+/// difference count.
+fn bits(model: &CarModel) -> (u32, [u32; 3], Vec<u32>, u32) {
+    (
+        model.mass_kg.to_bits(),
+        model.principal_inertia_kg_m2.map(f32::to_bits),
+        model
+            .nozzle_wrenches
+            .iter()
+            .flatten()
+            .map(|value| value.to_bits())
+            .collect(),
+        model.exhaust_speed_m_s.to_bits(),
+    )
+}
+
+/// PD reads `CarModel::from_config`; before the split it read a throwaway world's.
+fn assert_config_model_matches_the_world(vehicle: &VehicleConfig, what: &str) {
+    let world = World::new_on_flat_ground(vehicle, realistic(), DEFAULT_GROUND_FRICTION, 0);
+
+    assert_eq!(
+        bits(&CarModel::from_config(vehicle)),
+        bits(&world.car_model()),
+        "{what}"
+    );
+}
+
+#[test]
+fn the_config_gives_pd_the_current_cars_numbers_bit_for_bit() {
+    let vehicle = VehicleConfig::from_toml_str(DEFAULT_VEHICLE_TOML).unwrap();
+
+    assert_config_model_matches_the_world(&vehicle, "configs/vehicle.toml");
+}
+
+#[test]
+fn the_config_gives_pd_the_reported_cars_numbers_bit_for_bit() {
+    let text = include_str!("../../../configs/vehicle_reported.toml");
+    let vehicle = VehicleConfig::from_toml_str(text).unwrap();
+
+    assert_config_model_matches_the_world(&vehicle, "configs/vehicle_reported.toml");
+}
+
+#[test]
+fn cars_with_other_masses_and_off_centre_mass_match_bit_for_bit() {
+    let vehicle = VehicleConfig::from_toml_str(DEFAULT_VEHICLE_TOML).unwrap();
+    let mut scenarios = ScenariosConfig::from_toml_str(DEFAULT_SCENARIOS_TOML).unwrap();
+    scenarios.randomization.vary.center_of_mass = true;
+    scenarios.randomization.vary.mass = true;
+    scenarios.randomization.vary.inertia = true;
+
+    for seed in 0..500 {
+        let variation = sample_variation(&scenarios.randomization, &vehicle, realistic(), seed);
+
+        assert_config_model_matches_the_world(&variation.vehicle, &format!("seed {seed}"));
+    }
 }

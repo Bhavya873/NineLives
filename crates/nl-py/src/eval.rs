@@ -48,7 +48,6 @@ pub fn run_eval(
     let prototype = build_controller(
         controller,
         &training.vehicle,
-        training.mode,
         &config.controllers_toml,
         policy_json,
     )
@@ -95,7 +94,6 @@ pub fn driving_air_kg(
     let mut controller = build_controller(
         controller,
         &training.vehicle,
-        training.mode,
         &config.controllers_toml,
         policy_json,
     )

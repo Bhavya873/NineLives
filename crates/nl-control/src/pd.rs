@@ -4,13 +4,10 @@
 //! pushing too). It decides a wanted force and torque, then the allocation picks throttles.
 
 use nl_rules::car_state::{CarModel, CarState, MAX_HEIGHT_M, WRENCH_SIZE, Wrench};
-use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::{GRAVITY_M_S2, NOZZLE_COUNT};
 use nl_rules::forecast::{EDGE_FAR_M, LandingView};
 use nl_rules::input::InputFrame;
-use nl_rules::modes::ModeParams;
 use nl_rules::vehicle_config::VehicleConfig;
-use nl_sim::world::World;
 
 use nl_rules::actuator_model::ActuatorState;
 
@@ -65,15 +62,10 @@ impl Pd {
         }
     }
 
-    /// A PD controller for the car `vehicle` describes, in `mode` (reads its mass,
-    /// inertia and nozzle pushes from a throwaway world).
-    pub fn for_vehicle(
-        vehicle: &VehicleConfig,
-        mode: ModeParams,
-        config: &ControllersConfig,
-    ) -> Pd {
-        let world = World::new_on_flat_ground(vehicle, mode, DEFAULT_GROUND_FRICTION, 0);
-        Pd::new(&world.car_model(), config)
+    /// A PD controller for the car `vehicle` describes, reading its mass, inertia and
+    /// nozzle pushes from the config. They are the same in every mode.
+    pub fn for_vehicle(vehicle: &VehicleConfig, config: &ControllersConfig) -> Pd {
+        Pd::new(&CarModel::from_config(vehicle), config)
     }
 
     /// The force and torque PD wants now with no driver input, in the body frame:

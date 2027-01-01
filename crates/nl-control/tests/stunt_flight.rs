@@ -37,7 +37,7 @@ fn fly(kind: StuntKind, height_m: f32, speed_m_s: f32, seconds: f32) -> Flight {
             [0.0; 3],
         )
         .unwrap();
-    let pd = Pd::for_vehicle(&vehicle, mode, &controllers);
+    let pd = Pd::for_vehicle(&vehicle, &controllers);
     let mut fallback = pd.clone();
     let mut director = StuntDirector::new(controllers.stunt, pd);
     assert!(director.request(kind, 0.0));

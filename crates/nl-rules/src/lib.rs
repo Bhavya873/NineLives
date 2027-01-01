@@ -7,6 +7,7 @@
 pub mod actuator_model;
 pub mod car_state;
 pub mod chaos;
+pub mod chassis_mass;
 pub mod checkpoint;
 pub mod contacts;
 pub mod conventions;

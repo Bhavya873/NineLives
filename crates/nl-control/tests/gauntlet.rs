@@ -46,7 +46,7 @@ fn drive_section(course: &CourseSpec, start_x_m: f32, wanted: SimEvent) -> Resul
         .unwrap()
         .realistic;
     let mut world = World::new_on_course(&vehicle, mode, course, DEFAULT_GROUND_FRICTION, 0);
-    let mut pd = build_controller("pd", &vehicle, mode, DEFAULT_CONTROLLERS_TOML, None).unwrap();
+    let mut pd = build_controller("pd", &vehicle, DEFAULT_CONTROLLERS_TOML, None).unwrap();
     world
         .place_car([start_x_m, 0.7, 0.0], LEVEL, [0.0; 3], [0.0; 3])
         .unwrap();
@@ -110,7 +110,7 @@ fn the_whole_gauntlet_can_be_finished_in_one_run_with_respawns() {
         .realistic;
     let mut world = World::new_on_course(&vehicle, mode, &course, DEFAULT_GROUND_FRICTION, 0);
     world.enable_auto_respawn(vehicle.events.respawn_delay_s);
-    let mut pd = build_controller("pd", &vehicle, mode, DEFAULT_CONTROLLERS_TOML, None).unwrap();
+    let mut pd = build_controller("pd", &vehicle, DEFAULT_CONTROLLERS_TOML, None).unwrap();
 
     for _ in 0..90 * 120 {
         if world.is_finished() {

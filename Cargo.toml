@@ -29,6 +29,9 @@ rapier3d = { version = "0.36.1", features = ["enhanced-determinism", "serde-seri
 # features are the ones Rapier's `enhanced-determinism` builds glam with, so a build without
 # Rapier rounds the same way (docs/adr/006-rules-without-a-physics-engine.md).
 glam = { version = "=0.33.12", default-features = false, features = ["libm", "scalar-math", "serde", "std"] }
+# Rapier's own small maths crate (no engine), for the eigen solver that `chassis_mass` needs
+# to give PD the same bits Rapier does. It leaves with Rapier.
+glamx = { version = "=0.3.1", default-features = false, features = ["libm", "scalar-math", "std"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 toml = "1"

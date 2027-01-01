@@ -122,7 +122,7 @@ fn pd_and_world(course: &CourseSpec) -> (Pd, World) {
         .unwrap()
         .realistic;
     let world = World::new_on_course(&vehicle, mode, course, DEFAULT_GROUND_FRICTION, 0);
-    (Pd::for_vehicle(&vehicle, mode, &controllers), world)
+    (Pd::for_vehicle(&vehicle, &controllers), world)
 }
 
 /// Flies `world` with PD to the end of the drop.

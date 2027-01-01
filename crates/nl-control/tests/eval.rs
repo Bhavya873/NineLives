@@ -30,7 +30,7 @@ fn scenarios() -> ScenariosConfig {
 
 fn pd() -> Pd {
     let config = ControllersConfig::from_toml_str(DEFAULT_CONTROLLERS_TOML).unwrap();
-    Pd::for_vehicle(&vehicle(), realistic(), &config)
+    Pd::for_vehicle(&vehicle(), &config)
 }
 
 fn run(

@@ -22,7 +22,7 @@ fn pd_is_not_told_which_nozzle_is_stuck() {
         .unwrap()
         .realistic;
     let scenarios = ScenariosConfig::from_toml_str(DEFAULT_SCENARIOS_TOML).unwrap();
-    let pd = build_controller("pd", &vehicle, mode, DEFAULT_CONTROLLERS_TOML, None).unwrap();
+    let pd = build_controller("pd", &vehicle, DEFAULT_CONTROLLERS_TOML, None).unwrap();
     // What PD is told the valves would do, and what it then asks for.
     let plan = |variation: &EpisodeVariation| {
         let mut episode = Episode::start(variation, &scenarios, Stage::A, 4).unwrap();
