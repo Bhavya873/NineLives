@@ -906,3 +906,51 @@ The three ran side by side, one thread each, in 3,084 s of wall time (51 minutes
 **More training looks worth it for the flight stage.** On roll_flip the AI loses 74 of the 104 starts that can be saved, and on the Stage F sample 68 of 147. Those are starts with a known set of nozzle commands that lands them. The shipped policy was trained in other physics than it flies here, so training on MuJoCo is the first thing to try. On Stage D there is little to gain for PD and the Hybrid: 11 of 196.
 
 Two cautions. The planner knows the full state and replays one start's commands exactly; a controller sees less and must work on every start, so it need not reach the savable group. And the D and F samples are 200 starts each, so their shares are good to several points only.
+
+## 2026-12-31 Wind and shoves: success against strength
+
+How much do PD and the shipped Hybrid lose as wind and sudden shoves get stronger? `python -m ninelives.outside_force_sweep` (`configs/outside_force_sweep.toml`) flies every stage on MuJoCo with `[outside_forces]` at strength 0, 0.25, 0.5, 0.75 and 1: wind only, shoves only and both ([adr/004](adr/004-mujoco-simulator-in-cpp.md#outside-forces)). Every point is the same 1,000 seeds, 28,100,000 to 28,100,999, Realistic, plain cars, at commit `494ca77` (`results/outside_forces.json`). Neither controller is told about the forces. Nothing was trained or tuned, and the shipped policy was trained in Rapier with neither.
+
+![Success against the strength of outside forces](images/outside-forces.svg)
+
+Success in percent, PD / Hybrid. Strength 0 is the same run in all three tables. **Bold:** clearly worse than at strength 0, meaning that for at least one of the two its 95% interval lies wholly below the interval at 0. No point is clearly better.
+
+**Wind only**
+
+| Stage | 0 | 0.25 | 0.5 | 0.75 | 1 |
+|---|---|---|---|---|---|
+| A, drops | 74.9 / 72.4 | 74.9 / 72.6 | 74.7 / 72.3 | 74.3 / 71.8 | 74.8 / 71.6 |
+| B, side tip-overs | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 | 100 / 100 |
+| C, hop | 100 / 100 | 99.9 / 99.9 | 100 / 100 | 99.9 / 99.9 | 99.8 / 99.8 |
+| D, courses | 94.8 / 94.8 | 93.8 / 93.8 | 93.5 / 93.5 | 94.0 / 94.0 | **91.5 / 91.5** |
+| E, knocks | 83.1 / 82.4 | 82.5 / 81.8 | 82.8 / 82.4 | 81.7 / 81.2 | 83.0 / 82.5 |
+| F, flip plate | 25.1 / 37.6 | 25.1 / 38.1 | 25.2 / 36.2 | 24.5 / 36.4 | 22.9 / 37.4 |
+
+**Shoves only**
+
+| Stage | 0 | 0.25 | 0.5 | 0.75 | 1 |
+|---|---|---|---|---|---|
+| A, drops | 74.9 / 72.4 | 74.0 / 72.5 | 74.8 / 72.0 | 73.0 / 71.2 | 71.1 / 68.6 |
+| B, side tip-overs | 100 / 100 | 100 / 100 | 100 / 100 | 99.8 / 99.8 | **99.1 / 99.1** |
+| C, hop | 100 / 100 | **98.5 / 98.5** | **94.6 / 94.6** | **90.7 / 90.7** | **87.1 / 87.1** |
+| D, courses | 94.8 / 94.8 | 92.9 / 92.9 | **87.2 / 87.2** | **81.2 / 81.2** | **73.5 / 73.5** |
+| E, knocks | 83.1 / 82.4 | 82.6 / 81.9 | 78.9 / 78.0 | **75.2 / 74.2** | **73.6 / 72.2** |
+| F, flip plate | 25.1 / 37.6 | 22.7 / 34.8 | **20.3 / 31.4** | **19.2 / 28.1** | **18.0 / 25.1** |
+
+**Wind and shoves**
+
+| Stage | 0 | 0.25 | 0.5 | 0.75 | 1 |
+|---|---|---|---|---|---|
+| A, drops | 74.9 / 72.4 | 74.2 / 72.5 | 75.3 / 72.0 | 73.8 / 71.5 | 72.0 / 69.6 |
+| B, side tip-overs | 100 / 100 | 100 / 100 | 100 / 100 | 99.8 / 99.8 | 99.3 / 99.3 |
+| C, hop | 100 / 100 | **98.6 / 98.6** | **93.2 / 93.2** | **92.3 / 92.3** | **88.4 / 88.4** |
+| D, courses | 94.8 / 94.8 | 92.1 / 92.1 | **86.3 / 86.3** | **79.1 / 79.1** | **71.4 / 71.4** |
+| E, knocks | 83.1 / 82.4 | 81.6 / 81.1 | 79.2 / 78.6 | **76.1 / 75.2** | **74.3 / 73.3** |
+| F, flip plate | 25.1 / 37.6 | 23.1 / 35.0 | 21.9 / 33.4 | **18.5 / 28.0** | **18.1 / 25.5** |
+
+- **Wind alone changes little.** Only Stage D at strength 1 is clearly worse, 3.3 points.
+- **Shoves do the damage,** most on D (21.3 points at strength 1), C (12.9) and the Hybrid on F (12.5). Wind on top of them moves no point by more than 2.1 points.
+- **The Hybrid keeps its place beside PD.** It is below PD on A and E and above it on F at every point, though its lead on F narrows from 12.5 points to 7.4 with both at strength 1. On C and D the two have the same success and crash rates at every point, so their lines in the chart lie on each other.
+- **Stage E** keeps its own knocks at every strength, so its column at 0 is not calm.
+
+The intervals treat the points as separate samples although they share seeds, so the bold test is strict and does not rule out smaller losses. [adr/004](adr/004-mujoco-simulator-in-cpp.md#outside-forces) lists what the shoves' timing cannot do.
