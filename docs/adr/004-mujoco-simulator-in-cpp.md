@@ -21,7 +21,7 @@ Build the MuJoCo simulator in C++20 in `cpp/`, on MuJoCo's C API, and use it fro
 - **Why Rapier stayed for the game (decided 2026-12-30, replaced the same day by the direction above):** the game, its golden trace and the shipped policy were built on it, it is bit-identical natively and in wasm (ADR-001), and MuJoCo failed 9 of 30 track and drop tests measured on 2026-12-30 (`../plans/cpp-migration.md`).
 
 ## Cost
-- **Two engines.** The thruster, tank, drag and driving rules now exist twice. A change to one must be made in both. CI compares only the valve lag and air use (`crates/nl-sim/tests/actuator_trace.rs` writes the trace, `cpp/tests/test_trace.cpp` replays it); the other rules are tested against hand-worked values.
+- **Two engines.** The thruster, tank, drag and driving rules now exist twice. A change to one must be made in both. CI compares only the valve lag and air use (`crates/nl-sim/tests/actuator_trace.rs` writes the trace, `cpp/tests/test_trace.cpp` replays it) and the pressure air model's thrust and gas (`crates/nl-sim/src/pressure_trace_tests.rs`, `cpp/tests/test_pressure_air.cpp`); the other rules are tested against hand-worked values.
 - **A third language.** C++, CMake, pybind11 and one more CI job, next to Rust and Python/TypeScript.
 - **MuJoCo version.** The car depends on the discrete integrator of the installed MuJoCo 4.2. The implicit integrators computed tyre contacts without the suspension damping, and the parked car bounced forever.
 
@@ -45,6 +45,10 @@ Measured on 2026-12-30 on flat ground, realistic mode, from rest, with one-off s
 - **Wheels** have mass and spin in MuJoCo; Rapier's are rays. The springs carry only the chassis, hence the rest height.
 - **Body contacts** use MuJoCo's default friction (1), Rapier's average of 0.5 and 1. The underside chamfer is two boxes in the URDF, a hull in Rapier.
 - **Wind gusts** come from a different random generator, so a seed gives other gusts. The strength, direction and gust settings are the ones Rust drew.
+
+The pressure air model (`configs/pressure_air.toml`, added 2027-01-01) is MuJoCo's alone: Rapier refuses it. The Rust `World` and PD's predictor hold a copy of its thrust and gas rules (`crates/nl-sim/src/pressure_air.rs`, beside `cpp/src/pressure_air.cpp`); the gas' weight and the thinner drag are only in C++. A world with it cannot be saved as a snapshot.
+
+The gas is a point fixed to the chassis that weighs nothing as compiled. MuJoCo's own `mj_setConst` costs about as much as a step, so it runs twice at each reset (empty and full tank) and the simulator blends the mass constants after every step.
 
 ## Training and eval
 Added 2026-12-30: a C++ batch steps many cars, and the Rust rules judge them from each car's state (`../TECHNICAL.md` §7.1). Observations, rewards, events and episode rules are not written twice. In training and eval the thruster interlock applies and PD gets the landing view and valve state, as on Rapier.

@@ -100,14 +100,22 @@ pub struct SimConfig {
 }
 
 impl SimConfig {
-    /// For the runners on Rapier: refuses outside forces instead of flying without them.
-    pub fn refuse_outside_forces(&self) -> Result<(), String> {
-        match self.training.scenarios.active_outside_forces() {
-            Some(_) => Err("sim config JSON: outside forces work only on MuJoCo (set \
+    /// For the runners on Rapier: refuses outside forces and the pressure air model
+    /// instead of flying without them.
+    pub fn refuse_mujoco_only(&self) -> Result<(), String> {
+        if self.training.scenarios.active_outside_forces().is_some() {
+            return Err("sim config JSON: outside forces work only on MuJoCo (set \
                  outside_forces.strength to 0, or use simulator \"mujoco\")"
-                .to_string()),
-            None => Ok(()),
+                .to_string());
         }
+        if self.training.mode.pressure_air.is_some() {
+            return Err(
+                "sim config JSON: the pressure air model works only on MuJoCo (take \
+                 out [pressure_air], or use simulator \"mujoco\")"
+                    .to_string(),
+            );
+        }
+        Ok(())
     }
 
     /// For the runners that cannot apply a `change`: refuses it instead of ignoring it.

@@ -36,8 +36,10 @@ from ninelives.setup_values import (
     parse_assignment,
 )
 from ninelives.sim_config import (
+    AIR_MODELS,
     CARS,
     CONFIGS_DIR,
+    DEFAULT_AIR,
     DEFAULT_CAR,
     SimInputs,
     load_sim_config,
@@ -209,14 +211,21 @@ def load_parts(path: Path, raw: dict[str, Any], assignments: Sequence[str]) -> S
     ]
     layers += command_layers(assignments)
     car = chosen_car(path, layers)
+    air = chosen_air(path, layers)
     base = base_values()
-    inputs = SimInputs.read(car)
+    try:
+        inputs = SimInputs.read(car, air)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
     known = catalog(base, inputs)
     values, sources = apply_layers(path, known, layers)
     changes = {name: value for name, value in values.items() if value != known[name][1]}
     world = [name for name in changes if known[name][0].world]
+    # `known` already holds the chosen car's and air's values, so neither swap is in
+    # `changes`.
+    if air != DEFAULT_AIR:
+        world.insert(0, "air.model")
     if car != DEFAULT_CAR:
-        # `known` already holds the chosen car's values, so the swap is not in `changes`.
         world.insert(0, "car.name")
     check_freeze(path, world)
     listed = changes.get("stages.list", base["stages"])
@@ -286,6 +295,18 @@ def chosen_car(path: Path, layers: list[Layer]) -> str:
     if not isinstance(car, str) or car not in CARS:
         raise ValueError(f"{path}: car.name {car!r} is not a car{closest(str(car), CARS)}")
     return car
+
+
+def chosen_air(path: Path, layers: list[Layer]) -> str:
+    """The air model comes with the car: it decides what the modes text holds."""
+    air = DEFAULT_AIR
+    for name, value, _ in layers:
+        if name == "air.model":
+            air = value
+    if not isinstance(air, str) or air not in AIR_MODELS:
+        hint = closest(str(air), AIR_MODELS)
+        raise ValueError(f"{path}: air.model {air!r} is not an air model{hint}")
+    return air
 
 
 def base_values() -> dict[str, Any]:

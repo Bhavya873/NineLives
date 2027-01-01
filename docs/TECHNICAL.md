@@ -184,6 +184,13 @@ Air use is `ṁ = F / v_e` with exhaust speed `v_e = 600 m/s`, so full lift (48 
 of cutting off (`AirTank::thrust_gate`). The tank refills at 20 kg/s while at least three wheels
 touch and no air has been used for 0.5 s; this rate is a gameplay concession.
 
+That is the constant air model, the default. MuJoCo's `--car reported` can instead fly the
+pressure model (`configs/pressure_air.toml`, SPEC 7.5): `AirTank::flow` then takes the gate and
+exhaust speed from `PressureAir::nozzle_flow` (`crates/nl-sim/src/pressure_air.rs` and
+`cpp/src/pressure_air.cpp`), from the air left and the chassis' height, and `cpp/` gives the gas
+its weight and the drag its air density. Its choice and numbers are part of the modes text, so
+`physics_hash` covers them.
+
 | | Realistic | Arcade |
 |---|---|---|
 | Thrust scale | 1.0 | 2.0 |

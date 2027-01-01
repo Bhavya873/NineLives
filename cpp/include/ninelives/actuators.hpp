@@ -2,8 +2,11 @@
 // crates/nl-sim/src/thrusters.rs and tank.rs. No physics engine here.
 #pragma once
 
+#include <optional>
+
 #include "ninelives/config.hpp"
 #include "ninelives/conventions.hpp"
+#include "ninelives/pressure_air.hpp"
 
 namespace ninelives {
 
@@ -27,8 +30,16 @@ public:
     float air_used_kg() const { return air_used_kg_; }
     // Seconds since air was last used.
     float idle_s() const { return idle_s_; }
-    // Multiplier on all thrust: 1, fading to 0 over the last of the tank (SPEC §7.5).
+    // Air left as a fraction of capacity; 1 when air is unlimited.
+    float fill_share() const;
+    // The constant model's multiplier on all thrust: 1, fading to 0 over the last of the
+    // tank (SPEC §7.5).
     float thrust_gate() const;
+    // What all thrust is multiplied by and how fast the gas leaves, `height_m` above sea
+    // level: from `pressure` if there is that model, else `thrust_gate` and
+    // `exhaust_speed_m_s`.
+    NozzleFlow flow(const std::optional<PressureAir>& pressure, float height_m,
+                    float exhaust_speed_m_s) const;
     // Pays for `total_force_n` of thrust held for `dt_s`.
     void use_air(float total_force_n, float exhaust_speed_m_s, float dt_s);
     // Call after use_air each step.

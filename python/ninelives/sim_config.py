@@ -28,8 +28,15 @@ class CarFiles:
     vehicle: Path
     modes: Path
     urdf: Path
+    # The second air model's table, for a car it is set up for.
+    pressure_air: Path | None = None
 
 
+# How the air behaves (docs/reported-car.md): weightless and steady until the tank is nearly
+# empty, or a tank with weight, pressure and temperature under a thinning atmosphere
+# (configs/pressure_air.toml).
+AIR_MODELS = ("constant", "pressure")
+DEFAULT_AIR = "constant"
 DEFAULT_CAR = "current"
 # "reported" is built from published figures (docs/reported-car.md).
 CARS = {
@@ -42,6 +49,7 @@ CARS = {
         CONFIGS_DIR / "vehicle_reported.toml",
         CONFIGS_DIR / "modes_reported.toml",
         REPO_ROOT / "assets" / "car" / "car_reported.urdf",
+        CONFIGS_DIR / "pressure_air.toml",
     ),
 }
 
@@ -101,17 +109,29 @@ class SimInputs:
     approach_toml: str
     urdf: str
 
+    @property
+    def air(self) -> str:
+        """The air model the modes text chooses (`AIR_MODELS`)."""
+        return "pressure" if "pressure_air" in tomllib.loads(self.modes_toml) else DEFAULT_AIR
+
     @classmethod
-    def read(cls, car: str = DEFAULT_CAR) -> "SimInputs":
+    def read(cls, car: str = DEFAULT_CAR, air: str = DEFAULT_AIR) -> "SimInputs":
         """The files of the repo's `configs/` and the URDF of `car` (`CARS`), with the
-        random tank range in the car's own size."""
+        random tank range in the car's own size. The `air` model "pressure" adds its table
+        to the modes text."""
         if not CONFIGS_DIR.is_dir():
             raise FileNotFoundError(
                 f"configs folder not found at {CONFIGS_DIR}: install ninelives from the repo "
                 "checkout with `pip install -e python` so it can find configs/*.toml"
             )
         files = car_files(car)
+        if air not in AIR_MODELS:
+            raise ValueError(f"air must be one of {AIR_MODELS}, not {air!r}")
         modes_toml = files.modes.read_text()
+        if air != DEFAULT_AIR:
+            if files.pressure_air is None:
+                raise ValueError(f"air {air!r} is not set up for car {car!r}")
+            modes_toml = f"{modes_toml}\n{files.pressure_air.read_text()}"
         scenarios_toml = scenarios_text(True)
         if car != DEFAULT_CAR:
             scenarios_toml = scaled_tank_range(scenarios_toml, modes_toml)

@@ -43,7 +43,8 @@ pub struct CarState {
     pub wheel_contact: [bool; WHEEL_COUNT],
     /// The mode's thrust relative to the Realistic baseline (SPEC §9.2 row 19).
     pub mode_thrust_scale: f32,
-    /// How much of its thrust the tank still allows, 0..1 (SPEC §7.5).
+    /// How much of its thrust the tank still allows (SPEC §7.5): 0..1, and a little above
+    /// 1 high up with the pressure air model.
     pub tank_gate: f32,
 }
 

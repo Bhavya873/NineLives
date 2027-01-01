@@ -70,6 +70,7 @@ IN_URDF = "it is part of the car's URDF (ninelives.car_urdf), which training doe
 COMPILED_IN = "it is compiled into the simulator"
 NOT_IN_MUJOCO = "MuJoCo does not use it"
 NO_BOOST = "no driver presses Boost in training"
+MEASURED = "it is nitrogen's measured states, cited in configs/pressure_air.toml"
 
 
 @dataclass(frozen=True)
@@ -384,7 +385,31 @@ SCENARIO_RULES = [
     ),
 ]
 
+# The second air model's table, which the modes text holds only when `air.model` chooses it.
+PRESSURE_AIR_RULES = [
+    *rules(
+        "air",
+        "modes",
+        WORLD,
+        "pressure_air.tank_volume_m3",
+        "pressure_air.tank_fill_kg",
+        "pressure_air.tank_centre_m",
+        "pressure_air.regulator_pressure_pa",
+        "pressure_air.nozzle_exit_pressure_pa",
+        "pressure_air.heat_capacity_ratio",
+        "pressure_air.nitrogen_gas_constant_j_per_kg_k",
+        "pressure_air.sea_level_pressure_pa",
+        "pressure_air.sea_level_temperature_k",
+        "pressure_air.lapse_rate_k_per_m",
+        "pressure_air.troposphere_top_m",
+        "pressure_air.air_gas_constant_j_per_kg_k",
+        "pressure_air.standard_gravity_m_s2",
+    ),
+    *rules("air", "modes", WORLD, "pressure_air.curve", refused=MEASURED),
+]
+
 OTHER_RULES = [
+    Rule("air", "air", "model", WORLD),
     Rule("car", "car", "name", WORLD),
     Rule("car", "sim", "change", WORLD, "only an eval changes the car this way"),
     *rules("reward", "reward", LEARNING, "weights", "shape"),
@@ -405,6 +430,7 @@ RULES = [
     *TRAIN_RULES,
     *VEHICLE_RULES,
     *MODE_RULES,
+    *PRESSURE_AIR_RULES,
     *SCENARIO_RULES,
     *OTHER_RULES,
 ]
@@ -447,6 +473,7 @@ def source_values(train: dict[str, Any], inputs: SimInputs) -> dict[tuple[str, s
         parsed = tomllib.loads(getattr(inputs, field_name))
         values.update({(source, path): value for path, value in toml_leaves(parsed).items()})
     values["car", "name"] = inputs.car
+    values["air", "model"] = inputs.air
     values["pieces", "pieces_json"] = inputs.pieces_json
     values["sim", "change"] = None
     return values

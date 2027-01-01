@@ -1,0 +1,258 @@
+{
+  "car": "reported",
+  "weights": {
+    "dry_mass_kg": 1700.0,
+    "full_mass_kg": 1950.0,
+    "lift_thrust_to_weight_dry": 4.797025843976734,
+    "lift_thrust_to_weight_full": 4.182022530646384
+  },
+  "burn_start_height_m": 500.0,
+  "burns": {
+    "lift": {
+      "nozzles": [
+        "L_FL",
+        "L_FR",
+        "L_RL",
+        "L_RR"
+      ],
+      "source": "80 kN at the corners is our estimate",
+      "models": {
+        "constant": {
+          "full_thrust_s": 1.7333333333333334,
+          "half_thrust_s": 1.8916666666666666,
+          "end_s": 2.0166666666666666,
+          "impulse_n_s": 149976.54966481528,
+          "gas_used_kg": 249.96148681640625,
+          "gas_left_kg": 0.038654450327157974,
+          "thrust_n_every_0_1_s": [
+            19403,
+            77838,
+            79923,
+            79997,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            26822,
+            1314
+          ]
+        },
+        "pressure": {
+          "full_thrust_s": 1.1,
+          "half_thrust_s": 1.3916666666666666,
+          "end_s": 2.125,
+          "impulse_n_s": 116427.79113464356,
+          "gas_used_kg": 241.44171142578125,
+          "gas_left_kg": 8.55825424194336,
+          "thrust_n_every_0_1_s": [
+            19494,
+            78206,
+            80301,
+            80376,
+            80379,
+            80380,
+            80382,
+            80383,
+            80385,
+            80387,
+            80389,
+            80391,
+            80393,
+            57257,
+            38509,
+            27591,
+            20032,
+            14116,
+            9551,
+            5997,
+            3314,
+            1206
+          ]
+        }
+      },
+      "pressure_vs_constant": {
+        "half_thrust_s": "worse",
+        "impulse_n_s": "worse"
+      }
+    },
+    "rear": {
+      "nozzles": [
+        "B_L",
+        "B_R"
+      ],
+      "source": "80 kN from four rear thrusters is reported (S1, S2; S4, S7)",
+      "models": {
+        "constant": {
+          "full_thrust_s": 1.7333333333333334,
+          "half_thrust_s": 1.8916666666666666,
+          "end_s": 2.0166666666666666,
+          "impulse_n_s": 149976.54966481528,
+          "gas_used_kg": 249.96148681640625,
+          "gas_left_kg": 0.038654450327157974,
+          "thrust_n_every_0_1_s": [
+            19403,
+            77838,
+            79923,
+            79997,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            80000,
+            26822,
+            1314
+          ]
+        },
+        "pressure": {
+          "full_thrust_s": 1.1,
+          "half_thrust_s": 1.3916666666666666,
+          "end_s": 2.125,
+          "impulse_n_s": 116383.89281921387,
+          "gas_used_kg": 241.44171142578125,
+          "gas_left_kg": 8.558255195617676,
+          "thrust_n_every_0_1_s": [
+            19494,
+            78206,
+            80300,
+            80375,
+            80377,
+            80377,
+            80376,
+            80376,
+            80375,
+            80375,
+            80374,
+            80373,
+            80373,
+            57233,
+            38481,
+            27559,
+            19997,
+            14076,
+            9507,
+            5949,
+            3263,
+            1152
+          ]
+        }
+      },
+      "pressure_vs_constant": {
+        "half_thrust_s": "worse",
+        "impulse_n_s": "worse"
+      }
+    },
+    "lift_and_rear": {
+      "nozzles": [
+        "L_FL",
+        "L_FR",
+        "L_RL",
+        "L_RR",
+        "B_L",
+        "B_R"
+      ],
+      "source": "no source says the corner and rear thrusters can fire together",
+      "models": {
+        "constant": {
+          "full_thrust_s": 0.8166666666666667,
+          "half_thrust_s": 0.9583333333333334,
+          "end_s": 1.0166666666666666,
+          "impulse_n_s": 149989.09939982096,
+          "gas_used_kg": 249.98219299316406,
+          "gas_left_kg": 0.01818397268652916,
+          "thrust_n_every_0_1_s": [
+            38806,
+            155677,
+            159846,
+            159994,
+            160000,
+            160000,
+            160000,
+            160000,
+            160000,
+            160000,
+            3394
+          ]
+        },
+        "pressure": {
+          "full_thrust_s": 0.5083333333333333,
+          "half_thrust_s": 0.7083333333333334,
+          "end_s": 1.075,
+          "impulse_n_s": 116632.94907023112,
+          "gas_used_kg": 241.726806640625,
+          "gas_left_kg": 8.273197174072266,
+          "thrust_n_every_0_1_s": [
+            38989,
+            156412,
+            160601,
+            160752,
+            160759,
+            160761,
+            160763,
+            84993,
+            43216,
+            20807,
+            7514
+          ]
+        }
+      },
+      "pressure_vs_constant": {
+        "half_thrust_s": "worse",
+        "impulse_n_s": "worse"
+      }
+    }
+  },
+  "pd": {
+    "stage": "A",
+    "mode": "realistic",
+    "first_seed": 0,
+    "models": {
+      "constant": {
+        "episodes": 1000,
+        "success_rate": 0.8209999799728394,
+        "crash_rate": 0.17900000512599945,
+        "air_per_save_kg": 70.0016860961914,
+        "physics_hash": "99bfdbd93512e0cf",
+        "controller_config_hash": "727118f1fa27ec3d",
+        "car_model_hash": "6ba550ba43e8e41f",
+        "mujoco_version": "4.2.0",
+        "git_sha": "906eca43e1d6abfa54b8d248211eeb5cd5435e24-dirty"
+      },
+      "pressure": {
+        "episodes": 1000,
+        "success_rate": 0.8169999718666077,
+        "crash_rate": 0.18299999833106995,
+        "air_per_save_kg": 74.44332885742188,
+        "physics_hash": "fa3a2f57b20aff3e",
+        "controller_config_hash": "727118f1fa27ec3d",
+        "car_model_hash": "6ba550ba43e8e41f",
+        "mujoco_version": "4.2.0",
+        "git_sha": "906eca43e1d6abfa54b8d248211eeb5cd5435e24-dirty"
+      }
+    },
+    "pressure_vs_constant": {
+      "success_rate": "worse",
+      "crash_rate": "worse"
+    }
+  }
+}

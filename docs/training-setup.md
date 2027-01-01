@@ -34,6 +34,7 @@ A file without `parts` names every value itself and trains as it always did.
 | the car | `car.name` (`current`, `reported`) | `car: reported` |
 | drag, springs, engine, valves, nozzle force, save and crash rules | `car.<table>.<key>` of `vehicle.toml`, nozzles by name: `car.thrusters.nozzles.L_FL.max_force_n` | |
 | the mode and its air tank | `air.mode`, `air.randomize_mode`, `air.realistic.<key>`, `air.arcade.<key>` | |
+| the air model | `air.model` (`constant`, `pressure`; pressure needs `car.name: reported`), then `air.pressure_air.<key>` of `pressure_air.toml` | |
 | the random air draws | `air.randomization.thrust_scale`, `.tank_capacity_kg`, `.unlimited_air_probability` | |
 | the random tyre grip | `tyres.randomization.tyre_grip_factor`, `tyres.randomization.vary.tyre_grip` | |
 | sensor noise | `sensors.randomization.noise.<key>`, `sensors.randomization.vary.sensor_noise` | |

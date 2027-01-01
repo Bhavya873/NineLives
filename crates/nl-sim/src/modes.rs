@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::conventions::WHEEL_COUNT;
+use crate::pressure_air::{PressureAir, PressureAirTable};
 
 /// The physics settings one mode uses.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -38,16 +39,30 @@ pub struct ModeParams {
     pub hop_min_air_kg: f32,
     /// Throttle Boost puts on the two boost nozzles while held.
     pub boost_ff: f32,
+    /// The pressure-based air model, from a `[pressure_air]` table; None is the constant
+    /// one. Not in snapshots, so `World::snapshot` refuses a world that has it.
+    #[serde(skip)]
+    pub pressure_air: Option<PressureAir>,
 }
 
 /// Both presets from `configs/modes.toml`.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ModesConfig {
     /// The `[realistic]` section.
     pub realistic: ModeParams,
     /// The `[arcade]` section.
     pub arcade: ModeParams,
+}
+
+/// The tables a modes config may hold.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModesFile {
+    realistic: ModeParams,
+    arcade: ModeParams,
+    /// Both modes share one air model.
+    #[serde(default)]
+    pressure_air: Option<PressureAirTable>,
 }
 
 /// Why a modes config could not be used.
@@ -63,6 +78,9 @@ pub enum ModesConfigError {
         reason: &'static str,
         value: f32,
     },
+
+    #[error("modes.toml: pressure_air.{0}")]
+    BadPressureAir(String),
 }
 
 /// The text of the repo's `configs/modes.toml`, built into the library.
@@ -71,7 +89,23 @@ pub const DEFAULT_MODES_TOML: &str = include_str!("../../../configs/modes.toml")
 impl ModesConfig {
     /// Parses and checks the text of a `modes.toml` file.
     pub fn from_toml_str(text: &str) -> Result<Self, ModesConfigError> {
-        let config: ModesConfig = toml::from_str(text)?;
+        let file: ModesFile = toml::from_str(text)?;
+        let pressure_air = file
+            .pressure_air
+            .as_ref()
+            .map(PressureAir::from_table)
+            .transpose()
+            .map_err(ModesConfigError::BadPressureAir)?;
+        let config = ModesConfig {
+            realistic: ModeParams {
+                pressure_air,
+                ..file.realistic
+            },
+            arcade: ModeParams {
+                pressure_air,
+                ..file.arcade
+            },
+        };
         config.realistic.check("realistic")?;
         config.arcade.check("arcade")?;
         Ok(config)

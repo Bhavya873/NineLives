@@ -38,7 +38,8 @@ def base_source(setup: Setup, setting: Setting) -> str:
     if setting.source == "vehicle":
         return files.vehicle.name
     if setting.source == "modes":
-        return files.modes.name
+        in_air_table = setting.path.startswith("pressure_air.")
+        return (files.pressure_air if in_air_table else files.modes).name
     return f"{setting.source}.toml"
 
 

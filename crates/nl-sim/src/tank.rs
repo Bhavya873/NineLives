@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::modes::ModeParams;
+use crate::pressure_air::NozzleFlow;
 
 /// How much air is left and how much has been used.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -59,9 +60,23 @@ impl AirTank {
         (self.air_kg / mode.tank_capacity_kg).clamp(0.0, 1.0)
     }
 
-    /// Multiplier on all thrust (SPEC §7.5): 1 normally, sliding linearly to 0 over the
-    /// last `empty_fade_fraction` of the tank, so thrust never stops with a jolt.
-    pub fn thrust_gate(&self, mode: &ModeParams) -> f32 {
+    /// What all thrust is multiplied by and how fast the gas leaves, `height_m` above sea
+    /// level: from the mode's pressure model if it has one, else the constant model's
+    /// gate and `exhaust_speed_m_s` (SPEC §7.5).
+    pub fn flow(&self, mode: &ModeParams, height_m: f32, exhaust_speed_m_s: f32) -> NozzleFlow {
+        match &mode.pressure_air {
+            Some(air) => air.nozzle_flow(self.air_fraction(mode), height_m),
+            None => NozzleFlow {
+                gate: self.thrust_gate(mode),
+                exhaust_speed_m_s,
+            },
+        }
+    }
+
+    /// The constant model's multiplier on all thrust (SPEC §7.5): 1 normally, sliding
+    /// linearly to 0 over the last `empty_fade_fraction` of the tank, so thrust never
+    /// stops with a jolt.
+    fn thrust_gate(&self, mode: &ModeParams) -> f32 {
         if mode.unlimited_air {
             return 1.0;
         }

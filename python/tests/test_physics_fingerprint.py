@@ -261,7 +261,7 @@ def test_the_command_saves_then_says_same_or_names_the_flight(tmp_path, capsys, 
     assert run_command(capsys, "--compare", str(saved)) == (0, "same\n")
 
     planted = dataclasses.replace(INPUTS, vehicle_toml=PLANTED["wheel_landing"]["vehicle_toml"])
-    monkeypatch.setattr(pf.SimInputs, "read", classmethod(lambda cls, car: planted))
+    monkeypatch.setattr(pf.SimInputs, "read", classmethod(lambda cls, car, air: planted))
     code, output = run_command(capsys, "--compare", str(saved))
 
     assert code == 1

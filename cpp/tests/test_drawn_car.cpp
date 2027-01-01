@@ -12,6 +12,8 @@
 
 namespace {
 
+using check::Weighed;
+using check::weigh;
 using ninelives::Controls;
 using ninelives::DrawnCar;
 using ninelives::kNozzleCount;
@@ -41,58 +43,6 @@ DrawnCar drawn_car(int pick) {
         car.max_force_n[i] = 3000.0F + 700.0F * static_cast<float>(i) + 100.0F * s;
     }
     return car;
-}
-
-struct Weighed {
-    double mass_kg = 0.0;
-    // Repo axes, from the chassis origin.
-    Vec3 centre_m{};
-    // MuJoCo chassis axes, about the centre of mass, row major.
-    std::array<double, 9> inertia{};
-};
-
-// Sums every body of the model with its joints at zero, without the simulator's own sum.
-Weighed weigh(const Simulator& sim) {
-    const mjModel& model = sim.model().mujoco();
-    const int chassis = sim.model().ids().chassis_body;
-    const ninelives::DataPtr data(mj_makeData(&model));
-    mj_kinematics(&model, data.get());
-    std::vector<Vec3> at(static_cast<std::size_t>(model.nbody));
-    Weighed total;
-    Vec3 moment{};
-    for (int body = 1; body < model.nbody; ++body) {
-        for (int k = 0; k < 3; ++k) {
-            at[static_cast<std::size_t>(body)][static_cast<std::size_t>(k)] =
-                data->xipos[3 * body + k] - data->xpos[3 * chassis + k];
-        }
-        total.mass_kg += model.body_mass[body];
-        for (std::size_t k = 0; k < 3; ++k) {
-            moment[k] += model.body_mass[body] * at[static_cast<std::size_t>(body)][k];
-        }
-    }
-    const Vec3 centre = {moment[0] / total.mass_kg, moment[1] / total.mass_kg,
-                         moment[2] / total.mass_kg};
-    for (int body = 1; body < model.nbody; ++body) {
-        Vec3 r{};
-        for (std::size_t k = 0; k < 3; ++k) {
-            r[k] = at[static_cast<std::size_t>(body)][k] - centre[k];
-        }
-        const double square = r[0] * r[0] + r[1] * r[1] + r[2] * r[2];
-        const mjtNum* axes = data->ximat + 9 * body;
-        for (std::size_t row = 0; row < 3; ++row) {
-            for (std::size_t column = 0; column < 3; ++column) {
-                double value = model.body_mass[body] *
-                               ((row == column ? square : 0.0) - r[row] * r[column]);
-                for (std::size_t k = 0; k < 3; ++k) {
-                    value += axes[3 * row + k] * model.body_inertia[3 * body + static_cast<int>(k)] *
-                             axes[3 * column + k];
-                }
-                total.inertia[3 * row + column] += value;
-            }
-        }
-    }
-    total.centre_m = ninelives::to_repo(centre);
-    return total;
 }
 
 void the_model_holds_the_drawn_mass_inertia_and_frictions(const std::string& repo) {
