@@ -8,8 +8,8 @@
 use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::conventions::NOZZLE_COUNT;
-use crate::vehicle_config::{NozzleConfig, ThrusterConfig};
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::vehicle_config::{NozzleConfig, ThrusterConfig};
 
 /// The valves' current openings: the "effective throttles" (SPEC §7.7).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -116,7 +116,7 @@ pub(crate) fn full_throttle_force_body_n(nozzle: &NozzleConfig) -> Vector {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::conventions::PHYSICS_DT_S;
+    use nl_rules::conventions::PHYSICS_DT_S;
 
     #[test]
     fn a_valve_reaches_63_percent_after_one_time_constant() {

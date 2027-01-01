@@ -8,7 +8,7 @@
 mod common;
 
 use common::{realistic, scenarios, vehicle};
-use nl_sim::conventions::{INVERTED_TILT_DEG, NOZZLE_COUNT};
+use nl_rules::conventions::{INVERTED_TILT_DEG, NOZZLE_COUNT};
 use nl_sim::episode::{Episode, EpisodeStatus};
 use nl_sim::randomization::EpisodeVariation;
 use nl_sim::scenarios::Stage;

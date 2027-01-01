@@ -7,8 +7,8 @@
 mod common;
 
 use common::{LEVEL, arcade, new_world, vehicle};
-use nl_sim::conventions::{PHYSICS_DT_S, PHYSICS_HZ};
-use nl_sim::input::{BUTTON_BOOST, InputFrame};
+use nl_rules::conventions::{PHYSICS_DT_S, PHYSICS_HZ};
+use nl_rules::input::{BUTTON_BOOST, InputFrame};
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 const STEPS_PER_SECOND: usize = PHYSICS_HZ as usize;

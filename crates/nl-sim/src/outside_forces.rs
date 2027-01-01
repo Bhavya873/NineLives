@@ -17,11 +17,11 @@ use rapier3d::prelude::*;
 use serde::Deserialize;
 
 use crate::chaos::random_direction;
-use crate::conventions::PHYSICS_HZ;
 use crate::randomization::WindDraw;
 use crate::scenarios::draw;
-use crate::vehicle_config::VehicleConfig;
 use crate::world::external::Push;
+use nl_rules::conventions::PHYSICS_HZ;
+use nl_rules::vehicle_config::VehicleConfig;
 
 /// The ChaCha8 stream for the wind's direction.
 const WIND_DIRECTION_RNG_STREAM: u64 = 17;

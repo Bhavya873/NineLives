@@ -7,9 +7,9 @@
 use rapier3d::prelude::Vector;
 use serde::{Deserialize, Serialize};
 
-use crate::course::{CourseSpec, PieceSpec};
 use crate::course_build::{CourseShape, ShapeGeometry};
 use crate::world::Pose;
+use nl_rules::course::{CourseSpec, PieceSpec};
 
 /// How high above a checkpoint or finish line the car still counts as crossing it, in
 /// m, so jumping over a line counts too.

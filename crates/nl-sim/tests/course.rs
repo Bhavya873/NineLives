@@ -8,7 +8,7 @@
 mod common;
 
 use common::{LEVEL, realistic, run_and_collect, vehicle};
-use nl_sim::course::{CourseError, CourseSpec, GAUNTLET_JSON};
+use nl_rules::course::{CourseError, CourseSpec, GAUNTLET_JSON};
 use nl_sim::course_build::{CourseShape, ShapeGeometry, Surface, build_course_shapes};
 use nl_sim::events::{CrashCause, SimEvent};
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};

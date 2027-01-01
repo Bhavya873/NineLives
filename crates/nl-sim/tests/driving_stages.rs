@@ -10,12 +10,12 @@
 mod common;
 
 use common::{arcade, realistic, scenarios, vehicle};
-use nl_sim::conventions::{NOZZLE_COUNT, PHYSICS_HZ};
-use nl_sim::course::{BoundsSpec, CourseSpec, GAUNTLET_JSON, PieceSpec, StartSpec};
+use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_HZ};
+use nl_rules::course::{BoundsSpec, CourseSpec, GAUNTLET_JSON, PieceSpec, StartSpec};
+use nl_rules::modes::ModeParams;
 use nl_sim::driving_stages::{draw_chaos_plan, draw_hop_setup};
 use nl_sim::episode::{Episode, EpisodeStatus};
 use nl_sim::hop_profile::HopProfile;
-use nl_sim::modes::ModeParams;
 use nl_sim::randomization::EpisodeVariation;
 use nl_sim::scenarios::Stage;
 

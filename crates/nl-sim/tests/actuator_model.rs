@@ -9,12 +9,12 @@
 mod common;
 
 use common::{LEVEL, buttons, new_world, vehicle};
-use nl_sim::actuator_model::IntervalPrediction;
-use nl_sim::conventions::{
+use nl_rules::conventions::{
     GRAVITY_M_S2, NOZZLE_COUNT, PHYSICS_DT_S, PHYSICS_STEPS_PER_CONTROL_STEP,
 };
-use nl_sim::input::{BUTTON_BOOST, BUTTON_HOP, InputFrame};
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::input::{BUTTON_BOOST, BUTTON_HOP, InputFrame};
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_sim::actuator_model::IntervalPrediction;
 use nl_sim::thrusters::valve_step_fraction;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 

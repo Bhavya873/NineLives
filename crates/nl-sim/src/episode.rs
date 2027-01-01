@@ -16,24 +16,24 @@ use serde::Serialize;
 
 use crate::actuator_model::ActuatorState;
 use crate::car_state::{CarState, Touchdown};
-use crate::conventions::{NOZZLE_COUNT, PHYSICS_HZ, WHEEL_COUNT};
-use crate::course::CourseSpec;
 use crate::driver_bot::{BotView, DriverBot};
 use crate::events::{CrashCause, SimEvent};
 use crate::forecast::LandingView;
-use crate::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, InputFrame};
 use crate::landing::LandingQuality;
-use crate::modes::ModesConfig;
 use crate::obs::{Observation, PREV_ACTION_INDEX, observe};
 use crate::outside_forces::{Moment, Shoves};
 use crate::play_moment::{MomentMode, PlayMoment};
 use crate::randomization::{EpisodeVariation, ObsNoise, add_state_noise, noise_rng};
 use crate::scenarios::{EpisodeConfig, ScenariosConfig, Stage};
-use crate::spin_axis::SpinAxis;
 use crate::stage_start::{Goal, StagePlan, StageStart, begin_stage, no_driver};
-use crate::vehicle_config::VehicleConfig;
 use crate::world::external::{PhysicsCommand, PhysicsSample, Push};
 use crate::world::{DEFAULT_GROUND_FRICTION, PlaceCarError, World};
+use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_HZ, WHEEL_COUNT};
+use nl_rules::course::CourseSpec;
+use nl_rules::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, InputFrame};
+use nl_rules::modes::ModesConfig;
+use nl_rules::spin_axis::SpinAxis;
+use nl_rules::vehicle_config::VehicleConfig;
 
 /// Where an episode stands after a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

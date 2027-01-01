@@ -4,9 +4,9 @@
 
 use rapier3d::prelude::Vector;
 
-use crate::course::{CourseSpec, PieceSpec};
 use crate::course_build::{CourseShape, ShapeGeometry, Surface, build_course_shapes};
-use crate::course_mesh::{LoftedMesh, extruded_segments, twisted_prisms};
+use nl_rules::course::{CourseSpec, PieceSpec};
+use nl_rules::course_mesh::{LoftedMesh, extruded_segments, twisted_prisms};
 
 /// A solid box.
 #[derive(Debug, Clone, Copy, PartialEq)]

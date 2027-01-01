@@ -5,12 +5,12 @@
 //! `Manual`, the `Pd` baseline with its thruster allocation, `Ai`, the trained policy, and
 //! `Hybrid`, where the AI flies and PD drives.
 
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::input::InputFrame;
 use nl_sim::actuator_model::ActuatorState;
 use nl_sim::car_state::CarState;
-use nl_sim::conventions::NOZZLE_COUNT;
 use nl_sim::episode::Episode;
 use nl_sim::forecast::LandingView;
-use nl_sim::input::InputFrame;
 use nl_sim::obs::{OBS_DIM, Observation, observe};
 use nl_sim::world::World;
 

@@ -22,9 +22,9 @@ use crate::flight_stage::{FlightStageConfig, FlightWidening};
 use crate::obs::MAX_THRUST_SCALE;
 use crate::outside_forces::OutsideForcesConfig;
 use crate::randomization::RandomizationConfig;
-use crate::spin_axis::{ScenarioTag, SpinAxis};
 use crate::wind::WindConfig;
 use crate::world::{PlaceCarError, Pose, World};
+use nl_rules::spin_axis::{ScenarioTag, SpinAxis};
 
 /// The ChaCha8 stream scenario draws use (Chaos uses the default stream 0).
 const SCENARIO_RNG_STREAM: u64 = 1;

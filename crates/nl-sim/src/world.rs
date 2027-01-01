@@ -27,11 +27,6 @@ use crate::contacts::{
     BodyContacts, BodyPose, MotionBeforeStep, ScrapeRule, is_touching, is_touching_tagged,
     read_body_contacts,
 };
-use crate::conventions::{
-    NOZZLE_COUNT, PHYSICS_DT_S, PHYSICS_HZ, PHYSICS_STEPS_PER_CONTROL_STEP, WHEEL_COUNT,
-    gravity_vector,
-};
-use crate::course::{BoundsSpec, CourseSpec};
 use crate::course_build::{OBSTACLE_USER_DATA, build_course_shapes, shape_collider};
 use crate::course_triggers::{CourseTriggers, TriggerAction};
 use crate::diagnostics::{
@@ -42,14 +37,19 @@ use crate::floor_hook::FloorNormalHook;
 use crate::forecast::{ForecastSettings, LandingForecast, LandingView, forecast, landing_view};
 use crate::g_load::GLoad;
 use crate::hop_boost::{HopBlockedReason, HopBoost, boost_speed_share, combine_throttles};
-use crate::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, BUTTON_RESET, InputFrame};
 use crate::landing::heading_error_sin_cos;
-use crate::modes::ModeParams;
-use crate::tank::AirTank;
 use crate::thrusters::full_throttle_force_body_n;
 use crate::traversal::{ApproachConfig, CarSample, TraversalNote, TraversalTracker};
-use crate::vehicle_config::VehicleConfig;
 use crate::wind::{Wind, WindLevelConfig};
+use nl_rules::conventions::{
+    NOZZLE_COUNT, PHYSICS_DT_S, PHYSICS_HZ, PHYSICS_STEPS_PER_CONTROL_STEP, WHEEL_COUNT,
+    gravity_vector,
+};
+use nl_rules::course::{BoundsSpec, CourseSpec};
+use nl_rules::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, BUTTON_RESET, InputFrame};
+use nl_rules::modes::ModeParams;
+use nl_rules::tank::AirTank;
+use nl_rules::vehicle_config::VehicleConfig;
 
 /// Ground friction for flat-ground worlds when nothing else is chosen (SPEC §7.2).
 /// It only matters when the car's body scrapes the ground.

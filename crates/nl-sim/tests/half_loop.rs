@@ -7,9 +7,9 @@
 mod common;
 
 use common::{LEVEL, realistic, vehicle};
-use nl_sim::course::CourseSpec;
+use nl_rules::course::CourseSpec;
+use nl_rules::input::InputFrame;
 use nl_sim::course_build::{ShapeGeometry, build_course_shapes};
-use nl_sim::input::InputFrame;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 /// A course holding a half loop of `radius_m` starting at x = 0.

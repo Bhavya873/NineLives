@@ -10,15 +10,15 @@ use rand_chacha::ChaCha8Rng;
 use serde::Deserialize;
 
 use crate::car::steering_limit_rad;
-use crate::conventions::PHYSICS_DT_S;
-use crate::course::{CourseSpec, PieceSpec};
 use crate::course_build::car_row_length_m;
 use crate::driving_stages::stream_rng;
 use crate::hop_profile::HopProfile;
-use crate::input::{BUTTON_HOP, InputFrame};
 use crate::randomization::gaussian;
-use crate::vehicle_config::{SteeringConfig, VehicleConfig};
 use crate::world::World;
+use nl_rules::conventions::PHYSICS_DT_S;
+use nl_rules::course::{CourseSpec, PieceSpec};
+use nl_rules::input::{BUTTON_HOP, InputFrame};
+use nl_rules::vehicle_config::{SteeringConfig, VehicleConfig};
 
 /// The ChaCha8 stream for the bot's randomness.
 const BOT_RNG_STREAM: u64 = 5;

@@ -6,12 +6,12 @@
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
 use nl_control::{ControlCtx, Controller, Off, Pd};
+use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_HZ};
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::car_state::{CarModel, CarState};
-use nl_sim::conventions::{NOZZLE_COUNT, PHYSICS_HZ};
 use nl_sim::events::SimEvent;
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 /// Rolled +90° about forward: lying on its right side (nl-sim's test fixtures are not
@@ -373,7 +373,7 @@ fn pd_saves_a_car_dropped_on_its_side_from_8_m_and_off_does_not() {
 #[test]
 fn pd_driving_over_bumps_uses_almost_no_air() {
     // The owner saw thrusters fire whenever a wheel left the ground on bumps.
-    let course = nl_sim::course::CourseSpec::from_json_str(include_str!(
+    let course = nl_rules::course::CourseSpec::from_json_str(include_str!(
         "../../../courses/bumps-strip.json"
     ))
     .unwrap();

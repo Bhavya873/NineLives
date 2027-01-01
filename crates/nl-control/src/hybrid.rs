@@ -3,9 +3,9 @@
 //! angle and back to PD once the car has settled the way a save needs. The game and both
 //! eval runners share the gate, so the shipped controller is judged under the rule it runs.
 
+use nl_rules::conventions::{CONTROL_DT_S, NOZZLE_COUNT, WHEEL_COUNT};
+use nl_rules::vehicle_config::VehicleConfig;
 use nl_sim::car_state::CarState;
-use nl_sim::conventions::{CONTROL_DT_S, NOZZLE_COUNT, WHEEL_COUNT};
-use nl_sim::vehicle_config::VehicleConfig;
 
 use nl_sim::obs::Observation;
 

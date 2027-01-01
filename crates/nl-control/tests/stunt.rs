@@ -571,8 +571,8 @@ fn completion_needs_the_slack_exact_threshold() {
 
 #[test]
 fn a_world_forecast_feeds_the_planner() {
-    use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-    use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+    use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+    use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
     use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
     let vehicle = VehicleConfig::from_toml_str(DEFAULT_VEHICLE_TOML).unwrap();
     let mode = ModesConfig::from_toml_str(DEFAULT_MODES_TOML)

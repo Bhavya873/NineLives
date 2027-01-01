@@ -9,11 +9,11 @@
 mod common;
 
 use common::{LEVEL, realistic, vehicle};
-use nl_sim::conventions::{INVERTED_TILT_DEG, PHYSICS_HZ};
-use nl_sim::course::{CourseSpec, PieceSpec};
+use nl_rules::conventions::{INVERTED_TILT_DEG, PHYSICS_HZ};
+use nl_rules::course::{CourseSpec, PieceSpec};
+use nl_rules::input::InputFrame;
 use nl_sim::course_gen::{FlipPlates, FlipPreset, PieceCatalog};
 use nl_sim::events::SimEvent;
-use nl_sim::input::InputFrame;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 /// Where the plate sits along the course, in m; the car starts 3 m before it.

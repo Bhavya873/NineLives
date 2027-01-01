@@ -7,13 +7,13 @@
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
 use nl_control::{ControlCtx, Controller, build_controller};
-use nl_sim::conventions::NOZZLE_COUNT;
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::episode::Episode;
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_sim::randomization::{CarChange, EpisodeVariation};
 use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 
 #[test]
 fn pd_is_not_told_which_nozzle_is_stuck() {

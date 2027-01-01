@@ -5,11 +5,11 @@
 //! (`hybrid_pd.rs`) PD flies hidden until the gate hands over.
 
 use nl_control::{ControlCtx, RESIDUAL_ACTION_COUNT, ResidualPd};
-use nl_sim::conventions::NOZZLE_COUNT;
-use nl_sim::input::InputFrame;
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::input::InputFrame;
+use nl_rules::reward::RewardTerms;
 use nl_sim::obs::Observation;
 use nl_sim::play_starts::PlayStarts;
-use nl_sim::reward::RewardTerms;
 use nl_sim::scenarios::Stage;
 use nl_sim::training::{FinishedEpisode, StageChoice, StepOutcome, TrainingConfig, TrainingEnv};
 use rand::{Rng, SeedableRng};

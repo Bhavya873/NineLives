@@ -3,12 +3,12 @@
 //! text, so the Rust module never touches the file system.
 
 use nl_control::ResidualSettings;
-use nl_sim::modes::ModesConfig;
+use nl_rules::modes::ModesConfig;
+use nl_rules::reward::RewardConfig;
+use nl_rules::vehicle_config::VehicleConfig;
 use nl_sim::randomization::CarChange;
-use nl_sim::reward::RewardConfig;
 use nl_sim::scenarios::{ScenariosConfig, Stage};
 use nl_sim::training::TrainingConfig;
-use nl_sim::vehicle_config::VehicleConfig;
 use serde::Deserialize;
 
 /// The fields of the config JSON. Those without a serde default are required.

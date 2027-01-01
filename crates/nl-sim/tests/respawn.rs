@@ -8,9 +8,9 @@
 mod common;
 
 use common::{LEVEL, buttons, new_world, run_and_collect};
-use nl_sim::conventions::{NOZZLE_COUNT, PHYSICS_HZ};
+use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_HZ};
+use nl_rules::input::BUTTON_RESET;
 use nl_sim::events::SimEvent;
-use nl_sim::input::BUTTON_RESET;
 use nl_sim::world::World;
 
 /// Below the out-of-bounds height, so the first step is a crash.

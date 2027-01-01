@@ -11,12 +11,12 @@ use rand::RngExt;
 use rand_chacha::ChaCha8Rng;
 use serde::Deserialize;
 
-use crate::course::{CourseSpec, PieceSpec, Side};
 use crate::course_build::{
     KICK_PLATE_LENGTH_M, bump_spacing_m, ramp_lip_height_m, wall_ramp_total_length_m,
 };
 use crate::driving_stages::{pick_weighted, straight_course, stream_rng};
 use crate::scenarios::draw;
+use nl_rules::course::{CourseSpec, PieceSpec, Side};
 
 /// The repo's `configs/pieces.json`, built in like the Gauntlet.
 pub const DEFAULT_PIECES_JSON: &str = include_str!("../../../configs/pieces.json");

@@ -13,18 +13,18 @@ use nl_control::{ControlCtx, Controller, ControllerChoices, ControllerKind};
 use std::sync::Arc;
 
 use nl_policy::Policy;
-use nl_sim::conventions::{CONTROL_DT_S, INVERTED_TILT_DEG, NOZZLE_COUNT, PHYSICS_DT_S};
-use nl_sim::events::{CrashCause, SimEvent};
-use nl_sim::golden_trace::run_golden_trace;
-use nl_sim::hop_boost::HopBlockedReason;
-use nl_sim::input::{
+use nl_rules::conventions::{CONTROL_DT_S, INVERTED_TILT_DEG, NOZZLE_COUNT, PHYSICS_DT_S};
+use nl_rules::input::{
     BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, BUTTON_RESET, FIRST_MANUAL_NOZZLE_BIT,
     INPUT_FRAME_BYTES, InputFrame,
 };
-use nl_sim::modes::{ModeParams, ModesConfig};
+use nl_rules::modes::{ModeParams, ModesConfig};
+use nl_rules::vehicle_config::VehicleConfig;
+use nl_sim::events::{CrashCause, SimEvent};
+use nl_sim::golden_trace::run_golden_trace;
+use nl_sim::hop_boost::HopBlockedReason;
 use nl_sim::play_moment::MomentMode;
 use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage, start_episode};
-use nl_sim::vehicle_config::VehicleConfig;
 use nl_sim::wind::WindLevel;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, Pose, World};
 use wasm_bindgen::prelude::*;
@@ -909,8 +909,8 @@ mod tests {
     fn hybrid_pair(speed_m_s: f32, ticks: usize) -> (Vec<f32>, bool, Vec<f32>, bool) {
         use nl_control::build_controller;
         use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-        use nl_sim::modes::DEFAULT_MODES_TOML;
-        use nl_sim::vehicle_config::DEFAULT_VEHICLE_TOML;
+        use nl_rules::modes::DEFAULT_MODES_TOML;
+        use nl_rules::vehicle_config::DEFAULT_VEHICLE_TOML;
 
         let policy = include_str!("../../../models/policy.json");
         let upside_down = [1.0, 0.0, 0.0, 0.0];
@@ -971,8 +971,8 @@ mod tests {
     #[test]
     fn the_hud_has_28_values_and_the_stunt_and_hint_fields_start_at_zero() {
         let game = Game::new(
-            nl_sim::vehicle_config::DEFAULT_VEHICLE_TOML,
-            nl_sim::modes::DEFAULT_MODES_TOML,
+            nl_rules::vehicle_config::DEFAULT_VEHICLE_TOML,
+            nl_rules::modes::DEFAULT_MODES_TOML,
             nl_control::config::DEFAULT_CONTROLLERS_TOML,
             0,
         )

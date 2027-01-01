@@ -3,13 +3,13 @@
 // Each test file compiles its own copy of this module and uses only some helpers.
 #![allow(dead_code)]
 
-use nl_sim::conventions::PHYSICS_HZ;
+use nl_rules::conventions::PHYSICS_HZ;
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
+use nl_rules::reward::{DEFAULT_REWARD_TOML, RewardConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::events::SimEvent;
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
-use nl_sim::reward::{DEFAULT_REWARD_TOML, RewardConfig};
 use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 /// The repo's Realistic mode.

@@ -7,9 +7,9 @@
 mod common;
 
 use common::{LEVEL, arcade, buttons, new_world, new_world_in, realistic};
-use nl_sim::conventions::{GRAVITY_M_S2, NOZZLE_COUNT, PHYSICS_HZ};
+use nl_rules::conventions::{GRAVITY_M_S2, NOZZLE_COUNT, PHYSICS_HZ};
+use nl_rules::input::{BUTTON_BOOST, BUTTON_HOP, InputFrame};
 use nl_sim::hop_boost::HopBlockedReason;
-use nl_sim::input::{BUTTON_BOOST, BUTTON_HOP, InputFrame};
 use nl_sim::world::World;
 
 const STEPS_PER_SECOND: usize = PHYSICS_HZ as usize;

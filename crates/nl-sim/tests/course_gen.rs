@@ -6,7 +6,7 @@
 // Test helpers may panic on bad setup; that is a test failure, not a library bug.
 #![allow(clippy::unwrap_used)]
 
-use nl_sim::course::{CourseSpec, PieceSpec};
+use nl_rules::course::{CourseSpec, PieceSpec};
 use nl_sim::course_gen::{DEFAULT_PIECES_JSON, PieceCatalog, PieceTemplate, generate_course};
 
 const SEEDS: u64 = 300;

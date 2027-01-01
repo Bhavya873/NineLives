@@ -5,8 +5,8 @@
 //! changes the hash.
 
 use crate::car_state::{CarState, MAX_HEIGHT_M, TERRAIN_PROBE_CAP_M};
-use crate::hash::{FNV_OFFSET_BASIS, fnv1a_add_bytes};
 use crate::world::World;
+use nl_rules::hash::{FNV_OFFSET_BASIS, fnv1a_add_bytes};
 
 /// How many numbers an observation holds (SPEC §9.2, v2: v1's 41 plus the heading error).
 pub const OBS_DIM: usize = 43;

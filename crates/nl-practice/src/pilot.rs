@@ -7,12 +7,12 @@ use nl_control::config::DEFAULT_CONTROLLERS_TOML;
 use nl_control::moment::{MomentFlight, fly_to_end};
 use nl_control::{ControllerChoices, ControllerKind};
 use nl_policy::Policy;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::episode::Episode;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_sim::play_moment::PlayMoment;
 use nl_sim::randomization::EpisodeVariation;
 use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 
 use crate::PracticeError;
 

@@ -4,7 +4,7 @@
 //! instead of `configs/*.toml`. Every other module uses these names and
 //! orders, so the Python trainer and the browser agree on them too.
 
-use rapier3d::math::Vector;
+use crate::math::Vector;
 
 /// Physics steps per second. SPEC §4: 120 Hz.
 pub const PHYSICS_HZ: u32 = 120;

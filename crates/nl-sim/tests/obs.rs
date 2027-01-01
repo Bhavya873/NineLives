@@ -7,9 +7,9 @@
 mod common;
 
 use common::{LEVEL, UPSIDE_DOWN, buttons, new_world, run_and_collect};
+use nl_rules::input::BUTTON_HOP;
+use nl_rules::input::InputFrame;
 use nl_sim::car_state::TERRAIN_PROBE_DISTANCES_M;
-use nl_sim::input::BUTTON_HOP;
-use nl_sim::input::InputFrame;
 use nl_sim::obs::{OBS_DIM, OBS_SPEC, Observation, obs_schema_hash, observe};
 use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage, start_episode};
 

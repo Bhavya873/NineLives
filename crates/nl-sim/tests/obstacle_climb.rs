@@ -9,8 +9,8 @@
 mod common;
 
 use common::{LEVEL, realistic, vehicle};
-use nl_sim::course::CourseSpec;
-use nl_sim::input::InputFrame;
+use nl_rules::course::CourseSpec;
+use nl_rules::input::InputFrame;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 /// Approach speeds tried for every obstacle, in m/s.

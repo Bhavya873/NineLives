@@ -7,11 +7,11 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::course::{BoundsSpec, CourseError, CourseSpec};
-use crate::modes::{DEFAULT_MODES_TOML, ModesConfig, ModesConfigError};
 use crate::provenance::{default_physics_hash, text_hash, text_hash_value};
 use crate::wind::WindLevel;
 use crate::world::World;
+use nl_rules::course::{BoundsSpec, CourseError, CourseSpec};
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig, ModesConfigError};
 
 /// The moment format this build reads and writes.
 pub const PLAY_MOMENT_VERSION: u32 = 1;

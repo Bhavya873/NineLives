@@ -8,8 +8,8 @@ use rand::RngExt;
 use rand_chacha::ChaCha8Rng;
 use rapier3d::prelude::*;
 
-use crate::vehicle_config::ChaosConfig;
 use crate::world::external::Push;
+use nl_rules::vehicle_config::ChaosConfig;
 
 /// Applies one random knock to `body` and returns it, for a car another engine moves.
 pub fn apply_chaos_knock(body: &mut RigidBody, config: &ChaosConfig, rng: &mut ChaCha8Rng) -> Push {

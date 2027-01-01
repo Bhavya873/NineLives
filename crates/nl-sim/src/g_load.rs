@@ -6,7 +6,7 @@
 use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::conventions::GRAVITY_M_S2;
+use nl_rules::conventions::GRAVITY_M_S2;
 
 /// The smoothed passenger g-load, carried from step to step with the velocities the last
 /// step ended on. The acceleration is the change from those, so it includes the wheel

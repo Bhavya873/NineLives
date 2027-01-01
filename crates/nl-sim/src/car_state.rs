@@ -8,8 +8,8 @@
 use rapier3d::prelude::*;
 
 use crate::car::Car;
-use crate::conventions::{NOZZLE_COUNT, ON_WHEELS_MIN_WHEELS, WHEEL_COUNT};
 use crate::thrusters::nozzle_force_and_torque_at_full_throttle;
+use nl_rules::conventions::{NOZZLE_COUNT, ON_WHEELS_MIN_WHEELS, WHEEL_COUNT};
 
 /// Longest downward ray for `CarState::height_m` (SPEC §9.2: capped at 20 m).
 pub const MAX_HEIGHT_M: f32 = 20.0;

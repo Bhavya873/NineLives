@@ -15,10 +15,10 @@ use rapier3d::prelude::*;
 
 use crate::car::ExternalWheels;
 use crate::contacts::{BodyPose, MotionBeforeStep, sampled_body_contacts};
-use crate::conventions::{NOZZLE_COUNT, WHEEL_COUNT};
 #[cfg(test)]
 use crate::diagnostics::ChassisPart;
-use crate::input::InputFrame;
+use nl_rules::conventions::{NOZZLE_COUNT, WHEEL_COUNT};
+use nl_rules::input::InputFrame;
 
 use super::World;
 

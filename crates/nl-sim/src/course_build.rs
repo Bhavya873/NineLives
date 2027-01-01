@@ -7,9 +7,9 @@
 use rapier3d::prelude::*;
 use serde::Serialize;
 
-use crate::course::{CourseSpec, PieceSpec, Side};
-use crate::course_mesh::{LoftedMesh, loft};
 use crate::world::Pose;
+use nl_rules::course::{CourseSpec, PieceSpec, Side};
+use nl_rules::course_mesh::{LoftedMesh, loft};
 
 /// Course width across the lane (local Z) where a piece does not give one, in m.
 pub const LANE_WIDTH_M: f32 = 16.0;

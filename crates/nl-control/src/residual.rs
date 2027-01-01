@@ -4,7 +4,7 @@
 //! allocation is) and opened or closed by a learned gate. Training (`nl-py`) uses it per
 //! environment; the game would run the same code with the loaded policy.
 
-use nl_sim::conventions::NOZZLE_COUNT;
+use nl_rules::conventions::NOZZLE_COUNT;
 
 use crate::{ControlCtx, Controller, Pd};
 
@@ -109,9 +109,9 @@ pub fn add_residual(
 
 #[cfg(test)]
 mod tests {
+    use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+    use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
     use nl_sim::car_state::CarState;
-    use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-    use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 
     use super::*;
     use crate::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};

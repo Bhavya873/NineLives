@@ -4,10 +4,10 @@
 
 use std::error::Error;
 
-use nl_sim::conventions::PHYSICS_HZ;
+use nl_rules::conventions::PHYSICS_HZ;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::golden_trace::scripted_input;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 const DRIVE_SECONDS: u32 = 10;

@@ -7,9 +7,9 @@
 //! push the valves will really make over the next control interval: they lag, the Hop and
 //! Boost throttles sit underneath, and only the headroom above those is the controller's.
 
+use nl_rules::conventions::NOZZLE_COUNT;
 use nl_sim::actuator_model::IntervalPrediction;
 use nl_sim::car_state::{FORCE_ROWS, WRENCH_SIZE, Wrench};
-use nl_sim::conventions::NOZZLE_COUNT;
 
 /// Which allocation PD uses (`[allocation] model`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]

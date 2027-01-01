@@ -5,9 +5,9 @@
 //! controller help) differs a little: the springs' push at lift-off adds about 0.3 m in
 //! Realistic, so the prediction errs low, and a test keeps it below and close to the sim.
 
-use crate::conventions::{GRAVITY_M_S2, PHYSICS_DT_S};
-use crate::modes::ModeParams;
-use crate::vehicle_config::VehicleConfig;
+use nl_rules::conventions::{GRAVITY_M_S2, PHYSICS_DT_S};
+use nl_rules::modes::ModeParams;
+use nl_rules::vehicle_config::VehicleConfig;
 
 /// The four lift nozzles are the first four (SPEC §7.4 order).
 const LIFT_NOZZLES: usize = 4;

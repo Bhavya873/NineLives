@@ -1,7 +1,7 @@
 //! The Manual controller (SPEC §8, debug only): each of the keys 1–0 fires one nozzle at
 //! full throttle, so a person can feel what every thruster does.
 
-use nl_sim::conventions::NOZZLE_COUNT;
+use nl_rules::conventions::NOZZLE_COUNT;
 
 use crate::{ControlCtx, Controller};
 
@@ -26,7 +26,7 @@ impl Controller for Manual {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nl_sim::input::{FIRST_MANUAL_NOZZLE_BIT, InputFrame};
+    use nl_rules::input::{FIRST_MANUAL_NOZZLE_BIT, InputFrame};
 
     fn pressing_nozzles(nozzles: &[usize]) -> ControlCtx {
         let mut buttons = 0;

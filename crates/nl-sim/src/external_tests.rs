@@ -4,14 +4,14 @@
 
 use super::*;
 use crate::contacts::{BodyPose, MotionBeforeStep, ScrapeRule, sampled_body_contacts};
-use crate::conventions::WHEEL_COUNT;
-use crate::course::PieceSpec;
 use crate::episode::course_for_stage;
-use crate::modes::ModesConfig;
 use crate::world::external::{
     COMMAND_FIELDS, COMMAND_LEN, ContactPoint, MAX_BODY_CONTACTS, PhysicsCommand, PhysicsSample,
     Push, ROW_FIELDS, ROW_LEN, SampleError,
 };
+use nl_rules::conventions::WHEEL_COUNT;
+use nl_rules::course::PieceSpec;
+use nl_rules::modes::ModesConfig;
 use rapier3d::prelude::{Pose3, Vector};
 
 const SEEDS: u64 = 300;
@@ -432,7 +432,7 @@ fn has_a_kick_plate(stage: Stage, seed: u64) -> bool {
 
 /// Arcade, the mode whose Hop is high enough for Stage C to draw car rows.
 fn arcade() -> ModeParams {
-    ModesConfig::from_toml_str(crate::modes::DEFAULT_MODES_TOML)
+    ModesConfig::from_toml_str(nl_rules::modes::DEFAULT_MODES_TOML)
         .expect("modes")
         .arcade
 }

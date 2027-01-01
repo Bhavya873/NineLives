@@ -7,7 +7,7 @@ use rapier3d::prelude::*;
 use serde::Serialize;
 
 use crate::car::Car;
-use crate::conventions::WHEEL_COUNT;
+use nl_rules::conventions::WHEEL_COUNT;
 
 /// A contact point counts as touching when the shapes are this close or overlapping
 /// (the same rule as `contacts`).

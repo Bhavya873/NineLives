@@ -12,15 +12,15 @@
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
 use nl_control::eval::step_episode;
 use nl_control::{Controller, ControllerKind, build_controller};
-use nl_sim::conventions::{NOZZLE_COUNT, WHEEL_COUNT};
-use nl_sim::course::{ARENA_JSON, CourseSpec, GAUNTLET_JSON};
+use nl_rules::conventions::{NOZZLE_COUNT, WHEEL_COUNT};
+use nl_rules::course::{ARENA_JSON, CourseSpec, GAUNTLET_JSON};
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::course_build::build_course_shapes;
 use nl_sim::episode::{Episode, EpisodeStatus, course_for_stage};
 use nl_sim::flight_stage::preset_label;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_sim::randomization::EpisodeVariation;
 use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use wasm_bindgen::prelude::*;
 
 use crate::{FLOATS_PER_POSE, flatten_poses};

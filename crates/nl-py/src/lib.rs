@@ -15,9 +15,9 @@ mod pd;
 mod play;
 mod rows;
 
-use nl_sim::conventions;
+use nl_rules::conventions;
+use nl_rules::reward::RewardTerms;
 use nl_sim::obs::{OBS_SPEC, obs_schema_hash};
-use nl_sim::reward::RewardTerms;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 

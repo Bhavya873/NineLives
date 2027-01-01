@@ -3,7 +3,7 @@
 //! built from, so what the player sees is what the car hits.
 
 use nl_control::Controller;
-use nl_sim::course::CourseSpec;
+use nl_rules::course::CourseSpec;
 use nl_sim::course_build::build_course_shapes;
 use nl_sim::play_moment::MomentCourse;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};

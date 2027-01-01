@@ -7,11 +7,11 @@ use rand::RngExt;
 use serde::Deserialize;
 
 use crate::chaos::random_direction;
-use crate::course::CourseSpec;
 use crate::course_gen::{FlipPlates, FlipPreset, PieceCatalog, pick_preset};
 use crate::driving_stages::{straight_course, stream_rng};
 use crate::scenarios::draw;
-use crate::spin_axis::{ScenarioTag, SpinAxis};
+use nl_rules::course::CourseSpec;
+use nl_rules::spin_axis::{ScenarioTag, SpinAxis};
 
 /// The ChaCha8 stream for Stage F draws.
 const FLIGHT_STAGE_RNG_STREAM: u64 = 10;
@@ -215,8 +215,8 @@ pub fn flight_course(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::course::PieceSpec;
     use crate::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig};
+    use nl_rules::course::PieceSpec;
 
     fn config() -> FlightStageConfig {
         ScenariosConfig::from_toml_str(DEFAULT_SCENARIOS_TOML)

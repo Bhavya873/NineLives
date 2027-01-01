@@ -8,8 +8,8 @@
 mod common;
 
 use common::{realistic, scenarios, vehicle};
-use nl_sim::conventions::NOZZLE_COUNT;
-use nl_sim::course::{CourseSpec, PLAYGROUND_JSON, PieceSpec};
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::course::{CourseSpec, PLAYGROUND_JSON, PieceSpec};
 use nl_sim::course_build::{CourseShape, ShapeGeometry, Surface, build_course_shapes};
 use nl_sim::episode::{Episode, EpisodeStatus};
 use nl_sim::randomization::EpisodeVariation;

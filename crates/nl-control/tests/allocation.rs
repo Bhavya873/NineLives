@@ -7,10 +7,10 @@
 
 use nl_control::allocation::Allocator;
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::car_state::CarModel;
-use nl_sim::conventions::NOZZLE_COUNT;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 /// Control steps the warm-started allocation gets, as over a few steps in the game.

@@ -533,6 +533,7 @@ version = "0.1.0"
 dependencies = [
  "libm",
  "nl-policy",
+ "nl-rules",
  "nl-sim",
  "serde",
  "serde_json",
@@ -546,6 +547,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "nl-control",
+ "nl-rules",
  "nl-sim",
  "subtle",
  "thiserror",
@@ -557,6 +559,7 @@ name = "nl-policy"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "nl-rules",
  "nl-sim",
  "serde",
  "serde_json",
@@ -570,6 +573,7 @@ dependencies = [
  "libm",
  "nl-control",
  "nl-policy",
+ "nl-rules",
  "nl-sim",
  "rand",
  "rand_chacha",
@@ -584,6 +588,7 @@ version = "0.1.0"
 dependencies = [
  "nl-control",
  "nl-policy",
+ "nl-rules",
  "nl-sim",
  "numpy",
  "pyo3",
@@ -595,10 +600,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "nl-rules"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
+ "libm",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml",
+]
+
+[[package]]
 name = "nl-sim"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "nl-rules",
  "postcard",
  "rand",
  "rand_chacha",
@@ -615,6 +633,7 @@ version = "0.1.0"
 dependencies = [
  "nl-control",
  "nl-policy",
+ "nl-rules",
  "nl-sim",
  "serde_json",
  "wasm-bindgen",

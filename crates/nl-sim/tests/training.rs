@@ -8,8 +8,8 @@
 mod common;
 
 use common::{realistic, reward, scenarios, vehicle};
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_sim::episode::{Episode, EpisodeStatus};
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_sim::play_moment::PlayMoment;
 use nl_sim::play_starts::{PlayStarts, PlayStartsError};
 use nl_sim::provenance::default_physics_hash;

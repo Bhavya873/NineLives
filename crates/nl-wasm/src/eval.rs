@@ -5,11 +5,11 @@
 use nl_control::build_controller;
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
 use nl_control::eval::run_episode;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::episode::EpisodeResult;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_sim::randomization::EpisodeVariation;
 use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use wasm_bindgen::prelude::*;
 
 /// Runs `count` Stage A episodes with seeds `first_seed`, +1, … using `controller`

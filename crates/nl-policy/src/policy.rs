@@ -4,7 +4,7 @@
 //! Practice (`nl-practice`, not in the game) reads and replaces the last layer and writes
 //! the policy back as the same file format.
 
-use nl_sim::conventions::NOZZLE_COUNT;
+use nl_rules::conventions::NOZZLE_COUNT;
 use nl_sim::obs::{OBS_DIM, Observation, obs_schema_hash};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};

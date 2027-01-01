@@ -5,9 +5,9 @@
 use std::sync::Arc;
 
 use nl_policy::{Policy, PolicyError};
-use nl_sim::conventions::NOZZLE_COUNT;
-use nl_sim::modes::ModeParams;
-use nl_sim::vehicle_config::VehicleConfig;
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::modes::ModeParams;
+use nl_rules::vehicle_config::VehicleConfig;
 
 use crate::config::{ControllersConfig, ControllersConfigError};
 use crate::{Ai, ControlCtx, Controller, Hybrid, HybridGateSettings, Manual, Off, Pd};
@@ -199,8 +199,8 @@ impl Controller for ControllerKind {
 
 #[cfg(test)]
 mod tests {
-    use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-    use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+    use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+    use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 
     use super::*;
     use crate::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};

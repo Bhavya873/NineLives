@@ -12,12 +12,12 @@ use std::collections::BTreeMap;
 
 use nl_control::eval::summarise;
 use nl_control::{ControlCtx, Controller, ControllerKind, build_controller};
+use nl_rules::conventions::{NOZZLE_COUNT, NOZZLE_NAMES};
+use nl_rules::course::CourseSpec;
+use nl_rules::input::InputFrame;
 use nl_sim::car_state::WRENCH_SIZE;
-use nl_sim::conventions::{NOZZLE_COUNT, NOZZLE_NAMES};
-use nl_sim::course::CourseSpec;
 use nl_sim::course_solids::{CourseSolids, course_solids};
 use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus, HeldButtons};
-use nl_sim::input::InputFrame;
 use nl_sim::randomization::EpisodeVariation;
 use nl_sim::scenarios::ScenariosConfig;
 use nl_sim::training::{ControlStart, StageChoice, throttles_from_action};

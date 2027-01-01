@@ -2,12 +2,12 @@
 //! landed, and whether the AI ever had the nozzles. The sharing server and training use
 //! it to tell which moments are worth keeping.
 
-use nl_sim::conventions::NOZZLE_COUNT;
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::modes::ModesConfig;
+use nl_rules::vehicle_config::VehicleConfig;
 use nl_sim::episode::{Episode, EpisodeStatus};
-use nl_sim::modes::ModesConfig;
 use nl_sim::play_moment::PlayMoment;
 use nl_sim::scenarios::ScenariosConfig;
-use nl_sim::vehicle_config::VehicleConfig;
 use nl_sim::world::PlaceCarError;
 
 use crate::eval::step_episode;
@@ -77,11 +77,11 @@ fn ai_has_nozzles(controller: &ControllerKind) -> bool {
 mod tests {
     // Test helpers may panic on bad setup; that is a test failure, not a library bug.
     #![allow(clippy::unwrap_used)]
-    use nl_sim::modes::DEFAULT_MODES_TOML;
+    use nl_rules::modes::DEFAULT_MODES_TOML;
+    use nl_rules::vehicle_config::DEFAULT_VEHICLE_TOML;
     use nl_sim::play_moment::{MomentCourse, MomentMode};
     use nl_sim::provenance::default_physics_hash;
     use nl_sim::scenarios::DEFAULT_SCENARIOS_TOML;
-    use nl_sim::vehicle_config::DEFAULT_VEHICLE_TOML;
     use nl_sim::wind::WindLevel;
     use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
     use serde_json::{Value, json};

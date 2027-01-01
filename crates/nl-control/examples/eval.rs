@@ -24,13 +24,13 @@ use nl_control::ControllerKind;
 use nl_control::build_controller;
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
 use nl_control::eval::{run_episode, run_episode_on_course, summarise};
-use nl_sim::course::CourseSpec;
+use nl_rules::course::CourseSpec;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::episode::EpisodeResult;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
 use nl_sim::provenance::{default_physics_hash, text_hash};
 use nl_sim::randomization::EpisodeVariation;
 use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 
 /// What the command line asked for.
 struct Args {

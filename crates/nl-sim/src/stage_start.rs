@@ -3,7 +3,6 @@
 //! driver bot, the Chaos knocks and the car rows that must not be touched.
 //! `episode::Episode` draws a `StagePlan` once per reset, then applies the rules each step.
 
-use crate::course::{CourseSpec, PieceSpec};
 use crate::course_build::{PARKED_CAR_WIDTH_M, car_row_length_m};
 use crate::course_gen::generate_course;
 use crate::driver_bot::{Centerline, DriverBot, HopTrigger, has_hop_rows, row_hop_triggers};
@@ -14,9 +13,10 @@ use crate::flight_stage::{FlightSetup, StartAttitude, draw_flight_setup, flight_
 use crate::hop_profile::HopProfile;
 use crate::randomization::EpisodeVariation;
 use crate::scenarios::{ScenariosConfig, Stage, start_episode_tagged};
-use crate::spin_axis::ScenarioTag;
-use crate::vehicle_config::VehicleConfig;
 use crate::world::{PlaceCarError, World};
+use nl_rules::course::{CourseSpec, PieceSpec};
+use nl_rules::spin_axis::ScenarioTag;
+use nl_rules::vehicle_config::VehicleConfig;
 
 /// The obstacle zone reaches this much beyond the car's half size on each side, in m.
 /// A hit needs the chassis to touch an obstacle collider too, so the zone only says

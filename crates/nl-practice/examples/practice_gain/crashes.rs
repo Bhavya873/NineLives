@@ -5,12 +5,12 @@
 use std::error::Error;
 
 use nl_control::{ControlCtx, Controller, ControllerKind};
-use nl_sim::course::{CourseSpec, PieceSpec};
-use nl_sim::input::InputFrame;
-use nl_sim::modes::ModesConfig;
+use nl_rules::course::{CourseSpec, PieceSpec};
+use nl_rules::input::InputFrame;
+use nl_rules::modes::ModesConfig;
+use nl_rules::vehicle_config::VehicleConfig;
 use nl_sim::play_moment::{MomentCourse, MomentMode, PlayMoment};
 use nl_sim::scenarios::ScenariosConfig;
-use nl_sim::vehicle_config::VehicleConfig;
 use nl_sim::wind::WindLevel;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 use rand::{RngExt, SeedableRng};
