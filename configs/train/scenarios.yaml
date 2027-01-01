@@ -1,0 +1,8 @@
+# Trains on the generated scenarios of configs/obstacles.toml (stage G), on MuJoCo
+# (docs/training-setup.md). Stage G scores only on validation seeds, 20000000 and up.
+parts:
+  ppo: refine
+set:
+  stages.list: [G]
+  stages.weights.G: 1.0
+  run.checkpoint.eval_seed: 20_000_000

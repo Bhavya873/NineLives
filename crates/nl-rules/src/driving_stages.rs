@@ -24,8 +24,8 @@ const CHAOS_STAGE_RNG_STREAM: u64 = 6;
 /// The ChaCha8 stream for Stage D's target speed.
 const TARGET_SPEED_RNG_STREAM: u64 = 7;
 /// Course bounds reach this far below and above the floor, in m.
-const BOUNDS_LOW_M: f32 = -20.0;
-const BOUNDS_HIGH_M: f32 = 60.0;
+pub(crate) const BOUNDS_LOW_M: f32 = -20.0;
+pub(crate) const BOUNDS_HIGH_M: f32 = 60.0;
 
 /// Stage C, the hop (`[stage_c]`). Ranges are [low, high], drawn evenly.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]

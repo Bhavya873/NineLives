@@ -15,7 +15,7 @@ from typing import Any
 
 from ninelives.sim_config import SimInputs
 from ninelives.toml_edit import toml_leaves
-from ninelives.train_config import STAGE_NAMES
+from ninelives.train_config import ALL_STAGE_NAMES
 
 PARTS = (
     "car",
@@ -46,6 +46,7 @@ TOML_SOURCES = {
     "reward": "reward_toml",
     "controllers": "controllers_toml",
     "approach": "approach_toml",
+    "obstacles": "obstacles_toml",
 }
 # Which source covers each field of the sim config JSON (`sim_config.load_sim_config`):
 # a source above, or the training setting of that name ("train").
@@ -56,6 +57,8 @@ SIM_JSON_FIELDS = {
     "reward_toml": "reward",
     "controllers_toml": "controllers",
     "pieces_json": "pieces",
+    "obstacles_toml": "obstacles",
+    "car": "car",
     "mode": "train",
     "stage": "train",
     "randomize": "train",
@@ -70,6 +73,7 @@ IN_URDF = "it is part of the car's URDF (ninelives.car_urdf), which training doe
 COMPILED_IN = "it is compiled into the simulator"
 NOT_IN_MUJOCO = "MuJoCo does not use it"
 NO_BOOST = "no driver presses Boost in training"
+IN_CATALOGUE = "it describes the catalogue itself; edit configs/obstacles.toml"
 
 
 @dataclass(frozen=True)
@@ -128,7 +132,7 @@ TRAIN_RULES = [
             LEARNING,
             key=f"weights.{stage}",
         )
-        for stage in STAGE_NAMES
+        for stage in ALL_STAGE_NAMES
     ],
     train_rule("stages", "curriculum.window", LEARNING),
     train_rule("stages", "curriculum.advance_at", LEARNING),
@@ -385,6 +389,48 @@ SCENARIO_RULES = [
     ),
 ]
 
+# configs/obstacles.toml: a setup switches obstacles, variations and conditions, weighs
+# them and sets the difficulty. The rest is shown.
+OBSTACLE_RULES = [
+    *rules(
+        "obstacles",
+        "obstacles",
+        WORLD,
+        "generator.difficulty",
+        "*.enabled",
+        "*.chance",
+        "*.variations.*.enabled",
+        "*.variations.*.chance",
+        "conditions.*.enabled",
+        "conditions.*.chance",
+    ),
+    *rules(
+        "obstacles",
+        "obstacles",
+        WORLD,
+        "version",
+        "generator.start_height_m",
+        "generator.run_up_m",
+        "generator.half_width_m",
+        "generator.speed_m_s",
+        "generator.min_time_limit_s",
+        "*.name",
+        "*.text",
+        "*.card",
+        "*.top_speed_m_s",
+        "*.top_speed_provisional",
+        "*.top_speed_source",
+        "*.run_out_m",
+        "*.sizes",
+        "*.variations.*.name",
+        "*.variations.*.pieces",
+        "conditions.*.name",
+        "conditions.*.text",
+        "conditions.*.sizes",
+        refused=IN_CATALOGUE,
+    ),
+]
+
 OTHER_RULES = [
     Rule("car", "car", "name", WORLD),
     Rule("car", "sim", "change", WORLD, "only an eval changes the car this way"),
@@ -407,6 +453,7 @@ RULES = [
     *VEHICLE_RULES,
     *MODE_RULES,
     *SCENARIO_RULES,
+    *OBSTACLE_RULES,
     *OTHER_RULES,
 ]
 
@@ -442,7 +489,7 @@ def source_values(train: dict[str, Any], inputs: SimInputs) -> dict[tuple[str, s
     the simulator's texts."""
     values: dict[tuple[str, str], Any] = {("train", path): value for path, value in train.items()}
     # A stage without a weight can be given one (a preset that adds Stage F must).
-    for stage in STAGE_NAMES:
+    for stage in ALL_STAGE_NAMES:
         values.setdefault(("train", f"curriculum.stage_weights.{stage}"), None)
     for source, field_name in TOML_SOURCES.items():
         parsed = tomllib.loads(getattr(inputs, field_name))

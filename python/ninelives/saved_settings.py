@@ -27,6 +27,7 @@ TOML_TEXTS = (
     "reward_toml",
     "controllers_toml",
     "approach_toml",
+    "obstacles_toml",
 )
 
 
@@ -78,8 +79,12 @@ def start_record(
 def settings_hash(config: TrainConfig) -> str:
     """The same for two runs only if every setting, text and the car model are."""
     texts = asdict(config.inputs)
+    # Settings saved before stage G hold no obstacle catalogue, and keep their hash.
+    if not texts["obstacles_toml"]:
+        del texts["obstacles_toml"]
     for name in TOML_TEXTS:
-        texts[name] = tomllib.loads(texts[name])
+        if name in texts:
+            texts[name] = tomllib.loads(texts[name])
     texts["pieces_json"] = json.loads(texts["pieces_json"])
     content = {"train": train_values(config), "inputs": texts}
     text = json.dumps(content, sort_keys=True)
@@ -164,11 +169,15 @@ def differing_settings(saved: TrainConfig, now: TrainConfig) -> list[str]:
     """The names of the settings and texts in which two configs differ."""
     before, after = train_values(saved), train_values(now)
     names = sorted(key for key in {*before, *after} if before.get(key) != after.get(key))
-    return names + [
+    texts = [
         item.name
         for item in fields(SimInputs)
         if getattr(saved.inputs, item.name) != getattr(now.inputs, item.name)
     ]
+    # Settings saved before stage G hold no obstacle catalogue, so there is none to compare.
+    if not saved.inputs.obstacles_toml:
+        texts = [name for name in texts if name != "obstacles_toml"]
+    return names + texts
 
 
 def copy_toml_configs(destination: Path) -> None:

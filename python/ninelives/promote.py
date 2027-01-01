@@ -46,8 +46,9 @@ SAME_SETTINGS = (
     "physics_hash",
     "controller_config_hash",
 )
-# Only MuJoCo reports have these, so two Rapier reports are equal in them.
-SIMULATOR_SETTINGS = ("simulator", "mujoco_version", "car_model_hash")
+# Only MuJoCo reports have these (obstacles_hash: only stage G's), so two reports without
+# one are equal in it.
+SIMULATOR_SETTINGS = ("simulator", "mujoco_version", "car_model_hash", "obstacles_hash")
 # The same for the `play` cell, which has no seeds: its episodes are the moments file's.
 SAME_PLAY_SETTINGS = ("controller", "physics_hash", "controller_config_hash", "moments_hash")
 

@@ -1,6 +1,8 @@
 //! What an engine that moves the car exchanges with the rules each physics step: the
 //! command it applies and the state it reached, both also as rows of `f32` for `cpp/`.
 
+use serde::Serialize;
+
 use crate::contacts::TOUCH_DISTANCE_M;
 use crate::conventions::{NOZZLE_COUNT, WHEEL_COUNT};
 use crate::math::{Rotation, Vector};
@@ -26,7 +28,7 @@ pub const COMMAND_LEN: usize = NOZZLE_COUNT + 8;
 
 /// A one-off push on the car (a kick plate's, a Chaos knock or a shove), in the world
 /// frame unless said otherwise.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct Push {
     /// Change of momentum, in N·s.
     pub impulse_n_s: [f32; 3],

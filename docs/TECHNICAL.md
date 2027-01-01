@@ -535,7 +535,10 @@ time counts from the first contact in both cases.
 Seeds are split into blocks:
 0–999 (the spent M7 tests), 1,000,000–2,999,999 for validation and tuning, 3,000,000–3,000,999
 for the one-time final test, 28,610,000–28,610,999 for the mirror test and 28,630,000–28,630,099
-for `python -m ninelives.whole_chain`. Controllers are compared on identical seeds.
+for `python -m ninelives.whole_chain`. Generated scenarios (stage G,
+[training-setup.md](training-setup.md#scenarios-stage-g)) train on 10,000,000–19,999,999 and
+validate on 20,000,000–29,999,999; higher seeds are kept for the exam. Controllers are compared
+on identical seeds.
 
 ### 8.1 The landing judge on known endings
 

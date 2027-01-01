@@ -18,6 +18,7 @@ mod rows;
 use nl_rules::conventions;
 use nl_rules::obs::{OBS_SPEC, obs_schema_hash};
 use nl_rules::reward::RewardTerms;
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
@@ -85,6 +86,16 @@ fn physics_hash(
     nl_rules::provenance::physics_hash(vehicle_toml, modes_toml, pieces_json, approach_toml)
 }
 
+/// Checks the whole text of a saved scenario file and returns its car, mode, seed and the
+/// fingerprint of the obstacle settings it was drawn with.
+#[pyfunction]
+fn scenario_header(text: &str) -> PyResult<(String, String, u64, String)> {
+    let file = nl_rules::scenario::ScenarioFile::from_json_str(text)
+        .map_err(|error| PyValueError::new_err(error.to_string()))?;
+    let scenario = file.scenario;
+    Ok((file.car, file.mode, scenario.seed, scenario.settings_hash))
+}
+
 /// The `format` and `version` an exported policy file must carry (SPEC §9.12).
 #[pyfunction]
 fn policy_format() -> (&'static str, u32) {
@@ -122,5 +133,6 @@ fn ninelives_sim(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(reward_term_names, module)?)?;
     module.add_function(wrap_pyfunction!(text_hash, module)?)?;
     module.add_function(wrap_pyfunction!(physics_hash, module)?)?;
+    module.add_function(wrap_pyfunction!(scenario_header, module)?)?;
     Ok(())
 }
