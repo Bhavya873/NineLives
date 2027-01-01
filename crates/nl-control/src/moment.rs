@@ -2,13 +2,13 @@
 //! landed, and whether the AI ever had the nozzles. The sharing server and training use
 //! it to tell which moments are worth keeping.
 
+use nl_rules::checkpoint::PlaceCarError;
 use nl_rules::conventions::NOZZLE_COUNT;
 use nl_rules::modes::ModesConfig;
 use nl_rules::vehicle_config::VehicleConfig;
 use nl_sim::episode::{Episode, EpisodeStatus};
 use nl_sim::play_moment::PlayMoment;
 use nl_sim::scenarios::ScenariosConfig;
-use nl_sim::world::PlaceCarError;
 
 use crate::eval::step_episode;
 use crate::{Controller, ControllerKind};

@@ -8,12 +8,12 @@ use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::Deserialize;
 
-use crate::course_build::car_row_length_m;
 use crate::course_gen::PieceCatalog;
-use crate::hop_profile::HopProfile;
 use crate::scenarios::{Stage, draw};
 use nl_rules::conventions::PHYSICS_HZ;
 use nl_rules::course::{BoundsSpec, CourseSpec, PieceSpec, StartSpec};
+use nl_rules::course_build::car_row_length_m;
+use nl_rules::hop_profile::HopProfile;
 use nl_rules::vehicle_config::VehicleConfig;
 
 /// The ChaCha8 stream for Stage C draws (scenario starts use 1 for Stages A and B too,

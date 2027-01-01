@@ -8,9 +8,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::car_state::Touchdown;
+use crate::conventions::WHEEL_COUNT;
 use crate::landing::{Landing, LandingQuality, TakeOff};
-use nl_rules::conventions::WHEEL_COUNT;
-use nl_rules::vehicle_config::EventConfig;
+use crate::vehicle_config::EventConfig;
 
 /// Why the car crashed (SPEC §7.9). Results files spell it in snake_case ("hard_impact").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -442,7 +442,7 @@ fn save_event(upset: &mut Upset, inputs: &EventInputs, peak_g: f32) -> Option<Si
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+    use crate::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 
     const DT_S: f32 = 1.0 / 120.0;
 

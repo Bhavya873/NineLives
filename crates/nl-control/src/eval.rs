@@ -2,13 +2,14 @@
 //! one stage and summarise how it did. No Python needed; the M5 Python eval steps the
 //! same `nl_sim::episode::Episode`, so the numbers can be compared.
 
+use nl_rules::checkpoint::PlaceCarError;
 use nl_rules::conventions::{INVERTED_TILT_DEG, NOZZLE_COUNT, PHYSICS_HZ};
 use nl_rules::course::CourseSpec;
 use nl_rules::input::InputFrame;
 use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus};
 use nl_sim::randomization::EpisodeVariation;
 use nl_sim::scenarios::{ScenariosConfig, Stage};
-use nl_sim::world::{PlaceCarError, World};
+use nl_sim::world::World;
 use serde::Serialize;
 
 use crate::{ControlCtx, Controller};

@@ -3,11 +3,11 @@
 //! touchdown, and roll back onto the wheels when lying on the ground (the side boosters
 //! pushing too). It decides a wanted force and torque, then the allocation picks throttles.
 
+use nl_rules::car_state::{CarModel, CarState, MAX_HEIGHT_M, WRENCH_SIZE, Wrench};
 use nl_rules::conventions::{GRAVITY_M_S2, NOZZLE_COUNT};
 use nl_rules::input::InputFrame;
 use nl_rules::modes::ModeParams;
 use nl_rules::vehicle_config::VehicleConfig;
-use nl_sim::car_state::{CarModel, CarState, MAX_HEIGHT_M, WRENCH_SIZE, Wrench};
 use nl_sim::forecast::{EDGE_FAR_M, LandingView};
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 

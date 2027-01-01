@@ -10,10 +10,11 @@ use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 
-use crate::thrusters::{Valves, apply_nozzle_forces};
-use crate::world::Pose;
+use crate::thrusters::apply_nozzle_forces;
 use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_DT_S, WHEEL_COUNT};
 use nl_rules::input::InputFrame;
+use nl_rules::pose::Pose;
+use nl_rules::thrusters::Valves;
 use nl_rules::vehicle_config::{DriveConfig, SteeringConfig, VehicleConfig};
 
 /// Index of the front-left wheel. The front wheels (0 and 1) steer.

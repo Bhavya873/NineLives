@@ -10,7 +10,7 @@ use nl_control::stunt::{
     NozzleOwner, PlannerInputs, StuntEvent, StuntKind, StuntMode, StuntPhase, StuntPlanner,
     StuntReason, authorize, landing_reserve_kg,
 };
-use nl_sim::car_state::CarState;
+use nl_rules::car_state::CarState;
 use nl_sim::forecast::LandingForecast;
 
 const DT: f32 = 1.0 / 60.0;

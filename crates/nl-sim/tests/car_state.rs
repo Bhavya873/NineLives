@@ -7,7 +7,7 @@
 mod common;
 
 use common::{LEVEL, RIGHT_SIDE_DOWN, arcade, new_world, new_world_in, run_and_collect};
-use nl_sim::car_state::MAX_HEIGHT_M;
+use nl_rules::car_state::MAX_HEIGHT_M;
 
 fn assert_close(actual: [f32; 3], expected: [f32; 3]) {
     for axis in 0..3 {

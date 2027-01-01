@@ -17,38 +17,37 @@ use serde::{Deserialize, Serialize};
 
 use crate::actuator_model::ActuatorState;
 use crate::car::Car;
-use crate::car_state::{
-    CarModel, CarState, TERRAIN_PROBE_COUNT, Touchdown, height_above_ground_m, read_car_model,
-    terrain_probe_heights_m,
-};
+use crate::car_state::{height_above_ground_m, read_car_model, terrain_probe_heights_m};
 use crate::chaos::apply_chaos_knock;
-use crate::checkpoint::Checkpoint;
-use crate::contacts::{
-    BodyContacts, BodyPose, MotionBeforeStep, ScrapeRule, is_touching, is_touching_tagged,
-    read_body_contacts,
-};
-use crate::course_build::{OBSTACLE_USER_DATA, build_course_shapes, shape_collider};
-use crate::course_triggers::{CourseTriggers, TriggerAction};
+use crate::contacts::{is_touching, is_touching_tagged, motion_before_step, read_body_contacts};
+use crate::course_build::{OBSTACLE_USER_DATA, shape_collider};
 use crate::diagnostics::{
     ChassisContactPoint, WheelDiagnostics, chassis_contact_points, wheel_diagnostics,
 };
-use crate::events::{EventInputs, EventTracker, SimEvent};
 use crate::floor_hook::FloorNormalHook;
 use crate::forecast::{ForecastSettings, LandingForecast, LandingView, forecast, landing_view};
-use crate::g_load::GLoad;
-use crate::hop_boost::{HopBlockedReason, HopBoost, boost_speed_share, combine_throttles};
-use crate::landing::heading_error_sin_cos;
-use crate::thrusters::full_throttle_force_body_n;
 use crate::traversal::{ApproachConfig, CarSample, TraversalNote, TraversalTracker};
 use crate::wind::{Wind, WindLevelConfig};
+use nl_rules::car_state::{CarModel, CarState, TERRAIN_PROBE_COUNT, Touchdown};
+use nl_rules::checkpoint::{Checkpoint, PlaceCarError};
+use nl_rules::contacts::{BodyContacts, BodyPose, MotionBeforeStep, ScrapeRule};
 use nl_rules::conventions::{
     NOZZLE_COUNT, PHYSICS_DT_S, PHYSICS_HZ, PHYSICS_STEPS_PER_CONTROL_STEP, WHEEL_COUNT,
     gravity_vector,
 };
 use nl_rules::course::{BoundsSpec, CourseSpec};
+use nl_rules::course_build::build_course_shapes;
+use nl_rules::course_triggers::{CourseTriggers, TriggerAction};
+use nl_rules::events::{EventInputs, EventTracker, SimEvent};
+use nl_rules::external::Push;
+use nl_rules::g_load::{ChassisMotion, GLoad};
+use nl_rules::hop_boost::{HopBlockedReason, HopBoost, boost_speed_share, combine_throttles};
 use nl_rules::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, BUTTON_RESET, InputFrame};
+use nl_rules::landing::heading_error_sin_cos;
 use nl_rules::modes::ModeParams;
+use nl_rules::pose::Pose;
 use nl_rules::tank::AirTank;
+use nl_rules::thrusters::{full_throttle_force_body_n, thrusters_locked};
 use nl_rules::vehicle_config::VehicleConfig;
 
 /// Ground friction for flat-ground worlds when nothing else is chosen (SPEC §7.2).
@@ -62,32 +61,6 @@ const FLAT_GROUND_HALF_EXTENTS_M: [f32; 3] = [2000.0, 0.5, 2000.0];
 /// Where the car starts on flat ground: centre of mass a little above its resting
 /// height (about 0.6 m) so it settles onto its wheels.
 const FLAT_GROUND_START_HEIGHT_M: f32 = 0.7;
-
-/// Where something is and which way it faces, in world coordinates.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Pose {
-    /// Centre position.
-    pub position_m: [f32; 3],
-    /// Orientation as a quaternion (x, y, z, w), the order three.js uses.
-    pub rotation_xyzw: [f32; 4],
-}
-
-impl Pose {
-    /// Builds a pose from Rapier's position vector and rotation quaternion.
-    pub fn new(position_m: Vector, rotation: Rotation) -> Pose {
-        Pose {
-            position_m: position_m.to_array(),
-            rotation_xyzw: [rotation.x, rotation.y, rotation.z, rotation.w],
-        }
-    }
-
-    /// The same pose as Rapier's type, with the rotation normalized.
-    pub fn to_rapier(&self) -> Pose3 {
-        let [x, y, z, w] = self.rotation_xyzw;
-        let rotation = Rotation::from_xyzw(x, y, z, w).normalize();
-        Pose3::from_parts(Vector::from_array(self.position_m), rotation)
-    }
-}
 
 /// Most events kept waiting for `drain_events`; older ones are dropped.
 const MAX_PENDING_EVENTS: usize = 256;
@@ -107,20 +80,6 @@ pub enum SnapshotError {
 
     #[error("world snapshot has {extra_bytes} unexpected bytes after the end")]
     TrailingBytes { extra_bytes: usize },
-}
-
-/// Why the car could not be placed.
-#[derive(Debug, thiserror::Error)]
-pub enum PlaceCarError {
-    #[error("place_car: `{what}` contains a NaN or infinite number")]
-    NotFinite { what: &'static str },
-
-    #[error("place_car: the rotation quaternion has zero length; use [0, 0, 0, 1] for no rotation")]
-    ZeroRotation,
-
-    /// A driving stage could not build its course (a broken pieces.json).
-    #[error("episode course: {0}")]
-    BadCourse(String),
 }
 
 /// A world with flat ground or a course, and one car.
@@ -170,7 +129,7 @@ pub struct World {
     /// A kick plate's push on its way to another engine's next step (`external`). Always
     /// zero between steps of a Rapier world, so snapshots leave it out.
     #[serde(skip)]
-    pending_push: external::Push,
+    pending_push: Push,
     /// The sim's random generator for Chaos (CONTRIBUTING.md golden rule 2).
     rng: ChaCha8Rng,
     step_count: u64,
@@ -252,7 +211,7 @@ impl World {
         // Fill the scene-query tree now; otherwise the wheel rays on the very first
         // step would find nothing, because Rapier only refreshes it inside a step.
         physics.detect_collisions(&(), &());
-        let checkpoint = Checkpoint::of_chassis(&physics.bodies[car.chassis]);
+        let checkpoint = checkpoint_of(&physics.bodies[car.chassis]);
 
         World {
             physics,
@@ -275,7 +234,7 @@ impl World {
             g_load: GLoad::default(),
             finish_time_s: None,
             wind: Wind::calm(seed),
-            pending_push: external::Push::default(),
+            pending_push: Push::default(),
             rng: ChaCha8Rng::seed_from_u64(seed),
             step_count: 0,
             #[cfg(test)]
@@ -320,7 +279,7 @@ impl World {
             self.wind.velocity_m_s(),
         );
         // 9. The physics step. Impacts are judged on the speed from just before it.
-        let motion_before = MotionBeforeStep::of(&self.physics.bodies[self.car.chassis]);
+        let motion_before = motion_before_step(&self.physics.bodies[self.car.chassis]);
         #[cfg(test)]
         {
             self.motion_before_last_step = Some(motion_before);
@@ -346,7 +305,7 @@ impl World {
 
     /// Steps 1–2 of `step_car`: the driver's Hop and Boost buttons feed the feed-forward,
     /// and the chaos button knocks the car. Returns the knock, or no push.
-    fn apply_driver_input(&mut self, input: InputFrame, presses: u16) -> external::Push {
+    fn apply_driver_input(&mut self, input: InputFrame, presses: u16) -> Push {
         let wheels_down = self.wheels_touching_count();
         let air_kg = self.tank.air_kg();
         let hop_just_pressed = presses & BUTTON_HOP != 0;
@@ -360,7 +319,7 @@ impl World {
             PHYSICS_DT_S,
         );
         if presses & BUTTON_CHAOS == 0 {
-            return external::Push::default();
+            return Push::default();
         }
         self.knock()
     }
@@ -385,8 +344,13 @@ impl World {
     fn update_g_load(&mut self) {
         let passenger = &self.car.config().passenger;
         let body = &self.physics.bodies[self.car.chassis];
+        let motion = ChassisMotion {
+            linear_velocity_m_s: body.linvel(),
+            angular_velocity_rad_s: body.angvel(),
+            rotation: *body.rotation(),
+        };
         self.g_load.update(
-            body,
+            &motion,
             passenger.seat_offset_m,
             PHYSICS_DT_S,
             passenger.smoothing_s,
@@ -411,7 +375,7 @@ impl World {
     }
 
     /// Gives the car a random Chaos knock (SPEC §7.12).
-    fn knock(&mut self) -> external::Push {
+    fn knock(&mut self) -> Push {
         let body = &mut self.physics.bodies[self.car.chassis];
         apply_chaos_knock(body, &self.car.config().chaos, &mut self.rng)
     }
@@ -474,17 +438,14 @@ impl World {
         if self.is_crashed() {
             return;
         }
-        self.checkpoint = Checkpoint::of_chassis(&self.physics.bodies[self.car.chassis]);
+        self.checkpoint = checkpoint_of(&self.physics.bodies[self.car.chassis]);
     }
 
     /// Feeds this step's state to the event rules and keeps any new events.
     /// `touching` is which wheels touch after this step's physics step.
     fn update_events(&mut self, motion_before: &MotionBeforeStep, touching: [bool; WHEEL_COUNT]) {
         let scrape_rule = self.scrape_rule();
-        let body_pose = BodyPose {
-            pose: *self.physics.bodies[self.car.chassis].position(),
-            tilt_rad: self.tilt_rad(),
-        };
+        let body_pose = self.body_pose();
         let contacts = read_body_contacts(
             &self.physics,
             self.car.body_collider,
@@ -494,6 +455,16 @@ impl World {
             &body_pose,
         );
         self.apply_event_rules(motion_before, touching, &contacts);
+    }
+
+    /// Where the car's body is and how far it is tipped, for the contact rules.
+    fn body_pose(&self) -> BodyPose {
+        let pose = self.physics.bodies[self.car.chassis].position();
+        BodyPose {
+            position_m: pose.translation,
+            rotation: pose.rotation,
+            tilt_rad: self.tilt_rad(),
+        }
     }
 
     /// The event rules on what the body and roof touched this step.
@@ -623,8 +594,8 @@ impl World {
 
     /// Acts on the course triggers the car entered this step; returns the sum of the
     /// pushes, which Rapier's car has already taken.
-    fn update_triggers(&mut self) -> external::Push {
-        let mut push = external::Push::default();
+    fn update_triggers(&mut self) -> Push {
+        let mut push = Push::default();
         if self.triggers.is_empty() {
             return push;
         }
@@ -636,7 +607,7 @@ impl World {
                 ..
             } = action
             {
-                push.add(external::Push {
+                push.add(Push {
                     impulse_n_s,
                     angular_n_m_s,
                 });
@@ -789,13 +760,14 @@ impl World {
     /// steady on the ground (`[thrusters.interlock]`: upright, low, not falling, barely
     /// turning). Hop and Boost feed-forward are never cut.
     pub fn thrusters_locked(&self) -> bool {
-        let lock = &self.car.config().thrusters.interlock;
         let body = &self.physics.bodies[self.car.chassis];
-        let steady = self.tilt_rad() <= lock.max_tilt_deg.to_radians()
-            && body.angvel().length() <= lock.max_spin_rad_s
-            && body.linvel().y.abs() <= lock.max_vertical_speed_m_s;
-        // The height needs a ray, so it is checked last, only when the rest already hold.
-        steady && height_above_ground_m(&self.physics, &self.car) <= lock.max_height_m
+        thrusters_locked(
+            &self.car.config().thrusters.interlock,
+            self.tilt_rad(),
+            body.angvel().length(),
+            body.linvel().y,
+            || height_above_ground_m(&self.physics, &self.car),
+        )
     }
 
     /// How far the nose has yawed from the latest take-off heading, as [sin, cos]
@@ -1036,7 +1008,7 @@ impl World {
     /// with a non-zero rotation.
     fn move_car_to(&mut self, target: Checkpoint) {
         self.reset_controls();
-        self.pending_push = external::Push::default();
+        self.pending_push = Push::default();
         // The wheel rays were cast at the old pose; forget them so contact and
         // suspension read "not touching" until the next step casts them again.
         self.car.forget_wheel_rays();
@@ -1047,7 +1019,7 @@ impl World {
         self.steps_since_scrape_event = u32::MAX;
         self.steps_since_crash = 0;
         let body = &mut self.physics.bodies[self.car.chassis];
-        body.set_position(target.pose.to_rapier(), true);
+        body.set_position(rapier_pose(&target.pose), true);
         body.set_linvel(Vector::from_array(target.linear_velocity_m_s), true);
         body.set_angvel(Vector::from_array(target.angular_velocity_rad_s), true);
         // No `detect_collisions` here: the ground never moves, so the wheel rays already
@@ -1097,7 +1069,7 @@ impl World {
 
     /// The car's pose and velocities, in world coordinates.
     pub(crate) fn chassis_motion(&self) -> Checkpoint {
-        Checkpoint::of_chassis(&self.physics.bodies[self.car.chassis])
+        checkpoint_of(&self.physics.bodies[self.car.chassis])
     }
 
     /// The car's current position and orientation (its centre of mass).
@@ -1184,6 +1156,20 @@ impl World {
     /// Current front-wheel angle. Positive turns left.
     pub fn steering_angle_rad(&self) -> f32 {
         self.car.steering_angle_rad()
+    }
+}
+
+/// `pose` as Rapier's type, with the rotation normalized.
+pub(crate) fn rapier_pose(pose: &Pose) -> Pose3 {
+    Pose3::from_parts(Vector::from_array(pose.position_m), pose.rotation())
+}
+
+/// Where `chassis` is and how it moves right now.
+fn checkpoint_of(chassis: &RigidBody) -> Checkpoint {
+    Checkpoint {
+        pose: Pose::new(chassis.translation(), *chassis.rotation()),
+        linear_velocity_m_s: chassis.linvel().to_array(),
+        angular_velocity_rad_s: chassis.angvel().to_array(),
     }
 }
 

@@ -4,10 +4,10 @@
 
 use nl_control::config::ControllersConfig;
 use nl_control::{ControlCtx, Controller, Pd};
+use nl_rules::car_state::CarState;
 use nl_rules::conventions::{NOZZLE_COUNT, WHEEL_COUNT};
 use nl_rules::modes::ModesConfig;
 use nl_rules::vehicle_config::VehicleConfig;
-use nl_sim::car_state::CarState;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 

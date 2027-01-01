@@ -10,7 +10,7 @@ mod common;
 use common::{realistic, scenarios, vehicle};
 use nl_rules::conventions::NOZZLE_COUNT;
 use nl_rules::course::{CourseSpec, PLAYGROUND_JSON, PieceSpec};
-use nl_sim::course_build::{CourseShape, ShapeGeometry, Surface, build_course_shapes};
+use nl_rules::course_build::{CourseShape, ShapeGeometry, Surface, build_course_shapes};
 use nl_sim::episode::{Episode, EpisodeStatus};
 use nl_sim::randomization::EpisodeVariation;
 use nl_sim::scenarios::Stage;
@@ -54,10 +54,10 @@ fn world_corners(shape: &CourseShape) -> Vec<Vector> {
         }
         ShapeGeometry::Hull { points_m } | ShapeGeometry::Mesh { points_m, .. } => points_m.clone(),
     };
-    let pose = shape.pose.to_rapier();
+    let pose = shape.pose;
     local
         .iter()
-        .map(|point| pose * Vector::from_array(*point))
+        .map(|point| pose.transform_point(Vector::from_array(*point)))
         .collect()
 }
 

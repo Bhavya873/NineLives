@@ -22,10 +22,10 @@ use nl_control::stunt::{
 use nl_control::{ControlCtx, Controller, Pd};
 use nl_rules::conventions::PHYSICS_DT_S;
 use nl_rules::course::{CourseSpec, PieceSpec};
+use nl_rules::events::SimEvent;
 use nl_rules::input::InputFrame;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::events::SimEvent;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 /// The car starts this far before the ramp foot, in m, and holds its speed on the way.

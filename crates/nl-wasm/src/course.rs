@@ -4,7 +4,7 @@
 
 use nl_control::Controller;
 use nl_rules::course::CourseSpec;
-use nl_sim::course_build::build_course_shapes;
+use nl_rules::course_build::build_course_shapes;
 use nl_sim::play_moment::MomentCourse;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 use wasm_bindgen::prelude::*;

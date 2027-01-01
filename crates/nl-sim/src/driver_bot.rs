@@ -10,13 +10,13 @@ use rand_chacha::ChaCha8Rng;
 use serde::Deserialize;
 
 use crate::car::steering_limit_rad;
-use crate::course_build::car_row_length_m;
 use crate::driving_stages::stream_rng;
-use crate::hop_profile::HopProfile;
 use crate::randomization::gaussian;
 use crate::world::World;
 use nl_rules::conventions::PHYSICS_DT_S;
 use nl_rules::course::{CourseSpec, PieceSpec};
+use nl_rules::course_build::car_row_length_m;
+use nl_rules::hop_profile::HopProfile;
 use nl_rules::input::{BUTTON_HOP, InputFrame};
 use nl_rules::vehicle_config::{SteeringConfig, VehicleConfig};
 
@@ -76,7 +76,7 @@ pub struct BotView {
 impl BotView {
     /// What the bot sees of `world`'s car now.
     pub fn of(world: &World) -> BotView {
-        let rotation = world.chassis_pose().to_rapier().rotation;
+        let rotation = world.chassis_pose().rotation();
         let forward = rotation * rapier3d::prelude::Vector::X;
         let right = rotation * rapier3d::prelude::Vector::Z;
         BotView {

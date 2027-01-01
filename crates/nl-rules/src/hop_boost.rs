@@ -6,10 +6,10 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::conventions::{NOZZLE_COUNT, ON_WHEELS_MIN_WHEELS};
+use crate::modes::ModeParams;
 use crate::thrusters::safe_throttle;
-use nl_rules::conventions::{NOZZLE_COUNT, ON_WHEELS_MIN_WHEELS};
-use nl_rules::modes::ModeParams;
-use nl_rules::vehicle_config::DriveConfig;
+use crate::vehicle_config::DriveConfig;
 
 /// Indices of the four lift nozzles (L_FL, L_FR, L_RL, L_RR).
 const LIFT_NOZZLES: [usize; 4] = [0, 1, 2, 3];
@@ -146,7 +146,7 @@ pub fn boost_speed_share(drive: &DriveConfig, forward_speed_m_s: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+    use crate::modes::{DEFAULT_MODES_TOML, ModesConfig};
 
     const DT_S: f32 = 1.0 / 120.0;
 
@@ -212,8 +212,8 @@ mod tests {
     }
 
     fn drive_config() -> DriveConfig {
-        nl_rules::vehicle_config::VehicleConfig::from_toml_str(
-            nl_rules::vehicle_config::DEFAULT_VEHICLE_TOML,
+        crate::vehicle_config::VehicleConfig::from_toml_str(
+            crate::vehicle_config::DEFAULT_VEHICLE_TOML,
         )
         .unwrap()
         .drive

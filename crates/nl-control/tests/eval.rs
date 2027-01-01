@@ -7,10 +7,10 @@
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
 use nl_control::eval::{run_episode, summarise};
 use nl_control::{Controller, Off, Pd};
+use nl_rules::events::CrashCause;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::episode::EpisodeResult;
-use nl_sim::events::CrashCause;
 use nl_sim::randomization::EpisodeVariation;
 use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 

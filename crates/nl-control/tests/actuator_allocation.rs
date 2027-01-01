@@ -9,11 +9,11 @@
 use nl_control::allocation::{ActuatorPlan, AllocationModel, Allocator};
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
 use nl_control::{ControlCtx, Controller, Pd};
+use nl_rules::car_state::{CarState, Wrench};
 use nl_rules::conventions::NOZZLE_COUNT;
 use nl_rules::input::InputFrame;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::car_state::{CarState, Wrench};
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 /// Rolled 40° about the forward axis (quaternion x, y, z, w).

@@ -9,8 +9,8 @@ mod common;
 
 use common::{LEVEL, realistic, run_and_collect, vehicle};
 use nl_rules::course::{CourseError, CourseSpec, GAUNTLET_JSON};
-use nl_sim::course_build::{CourseShape, ShapeGeometry, Surface, build_course_shapes};
-use nl_sim::events::{CrashCause, SimEvent};
+use nl_rules::course_build::{CourseShape, ShapeGeometry, Surface, build_course_shapes};
+use nl_rules::events::{CrashCause, SimEvent};
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 use rapier3d::prelude::Vector;
 
@@ -42,10 +42,10 @@ fn world_points(shape: &CourseShape) -> Vec<[f32; 3]> {
         ShapeGeometry::Hull { points_m } | ShapeGeometry::Mesh { points_m, .. } => points_m,
         ShapeGeometry::Box { .. } => panic!("expected a hull or mesh, got a box"),
     };
-    let pose = shape.pose.to_rapier();
+    let pose = shape.pose;
     let mut points = Vec::new();
     for point in points_m {
-        points.push((pose * Vector::from_array(*point)).to_array());
+        points.push((pose.transform_point(Vector::from_array(*point))).to_array());
     }
     points
 }

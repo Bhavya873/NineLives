@@ -7,8 +7,8 @@
 mod common;
 
 use common::{LEVEL, RIGHT_SIDE_DOWN, UPSIDE_DOWN, new_world, run_and_collect};
+use nl_rules::events::{CrashCause, SimEvent};
 use nl_rules::input::{BUTTON_CHAOS, InputFrame};
-use nl_sim::events::{CrashCause, SimEvent};
 use rapier3d::prelude::Vector;
 
 fn crash_causes(events: &[SimEvent]) -> Vec<CrashCause> {

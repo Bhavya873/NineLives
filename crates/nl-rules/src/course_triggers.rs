@@ -4,12 +4,12 @@
 //! cannot step over a thin line) and acts on them: moves the respawn point, ends the
 //! run, or pushes the car.
 
-use rapier3d::prelude::Vector;
+use crate::math::Vector;
 use serde::{Deserialize, Serialize};
 
+use crate::course::{CourseSpec, PieceSpec};
 use crate::course_build::{CourseShape, ShapeGeometry};
-use crate::world::Pose;
-use nl_rules::course::{CourseSpec, PieceSpec};
+use crate::pose::Pose;
 
 /// How high above a checkpoint or finish line the car still counts as crossing it, in
 /// m, so jumping over a line counts too.
@@ -189,7 +189,8 @@ impl CourseTriggers {
 impl Trigger {
     /// `point_m` in the marking's own frame.
     fn to_local(&self, point_m: [f32; 3]) -> Vector {
-        self.pose.to_rapier().inverse() * Vector::from_array(point_m)
+        self.pose
+            .inverse_transform_point(Vector::from_array(point_m))
     }
 
     /// True if the local point is above or below the marking's footprint.

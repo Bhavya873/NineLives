@@ -12,10 +12,10 @@ use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
 use nl_control::{Ai, ControlCtx, Controller, Hybrid, HybridGateSettings, Off, Pd};
 use nl_policy::Policy;
 use nl_rules::conventions::PHYSICS_HZ;
+use nl_rules::events::SimEvent;
 use nl_rules::input::InputFrame;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::events::SimEvent;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 /// Longest a recovery may take before the test gives up, in seconds.

@@ -19,8 +19,8 @@ use serde::Deserialize;
 use crate::chaos::random_direction;
 use crate::randomization::WindDraw;
 use crate::scenarios::draw;
-use crate::world::external::Push;
 use nl_rules::conventions::PHYSICS_HZ;
+use nl_rules::external::Push;
 use nl_rules::vehicle_config::VehicleConfig;
 
 /// The ChaCha8 stream for the wind's direction.

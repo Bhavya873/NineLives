@@ -9,8 +9,8 @@ mod common;
 
 use common::{LEVEL, realistic, vehicle};
 use nl_rules::course::CourseSpec;
+use nl_rules::events::SimEvent;
 use nl_rules::input::InputFrame;
-use nl_sim::events::SimEvent;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 fn course() -> CourseSpec {

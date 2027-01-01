@@ -8,7 +8,7 @@
 //! docs/EXPERIMENTS.md; only then is `[hybrid] policy_max_speed_m_s` raised in
 //! controllers.toml. Nothing above 55 m/s has been validated yet.
 
-use nl_sim::car_state::CarState;
+use nl_rules::car_state::CarState;
 use nl_sim::obs::{OBS_SPEC, Observation};
 
 /// The default validated speed limit, in m/s (the speed the policy was evaluated up to).

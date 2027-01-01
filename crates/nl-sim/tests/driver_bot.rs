@@ -11,11 +11,11 @@ mod common;
 use common::{realistic, scenarios, vehicle};
 use nl_rules::conventions::PHYSICS_HZ;
 use nl_rules::course::{CourseSpec, GAUNTLET_JSON, PieceSpec};
+use nl_rules::hop_profile::HopProfile;
 use nl_rules::input::{BUTTON_HOP, InputFrame};
 use nl_sim::driver_bot::{
     BotView, Centerline, DriverBot, DriverBotConfig, HopTrigger, row_hop_triggers,
 };
-use nl_sim::hop_profile::HopProfile;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 /// The repo's bot settings with the random wobble and jerks turned off.

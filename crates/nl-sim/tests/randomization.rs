@@ -8,7 +8,7 @@
 mod common;
 
 use common::{realistic, scenarios, vehicle};
-use nl_sim::car_state::CarState;
+use nl_rules::car_state::CarState;
 use nl_sim::episode::Episode;
 use nl_sim::obs::{OBS_SPEC, PREV_ACTION_INDEX};
 use nl_sim::randomization::{

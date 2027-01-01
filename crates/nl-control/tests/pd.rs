@@ -6,12 +6,12 @@
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
 use nl_control::{ControlCtx, Controller, Off, Pd};
+use nl_rules::car_state::{CarModel, CarState};
 use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_HZ};
+use nl_rules::events::SimEvent;
 use nl_rules::input::InputFrame;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::car_state::{CarModel, CarState};
-use nl_sim::events::SimEvent;
 use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
 
 /// Rolled +90° about forward: lying on its right side (nl-sim's test fixtures are not

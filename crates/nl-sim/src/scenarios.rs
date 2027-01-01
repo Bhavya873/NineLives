@@ -14,7 +14,6 @@ use rapier3d::prelude::*;
 use serde::Deserialize;
 
 use crate::chaos::random_direction;
-use crate::checkpoint::Checkpoint;
 use crate::course_gen::{PieceCatalog, PieceCatalogError};
 use crate::driver_bot::DriverBotConfig;
 use crate::driving_stages::{ChaosStageConfig, CourseStageConfig, HopStageConfig};
@@ -23,7 +22,10 @@ use crate::obs::MAX_THRUST_SCALE;
 use crate::outside_forces::OutsideForcesConfig;
 use crate::randomization::RandomizationConfig;
 use crate::wind::WindConfig;
-use crate::world::{PlaceCarError, Pose, World};
+use crate::world::World;
+use nl_rules::checkpoint::Checkpoint;
+use nl_rules::checkpoint::PlaceCarError;
+use nl_rules::pose::Pose;
 use nl_rules::spin_axis::{ScenarioTag, SpinAxis};
 
 /// The ChaCha8 stream scenario draws use (Chaos uses the default stream 0).

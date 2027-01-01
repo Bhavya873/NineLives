@@ -10,7 +10,7 @@ mod common;
 
 use common::{LEVEL, RIGHT_SIDE_DOWN, UPSIDE_DOWN, arcade, new_world, realistic, vehicle};
 use nl_rules::conventions::{GRAVITY_M_S2, NOZZLE_COUNT, PHYSICS_HZ};
-use nl_sim::thrusters::{nozzle_force_and_torque_at_full_throttle, valve_step_fraction};
+use nl_rules::thrusters::{nozzle_force_and_torque_at_full_throttle, valve_step_fraction};
 use nl_sim::world::World;
 use rapier3d::prelude::{Rotation, Vector};
 

@@ -2,11 +2,11 @@
 //! (the MuJoCo batch in `cpp/`, ADR-004), in world coordinates. The floor is left out:
 //! that engine has a ground plane, so a course with holes in its floor is refused.
 
-use rapier3d::prelude::Vector;
+use crate::math::Vector;
 
+use crate::course::{CourseSpec, PieceSpec};
 use crate::course_build::{CourseShape, ShapeGeometry, Surface, build_course_shapes};
-use nl_rules::course::{CourseSpec, PieceSpec};
-use nl_rules::course_mesh::{LoftedMesh, extruded_segments, twisted_prisms};
+use crate::course_mesh::{LoftedMesh, extruded_segments, twisted_prisms};
 
 /// A solid box.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -68,8 +68,8 @@ fn unsupported_kind(piece: &PieceSpec) -> Option<&'static str> {
 }
 
 fn add_shape(solids: &mut CourseSolids, shape: &CourseShape) {
-    let pose = shape.pose.to_rapier();
-    let to_world = |point: &[f32; 3]| (pose * Vector::from_array(*point)).to_array();
+    let pose = shape.pose;
+    let to_world = |point: &[f32; 3]| pose.transform_point(Vector::from_array(*point)).to_array();
     match &shape.geometry {
         ShapeGeometry::Box { half_extents_m } => solids.boxes.push(SolidBox {
             centre_m: shape.pose.position_m,

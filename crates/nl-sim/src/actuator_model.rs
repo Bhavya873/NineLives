@@ -8,13 +8,13 @@
 
 use rapier3d::prelude::*;
 
-use crate::car_state::{WRENCH_SIZE, Wrench};
-use crate::hop_boost::{HopBoost, combine_throttles};
 use crate::randomization::StuckNozzle;
-use crate::thrusters::{Valves, full_throttle_force_body_n, safe_throttle, scaled_push_n};
+use nl_rules::car_state::{WRENCH_SIZE, Wrench};
 use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_DT_S, PHYSICS_STEPS_PER_CONTROL_STEP};
+use nl_rules::hop_boost::{HopBoost, combine_throttles};
 use nl_rules::modes::ModeParams;
 use nl_rules::tank::AirTank;
+use nl_rules::thrusters::{Valves, full_throttle_force_body_n, safe_throttle, scaled_push_n};
 
 /// Everything that decides what the nozzles push next, copied out of a `World`.
 #[derive(Debug, Clone, Copy, PartialEq)]

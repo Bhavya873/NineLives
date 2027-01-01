@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::car_state::Touchdown;
-use nl_rules::vehicle_config::EventConfig;
+use crate::vehicle_config::EventConfig;
 
 /// A flattened nose shorter than this has no clear heading (the nose points almost
 /// straight up or down).
@@ -162,7 +162,7 @@ pub fn heading_error_sin_cos(take_off: Option<TakeOff>, nose_world: [f32; 3]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+    use crate::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 
     fn config() -> EventConfig {
         VehicleConfig::from_toml_str(DEFAULT_VEHICLE_TOML)
