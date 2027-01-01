@@ -6,13 +6,16 @@
 use crate::course::{CourseSpec, PieceSpec};
 use crate::course_build::{PARKED_CAR_WIDTH_M, car_row_length_m};
 use crate::course_gen::generate_course;
-use crate::driver_bot::{Centerline, DriverBot, HopTrigger, has_hop_rows, row_hop_triggers};
+use crate::driver_bot::{
+    Centerline, DriverBot, DriverLine, HopTrigger, has_hop_rows, row_hop_triggers,
+};
 use crate::driving_stages::{
     HopSetup, draw_chaos_plan, draw_hop_setup, draw_target_speed, hop_course,
 };
 use crate::flight_stage::{FlightSetup, StartAttitude, draw_flight_setup, flight_course};
 use crate::hop_profile::HopProfile;
 use crate::randomization::EpisodeVariation;
+use crate::scenario::Scenario;
 use crate::scenarios::{ScenariosConfig, Stage, start_episode_tagged};
 use crate::spin_axis::ScenarioTag;
 use crate::vehicle_config::VehicleConfig;
@@ -76,6 +79,8 @@ pub(crate) struct StageStart {
     pub(crate) obstacles: Vec<ObstacleZone>,
     /// What the start was made of (the eval's per-preset tables).
     pub(crate) tag: ScenarioTag,
+    /// Stage G: the scenario's obstacle and variation (the eval's per-obstacle counts).
+    pub(crate) obstacle: Option<(String, String)>,
 }
 
 /// One episode's draws, made once per reset and shared by everything that sets it up.
@@ -103,6 +108,11 @@ impl StagePlan {
         stage: Stage,
         seed: u64,
     ) -> Result<StagePlan, PlaceCarError> {
+        if stage == Stage::G {
+            return Err(PlaceCarError::Scenario(
+                "stage G flies only as a scenario, on MuJoCo".to_string(),
+            ));
+        }
         let mut base = stage;
         let mut knock_steps = Vec::new();
         if stage == Stage::E {
@@ -218,7 +228,8 @@ fn begin_hop(
     let mut triggers = Vec::new();
     let mut obstacles = Vec::new();
     if let Some(course) = course {
-        triggers = row_hop_triggers(course, &centerline, profile, bot_config.hop_clearance_m);
+        let line = centerline.into();
+        triggers = row_hop_triggers(course, &line, profile, bot_config.hop_clearance_m);
         obstacles = obstacle_zones(course, &centerline, vehicle);
     }
     if triggers.is_empty() {
@@ -260,7 +271,7 @@ fn begin_course(
         if has_hop_rows(course) {
             let profile = HopProfile::new(vehicle, &variation.mode);
             let clearance_m = bot_config.hop_clearance_m;
-            triggers = row_hop_triggers(course, &centerline, &profile, clearance_m);
+            triggers = row_hop_triggers(course, &centerline.into(), &profile, clearance_m);
         }
         let usable_s = scenarios.stage_d.time_use_fraction * plan.time_limit_s;
         needed_m_s = finish_distance_m(course, &centerline) / usable_s;
@@ -269,6 +280,46 @@ fn begin_course(
     roll_forward(world, 0.0)?;
     let bot = DriverBot::new(bot_config, vehicle, centerline, target_m_s, &triggers, seed);
     Ok(with_driver(Goal::ReachFinish, bot))
+}
+
+/// Stage G: the car starts as the scenario says and the bot follows its line at its speed
+/// to the finish.
+pub(crate) fn begin_scenario(
+    world: &mut World,
+    variation: &EpisodeVariation,
+    scenarios: &ScenariosConfig,
+    scenario: &Scenario,
+) -> Result<StageStart, PlaceCarError> {
+    let start = &scenario.start;
+    world.place_car(
+        start.position_m,
+        start.rotation_xyzw,
+        start.velocity_m_s,
+        start.spin_rad_s,
+    )?;
+    world.set_air_kg(start.air_kg);
+    let bot_config = scenarios.driver_bot;
+    let vehicle = &variation.vehicle;
+    let line = DriverLine::through(&scenario.driver.line_m);
+    let mut triggers = Vec::new();
+    if has_hop_rows(&scenario.course) {
+        let profile = HopProfile::new(vehicle, &variation.mode);
+        let clearance_m = bot_config.hop_clearance_m;
+        triggers = row_hop_triggers(&scenario.course, &line, &profile, clearance_m);
+    }
+    let speed_m_s = scenario.driver.speed_m_s;
+    let bot = DriverBot::new(
+        bot_config,
+        vehicle,
+        line,
+        speed_m_s,
+        &triggers,
+        scenario.seed,
+    );
+    Ok(StageStart {
+        obstacle: Some((scenario.obstacle.clone(), scenario.variation.clone())),
+        ..with_driver(Goal::ReachFinish, bot)
+    })
 }
 
 /// Stage F: the car rolls at the drawn speed towards the plate and the bot holds that
@@ -401,6 +452,7 @@ pub(crate) fn no_driver(goal: Goal) -> StageStart {
         knock_steps: Vec::new(),
         obstacles: Vec::new(),
         tag: ScenarioTag::default(),
+        obstacle: None,
     }
 }
 

@@ -868,6 +868,9 @@ fn lay_wall(height_m: [f32; 2], x_m: f32, rng: &mut ChaCha8Rng) -> LaidPiece {
         yaw: 0.0,
         height,
         with_ramp: true,
+        deck_m: None,
+        end_height: None,
+        upper_height: None,
     };
     let length = wall_ramp_total_length_m(height);
     LaidPiece::on_the_ground(vec![wall], length)

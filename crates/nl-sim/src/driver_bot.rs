@@ -145,6 +145,104 @@ impl Centerline {
     }
 }
 
+/// The line the bot follows: straight legs joined end to end. The first leg also runs
+/// back before its start and the last on past its end.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DriverLine {
+    legs: Vec<Leg>,
+}
+
+/// One straight leg of a driver's line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Leg {
+    line: Centerline,
+    /// How far along the whole line the leg starts, and how long it is, in m.
+    start_m: f32,
+    length_m: f32,
+}
+
+impl From<Centerline> for DriverLine {
+    fn from(line: Centerline) -> DriverLine {
+        DriverLine {
+            legs: vec![Leg {
+                line,
+                start_m: 0.0,
+                length_m: f32::INFINITY,
+            }],
+        }
+    }
+}
+
+impl DriverLine {
+    /// The line through `points` (world x, z), in order. Points that repeat the one
+    /// before are passed over; with fewer than two left it is `Centerline::along_x`.
+    pub fn through(points: &[[f32; 2]]) -> DriverLine {
+        let mut legs = Vec::new();
+        let mut start_m = 0.0;
+        for pair in points.windows(2) {
+            let (from, to) = (pair[0], pair[1]);
+            let (dx, dz) = (to[0] - from[0], to[1] - from[1]);
+            let length_m = (dx * dx + dz * dz).sqrt();
+            if length_m > 0.0 {
+                let line = Centerline {
+                    origin_m: from,
+                    direction: [dx / length_m, dz / length_m],
+                };
+                legs.push(Leg {
+                    line,
+                    start_m,
+                    length_m,
+                });
+                start_m += length_m;
+            }
+        }
+        if legs.is_empty() {
+            return Centerline::along_x().into();
+        }
+        DriverLine { legs }
+    }
+
+    /// The leg nearest `position_m` and how far along that leg its nearest point is, in m.
+    fn nearest(&self, position_m: [f32; 3]) -> (&Leg, f32) {
+        let last = self.legs.len() - 1;
+        let mut best = (&self.legs[0], 0.0, f32::INFINITY);
+        for (index, leg) in self.legs.iter().enumerate() {
+            let low_m = if index == 0 { f32::NEG_INFINITY } else { 0.0 };
+            let high_m = if index == last {
+                f32::INFINITY
+            } else {
+                leg.length_m
+            };
+            let along_m = leg.line.along_m(position_m).clamp(low_m, high_m);
+            let point = leg.line.point_m(along_m);
+            let (dx, dz) = (position_m[0] - point[0], position_m[2] - point[2]);
+            let gap_m2 = dx * dx + dz * dz;
+            if gap_m2 < best.2 {
+                best = (leg, along_m, gap_m2);
+            }
+        }
+        (best.0, best.1)
+    }
+
+    /// How far along the line `position_m` (world) is, in m.
+    pub fn along_m(&self, position_m: [f32; 3]) -> f32 {
+        let (leg, along_m) = self.nearest(position_m);
+        leg.start_m + along_m
+    }
+
+    /// The point on the line `along_m` from its start, in world coordinates (y = 0).
+    pub fn point_m(&self, along_m: f32) -> [f32; 3] {
+        let leg = self.legs.iter().rev().find(|leg| leg.start_m <= along_m);
+        let leg = leg.unwrap_or(&self.legs[0]);
+        leg.line.point_m(along_m - leg.start_m)
+    }
+
+    /// How far to the right of the line `position_m` (world) is, in m.
+    pub fn right_of_line_m(&self, position_m: [f32; 3]) -> f32 {
+        self.nearest(position_m).0.line.right_of_line_m(position_m)
+    }
+}
+
 /// When the bot presses Hop.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum HopTrigger {
@@ -176,7 +274,7 @@ pub struct DriverBot {
     config: DriverBotConfig,
     steering: SteeringConfig,
     wheelbase_m: f32,
-    centerline: Centerline,
+    line: DriverLine,
     target_speed_m_s: f32,
     hops: Vec<PlannedHop>,
     rng: ChaCha8Rng,
@@ -191,12 +289,12 @@ pub struct DriverBot {
 }
 
 impl DriverBot {
-    /// A bot following `centerline` at `target_speed_m_s`, pressing Hop at `triggers`.
+    /// A bot following `line` at `target_speed_m_s`, pressing Hop at `triggers`.
     /// `seed` is the episode seed.
     pub fn new(
         config: DriverBotConfig,
         vehicle: &VehicleConfig,
-        centerline: Centerline,
+        line: impl Into<DriverLine>,
         target_speed_m_s: f32,
         triggers: &[HopTrigger],
         seed: u64,
@@ -217,7 +315,7 @@ impl DriverBot {
             config,
             steering: vehicle.steering.clone(),
             wheelbase_m: mounts[0][0] - mounts[2][0],
-            centerline,
+            line: line.into(),
             target_speed_m_s,
             hops,
             rng,
@@ -270,8 +368,8 @@ impl DriverBot {
         let speed_m_s = view.speed_m_s.max(0.0);
         let lookahead_m =
             self.config.lookahead_base_m + self.config.lookahead_per_speed_s * speed_m_s;
-        let along_m = self.centerline.along_m(view.position_m);
-        let target_m = self.centerline.point_m(along_m + lookahead_m);
+        let along_m = self.line.along_m(view.position_m);
+        let target_m = self.line.point_m(along_m + lookahead_m);
         let to_target = [
             target_m[0] - view.position_m[0],
             target_m[2] - view.position_m[2],
@@ -331,7 +429,7 @@ impl DriverBot {
     /// button (down one step, up the next) until a Hop starts, since a Hop can be
     /// blocked for a moment (wheels up, cooldown).
     fn hop_button(&mut self, view: &BotView) -> bool {
-        let along_m = self.centerline.along_m(view.position_m);
+        let along_m = self.line.along_m(view.position_m);
         let elapsed_s = self.steps as f32 * PHYSICS_DT_S;
         let Some(hop) = self.hops.iter_mut().find(|hop| !hop.done) else {
             return false;
@@ -386,7 +484,7 @@ pub fn has_hop_rows(course: &CourseSpec) -> bool {
 /// by position along the track, the order the car meets them (file order may differ).
 pub fn row_hop_triggers(
     course: &CourseSpec,
-    centerline: &Centerline,
+    line: &DriverLine,
     profile: &HopProfile,
     clearance_m: f32,
 ) -> Vec<HopTrigger> {
@@ -400,7 +498,7 @@ pub fn row_hop_triggers(
             ..
         } = piece
         {
-            let start_m = centerline.along_m(*pos);
+            let start_m = line.along_m(*pos);
             let length_m = car_row_length_m(*count);
             rows.push((start_m + length_m / 2.0, start_m + length_m, *height));
         }

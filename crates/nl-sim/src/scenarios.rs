@@ -20,8 +20,10 @@ use crate::driver_bot::DriverBotConfig;
 use crate::driving_stages::{ChaosStageConfig, CourseStageConfig, HopStageConfig};
 use crate::flight_stage::{FlightStageConfig, FlightWidening};
 use crate::obs::MAX_THRUST_SCALE;
+use crate::obstacles::Obstacles;
 use crate::outside_forces::OutsideForcesConfig;
 use crate::randomization::RandomizationConfig;
+use crate::scenario_gen::check_catalogue_pieces;
 use crate::spin_axis::{ScenarioTag, SpinAxis};
 use crate::wind::WindConfig;
 use crate::world::{PlaceCarError, Pose, World};
@@ -35,7 +37,7 @@ const DROP_WIDENING_RNG_STREAM: u64 = 13;
 /// The repo's `configs/scenarios.toml`, built in so tests and the eval runner share it.
 pub const DEFAULT_SCENARIOS_TOML: &str = include_str!("../../../configs/scenarios.toml");
 
-/// Which kind of episode (SPEC §9.6). Results and training info spell it "A" to "E".
+/// Which kind of episode (SPEC §9.6). Results and training info spell it "A" to "G".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Stage {
     /// Drop from the air in a random attitude and spin.
@@ -50,10 +52,13 @@ pub enum Stage {
     E,
     /// The bot rolls the car onto a strong flip plate: a flight from the wheels.
     F,
+    /// A generated or saved scenario of the obstacle catalogue (`scenario`), which the
+    /// bot drives to its finish. Only for a car MuJoCo moves.
+    G,
 }
 
 impl Stage {
-    /// "A" to "F" (either case), as on the eval runner's command line.
+    /// "A" to "G" (either case), as on the eval runner's command line.
     pub fn from_name(name: &str) -> Option<Stage> {
         match name {
             "A" | "a" => Some(Stage::A),
@@ -62,6 +67,7 @@ impl Stage {
             "D" | "d" => Some(Stage::D),
             "E" | "e" => Some(Stage::E),
             "F" | "f" => Some(Stage::F),
+            "G" | "g" => Some(Stage::G),
             _ => None,
         }
     }
@@ -204,6 +210,10 @@ pub struct ScenariosConfig {
     /// the built-in copy. Not part of scenarios.toml.
     #[serde(skip)]
     pub pieces: Option<Arc<PieceCatalog>>,
+    /// Stage G's obstacle catalogue (obstacles.toml), set with `with_obstacles_toml`; None
+    /// uses the built-in copy. Not part of scenarios.toml.
+    #[serde(skip)]
+    pub obstacles: Option<Arc<Obstacles>>,
 }
 
 /// Why scenarios.toml could not be used.
@@ -283,6 +293,27 @@ impl ScenariosConfig {
         Ok(self)
     }
 
+    /// These scenarios with stage G's catalogue read from the text of an obstacles.toml.
+    /// Its flip plates are checked against the pieces, so set those first.
+    pub fn with_obstacles_toml(mut self, text: &str) -> Result<ScenariosConfig, String> {
+        let catalogue = Obstacles::from_toml_str(text).map_err(|error| error.to_string())?;
+        let pieces = self.piece_catalog().map_err(|error| error.to_string())?;
+        catalogue
+            .check_presets(pieces.flip_plates().as_ref())
+            .map_err(|error| error.to_string())?;
+        check_catalogue_pieces(&catalogue)?;
+        self.obstacles = Some(Arc::new(catalogue));
+        Ok(self)
+    }
+
+    /// Stage G's catalogue: the one set by `with_obstacles_toml`, or the built-in one.
+    pub fn obstacle_catalogue(&self) -> Result<&Obstacles, PlaceCarError> {
+        match &self.obstacles {
+            Some(catalogue) => Ok(catalogue),
+            None => Obstacles::built_in().map_err(PlaceCarError::Scenario),
+        }
+    }
+
     /// The widening settings if they are switched on.
     pub fn widened(&self) -> Option<&WideningConfig> {
         self.widening.as_ref().filter(|widening| widening.enabled)
@@ -322,16 +353,17 @@ impl ScenariosConfig {
     pub fn level_count(&self, stage: Stage) -> u32 {
         match stage {
             Stage::A => self.curriculum_a.levels,
-            Stage::B | Stage::C | Stage::D | Stage::E | Stage::F => 1,
+            Stage::B | Stage::C | Stage::D | Stage::E | Stage::F | Stage::G => 1,
         }
     }
 
-    /// How long an episode of `stage` may run, in s (SPEC §9.5).
+    /// How long an episode of `stage` may run, in s (SPEC §9.5). A stage G episode takes
+    /// its limit from its scenario instead.
     pub fn time_limit_s(&self, stage: Stage) -> f32 {
         match stage {
             Stage::A | Stage::B => self.episode.time_limit_s,
             Stage::C => self.stage_c.time_limit_s,
-            Stage::D => self.stage_d.time_limit_s,
+            Stage::D | Stage::G => self.stage_d.time_limit_s,
             Stage::E => self.stage_e.time_limit_s,
             Stage::F => self.stage_f.time_limit_s,
         }
@@ -345,7 +377,7 @@ impl ScenariosConfig {
                 stage_a: self.stage_a_at_level(level),
                 ..self.clone()
             },
-            Stage::B | Stage::C | Stage::D | Stage::E | Stage::F => self.clone(),
+            Stage::B | Stage::C | Stage::D | Stage::E | Stage::F | Stage::G => self.clone(),
         }
     }
 
@@ -738,7 +770,7 @@ pub(crate) fn start_episode_tagged(
             start
         }
         Stage::B => sample_tip_over(&config.stage_b, &mut rng),
-        Stage::C | Stage::D | Stage::E | Stage::F => {
+        Stage::C | Stage::D | Stage::E | Stage::F | Stage::G => {
             world.refill_tank();
             return Ok(tag);
         }

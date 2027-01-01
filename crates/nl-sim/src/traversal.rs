@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::course::{CourseSpec, PieceSpec};
-use crate::course_build::{LANE_WIDTH_M, wall_ramp_total_length_m};
+use crate::course_build::{LANE_WIDTH_M, TableTop};
 
 /// The repo's `configs/approach.toml`, built in like the other configs.
 pub use crate::provenance::DEFAULT_APPROACH_TOML;
@@ -230,13 +230,19 @@ fn footprint_of(piece_id: usize, piece: &PieceSpec) -> Option<PieceFootprint> {
             yaw,
             height,
             with_ramp: true,
-        } => Some(make_footprint(
-            piece_id,
-            pos,
-            *yaw,
-            [wall_ramp_total_length_m(*height), LANE_WIDTH_M],
-            0.0,
-        )),
+            deck_m,
+            end_height,
+            upper_height,
+        } => {
+            let top = TableTop::new(*height, *deck_m, *end_height, *upper_height);
+            Some(make_footprint(
+                piece_id,
+                pos,
+                *yaw,
+                [top.length_m(), LANE_WIDTH_M],
+                0.0,
+            ))
+        }
         _ => ramp_like_footprint(piece_id, piece),
     }
 }

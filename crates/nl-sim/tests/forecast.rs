@@ -30,6 +30,9 @@ fn wall_world() -> World {
             yaw: 0.0,
             height: 2.0,
             with_ramp: false,
+            deck_m: None,
+            end_height: None,
+            upper_height: None,
         }],
     };
     World::new_on_course(&vehicle(), realistic(), &course, DEFAULT_GROUND_FRICTION, 1)

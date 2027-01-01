@@ -8,6 +8,13 @@
 With `--simulator mujoco --dr` the episodes draw the same cars and wind levels as Rapier's,
 but the gusts come from the C++ generator.
 
+`--stage G` flies the scenarios of configs/obstacles.toml, on MuJoCo only; without
+`--seed` from the first validation seed, 20000000. `--save-scenarios <folder>` writes
+each one as a file, and `--scenarios <file or folder>` flies saved files instead of
+drawing from seeds; those files are named `..._scenarios.*`. A stage G report counts
+successes by obstacle and variation and carries `obstacles_hash`, the fingerprint of the
+obstacle settings the scenarios were drawn with (null if the files differ).
+
 `--car reported` flies the car built from published figures (docs/reported-car.md), on
 MuJoCo only; its files are named `..._reported.*`.
 
@@ -32,6 +39,7 @@ import argparse
 import csv
 import json
 import logging
+from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -44,6 +52,12 @@ from ninelives.provenance import provenance
 from ninelives.recording import RecordRequest, RunRecording, parse_choice
 from ninelives.run_files import DEFAULT_POLICY_PATH
 from ninelives.run_storage import load_storage
+from ninelives.saved_scenarios import (
+    SavedScenario,
+    obstacle_counts,
+    read_scenarios,
+    shared_hash,
+)
 from ninelives.sim_config import (
     CARS,
     DEFAULT_CAR,
@@ -55,12 +69,13 @@ from ninelives.sim_config import (
     load_sim_config,
     scenarios_text,
 )
-from ninelives.train_config import STAGE_NAMES
-from ninelives_sim import run_eval
+from ninelives.train_config import ALL_STAGE_NAMES, SCENARIO_STAGE, VALIDATION_SEEDS
+from ninelives_sim import run_eval, text_hash
 
 log = logging.getLogger(__name__)
 
 RESULTS_DIR = REPO_ROOT / "results"
+DEFAULT_EPISODES = 1000
 
 
 def evaluate(
@@ -80,6 +95,8 @@ def evaluate(
     inputs: SimInputs | None = None,
     boost: bool = False,
     outside_forces: OutsideForces | None = None,
+    scenarios: Sequence[SavedScenario] | None = None,
+    save_scenarios: Path | None = None,
 ) -> dict[str, Any]:
     """The eval report: settings, the SPEC §10 summary and every episode's row. `policy` is the
     exported policy file the AI and Hybrid controllers load; `randomize` gives every episode
@@ -95,7 +112,9 @@ def evaluate(
     MuJoCo only. `inputs` (a training setup's car and texts) is flown instead of `car`'s
     files. `boost` (MuJoCo only) holds the Boost button on every car for its whole
     episode; the report names it. `outside_forces` (MuJoCo only) replaces the scenarios'
-    setting; above strength 0 the report names it."""
+    setting; above strength 0 the report names it. Stage G on MuJoCo also takes
+    `scenarios`, saved files flown instead of `episodes` seeds from `first_seed`, and
+    `save_scenarios`, the folder to write the flown scenarios to."""
     if simulator not in SIMULATORS:
         raise ValueError(f"simulator must be one of {SIMULATORS}, not {simulator!r}")
     if record is not None and simulator != "mujoco":
@@ -106,6 +125,16 @@ def evaluate(
         raise ValueError(f"car {car!r} was asked for, but the inputs are of {inputs.car!r}")
     car = car if inputs is None else inputs.car
     check_car(car, simulator)
+    if (scenarios is not None or save_scenarios is not None) and (
+        stage != SCENARIO_STAGE or simulator != "mujoco"
+    ):
+        raise ValueError(f'saved scenarios are of stage {SCENARIO_STAGE} on simulator "mujoco"')
+    seeds: Sequence[int] = range(first_seed, first_seed + episodes)
+    if scenarios is not None:
+        if randomize:
+            raise ValueError("a saved scenario holds its drawn car; randomize does not apply")
+        seeds = [scenario.seed for scenario in scenarios]
+        first_seed, episodes = min(seeds), len(seeds)
     inputs = inputs or SimInputs.read(car)
     if policy_json is None and controller in ("ai", "hybrid"):
         policy_json = policy.read_text()
@@ -129,6 +158,8 @@ def evaluate(
         **({} if car == DEFAULT_CAR else {"car": car}),
         **({"boost": True} if boost else {}),
         **({"outside_forces": asdict(forces)} if forces.strength > 0 else {}),
+        **({} if scenarios is None else {"scenarios": True}),
+        **_obstacles_header(stage, inputs, scenarios),
         **provenance(config, policy_json),
         **(_mujoco_header(config, inputs.urdf) if simulator == "mujoco" else {}),
     }
@@ -136,17 +167,35 @@ def evaluate(
     if simulator == "mujoco":
         recording = None
         if record is not None:
-            seeds = range(first_seed, first_seed + episodes)
             scenarios_toml = json.loads(config)["scenarios_toml"]
             recording = RunRecording(record, header, scenarios_toml, seeds, randomize_mode)
         threads = min(performance_cores(), episodes)
         text = run_mujoco_eval(
-            *args, threads=threads, recording=recording, urdf=inputs.urdf, boost=boost
+            *args,
+            threads=threads,
+            recording=recording,
+            urdf=inputs.urdf,
+            boost=boost,
+            scenarios=scenarios,
+            save_scenarios=save_scenarios,
         )
     else:
         text = run_eval(*args)
     report = json.loads(text)
-    return {**header, "summary": report["summary"], "episodes": report["episodes"]}
+    rows = report["episodes"]
+    counts = {"obstacles": obstacle_counts(rows)} if stage == SCENARIO_STAGE else {}
+    return {**header, "summary": report["summary"], **counts, "episodes": rows}
+
+
+def _obstacles_header(
+    stage: str, inputs: SimInputs, scenarios: Sequence[SavedScenario] | None
+) -> dict[str, str | None]:
+    """What a stage G report says about the obstacle settings as flown."""
+    if stage != SCENARIO_STAGE:
+        return {}
+    if scenarios is not None:
+        return {"obstacles_hash": shared_hash(scenarios)}
+    return {"obstacles_hash": text_hash([inputs.obstacles_toml])}
 
 
 def _mujoco_header(config_json: str, urdf: str) -> dict[str, Any]:
@@ -172,6 +221,7 @@ def run_name(
     car: str,
     boost: bool,
     forces: OutsideForces | None = None,
+    saved_scenarios: bool = False,
 ) -> str:
     """What an eval's result files and recordings are named after."""
     name = f"{controller}_{stage}_{mode}"
@@ -185,6 +235,8 @@ def run_name(
         name += f"_outside{forces.strength:g}"
         name += "" if forces.wind else "_no_wind"
         name += "" if forces.shoves else "_no_shoves"
+    if saved_scenarios:
+        name += "_scenarios"
     return name
 
 
@@ -199,6 +251,7 @@ def write_report(report: dict[str, Any], results_dir: Path = RESULTS_DIR) -> Pat
         report.get("car", DEFAULT_CAR),
         report.get("boost", False),
         OutsideForces(**report.get("outside_forces", {})),
+        report.get("scenarios", False),
     )
     stem = f"eval_{name}"
     json_path = results_dir / f"{stem}.json"
@@ -230,8 +283,9 @@ def outside_forces_request(args: argparse.Namespace) -> OutsideForces | None:
     return OutsideForces(args.outside_forces, not args.no_wind, not args.no_shoves)
 
 
-def record_request(args: argparse.Namespace) -> RecordRequest | None:
-    """The recording the command line asks for, if any."""
+def record_request(args: argparse.Namespace, saved_scenarios: bool = False) -> RecordRequest | None:
+    """The recording the command line asks for, if any; `saved_scenarios` if the runs are
+    flown from scenario files."""
     if args.record is None:
         if args.record_dir is not None or args.baseline is not None:
             raise ValueError("--record-dir and --baseline need --record")
@@ -240,23 +294,74 @@ def record_request(args: argparse.Namespace) -> RecordRequest | None:
     if directory is None:
         forces = outside_forces_request(args) or OutsideForces.of(scenarios_text(True))
         name = run_name(
-            args.controller, args.stage, args.mode, args.dr, args.car, args.boost, forces
+            args.controller,
+            args.stage,
+            args.mode,
+            args.dr,
+            args.car,
+            args.boost,
+            forces,
+            saved_scenarios,
         )
         directory = load_storage().recordings / name
     return RecordRequest(parse_choice(args.record), directory, args.baseline)
+
+
+def resolve_run(args: argparse.Namespace) -> list[SavedScenario] | None:
+    """Fills in the options that were left out, from `--scenarios`' files if given, and
+    returns those files' scenarios. Refuses an option the files already decide."""
+    if args.scenarios is None:
+        args.stage = args.stage or "A"
+        args.mode = args.mode or "realistic"
+        args.car = args.car or DEFAULT_CAR
+        args.episodes = args.episodes or DEFAULT_EPISODES
+        if args.seed is None:
+            args.seed = VALIDATION_SEEDS.start if args.stage == SCENARIO_STAGE else 0
+        return None
+    decided = {
+        "--seed": args.seed is not None,
+        "--episodes": args.episodes is not None,
+        "--dr": args.dr,
+        "--keep-mode": args.keep_mode,
+        "--stage": args.stage not in (None, SCENARIO_STAGE),
+    }
+    refused = [option for option, given in decided.items() if given]
+    if refused:
+        raise ValueError(f"--scenarios already decides {', '.join(refused)}; leave it out")
+    scenarios = read_scenarios(args.scenarios)
+    for option in ("car", "mode"):
+        saved, asked = getattr(scenarios[0], option), getattr(args, option)
+        if asked not in (None, saved):
+            raise ValueError(f"--{option} {asked}, but {args.scenarios} was saved for {saved!r}")
+        setattr(args, option, saved)
+    args.stage = SCENARIO_STAGE
+    args.seed, args.episodes = min(s.seed for s in scenarios), len(scenarios)
+    return scenarios
 
 
 def main(argv: list[str] | None = None) -> None:
     """The command line (see the module docstring)."""
     parser = argparse.ArgumentParser(description="Evaluate a controller on fixed seeds.")
     parser.add_argument("--controller", choices=["off", "pd", "ai", "hybrid"], required=True)
-    parser.add_argument("--stage", choices=STAGE_NAMES, default="A")
-    parser.add_argument("--mode", choices=["realistic", "arcade"], default="realistic")
-    parser.add_argument("--episodes", type=positive_int, default=1000)
-    parser.add_argument("--seed", type=int, default=0, help="first episode seed")
+    parser.add_argument("--stage", choices=ALL_STAGE_NAMES, help="default: A")
+    parser.add_argument("--mode", choices=["realistic", "arcade"], help="default: realistic")
+    parser.add_argument("--episodes", type=positive_int, help=f"default: {DEFAULT_EPISODES}")
+    parser.add_argument(
+        "--seed", type=int, help="first episode seed (default: 0; stage G: 20000000)"
+    )
+    parser.add_argument(
+        "--scenarios",
+        type=Path,
+        help="with mujoco, fly a saved scenario file, or every one in a folder (stage G)",
+    )
+    parser.add_argument(
+        "--save-scenarios",
+        type=Path,
+        help="with mujoco and stage G, write each flown scenario to this folder",
+    )
     parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY_PATH, help="for ai")
     parser.add_argument("--simulator", choices=SIMULATORS, default="rapier")
-    parser.add_argument("--car", choices=tuple(CARS), default=DEFAULT_CAR, help="which car")
+    parser.add_argument("--car", choices=tuple(CARS), help=f"which car (default: {DEFAULT_CAR})")
     parser.add_argument("--dr", action="store_true", help="domain randomization (SPEC §9.8)")
     parser.add_argument(
         "--keep-mode", action="store_true", help="with --dr, keep the mode's preset"
@@ -294,6 +399,7 @@ def main(argv: list[str] | None = None) -> None:
     # progress messages go to the console
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
+        scenarios = resolve_run(args)
         report = evaluate(
             args.controller,
             args.stage,
@@ -304,16 +410,19 @@ def main(argv: list[str] | None = None) -> None:
             args.dr,
             not args.keep_mode,
             simulator=args.simulator,
-            record=record_request(args),
+            record=record_request(args, scenarios is not None),
             car=args.car,
             boost=args.boost,
             outside_forces=outside_forces_request(args),
+            scenarios=scenarios,
+            save_scenarios=args.save_scenarios,
         )
     except ValueError as error:
         # Refused arguments and failed recordings (the C++ module's errors are ValueErrors).
         parser.error(str(error))
     # the result goes to stdout
-    print(json.dumps(report["summary"], indent=2))
+    counts = {"obstacles": report["obstacles"]} if "obstacles" in report else {}
+    print(json.dumps({**report["summary"], **counts}, indent=2))
     log.info(f"wrote {write_report(report, args.out or default_out)}")
 
 

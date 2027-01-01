@@ -5,7 +5,9 @@ to its own [MCAP](https://mcap.dev) file of protobuf messages in zstd chunks, wh
 official MCAP libraries and other robotics tools can open. The recorder is C++
 (`cpp/src/recorder.cpp`). Every run a MuJoCo eval flies can be recorded: on the current or
 the reported car (`--car`), on randomized cars (`--dr`, with or without `--keep-mode`), with
-wind and shoves (`--outside-forces`) and on each car's own course. Training, Rapier and the game are not recorded.
+wind and shoves (`--outside-forces`), on each car's own course and on generated or saved
+scenarios (`--stage G`, `--scenarios`; [training-setup.md](training-setup.md#scenarios-stage-g)).
+Training, Rapier and the game are not recorded.
 
 ## Commands
 
@@ -16,6 +18,7 @@ python -m ninelives.eval ... --stage F --dr --record all # randomized cars on th
 python -m ninelives.eval ... --stage E --dr --record all # Chaos knocks in wind
 python -m ninelives.eval ... --stage C --boost --record all # Boost held all the way
 python -m ninelives.eval ... --stage F --outside-forces 0.5 --record all # wind and shoves
+python -m ninelives.eval ... --stage G --record all    # generated scenarios
 python -m ninelives.eval ... --record failed            # runs that did not succeed
 python -m ninelives.eval ... --record 3,17,40           # these seeds
 python -m ninelives.eval ... --record changed --baseline results/mujoco/eval_pd_A_realistic.json
@@ -32,7 +35,7 @@ git worktrees share), one `seed_<n>.mcap` per run. [run-analysis.md](run-analysi
 them into Parquet tables and shows the space they take. A folder that already holds recordings is
 refused, so nothing is overwritten. `changed` keeps the runs whose `success` or
 `crash_cause` differs from the baseline report's, which must be of the same simulator
-(MuJoCo), controller, stage, mode, car, `widened`, `randomized` and outside-force settings and seeds (a
+(MuJoCo), controller, stage, mode, car, `widened`, `randomized`, outside-force and (stage G) obstacle settings and seeds (a
 report does not say whether `--keep-mode` was given). The eval's report is the same with or without recording.
 
 ## The Runs page
@@ -117,6 +120,9 @@ start), `physics_hash`, `car_model_hash` (`physics_hash` does not cover the MuJo
 each flight's hash; [CONTRIBUTING.md](../CONTRIBUTING.md#checking-that-the-physics-did-not-move)),
 or `no fingerprint` in a file made without one.
 
+A stage G run also holds `scenario`, the run's whole scenario as its saved file, and
+`obstacles_hash`, the fingerprint of the obstacle settings it was drawn with.
+
 It also holds what is needed to draw the car again: `car` (`current` or `reported`),
 `randomized`, `randomize_mode` (false with `--keep-mode`) and `boost` (true with `--boost`,
 which holds Boost for the whole run). `outside_forces` is the run's `[outside_forces]` setting
@@ -153,7 +159,8 @@ of every step, byte for byte. It exits non-zero at the first difference, naming 
 and topic. It refuses a run if the policy, a config, the car model or MuJoCo differs, and
 says which. For a randomized run it also names every drawn value that differs from the
 file's `drawn`, with both, whether it refuses the run (an edited range in
-`scenarios.toml`) or not (changed code). A different git commit is only reported. Pass `--policy` if the run used a
+`scenarios.toml`) or not (changed code). A stage G run is flown from its `scenario`, so
+changed obstacle settings do not stop it. A different git commit is only reported. Pass `--policy` if the run used a
 policy other than `models/policy.json`. The same build on the same machine gives identical
 files; another machine or build may not.
 

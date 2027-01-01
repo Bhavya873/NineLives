@@ -184,6 +184,9 @@ fn furthest_x_into_wall_m(ccd_enabled: bool, wall_x_m: f32) -> f32 {
         yaw: 0.0,
         height: 3.0,
         with_ramp: false,
+        deck_m: None,
+        end_height: None,
+        upper_height: None,
     }]);
     let mut world = settled(&config_with_ccd(ccd_enabled), &course);
     let start = world.chassis_pose();

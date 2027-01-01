@@ -104,6 +104,9 @@ fn cases() -> Vec<(&'static str, Vec<PieceSpec>)> {
                 yaw: 0.0,
                 height: WALL_HEIGHT_M,
                 with_ramp: true,
+                deck_m: None,
+                end_height: None,
+                upper_height: None,
             }],
         ),
     ]

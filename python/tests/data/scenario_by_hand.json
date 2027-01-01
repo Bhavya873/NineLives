@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "units": {
+    "length": "m",
+    "speed": "m/s",
+    "angle": "rad, and deg in the course and car",
+    "spin": "rad/s",
+    "time": "s, and steps of 1/240 s",
+    "mass": "kg",
+    "impulse": "N·s",
+    "angular_impulse": "N·m·s"
+  },
+  "car": "current",
+  "mode": "realistic",
+  "seed": 20000000,
+  "obstacle": "ramp",
+  "variation": "by_hand",
+  "conditions": [],
+  "difficulty": 0,
+  "settings_hash": "written by hand",
+  "course": {
+    "version": 1,
+    "name": "one ramp by hand",
+    "start": { "pos": [0, 0.7, 0], "yaw": 0 },
+    "bounds": { "min": [-40, -15, -40], "max": [140, 60, 40] },
+    "pieces": [
+      { "type": "ramp", "pos": [20, 0, 0], "yaw": 0, "length": 12.5, "width": 10, "angle_deg": 6 },
+      { "type": "finish", "pos": [80, 0, 0], "yaw": 0 }
+    ]
+  },
+  "start": {
+    "position_m": [0, 0.7, 0],
+    "rotation_xyzw": [0, 0, 0, 1],
+    "velocity_m_s": [15, 0, 0],
+    "spin_rad_s": [0, 0, 0],
+    "air_kg": 250
+  },
+  "driver": { "line_m": [[0, 0], [80, 0]], "speed_m_s": 15 },
+  "time_limit_s": 15,
+  "car_values": {"mass_kg": 1800.0, "center_of_mass_m": [0.0, 0.0, 0.0], "inertia_kg_m2": [850.0, 3250.0, 2900.0], "max_force_n": {"B_L": 8000.0, "B_R": 8000.0, "L_FL": 12000.0, "L_FR": 12000.0, "L_RL": 12000.0, "L_RR": 12000.0, "S_FL": 4000.0, "S_FR": 4000.0, "S_RL": 4000.0, "S_RR": 4000.0}, "valve_time_constant_s": 0.03, "tyre_friction_slip": 1.9, "ground_friction": 1.0, "thrust_scale": 1.0, "unlimited_air": false, "tank_capacity_kg": 260.0, "latency_control_steps": 0, "noise_gravity_dir": 0.0, "noise_spin_rad_s": 0.0, "noise_speed_m_s": 0.0, "noise_height_m": 0.0, "stuck_nozzle": null},
+  "wind": { "mean_speed_m_s": 0, "gust_std_m_s": 0, "gust_time_constant_s": 1, "direction_yaw_rad": 0 },
+  "shoves": []
+}

@@ -101,6 +101,8 @@ fn the_summary_counts_rates_and_air_per_save() {
         preset: None,
         strength: None,
         spin_axis: None,
+        obstacle: None,
+        variation: None,
     };
 
     let summary = summarise(&[episode(true, 1, 30.0), episode(false, 0, 10.0)]);

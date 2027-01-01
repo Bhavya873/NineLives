@@ -12,6 +12,7 @@
 //! (`World::wind_level`).
 
 use rapier3d::prelude::*;
+use serde::Serialize;
 
 use crate::car::ExternalWheels;
 use crate::contacts::{BodyPose, MotionBeforeStep, sampled_body_contacts};
@@ -43,7 +44,7 @@ pub const COMMAND_LEN: usize = NOZZLE_COUNT + 8;
 
 /// A one-off push on the car (a kick plate's, a Chaos knock or a shove), in the world
 /// frame unless said otherwise.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct Push {
     /// Change of momentum, in N·s.
     pub impulse_n_s: [f32; 3],

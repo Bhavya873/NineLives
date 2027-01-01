@@ -1,0 +1,307 @@
+# The one list of scenario obstacles (stage G). The generator builds a seed's scenario from
+# it: one obstacle and one of its variations, plus the conditions whose chance came up.
+# docs/training-setup.md shows how to add a variation or an obstacle.
+#
+# A size is [easy, hard]: drawn evenly from easy towards hard, as far as the difficulty
+# says (0 gives the easy value). Lengths are in m, angles in degrees, speeds in m/s,
+# spins in rad/s, impulses in N·s and N·m·s.
+#
+# An obstacle's or variation's chance is its weight against the others that are on; a
+# condition's is the share of scenarios it joins. Each one draws from its own random
+# stream, named after it, so switching one off or changing its chance moves no other draw.
+# Numbers marked (start) are a choice, not a measurement.
+version = 1
+
+[generator]
+difficulty = 1.0
+# Where the car's centre starts above the ground (pieces.json start_height_m).
+start_height_m = 0.7
+# Flat floor before the first piece (pieces.json jump_run_up_m).
+run_up_m = 33.0
+# Floor either side of the pieces (scenarios.toml stage_f.half_width_m).
+half_width_m = 40.0
+# The speed the car starts at and the driver bot holds, [easy, hard]
+# (scenarios.toml driver_bot.target_speed_m_s). An obstacle's top speed caps it.
+speed_m_s = [10.0, 30.0]
+# The time limit is the driver's line ÷ speed ÷ stage_d.time_use_fraction, and at least
+# this (stage_f.time_limit_s).
+min_time_limit_s = 10.0
+
+# --- Conditions -----------------------------------------------------------------------
+
+[conditions.off_centre]
+name = "Off-centre take-off"
+text = "The car starts beside the line and turned off its heading."
+enabled = true
+# (start)
+chance = 0.25
+# offset_m is (start); yaw_deg ends at widening.stage_f.start_yaw_deg.
+sizes = { offset_m = [0.5, 2.0], yaw_deg = [2.0, 8.0] }
+
+[conditions.spinning]
+name = "Spinning take-off"
+text = "The car starts tilted and spinning, just before the first piece."
+enabled = true
+# (start)
+chance = 0.25
+# The hard ends are widening.stage_f's start tilt and spin; run_up_m is
+# stage_f.plate_ahead_m, so the spin is still there at the take-off.
+sizes = { tilt_deg = [2.0, 10.0], spin_rad_s = [0.1, 0.5], run_up_m = [5.0, 5.0] }
+
+[conditions.low_air]
+name = "Low air"
+text = "The tank starts part empty."
+enabled = true
+# (start)
+chance = 0.2
+# The share of a full tank. (start)
+sizes = { air_share = [0.5, 0.2] }
+
+[conditions.wind]
+name = "Wind"
+text = "A gusting wind from a random side."
+enabled = true
+# (start)
+chance = 0.25
+# A share of the [wind.storm] level: from about a breeze to a storm.
+sizes = { strength = [0.33, 1.0] }
+
+[conditions.shoves]
+name = "Shoves"
+text = "Sudden pushes on the body: one timed, one in a flip and one before a touchdown."
+enabled = true
+# (start)
+chance = 0.2
+# A share of the [chaos] sizes of vehicle.toml, as outside_forces.strength. (start)
+sizes = { strength = [0.25, 1.0] }
+
+[conditions.stuck_nozzle]
+name = "Stuck nozzle"
+text = "One nozzle, picked evenly, gives no push."
+enabled = true
+# randomization.stuck_nozzle_probability.
+chance = 0.1
+
+# --- Obstacles ------------------------------------------------------------------------
+
+[ramp]
+name = "Ramp"
+text = "A curved ramp across the lane with a drop behind it."
+enabled = true
+chance = 1.0
+top_speed_m_s = 25.0
+top_speed_provisional = true
+top_speed_source = "docs/research/hard-hits.md: the 8° course ramp passes at 25 m/s and fails at 30. Pairs, turns, spin and wind were not tested."
+card = "write-the-scenario-generator-and-its-sav"
+run_out_m = 40.0
+# pieces.json ramp.
+sizes = { radius_m = [110.0, 140.0], width_m = [10.0, 8.0], angle_deg = [6.0, 8.0] }
+
+[ramp.variations.straight]
+name = "Straight"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "ramp" }]
+
+[ramp.variations.turned]
+name = "Turned"
+enabled = true
+chance = 1.0
+# turn_deg is (start).
+pieces = [{ kind = "ramp", turn_deg = [3.0, 10.0] }]
+
+[ramp.variations.two]
+name = "Two in a row"
+enabled = true
+chance = 1.0
+# gap_m is (start); the gap is never shorter than the car's landing needs.
+pieces = [{ kind = "ramp" }, { kind = "ramp", gap_m = [60.0, 40.0] }]
+
+[kicker]
+name = "Kicker"
+text = "A narrow ramp that lifts one side of the car and rolls it."
+enabled = true
+chance = 1.0
+top_speed_m_s = 35.0
+top_speed_provisional = true
+top_speed_source = "docs/research/hard-hits.md: the 8° course kicker passes at every speed tried, the highest 35 m/s. Pairs, zigzags, spin and wind were not tested."
+card = "write-the-scenario-generator-and-its-sav"
+run_out_m = 20.0
+# pieces.json kicker.
+sizes = { radius_m = [110.0, 140.0], width_m = [4.5, 3.5], angle_deg = [6.0, 8.0] }
+
+[kicker.variations.one_side]
+name = "One side"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "kicker", side = "either" }]
+
+[kicker.variations.zigzag]
+name = "Zigzag"
+enabled = true
+chance = 1.0
+# gap_m and offset_m are (start).
+pieces = [
+    { kind = "kicker", side = "either", offset_m = [0.5, 1.5], follow = true },
+    { kind = "kicker", side = "opposite", offset_m = [0.5, 1.5], follow = true, gap_m = [40.0, 25.0] },
+    { kind = "kicker", side = "opposite", offset_m = [0.5, 1.5], follow = true, gap_m = [40.0, 25.0] },
+]
+
+[kicker.variations.pair]
+name = "Pair"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "kicker", side = "either" }, { kind = "kicker", side = "opposite", beside = true }]
+
+[flip_plate]
+name = "Flip plate"
+text = "A plate that throws the car into a flip, a roll or onto its roof."
+enabled = true
+chance = 1.0
+top_speed_m_s = 28.0
+top_speed_provisional = true
+top_speed_source = "docs/research/hard-hits.md: plates have no solids. 28 m/s is the top of scenarios.toml stage_f.speed_m_s."
+card = "write-the-scenario-generator-and-its-sav"
+run_out_m = 45.0
+# pieces.json flip_plate: from strength to strong_strength.
+sizes = { strength = [1.0, 3.0] }
+
+# The presets of configs/pieces.json.
+[flip_plate.variations.front_flip]
+name = "Front flip"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "flip_plate", preset = "front_flip" }]
+
+[flip_plate.variations.back_flip]
+name = "Back flip"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "flip_plate", preset = "back_flip" }]
+
+[flip_plate.variations.barrel_left]
+name = "Barrel roll left"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "flip_plate", preset = "barrel_left" }]
+
+[flip_plate.variations.barrel_right]
+name = "Barrel roll right"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "flip_plate", preset = "barrel_right" }]
+
+[flip_plate.variations.roof_toss]
+name = "Roof toss"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "flip_plate", preset = "roof_toss" }]
+
+[flip_plate.variations.flat_spin]
+name = "Flat spin"
+enabled = true
+# It lands the car facing sideways, which fails the landing heading rule (pieces.json).
+chance = 0.0
+pieces = [{ kind = "flip_plate", preset = "flat_spin" }]
+
+[kick_plate]
+name = "Kick plate"
+text = "A plate that knocks the car once as it crosses."
+enabled = true
+chance = 1.0
+top_speed_m_s = 28.0
+top_speed_provisional = true
+top_speed_source = "docs/research/hard-hits.md: plates have no solids. 28 m/s is the top of scenarios.toml stage_f.speed_m_s."
+card = "write-the-scenario-generator-and-its-sav"
+run_out_m = 20.0
+
+# The impulses are pieces.json kick_plate's ranges.
+[kick_plate.variations.up]
+name = "Up"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "kick_plate", sizes = { impulse_up_n_s = [2000.0, 4000.0] } }]
+
+[kick_plate.variations.sideways]
+name = "Sideways"
+enabled = true
+chance = 1.0
+pieces = [
+    { kind = "kick_plate", side = "either", sizes = { impulse_side_n_s = [1000.0, 3000.0], angular_roll_n_m_s = [1000.0, 2500.0] } },
+]
+
+[kick_plate.variations.two]
+name = "Two"
+enabled = true
+chance = 1.0
+# gap_m is (start).
+pieces = [
+    { kind = "kick_plate", side = "either", sizes = { impulse_up_n_s = [2000.0, 4000.0], impulse_side_n_s = [1000.0, 3000.0], angular_roll_n_m_s = [1000.0, 2500.0] } },
+    { kind = "kick_plate", side = "opposite", gap_m = [40.0, 25.0], sizes = { impulse_up_n_s = [2000.0, 4000.0], impulse_side_n_s = [1000.0, 3000.0], angular_roll_n_m_s = [1000.0, 2500.0] } },
+]
+
+[halfpipe]
+name = "Halfpipe"
+text = "A channel with curved walls, driven along its length."
+enabled = true
+chance = 1.0
+top_speed_m_s = 35.0
+top_speed_provisional = true
+top_speed_source = "docs/research/hard-hits.md: the course halfpipe passes at every speed tried, the highest 35 m/s. Off-centre entries, pairs, spin and wind were not tested."
+card = "write-the-scenario-generator-and-its-sav"
+run_out_m = 10.0
+# pieces.json halfpipe.
+sizes = { radius_m = [5.0, 7.0], length_m = [15.0, 25.0] }
+
+[halfpipe.variations.centred]
+name = "Centred"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "halfpipe" }]
+
+[halfpipe.variations.off_centre]
+name = "Off-centre"
+enabled = true
+chance = 1.0
+# The driver's line misses the middle of the channel by offset_m. (start)
+pieces = [{ kind = "halfpipe", offset_m = [0.5, 2.0] }]
+
+[halfpipe.variations.two_shifted]
+name = "Two, shifted"
+enabled = true
+chance = 1.0
+# gap_m and offset_m are (start).
+pieces = [{ kind = "halfpipe" }, { kind = "halfpipe", gap_m = [60.0, 40.0], offset_m = [2.0, 5.0], follow = true }]
+
+[table_top]
+name = "Table top"
+text = "A wall with a curved ramp up to its top and down again."
+enabled = true
+chance = 1.0
+top_speed_m_s = 25.0
+top_speed_provisional = true
+top_speed_source = "docs/research/hard-hits.md: not thrown at itself. The nearest shape is the course ramp (the up curve is about 7 to 8°), which passes at 25 m/s. Sloped and two-level tops, spin and wind were not tested."
+card = "write-the-scenario-generator-and-its-sav"
+run_out_m = 60.0
+# pieces.json wall.
+sizes = { height_m = [0.8, 1.0] }
+
+[table_top.variations.flat]
+name = "Flat"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "table_top" }]
+
+[table_top.variations.sloped]
+name = "Sloped"
+enabled = true
+chance = 1.0
+# The top climbs to end_height_m over deck_m. (start)
+pieces = [{ kind = "table_top", sizes = { end_height_m = [1.0, 1.4], deck_m = [8.0, 8.0] } }]
+
+[table_top.variations.two_levels]
+name = "Two levels"
+enabled = true
+chance = 1.0
+# A second, higher top after the first, each deck_m long. (start)
+pieces = [{ kind = "table_top", sizes = { upper_height_m = [1.3, 1.8], deck_m = [8.0, 8.0] } }]

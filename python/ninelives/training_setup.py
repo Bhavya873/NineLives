@@ -42,6 +42,10 @@ def base_source(setup: Setup, setting: Setting) -> str:
     return f"{setting.source}.toml"
 
 
+# The widest a column of `show` is padded to.
+MAX_PADDED_CELL = 60
+
+
 def change_label(setting: Setting, frozen: bool) -> str:
     if setting.refused:
         return "fixed"
@@ -63,7 +67,11 @@ def show_table(setup: Setup) -> list[str]:
                 change_label(setting, frozen),
             )
         )
-    widths = [max(len(row[column]) for row in rows) for column in range(len(rows[0]))]
+    # A long text pushes only its own line out, not the column of every other one.
+    widths = [
+        min(max(len(row[column]) for row in rows), MAX_PADDED_CELL)
+        for column in range(len(rows[0]))
+    ]
     lines = [
         "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip()
         for row in rows

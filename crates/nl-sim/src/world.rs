@@ -121,6 +121,10 @@ pub enum PlaceCarError {
     /// A driving stage could not build its course (a broken pieces.json).
     #[error("episode course: {0}")]
     BadCourse(String),
+
+    /// A stage G scenario could not be drawn or flown; the message says why.
+    #[error("{0}")]
+    Scenario(String),
 }
 
 /// A world with flat ground or a course, and one car.

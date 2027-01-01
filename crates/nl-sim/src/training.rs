@@ -18,6 +18,8 @@ use crate::obs::{OBS_DIM, Observation};
 use crate::play_starts::PlayStarts;
 use crate::randomization::EpisodeVariation;
 use crate::reward::{RewardConfig, RewardTerms, StepSummary, reward_terms};
+use crate::scenario::training_seed;
+use crate::scenario_gen::generate_scenario;
 use crate::scenarios::{ScenariosConfig, Stage};
 use crate::vehicle_config::VehicleConfig;
 use crate::world::external::{PhysicsCommand, PhysicsSample};
@@ -202,10 +204,31 @@ impl TrainingEnv {
     }
 
     /// Starts a new episode from `seed` and returns its first observation. On an
-    /// error there is no running episode until the next successful `reset`.
+    /// error there is no running episode until the next successful `reset`. A stage G
+    /// seed must be in the training or validation block.
     pub fn reset(&mut self, seed: u64) -> Result<Observation, PlaceCarError> {
+        let (stage, level) = self.pick_stage(seed);
+        self.start(seed, stage, level)
+    }
+
+    /// `reset` for a seed drawn from any 64-bit generator, as training's are: a stage G
+    /// episode takes the training seed that the draw stands for.
+    pub fn reset_drawn(&mut self, drawn: u64) -> Result<Observation, PlaceCarError> {
+        let (stage, level) = self.pick_stage(drawn);
+        let seed = match stage {
+            Stage::G => training_seed(drawn),
+            _ => drawn,
+        };
+        self.start(seed, stage, level)
+    }
+
+    fn start(
+        &mut self,
+        seed: u64,
+        mut stage: Stage,
+        mut level: u32,
+    ) -> Result<Observation, PlaceCarError> {
         self.episode = None;
-        let (mut stage, mut level) = self.pick_stage(seed);
         let moment = self
             .play
             .as_ref()
@@ -384,6 +407,10 @@ impl TrainingEnv {
         let randomization = randomized.then_some(&scenarios.randomization);
         let variation =
             EpisodeVariation::for_seed(randomization, &config.vehicle, config.mode, seed);
+        if stage == Stage::G {
+            let scenario = generate_scenario(&variation, &scenarios, seed)?;
+            return Episode::from_scenario(&config.vehicle, config.mode, &scenarios, &scenario);
+        }
         let mut episode = Episode::start(&variation, &scenarios, stage, seed)?;
         episode.add_outside_forces(&scenarios);
         Ok(episode)

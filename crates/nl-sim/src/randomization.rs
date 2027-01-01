@@ -11,7 +11,8 @@
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
+use std::collections::BTreeMap;
 
 use crate::car_state::{CarState, MAX_HEIGHT_M};
 use crate::conventions::{NOZZLE_COUNT, NOZZLE_NAMES};
@@ -197,11 +198,18 @@ impl EpisodeVariation {
         }
     }
 
+    /// Gives a stuck nozzle its push back.
+    pub(crate) fn free_stuck_nozzle(&mut self) {
+        if let Some(stuck) = self.stuck_nozzle.take() {
+            self.vehicle.thrusters.nozzles[stuck.index] = stuck.healthy;
+        }
+    }
+
     /// Makes the nozzle at `index` give no push from now on.
     ///
     /// # Panics
     /// If `index` is not below `NOZZLE_COUNT`.
-    fn stick_nozzle(&mut self, index: usize) {
+    pub(crate) fn stick_nozzle(&mut self, index: usize) {
         let nozzle = &mut self.vehicle.thrusters.nozzles[index];
         self.stuck_nozzle = Some(StuckNozzle {
             index,
@@ -245,6 +253,115 @@ impl EpisodeVariation {
         match randomization {
             Some(config) => sample_variation(config, vehicle, mode, seed),
             None => EpisodeVariation::none(vehicle, mode),
+        }
+    }
+}
+
+/// Everything an episode drew for its car and ground, by name: what a recording and a
+/// saved scenario keep. The wind is kept apart.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CarValues {
+    pub mass_kg: f32,
+    pub center_of_mass_m: [f32; 3],
+    pub inertia_kg_m2: [f32; 3],
+    /// By nozzle name; a stuck nozzle's is 0.
+    pub max_force_n: BTreeMap<String, f32>,
+    pub valve_time_constant_s: f32,
+    pub tyre_friction_slip: f32,
+    pub ground_friction: f32,
+    pub thrust_scale: f32,
+    pub unlimited_air: bool,
+    pub tank_capacity_kg: f32,
+    pub latency_control_steps: usize,
+    pub noise_gravity_dir: f32,
+    pub noise_spin_rad_s: f32,
+    pub noise_speed_m_s: f32,
+    pub noise_height_m: f32,
+    /// The stuck nozzle's name and what it could push while healthy.
+    pub stuck_nozzle: Option<(String, f32)>,
+}
+
+impl CarValues {
+    /// The values `variation` holds.
+    pub fn of(variation: &EpisodeVariation) -> CarValues {
+        let EpisodeVariation {
+            vehicle,
+            mode,
+            ground_friction,
+            latency_control_steps,
+            obs_noise,
+            wind: _,
+            stuck_nozzle,
+        } = variation;
+        let chassis = &vehicle.chassis;
+        let forces = vehicle.thrusters.nozzles.iter().map(|n| n.max_force_n);
+        CarValues {
+            mass_kg: chassis.dry_mass_kg,
+            center_of_mass_m: chassis.center_of_mass_offset_m,
+            inertia_kg_m2: chassis.inertia_kg_m2,
+            max_force_n: NOZZLE_NAMES
+                .map(str::to_string)
+                .into_iter()
+                .zip(forces)
+                .collect(),
+            valve_time_constant_s: vehicle.thrusters.valve_time_constant_s,
+            tyre_friction_slip: vehicle.wheels.friction_slip,
+            ground_friction: *ground_friction,
+            thrust_scale: mode.thrust_scale,
+            unlimited_air: mode.unlimited_air,
+            tank_capacity_kg: mode.tank_capacity_kg,
+            latency_control_steps: *latency_control_steps,
+            noise_gravity_dir: obs_noise.gravity_dir,
+            noise_spin_rad_s: obs_noise.spin_rad_s,
+            noise_speed_m_s: obs_noise.speed_m_s,
+            noise_height_m: obs_noise.height_m,
+            stuck_nozzle: stuck_nozzle.as_ref().map(|stuck| {
+                (
+                    NOZZLE_NAMES[stuck.index].to_string(),
+                    stuck.healthy.max_force_n,
+                )
+            }),
+        }
+    }
+
+    /// The car and world these values make of `vehicle` in `mode`, in calm air.
+    pub fn variation(&self, vehicle: &VehicleConfig, mode: ModeParams) -> EpisodeVariation {
+        let mut varied = vehicle.clone();
+        varied.chassis.dry_mass_kg = self.mass_kg;
+        varied.chassis.center_of_mass_offset_m = self.center_of_mass_m;
+        varied.chassis.inertia_kg_m2 = self.inertia_kg_m2;
+        for (nozzle, name) in varied.thrusters.nozzles.iter_mut().zip(NOZZLE_NAMES) {
+            if let Some(force_n) = self.max_force_n.get(name) {
+                nozzle.max_force_n = *force_n;
+            }
+        }
+        varied.thrusters.valve_time_constant_s = self.valve_time_constant_s;
+        varied.wheels.friction_slip = self.tyre_friction_slip;
+        let stuck_nozzle = self.stuck_nozzle.as_ref().and_then(|(name, healthy_n)| {
+            let index = NOZZLE_NAMES.iter().position(|known| known == name)?;
+            let mut healthy = varied.thrusters.nozzles[index].clone();
+            healthy.max_force_n = *healthy_n;
+            Some(StuckNozzle { index, healthy })
+        });
+        EpisodeVariation {
+            vehicle: varied,
+            mode: ModeParams {
+                thrust_scale: self.thrust_scale,
+                unlimited_air: self.unlimited_air,
+                tank_capacity_kg: self.tank_capacity_kg,
+                ..mode
+            },
+            ground_friction: self.ground_friction,
+            latency_control_steps: self.latency_control_steps,
+            obs_noise: ObsNoise {
+                gravity_dir: self.noise_gravity_dir,
+                spin_rad_s: self.noise_spin_rad_s,
+                speed_m_s: self.noise_speed_m_s,
+                height_m: self.noise_height_m,
+            },
+            wind: WindDraw::CALM,
+            stuck_nozzle,
         }
     }
 }
