@@ -9,10 +9,10 @@ const PREVIEW_PORT = Number(process.env.PLAYWRIGHT_PREVIEW_PORT ?? 4173);
 
 export default defineConfig({
   testDir: 'tests',
-  // CI runs the debug wasm on a small runner, where one page boot can take longer than the
+  // CI's runner is small, and with the debug wasm one page boot could take longer there than the
   // 30 s default; the slow viewer specs set their own, longer timeouts.
   timeout: process.env.CI ? 90_000 : 30_000,
-  // CI runs one test at a time: with 2 workers, viewer.spec.ts and viewer-landscape.spec.ts ran
+  // CI runs one test at a time in each of its shards (scripts/e2e-shard.mjs): with 2 workers, viewer.spec.ts and viewer-landscape.spec.ts ran
   // together, so 10 stage Web Workers shared 4 cores and the landing waits timed out now and then.
   // Local runs use 2, not Playwright's default (4 on an 8-core Mac): on 2026-12-30 a full run at 2
   // passed 89 of 89 in 8.5 min, with the 1-minute load average peaking at 28.8 (docs/EXPERIMENTS.md).

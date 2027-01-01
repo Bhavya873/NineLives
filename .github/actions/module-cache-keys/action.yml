@@ -1,0 +1,33 @@
+# The cache keys of the two compiled modules, in one place for the job that saves them and the
+# jobs that restore them. Each names what the module can be imported by: the Python version and
+# the Ubuntu release ($ImageOS). Ubuntu's packages must be installed first.
+name: Module cache keys
+description: The cache keys of the Rust and C++ modules.
+inputs:
+  python-version:
+    description: The version of the Python that imports the modules.
+    required: true
+outputs:
+  rust:
+    description: The key of the Rust module.
+    value: ${{ steps.keys.outputs.rust }}
+  cpp:
+    description: The key of the C++ module.
+    value: ${{ steps.keys.outputs.cpp }}
+runs:
+  using: composite
+  steps:
+    - id: keys
+      shell: bash
+      env:
+        PYTHON: ${{ inputs.python-version }}
+        RUST: ${{ hashFiles('crates/**', 'configs/**', 'courses/**', 'models/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'python/requirements-dev.lock', 'scripts/check.sh') }}
+        CPP: ${{ hashFiles('cpp/**', 'python/requirements-dev.lock', 'scripts/check.sh') }}
+      # The C++ module links the system's protobuf and zstd, so their versions are in its key
+      # rather than the whole image version: two images with the same ones share the module.
+      run: |
+        : "${ImageOS:?}" "${PYTHON:?}"
+        packages=$(dpkg-query --show --showformat='${Package}_${Version}-' libprotobuf-dev protobuf-compiler libzstd-dev)
+        made_for="py${PYTHON%.*}-$ImageOS"
+        echo "rust=rust-module-$made_for-$RUST" >> "$GITHUB_OUTPUT"
+        echo "cpp=cpp-module-$made_for-$packages$CPP" >> "$GITHUB_OUTPUT"

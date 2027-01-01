@@ -1,5 +1,5 @@
-"""Settings for the whole test folder. With NINELIVES_REQUIRE_MODULES=1, as in CI's mujoco
-job, a module that tests would skip without stops pytest instead.
+"""Settings for the whole test folder. With NINELIVES_REQUIRE_MODULES=1, as in CI's pytest
+jobs, a module that tests would skip without stops pytest instead.
 """
 
 import importlib

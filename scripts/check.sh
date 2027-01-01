@@ -16,6 +16,7 @@ Usage: scripts/check.sh                  run the parts a change since nightly ca
        scripts/check.sh --tool-folder NAME  print where a pinned tool is kept
 NINELIVES_VENV names the Python venv (default: .venv), NINELIVES_BUILD_DIR the folder for
 C++ builds and logs (default: build), NINELIVES_TEST_SEED the C++ tests' seeded drops.
+NINELIVES_SHARD=2/4 makes mujoco-pytest and web-e2e run the second quarter of their tests.
 EOF
 }
 
@@ -53,18 +54,23 @@ die() {
 
 # Prints the parts and jobs a changed path can break. The first match wins, and a path that
 # is not listed runs everything. Before narrowing a line, find every reader of the folder:
-# tests, include_str!, imports and Dockerfile COPY lines.
+# tests, include_str!, imports and Dockerfile COPY lines. `docker` stands only on the lines of
+# files that shape the images' build: what the images merely contain is covered once a day
+# (daily.yml) and before main (github_jobs).
 targets_for_path() {
   case $1 in
-    crates/*) echo "rust python web mujoco docker" ;;
-    configs/*) echo "rust python web cpp mujoco docker" ;;
-    courses/* | models/*) echo "rust python web mujoco docker" ;;
+    crates/*/Cargo.toml) echo "rust python web mujoco docker" ;;
+    crates/*) echo "rust python web mujoco" ;;
+    configs/*) echo "rust python web cpp mujoco" ;;
+    courses/* | models/*) echo "rust python web mujoco" ;;
     cpp/tests/data/*) echo "rust python cpp mujoco" ;;
     cpp/* | assets/*) echo "python cpp mujoco" ;;
     python/* | sql/*) echo "python mujoco" ;;
     results/*) echo "python web mujoco" ;;
-    web/public/runs/* | web/public/checkpoints/* | web/bench/*) echo "python web mujoco docker" ;;
-    web/*) echo "web docker" ;;
+    web/public/runs/* | web/public/checkpoints/* | web/bench/*) echo "python web mujoco" ;;
+    web/package.json | web/package-lock.json | web/.npmrc | web/vite.config.ts | web/tsconfig*.json | \
+      web/scripts/build-wasm.mjs | web/scripts/*-size.mjs) echo "web docker" ;;
+    web/*) echo "web" ;;
     deploy/*Dockerfile) echo "python mujoco docker" ;;
     deploy/*) echo "docker" ;;
     docs/reported-car.md | docs/plans/tracked-runs.md | docs/training-setup.md) echo "python mujoco" ;;
@@ -184,6 +190,10 @@ github_jobs() {
     echo "nothing to compare with: every job runs"
     targets=$ALL_TARGETS
   fi
+  # Railway deploys main, so nothing reaches it without the images being built.
+  if [ "${GITHUB_EVENT_NAME:-}" = pull_request ] && [ "${GITHUB_BASE_REF:-}" = main ]; then
+    targets="$targets docker"
+  fi
   for job in $JOBS; do
     case " $targets " in
       *" $job "*) answer=true ;;
@@ -301,6 +311,8 @@ secrets
 rust-format
 rust-clippy
 rust-test
+rust-test-control
+rust-test-rest
 rust-speed-sweep
 python-module
 python-ruff
@@ -317,6 +329,7 @@ cpp-memory
 holes
 web-lint
 web-wasm
+web-wasm-e2e
 web-test-wasm
 web-build
 web-e2e
@@ -422,6 +435,15 @@ step_rust_test() {
   cargo test --workspace --locked
 }
 
+# The same tests in two halves, for two jobs: nl-control's take longer than all the others.
+step_rust_test_control() {
+  cargo test -p nl-control --locked
+}
+
+step_rust_test_rest() {
+  cargo test --workspace --exclude nl-control --locked
+}
+
 # A clean entry on any covered piece up to 200 km/h never crashes (docs/contracts/survival.md).
 # 768 runs, release build: a regression in the physics, the pieces or the crash rules shows up
 # here as crashed > 0.
@@ -466,10 +488,18 @@ step_python_pytest() {
   PYTHONPATH="$PYTHON_PATH" "$VENV/bin/pytest" python/tests
 }
 
-# The same tests, where a missing module fails instead of skipping.
+# The same tests, where a missing module fails instead of skipping. With NINELIVES_SHARD, only
+# that shard's files.
 step_mujoco_pytest() {
   require_venv
-  NINELIVES_REQUIRE_MODULES=1 PYTHONPATH="$PYTHON_PATH" "$VENV/bin/pytest" python/tests
+  local files=python/tests
+  if [ -n "${NINELIVES_SHARD:-}" ]; then
+    files=$("$VENV/bin/python" python/tests/shards.py "$NINELIVES_SHARD")
+    [ -n "$files" ] || die "shard $NINELIVES_SHARD has no test files"
+    echo "$files"
+  fi
+  # shellcheck disable=SC2086
+  NINELIVES_REQUIRE_MODULES=1 PYTHONPATH="$PYTHON_PATH" "$VENV/bin/pytest" $files
 }
 
 step_flight_check() {
@@ -575,6 +605,12 @@ step_web_wasm() {
   (cd web && npm run wasm)
 }
 
+# For the browser tests: optimised, so that pages start sooner, with the debug build's checks.
+step_web_wasm_e2e() {
+  require_web
+  (cd web && npm run wasm:e2e)
+}
+
 step_web_test_wasm() {
   require_web
   (cd web && npm run test:wasm)
@@ -585,9 +621,14 @@ step_web_build() {
   (cd web && npm run build)
 }
 
+# With NINELIVES_SHARD, only that shard's tests.
 step_web_e2e() {
   require_web
-  (cd web && npm run test:e2e)
+  if [ -n "${NINELIVES_SHARD:-}" ]; then
+    (cd web && node scripts/e2e-shard.mjs "$NINELIVES_SHARD")
+  else
+    (cd web && npm run test:e2e)
+  fi
 }
 
 # SPEC 11.7: the release wasm is at most 2.5 MB gzipped.
