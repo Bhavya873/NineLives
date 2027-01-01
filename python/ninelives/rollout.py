@@ -3,6 +3,7 @@
 Training uses it to keep the best checkpoint (SPEC §9.10): every episode starts from a
 known seed, and the policy acts deterministically on observations normalized with the
 run's VecNormalize statistics. Each result is BatchedSim's episode row (SPEC §10 fields).
+An episode MuJoCo breaks is a row with `simulator_fault`, not a success and not a crash.
 A residual run's policy is scored the way it trained: as PD plus its residual; a Hybrid
 run's as the shipped Hybrid controller.
 """
@@ -17,6 +18,7 @@ from stable_baselines3.common.vec_env import VecNormalize
 from ninelives.env import batched_sim, finished_episode
 from ninelives.eval import evaluate
 from ninelives.export import export_policy
+from ninelives.mujoco_batch import EpisodeFault
 from ninelives.sim_config import SimInputs, load_sim_config
 
 
@@ -66,10 +68,25 @@ def evaluate_fixed_seeds(
     while None in rows:
         actions, _ = model.predict(normalizer.normalize_obs(observations), deterministic=True)
         observations, _, _, _, info = sim.step(actions.astype(np.float32))
+        for fault in info.get("faults", []):
+            if rows[fault.car] is None:
+                rows[fault.car] = faulted_row(fault)
         for row in np.flatnonzero(info["done"]):
             if rows[row] is None:
                 rows[row] = finished_episode(info, row)
     return rows
+
+
+def faulted_row(fault: EpisodeFault) -> dict[str, Any]:
+    """The row of an eval episode MuJoCo broke."""
+    return {
+        "seed": fault.seed,
+        "stage": fault.stage,
+        "level": fault.level,
+        "success": False,
+        "crash_cause": None,
+        "simulator_fault": True,
+    }
 
 
 def success_and_crash_rates(rows: list[dict[str, Any]]) -> tuple[float, float]:

@@ -145,6 +145,22 @@ impl EnvSlot {
         Ok(step)
     }
 
+    /// Ends the episode without judging its current step, for a car the simulator broke:
+    /// no reward and no episode row. The next episode starts, and the last observation is
+    /// the latest one made before that step.
+    pub fn abandon_episode(&mut self) -> Result<SlotStep, String> {
+        let last = self.env.controller_view().1;
+        let next = self.reset(None)?;
+        Ok(SlotStep {
+            observation: next,
+            terms: RewardTerms::default(),
+            terminated: true,
+            truncated: false,
+            terminal_observation: Some(last),
+            finished: None,
+        })
+    }
+
     /// The environment, for a caller that runs its physics steps itself.
     pub fn env_mut(&mut self) -> &mut TrainingEnv {
         &mut self.env

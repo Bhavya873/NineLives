@@ -32,7 +32,7 @@ from ninelives.keep_rule import Scores, Verdict, keep_or_revert
 from ninelives.measure_speed import at_least
 from ninelives.mujoco_batch import mujoco_provenance
 from ninelives.provenance import provenance
-from ninelives.saved_settings import saved_text, settings_hash, start_record
+from ninelives.saved_settings import save_settings_once, settings_hash
 from ninelives.setup_loader import Setup, effective_values, load_setup
 from ninelives.sim_config import REPO_ROOT, load_sim_config
 from ninelives.train_config import TrainConfig
@@ -111,17 +111,6 @@ def check_appendable(path: Path) -> None:
         return
 
 
-def save_trial_settings(log_path: Path, config: TrainConfig) -> None:
-    """Keeps the trial's full settings beside the log, once per hash."""
-    path = log_path.parent / TRIAL_SETTINGS_DIR / f"{settings_hash(config)}.yaml"
-    if path.exists():
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".partial")
-    partial.write_text(saved_text(config, start_record(config)))
-    partial.replace(path)
-
-
 def read_log(path: Path) -> list[TrialRecord]:
     """The log's good records, none if there is no file yet; broken lines are reported."""
     try:
@@ -189,7 +178,7 @@ def run_trial(args: argparse.Namespace) -> tuple[TrialRecord, str]:
     check_scorable(config)
     check_appendable(args.log)
     settings = record_config(setup, args.minutes, args.episodes)
-    save_trial_settings(args.log, config)
+    save_settings_once(args.log.parent / TRIAL_SETTINGS_DIR, config)
 
     scores = train_and_score_stages(config, args.minutes, args.episodes)
     if best is None:

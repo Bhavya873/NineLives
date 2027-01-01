@@ -13,7 +13,7 @@ from ninelives.sim_config import OutsideForces
 
 def made_up_fly(stage: str, controller: str, forces: OutsideForces) -> dict[str, float]:
     rate = 0.8 - 0.4 * forces.strength
-    return {"episodes": 1000, "success_rate": rate, "crash_rate": 1 - rate}
+    return {"episodes": 1000, "success_rate": rate, "crash_rate": 1 - rate, "simulator_faults": 0}
 
 
 def every_point() -> set[tuple[str, str, str, float]]:
@@ -85,3 +85,19 @@ def test_the_published_results_hold_every_point_on_the_asked_seeds():
     assert {p["episodes"] for p in report["points"]} == {1000}
     assert not report["git_sha"].endswith("-dirty")
     assert sweep.CHART_PATH.read_text() == outside_forces_svg(report) + "\n"
+
+
+def test_a_car_mujoco_broke_stops_the_sweep_instead_of_counting_as_a_failure(
+    tmp_path, monkeypatch, capsys
+):
+    def broken(stage, controller, forces):
+        return made_up_fly(stage, controller, forces) | {"simulator_faults": 2}
+
+    monkeypatch.setattr(sweep, "mujoco_fly", lambda *_: broken)
+    out, chart = tmp_path / "sweep.json", tmp_path / "sweep.svg"
+
+    with pytest.raises(SystemExit):
+        sweep.main(["--out", str(out), "--chart", str(chart)])
+
+    assert "stage A pd none=0.0: MuJoCo broke the car in 2 runs" in capsys.readouterr().err
+    assert not out.exists() and not chart.exists()

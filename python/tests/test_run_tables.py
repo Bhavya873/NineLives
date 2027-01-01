@@ -225,6 +225,12 @@ def forced(report: Path, recordings: Path) -> None:
     report.write_text(json.dumps(content))
 
 
+def broken_car(report: Path, recordings: Path) -> None:
+    content = json.loads(report.read_text())
+    content["episodes"][-1]["simulator_fault"] = True
+    report.write_text(json.dumps(content))
+
+
 def randomized(report: Path, recordings: Path) -> None:
     content = json.loads(report.read_text())
     content["randomized"] = True
@@ -239,6 +245,7 @@ def randomized(report: Path, recordings: Path) -> None:
         (randomized, "differs from the report in randomized"),
         (boosted, "held Boost"),
         (forced, "flew outside forces"),
+        (broken_car, "has runs MuJoCo broke"),
         (lambda _, folder: (folder / "seed_9.mcap").touch(), "that the report does not"),
         (lambda _, folder: (folder / "seed_1.mcap.partial").touch(), "unfinished"),
         (lambda _, folder: (folder / "extra.mcap").touch(), "not named"),

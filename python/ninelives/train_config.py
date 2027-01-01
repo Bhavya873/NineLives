@@ -18,6 +18,8 @@ UPSETTING_STAGES = ("A", "E", "F")
 TEST_SEED_COUNT = 1000
 # The most cars one run trains at once.
 MAX_CARS = 4096
+# `max_fault_share` of a config that does not name it: 1 episode in 1,000.
+DEFAULT_MAX_FAULT_SHARE = 0.001
 
 
 @dataclass
@@ -126,6 +128,9 @@ class TrainConfig:
     play_moments: PlayMomentsSettings | None = None
     # The physics the cars train and are scored on: "rapier" (the game's) or "mujoco".
     simulator: str = "rapier"
+    # Training stops once more than this share of its episodes ended in a simulator fault
+    # (MuJoCo broke the car). The first fault never stops it.
+    max_fault_share: float = DEFAULT_MAX_FAULT_SHARE
     # The car and simulator texts the run flies; not a YAML key.
     inputs: SimInputs = field(default_factory=SimInputs.read)
 
@@ -157,6 +162,7 @@ YAML_PATHS = {
     "survival_bonus": "survival_bonus",
     "play_moments": "play_moments",
     "simulator": "simulator",
+    "max_fault_share": "max_fault_share",
 }
 # The fields `train_values` splits into one value per key. reward_overrides stays whole:
 # its `shape.<name>` keys hold dots.
@@ -252,6 +258,7 @@ def read_train_config(
             survival_bonus=float(raw.get("survival_bonus", 0.0)),
             play_moments=read_play_settings(raw.get("play_moments")),
             simulator=str(raw.get("simulator", "rapier")),
+            max_fault_share=float(raw.get("max_fault_share", DEFAULT_MAX_FAULT_SHARE)),
             **read_curriculum_settings(raw),
         )
     except (AttributeError, KeyError, TypeError, ValueError) as error:
@@ -343,6 +350,10 @@ def check_ranges(path: Path, config: TrainConfig) -> None:
     check_controller(path, config)
     check_play_moments(path, config)
     check_simulator(path, config)
+    if not 0.0 <= config.max_fault_share <= 1.0:
+        raise ValueError(
+            f"{path}: max_fault_share must be between 0 and 1, not {config.max_fault_share}"
+        )
     if config.curriculum_promote_on not in ("eval", "training"):
         raise ValueError(f'{path}: curriculum.promote_on must be "eval" or "training"')
     counts = {

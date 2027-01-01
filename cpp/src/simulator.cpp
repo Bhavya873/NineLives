@@ -610,8 +610,7 @@ void Simulator::check_health() const {
     for (const mjtWarning warning : {mjWARN_BADQPOS, mjWARN_BADQVEL, mjWARN_BADQACC,
                                      mjWARN_BADCTRL, mjWARN_CONTACTFULL, mjWARN_CNSTRFULL}) {
         if (data_->warning[warning].number > 0) {
-            throw Error("the simulation broke at " + std::to_string(data_->time) +
-                        " s (MuJoCo warning " + std::to_string(warning) + "); reset it");
+            throw SimulationFault(warning, data_->time);
         }
     }
 }

@@ -23,7 +23,7 @@ from typing import Any
 from ninelives.charts import robustness_svg
 from ninelives.compare import wilson_interval
 from ninelives.env import performance_cores
-from ninelives.mujoco_batch import mujoco_provenance, run_mujoco_eval
+from ninelives.mujoco_batch import mujoco_provenance, refuse_faults, run_mujoco_eval
 from ninelives.provenance import provenance
 from ninelives.run_files import DEFAULT_POLICY_PATH
 from ninelives.sim_config import CONFIGS_DIR, REPO_ROOT, load_sim_config
@@ -142,6 +142,7 @@ def changes(config: SweepConfig) -> Iterator[tuple[str, float | str, dict[str, A
 def point(
     stage: str, controller: str, axis: str, value: float | str, summary: dict[str, float]
 ) -> dict[str, Any]:
+    refuse_faults(summary, f"stage {stage} {controller} {axis}={value}")
     episodes = int(summary["episodes"])
     rate = summary["success_rate"]
     low, high = wilson_interval(round(rate * episodes), episodes)
@@ -269,7 +270,7 @@ def main(argv: list[str] | None = None) -> None:
         policy_json = args.policy.read_text()
         report = sweep_report(config, policy_json, mujoco_fly(config, policy_json))
     except (ValueError, OSError) as error:
-        # A bad config or policy file, or a change the simulator refuses.
+        # A bad config or policy file, a change the simulator refuses, or a broken car.
         parser.error(str(error))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=1) + "\n")

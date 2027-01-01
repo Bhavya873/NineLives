@@ -4,12 +4,18 @@ episode ends are the same code as on Rapier. Python only carries arrays between 
 one command per car one way, one row of state per car the other. A reset also carries the
 solids of each car's course.
 
+A car MuJoCo breaks does not stop the others. In training its episode ends with no reward
+(`MujocoBatchedSim.step` reports it in `info["faults"]`); in an eval its run is marked a
+simulator fault (`run_mujoco_eval`).
+
 `ninelives_mujoco` is imported when a MuJoCo simulation is made, so nothing else needs
 the C++ build.
 """
 
 import json
+import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from types import ModuleType
 from typing import Any
 
@@ -28,10 +34,29 @@ from ninelives_sim import (
     text_hash,
 )
 
+log = logging.getLogger(__name__)
+
 BUILD_HINT = (
     'simulator "mujoco" needs the C++ module: build it (CONTRIBUTING.md, `cmake --build '
     "build/cpp`) and put build/cpp/python on PYTHONPATH"
 )
+
+
+@dataclass(frozen=True)
+class EpisodeFault:
+    """A training episode that ended because MuJoCo broke its car, and what flies it
+    again."""
+
+    car: int
+    # The `mjtWarning` number, the simulator's time in the episode and its message.
+    warning: int
+    time_s: float
+    message: str
+    seed: int
+    stage: str
+    level: int
+    # One row of actions per control step, the faulted one last.
+    actions: np.ndarray
 
 
 def load_mujoco_module() -> ModuleType:
@@ -97,13 +122,23 @@ class MujocoCars:
         rules: MujocoEpisodes | MujocoEval,
         recorder: Any = None,  # noqa: ANN401 - ninelives_mujoco.Recorder
         watch: Callable[[np.ndarray, np.ndarray], None] | None = None,
+        on_fault: Callable[[list[Any]], None] | None = None,
     ) -> None:
         """Physics steps until the rules need no more. A `recorder` (eval only) is given
         every step once the rules have judged it, and `watch` is called then with the
-        step's commands and which cars took it; their state is in `rows`."""
+        step's commands and which cars took it; their state is in `rows`. A car MuJoCo
+        breaks raises `SimulationError`, unless `on_fault` is given: it gets the step's
+        broken cars, to end them in `rules`, and the others carry on."""
         while rules.stepping():
             commands, active = rules.begin_physics_step()
-            self.batch.step(commands, active, self.rows, recorder)
+            if on_fault is None:
+                self.batch.step(commands, active, self.rows, recorder)
+            else:
+                faults = self.batch.step_isolating_faults(commands, active, self.rows, recorder)
+                if faults:
+                    on_fault(faults)
+                    # Their rows and samples are not this step's.
+                    active[[fault.car for fault in faults]] = False
             rules.finish_physics_step(self.rows)
             if recorder is not None:
                 recorder.push(active, *rules.control_records(active))
@@ -133,12 +168,33 @@ class MujocoBatchedSim:
         return observations
 
     def step(self, actions: np.ndarray) -> tuple[Any, ...]:
-        """One control step: observations, rewards, terminated, truncated, info."""
+        """One control step: observations, rewards, terminated, truncated, info. `info`
+        also holds `faults`, the `EpisodeFault`s of the cars MuJoCo broke on it."""
+        faults: list[EpisodeFault] = []
+
+        def end_episodes(found: list[Any]) -> None:
+            cases = self.episodes.end_faulted([fault.car for fault in found])
+            for fault, (seed, stage, level, taken) in zip(found, cases, strict=True):
+                log.warning(f"episode seed {seed}, stage {stage}: {fault.message}")
+                faults.append(
+                    EpisodeFault(
+                        fault.car,
+                        fault.warning,
+                        fault.time_s,
+                        fault.message,
+                        seed,
+                        stage,
+                        level,
+                        taken,
+                    )
+                )
+
         self.episodes.start_step(actions)
-        self.cars.fly(self.episodes)
-        result = self.episodes.finish_step()
+        self.cars.fly(self.episodes, on_fault=end_episodes)
+        observations, rewards, terminated, truncated, info = self.episodes.finish_step()
+        info["faults"] = faults
         self.cars.place(self.episodes)
-        return result
+        return observations, rewards, terminated, truncated, info
 
     def hold_buttons(self, held: list[tuple[bool, bool]]) -> None:
         """Sets the (Hop, Boost) buttons each car holds down from the next step on."""
@@ -172,7 +228,9 @@ def run_mujoco_eval(
     urdf: str | None = None,
     boost: bool = False,
 ) -> str:
-    """`ninelives_sim.run_eval` on MuJoCo: the same report, as JSON. With `recording`,
+    """`ninelives_sim.run_eval` on MuJoCo: the same report, as JSON, with the summary's
+    `simulator_faults`. A car MuJoCo breaks ends its run there, as neither a success nor a
+    crash, and its row has `simulator_fault`. With `recording`,
     also writes its runs; if that fails, this raises and returns no report. `urdf` must
     be of the car `config_json` was built for (without it, the default car). With `boost`,
     every car holds Boost for its whole episode."""
@@ -180,11 +238,25 @@ def run_mujoco_eval(
     cars = MujocoCars(episodes, config_json, threads, urdf)
     cars.place(flights)
     recorder = None if recording is None else recording.open(cars.module, cars.batch, flights)
-    cars.fly(flights, recorder)
+
+    def end_flights(found: list[Any]) -> None:
+        for fault in found:
+            log.warning(f"episode seed {first_seed + fault.car}: {fault.message}")
+        flights.end_faulted([fault.car for fault in found])
+
+    cars.fly(flights, recorder, on_fault=end_flights)
     report = flights.report()
     if recording is not None:
         recording.finish(json.loads(report)["episodes"])
     return report
+
+
+def refuse_faults(summary: dict[str, Any], flown: str) -> None:
+    """For published scores, where a car MuJoCo broke would read as the controller's
+    failure: raises ValueError, naming what was `flown`, if an eval's `summary` has one."""
+    faults = summary["simulator_faults"]
+    if faults:
+        raise ValueError(f"{flown}: MuJoCo broke the car in {faults} runs, so nothing is written")
 
 
 def mujoco_provenance(urdf: str | None = None) -> dict[str, str]:
