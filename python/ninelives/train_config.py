@@ -4,12 +4,17 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ninelives.sim_config import REPO_ROOT, SIMULATORS, SimInputs
+from ninelives.sim_config import REPO_ROOT, SIMULATORS, OutsideForces, SimInputs
 
 # Activation names `ppo.activation` may use (train.py maps them to torch layers).
 ACTIVATION_NAMES = ("tanh", "relu")
-# The scenario stages the sim knows (SPEC §9.6).
+# The drawn stages every simulator runs (SPEC §9.6).
 STAGE_NAMES = ("A", "B", "C", "D", "E", "F")
+# Stage G flies the scenarios of configs/obstacles.toml, on MuJoCo only.
+SCENARIO_STAGE = "G"
+ALL_STAGE_NAMES = (*STAGE_NAMES, SCENARIO_STAGE)
+# The seeds stage G is scored on (crates/nl-rules/src/scenario.rs); higher ones are the exam's.
+VALIDATION_SEEDS = range(20_000_000, 30_000_000)
 # Stages that regularly tip the car past the Hybrid gate's angle (DECISIONS 2026-10-21).
 UPSETTING_STAGES = ("A", "E", "F")
 
@@ -354,6 +359,7 @@ def check_ranges(path: Path, config: TrainConfig) -> None:
         raise ValueError(
             f"{path}: max_fault_share must be between 0 and 1, not {config.max_fault_share}"
         )
+    check_scenario_stage(path, config)
     if config.curriculum_promote_on not in ("eval", "training"):
         raise ValueError(f'{path}: curriculum.promote_on must be "eval" or "training"')
     counts = {
@@ -435,6 +441,30 @@ def check_simulator(path: Path, config: TrainConfig) -> None:
         raise ValueError(f"{path}: simulator: mujoco does not support {', '.join(used)} yet")
 
 
+def check_scenario_stage(path: Path, config: TrainConfig) -> None:
+    """A stage G run trains on MuJoCo, takes wind and shoves from the obstacle settings,
+    and scores only on validation seeds: its checkpoint evals use `eval_episodes` seeds
+    from `eval_seed`, and each checkpoint's promotion eval the next block after them."""
+    if SCENARIO_STAGE not in config.stages:
+        return
+    if config.simulator != "mujoco":
+        raise ValueError(f'{path}: stage {SCENARIO_STAGE} needs simulator: "mujoco"')
+    if OutsideForces.of(config.inputs.scenarios_toml).strength > 0:
+        raise ValueError(
+            f"{path}: outside_forces.strength does not apply to stage {SCENARIO_STAGE}: set "
+            "obstacles.conditions.wind and obstacles.conditions.shoves instead"
+        )
+    checkpoints = config.total_steps // config.checkpoint_every_steps + 1
+    seeds_used = (checkpoints + 1) * config.eval_episodes
+    last = VALIDATION_SEEDS.stop - seeds_used
+    if not VALIDATION_SEEDS.start <= config.eval_seed <= last:
+        raise ValueError(
+            f"{path}: with stage {SCENARIO_STAGE}, checkpoint.eval_seed must be "
+            f"{VALIDATION_SEEDS.start} to {last}, so that all {seeds_used} eval seeds of the "
+            f"run are validation seeds, not {config.eval_seed}"
+        )
+
+
 def check_play_moments(path: Path, config: TrainConfig) -> None:
     """A share of the episodes, and a moments file that is there."""
     play = config.play_moments
@@ -460,8 +490,8 @@ def check_stages(path: Path, config: TrainConfig) -> None:
     if not stages or len(set(stages)) != len(stages):
         raise ValueError(f"{path}: stages must list at least one stage, each once")
     for stage in stages:
-        if stage not in STAGE_NAMES:
-            raise ValueError(f"{path}: stage {stage!r} is not one of {STAGE_NAMES}")
+        if stage not in ALL_STAGE_NAMES:
+            raise ValueError(f"{path}: stage {stage!r} is not one of {ALL_STAGE_NAMES}")
         weight = config.stage_weights.get(stage)
         if weight is None or not weight > 0.0:
             raise ValueError(

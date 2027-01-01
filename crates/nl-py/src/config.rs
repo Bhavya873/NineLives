@@ -21,7 +21,7 @@ struct SimConfigJson {
     reward_toml: String,
     /// "realistic" or "arcade".
     mode: String,
-    /// "A" to "F".
+    /// "A" to "G".
     stage: String,
     /// configs/controllers.toml (PD's gains, for `run_eval`).
     controllers_toml: String,
@@ -51,6 +51,17 @@ struct SimConfigJson {
     /// e.g. `{"mass_factor": 1.2}`. Not with `randomize`.
     #[serde(default)]
     change: Option<CarChange>,
+    /// configs/obstacles.toml (stage G's catalogue); without it the built-in copy.
+    #[serde(default)]
+    obstacles_toml: Option<String>,
+    /// The car's name, which a saved scenario states. Without it, "current".
+    #[serde(default = "current_car")]
+    car: String,
+}
+
+/// Serde default for `car`.
+fn current_car() -> String {
+    "current".to_string()
 }
 
 /// Serde default for `randomize_mode`.
@@ -97,6 +108,9 @@ pub struct SimConfig {
     pub hybrid: bool,
     /// One fixed change to the plain car; only `MujocoEval` applies it.
     pub change: Option<CarChange>,
+    /// The car's and the mode's names, as a saved scenario states them.
+    pub car: String,
+    pub mode_name: String,
 }
 
 impl SimConfig {
@@ -166,6 +180,8 @@ pub fn parse_sim_config(json: &str) -> Result<SimConfig, String> {
         residual,
         hybrid,
         change: fields.change,
+        car: fields.car,
+        mode_name: fields.mode,
     })
 }
 
@@ -177,6 +193,9 @@ fn parse_scenarios(fields: &SimConfigJson) -> Result<ScenariosConfig, String> {
         scenarios = scenarios
             .with_pieces_json(pieces_json)
             .map_err(as_message)?;
+    }
+    if let Some(obstacles_toml) = &fields.obstacles_toml {
+        scenarios = scenarios.with_obstacles_toml(obstacles_toml)?;
     }
     scenarios.randomization.vary_mode = fields.randomize_mode;
     Ok(scenarios)
@@ -228,8 +247,16 @@ fn as_message(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// "A" to "F" as a `Stage`, or an error that lists the valid names.
+/// Refuses stage G on a runner that moves its cars with Rapier.
+pub fn refuse_scenario_stage(stage: Stage) -> Result<(), String> {
+    match stage {
+        Stage::G => Err("stage G runs only on MuJoCo (use simulator \"mujoco\")".to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// "A" to "G" as a `Stage`, or an error that lists the valid names.
 pub fn parse_stage(name: &str) -> Result<Stage, String> {
     Stage::from_name(name)
-        .ok_or_else(|| format!("stage must be one of \"A\" to \"F\", not {name:?}"))
+        .ok_or_else(|| format!("stage must be one of \"A\" to \"G\", not {name:?}"))
 }

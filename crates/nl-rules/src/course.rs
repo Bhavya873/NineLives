@@ -250,6 +250,16 @@ pub enum PieceSpec {
         /// Adds a jump ramp in front of the wall.
         #[serde(default)]
         with_ramp: bool,
+        /// With a ramp: the length of the flat top along the course, in m. Left out, the
+        /// top is as long as a wall is thick.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        deck_m: Option<f32>,
+        /// With a ramp: the top slopes from `height` to this height, in m.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        end_height: Option<f32>,
+        /// With a ramp: a second, higher top follows the first, at this height, in m.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        upper_height: Option<f32>,
     },
     /// A marked area to land on (drawn only; it is part of the floor).
     LandingPad {
@@ -452,7 +462,11 @@ fn read_piece(index: usize, raw: Value) -> Result<PieceSpec, CourseError> {
 
 /// Checks one piece's numbers: finite, sizes above zero and not absurd, counts in range,
 /// angles that make a usable slope, and its start inside the course bounds.
-fn check_piece(index: usize, piece: &PieceSpec, bounds: &BoundsSpec) -> Result<(), CourseError> {
+pub(crate) fn check_piece(
+    index: usize,
+    piece: &PieceSpec,
+    bounds: &BoundsSpec,
+) -> Result<(), CourseError> {
     let fail = |problem: String| CourseError::BadPiece {
         index,
         kind: piece.kind().to_string(),
@@ -477,6 +491,7 @@ fn check_piece(index: usize, piece: &PieceSpec, bounds: &BoundsSpec) -> Result<(
         )));
     }
     check_slope_angles(piece).map_err(fail)?;
+    check_table_top(piece).map_err(fail)?;
     check_fallback_fields(piece).map_err(fail)?;
     if !bounds.contains(piece.position()) {
         return Err(fail(format!(
@@ -506,6 +521,33 @@ fn check_slope_angles(piece: &PieceSpec) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Checks that a wall's table top fields make one shape.
+fn check_table_top(piece: &PieceSpec) -> Result<(), String> {
+    let PieceSpec::Wall {
+        height,
+        with_ramp,
+        deck_m,
+        end_height,
+        upper_height,
+        ..
+    } = piece
+    else {
+        return Ok(());
+    };
+    if !with_ramp && (deck_m.is_some() || end_height.is_some() || upper_height.is_some()) {
+        return Err("`deck_m`, `end_height` and `upper_height` need `with_ramp`".to_string());
+    }
+    if end_height.is_some() && upper_height.is_some() {
+        return Err("takes `end_height` or `upper_height`, not both".to_string());
+    }
+    match upper_height {
+        Some(upper) if upper <= height => Err(format!(
+            "`upper_height` must be above `height` ({height}), not {upper}"
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// Checks the optional survival fields: a minimum completion speed and a catch pit's size.
@@ -597,10 +639,28 @@ fn piece_sizes(piece: &PieceSpec) -> Vec<(&'static str, f32)> {
             vec![("length", *length), ("width", *width)]
         }
         PieceSpec::Gap { length, .. } => vec![("length", *length)],
-        PieceSpec::CarRow { height, .. }
-        | PieceSpec::Bumps { height, .. }
-        | PieceSpec::Wall { height, .. } => {
+        PieceSpec::CarRow { height, .. } | PieceSpec::Bumps { height, .. } => {
             vec![("height", *height)]
+        }
+        PieceSpec::Wall {
+            height,
+            deck_m,
+            end_height,
+            upper_height,
+            ..
+        } => {
+            let mut sizes = vec![("height", *height)];
+            let optional = [
+                ("deck_m", deck_m),
+                ("end_height", end_height),
+                ("upper_height", upper_height),
+            ];
+            sizes.extend(
+                optional
+                    .into_iter()
+                    .filter_map(|(name, size)| Some((name, (*size)?))),
+            );
+            sizes
         }
         PieceSpec::Halfpipe { radius, length, .. } => {
             vec![("radius", *radius), ("length", *length)]

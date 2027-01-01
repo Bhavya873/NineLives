@@ -123,6 +123,20 @@ def test_bad_arguments_are_refused(args, message, capsys):
     assert message in capsys.readouterr().err
 
 
+def test_a_scenario_stage_config_is_refused_before_training(tmp_path, capsys):
+    raw = yaml.safe_load((REPO_ROOT / "configs/train/base.yaml").read_text())
+    raw.update(stages=["G"], simulator="mujoco")
+    raw["curriculum"]["stage_weights"] = {"G": 1.0}
+    raw["checkpoint"]["eval_seed"] = 20_000_000
+    config = tmp_path / "config.yaml"
+    config.write_text(yaml.safe_dump(raw))
+
+    with pytest.raises(SystemExit):
+        compare_cars.parse_args(["--cars", "64", "--minutes", "1", "--config", str(config)])
+
+    assert "stage G cannot be scored" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("simulator", ["rapier", "mujoco"])
 def test_a_run_is_scored_on_the_configs_simulator(tmp_path, monkeypatch, simulator):
     raw = yaml.safe_load((REPO_ROOT / "configs/train/base.yaml").read_text())

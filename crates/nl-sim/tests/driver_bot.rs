@@ -13,7 +13,7 @@ use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::PHYSICS_HZ;
 use nl_rules::course::{CourseSpec, GAUNTLET_JSON, PieceSpec};
 use nl_rules::driver_bot::{
-    BotView, Centerline, DriverBot, DriverBotConfig, HopTrigger, row_hop_triggers,
+    BotView, Centerline, DriverBot, DriverBotConfig, DriverLine, HopTrigger, row_hop_triggers,
 };
 use nl_rules::hop_profile::HopProfile;
 use nl_rules::input::{BUTTON_HOP, InputFrame};
@@ -181,7 +181,12 @@ fn row_hops_come_in_track_order_whatever_the_file_order() {
     course.pieces = vec![row(300.0), row(100.0), row(200.0)];
     let profile = HopProfile::new(&vehicle(), &realistic());
 
-    let triggers = row_hop_triggers(&course, &Centerline::of_course(&course), &profile, 0.1);
+    let triggers = row_hop_triggers(
+        &course,
+        &Centerline::of_course(&course).into(),
+        &profile,
+        0.1,
+    );
 
     let middles: Vec<f32> = triggers
         .iter()
@@ -308,4 +313,42 @@ fn the_bot_holds_its_speed_and_line_up_to_200_km_h() {
             );
         }
     }
+}
+
+#[test]
+fn a_line_of_points_measures_along_and_off_each_leg() {
+    // 100 m along +X, then 100 m along +Z, which is to the right.
+    let line = DriverLine::through(&[[0.0, 0.0], [100.0, 0.0], [100.0, 0.0], [100.0, 100.0]]);
+
+    assert_eq!(line.along_m([40.0, 1.0, 3.0]), 40.0);
+    assert_eq!(line.right_of_line_m([40.0, 1.0, 3.0]), 3.0);
+    assert_eq!(line.along_m([98.0, 1.0, 60.0]), 160.0);
+    assert_eq!(line.right_of_line_m([98.0, 1.0, 60.0]), 2.0);
+    assert_eq!(line.point_m(150.0), [100.0, 0.0, 50.0]);
+    // The first leg runs back before the start and the last on past the end.
+    assert_eq!(line.along_m([-5.0, 0.0, 0.0]), -5.0);
+    assert_eq!(line.along_m([100.0, 0.0, 130.0]), 230.0);
+}
+
+#[test]
+fn a_line_of_one_leg_is_the_centre_line_and_too_few_points_are_the_x_axis() {
+    let position_m = [12.5, 0.7, -3.25];
+    let x_axis: DriverLine = Centerline::along_x().into();
+
+    for points in [&[][..], &[[4.0, 4.0]], &[[4.0, 4.0], [4.0, 4.0]]] {
+        assert_eq!(DriverLine::through(points), x_axis);
+    }
+    assert_eq!(x_axis.along_m(position_m), 12.5);
+    assert_eq!(x_axis.right_of_line_m(position_m), -3.25);
+}
+
+#[test]
+fn the_bot_turns_towards_the_next_leg_of_its_line() {
+    // 10 m ahead the line goes off to the right, and positive steer is left.
+    let line = DriverLine::through(&[[0.0, 0.0], [10.0, 0.0], [20.0, 30.0]]);
+    let bot = DriverBot::new(quiet_config(), &vehicle(), line, 15.0, &[], 0);
+
+    let steer = bot.pursuit_steer(&view_at(0.0, 15.0));
+
+    assert!(steer < -0.03, "steer {steer}");
 }

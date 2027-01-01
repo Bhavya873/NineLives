@@ -44,7 +44,7 @@ pub(crate) fn start_episode_tagged(
             start
         }
         Stage::B => sample_tip_over(&config.stage_b, &mut rng),
-        Stage::C | Stage::D | Stage::E | Stage::F => {
+        Stage::C | Stage::D | Stage::E | Stage::F | Stage::G => {
             world.refill_tank();
             return Ok(tag);
         }

@@ -47,7 +47,8 @@ from ninelives.sim_config import (
 )
 from ninelives.toml_edit import set_toml_value
 from ninelives.train_config import (
-    STAGE_NAMES,
+    ALL_STAGE_NAMES,
+    SCENARIO_STAGE,
     YAML_PATHS,
     PlayMomentsSettings,
     PpoSettings,
@@ -111,7 +112,7 @@ def old_paths(inputs: SimInputs) -> dict[str, str]:
     """Each `section.key` name of a file that names every value, and its setting name."""
     paths = [path for name, path in YAML_PATHS.items() if name not in ("ppo", "stage_weights")]
     paths += [f"ppo.{item.name}" for item in fields(PpoSettings)]
-    paths += [f"curriculum.stage_weights.{stage}" for stage in STAGE_NAMES]
+    paths += [f"curriculum.stage_weights.{stage}" for stage in ALL_STAGE_NAMES]
     names = {path: setting_of("train", path).name for path in paths}
     for section, settings in (
         ("residual", ResidualSettings),
@@ -186,15 +187,20 @@ def load_full(path: Path, raw: dict[str, Any], assignments: Sequence[str]) -> Se
 
 
 def check_simulator_texts(path: Path, config: TrainConfig, changed: dict[str, str]) -> None:
-    """Has the simulator read the texts, so that it refuses a value out of range now."""
+    """Has the simulator read the texts, so that it refuses a value out of range now.
+    With stage G it also draws one scenario, which refuses obstacle settings that leave
+    nothing to draw."""
     try:
-        sim_config = load_sim_config(
-            config.mode,
-            "A",
-            reward_overrides=config.reward_overrides,
-            inputs=config.inputs,
-        )
-        MujocoEval("pd", sim_config, 1, config.eval_seed, None)
+        for stage in ("A", SCENARIO_STAGE):
+            if stage == SCENARIO_STAGE and stage not in config.stages:
+                continue
+            sim_config = load_sim_config(
+                config.mode,
+                stage,
+                reward_overrides=config.reward_overrides,
+                inputs=config.inputs,
+            )
+            MujocoEval("pd", sim_config, 1, config.eval_seed, None)
     except ValueError as error:
         raise ValueError(f"{path}: {error} (changed here: {', '.join(changed)})") from error
 

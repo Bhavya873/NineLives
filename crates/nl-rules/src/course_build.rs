@@ -332,7 +332,13 @@ fn obstacle_piece_shapes(index: usize, piece: &PieceSpec) -> Vec<CourseShape> {
             yaw,
             height,
             with_ramp,
-        } => wall(at(*pos, *yaw), *height, *with_ramp),
+            deck_m,
+            end_height,
+            upper_height,
+        } => {
+            let top = TableTop::new(*height, *deck_m, *end_height, *upper_height);
+            wall(at(*pos, *yaw), &top, *with_ramp)
+        }
         _ => unreachable!(
             "obstacle_piece_shapes is only called for a CarRow, Halfpipe, HalfLoop, Bumps or Wall piece"
         ),
@@ -442,16 +448,17 @@ fn bumps(frame: PieceFrame, count: u32, height: f32) -> Vec<CourseShape> {
 }
 
 /// A wall across the lane, or with `with_ramp` a table top of its height (see
-/// `table_top_profile`).
-fn wall(frame: PieceFrame, height: f32, with_ramp: bool) -> Vec<CourseShape> {
+/// `TableTop::profile`).
+fn wall(frame: PieceFrame, top: &TableTop, with_ramp: bool) -> Vec<CourseShape> {
     if with_ramp {
-        // A table top starting at the piece's position (see `table_top_profile`).
-        let profile = table_top_profile(height);
+        // The table top starts at the piece's position.
+        let profile = top.profile();
         let section = |z: f32| profile_section(&profile, 0.0, z, 1.0);
         let near = section(-LANE_WIDTH_M / 2.0);
         let far = section(LANE_WIDTH_M / 2.0);
         return vec![frame.mesh(Surface::Ramp, loft(&near, &far))];
     }
+    let height = top.height_m;
     let half = [WALL_THICKNESS_M / 2.0, height / 2.0, LANE_WIDTH_M / 2.0];
     vec![frame.local_box(Surface::Obstacle, [half[0], half[1], 0.0], half, 0.0)]
 }
@@ -590,19 +597,95 @@ pub fn wall_ramp_total_length_m(height_m: f32) -> f32 {
     2.0 * wall_ramp_dims(height_m).0 + WALL_THICKNESS_M
 }
 
-/// The side profile of a wall's table top: the ramp, a flat deck and the ramp mirrored.
-fn table_top_profile(height_m: f32) -> Vec<(f32, f32)> {
-    let (length_m, angle_deg) = wall_ramp_dims(height_m);
-    let up = ramp_profile(length_m, angle_deg);
-    let deck_start_m = length_m;
-    let mut profile = up.clone();
-    let deck_height_m = up.last().map_or(0.0, |point| point.1);
-    profile.push((deck_start_m + WALL_THICKNESS_M, deck_height_m));
-    // The way down is the way up backwards: steepest at the deck, flat at the floor.
-    for (x_m, y_m) in up.iter().rev().skip(1) {
-        profile.push((deck_start_m + WALL_THICKNESS_M + (length_m - x_m), *y_m));
+/// A wall with a ramp: a curved way up, a top and the same curve back down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TableTop {
+    /// Height of the top where the way up ends, in m.
+    height_m: f32,
+    /// Length of the top (of each top, with two levels), in m.
+    deck_m: f32,
+    /// The top slopes to this height, in m.
+    end_height_m: Option<f32>,
+    /// A second top follows at this height, in m.
+    upper_height_m: Option<f32>,
+}
+
+impl TableTop {
+    /// The table top of a wall piece; without `deck_m` the top is as long as a wall is
+    /// thick.
+    pub fn new(
+        height_m: f32,
+        deck_m: Option<f32>,
+        end_height_m: Option<f32>,
+        upper_height_m: Option<f32>,
+    ) -> TableTop {
+        TableTop {
+            height_m,
+            deck_m: deck_m.unwrap_or(WALL_THICKNESS_M),
+            end_height_m,
+            upper_height_m,
+        }
     }
-    profile
+
+    /// How long it is along the course (way up, top or tops, way down), in m.
+    pub fn length_m(&self) -> f32 {
+        let plain = self.deck_m == WALL_THICKNESS_M
+            && self.end_height_m.is_none()
+            && self.upper_height_m.is_none();
+        if plain {
+            return wall_ramp_total_length_m(self.height_m);
+        }
+        last_point(&self.profile()).0
+    }
+
+    /// The side profile: the way up, the top and the way down mirrored. With two levels
+    /// an S-shaped rise joins the first top to the second.
+    fn profile(&self) -> SideProfile {
+        let mut profile = way_up(self.height_m);
+        let (up_length_m, deck_height_m) = last_point(&profile);
+        let last_height_m = self.upper_height_m.or(self.end_height_m);
+        let down = way_up(last_height_m.unwrap_or(self.height_m));
+        let (down_length_m, top_height_m) = last_point(&down);
+        let mut end_m = up_length_m + self.deck_m;
+        if self.upper_height_m.is_some() {
+            profile.push((end_m, deck_height_m));
+            end_m = push_s_rise(&mut profile, top_height_m - deck_height_m) + self.deck_m;
+        }
+        profile.push((end_m, top_height_m));
+        // The way down is the way up backwards: steepest at the top, flat at the floor.
+        for (x_m, y_m) in down.iter().rev().skip(1) {
+            profile.push((end_m + (down_length_m - x_m), *y_m));
+        }
+        profile
+    }
+}
+
+/// The curved way up to `height_m`.
+fn way_up(height_m: f32) -> SideProfile {
+    let (length_m, angle_deg) = wall_ramp_dims(height_m);
+    ramp_profile(length_m, angle_deg)
+}
+
+fn last_point(profile: &[(f32, f32)]) -> (f32, f32) {
+    profile.last().copied().unwrap_or_default()
+}
+
+/// Adds an S-shaped rise of `rise_m` to the end of `profile` (curving up, then levelling
+/// off, both at about the ramps' radius) and returns where it ends along the piece.
+fn push_s_rise(profile: &mut SideProfile, rise_m: f32) -> f32 {
+    let (start_m, start_height_m) = last_point(profile);
+    let half = way_up(rise_m / 2.0);
+    let (half_length_m, half_height_m) = last_point(&half);
+    // The sampled curve does not end at exactly half the rise: scaled so the two halves do.
+    let scale = rise_m / (2.0 * half_height_m);
+    for (x_m, y_m) in half.iter().skip(1) {
+        profile.push((start_m + x_m, start_height_m + scale * y_m));
+    }
+    let end_m = start_m + 2.0 * half_length_m;
+    for (x_m, y_m) in half.iter().rev().skip(1) {
+        profile.push((end_m - x_m, start_height_m + rise_m - scale * y_m));
+    }
+    end_m
 }
 
 /// A side profile: (distance along the piece, height) points, in m.

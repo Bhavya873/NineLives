@@ -42,6 +42,7 @@ A file without `parts` names every value itself and trains as it always did.
 | wind | `wind.randomization.wind_strength`, `wind.wind.storm.<key>` | |
 | wind and shoves on every stage | `wind.outside_forces.strength` (0 to 1), `.wind`, `.shoves`, `.touchdown_lead_s` | `wind: half`, `full` |
 | the flight stage's plate | `obstacles.stage_f.<key>`, `obstacles.widening.stage_f.<key>` | |
+| stage G's obstacles, variations and conditions ([below](#scenarios-stage-g)) | `obstacles.<id>.enabled`, `.chance`, `obstacles.<id>.variations.<name>.enabled`, `.chance`, `obstacles.conditions.<name>.enabled`, `.chance`, `obstacles.generator.difficulty` | |
 | the stages and their order | `stages.list`, `stages.weights.<stage>` | `stages: flight` |
 | start states, success rules, the driver bot | `stages.stage_a.<key>`, `.stage_b`, `.stage_c`, `.stage_d`, `.stage_e`, `.stage_f`, `.episode`, `.widening`, `.driver_bot` | |
 | the curriculum | `stages.curriculum.<key>`, `stages.curriculum_a.<key>` | |
@@ -127,6 +128,91 @@ parts:
 <!-- diff: new-preset -->
 ```text
 ppo.gamma: 0.99 -> 0.995
+```
+
+## Scenarios (stage G)
+
+Stage G flies generated scenarios: one obstacle in one of its variations, plus whichever conditions came up (off-centre take-off, spinning take-off, low air, wind, shoves, stuck nozzle). The goal is to reach the finish, as on Stage D. It runs on MuJoCo only.
+
+`configs/obstacles.toml` is the one list of them: each obstacle's id, name, text, variations, size ranges, chance, top speed and the card that added it. `obstacles.generator.difficulty` (0 to 1) widens the sizes, speeds and spins from each range's easy end towards its hard end. Every obstacle, variation and condition draws from its own random stream, so switching one off or changing its chance moves no size drawn for the others. A setup can switch and weigh them by name; the rest of the file is shown but changed only by editing it. A wrong name is refused with the closest right one.
+
+```bash
+python -m ninelives.train --config configs/train/scenarios.yaml --run-id <name>
+python -m ninelives.eval --controller pd --stage G --simulator mujoco            # seeds from 20000000
+python -m ninelives.eval ... --stage G --save-scenarios <folder>                 # keep each one as a file
+python -m ninelives.eval --controller pd --simulator mujoco --scenarios <file or folder>
+```
+
+A report counts episodes and successes by obstacle and variation, and `obstacles_hash` is the fingerprint of `obstacles.toml` with the setup's changes (for saved files drawn with different settings, one fingerprint of all of theirs). Wind and shoves come from `obstacles.conditions`; `wind.outside_forces` and `wind.randomization` do not apply, and a strength above 0 is refused.
+
+**Take-offs.** The off-centre and spinning take-offs shorten the run-up before the first piece (their `run_up_m`), so the car reaches it before the driver has steered back to the line or the spin has died.
+
+**Top speeds are provisional.** Each is the last tested speed below the first failure for the nearest shape in [research/hard-hits.md](research/hard-hits.md), and no scenario starts or drives faster. Pairs, turns, spin and wind were not tested. Plates have no solids; theirs is the top of `scenarios.toml`'s `stage_f.speed_m_s`.
+
+**Seeds.** Training uses 10000000 to 19999999 and validation 20000000 to 29999999. Higher seeds are kept for the exam and refused, as are lower ones. The trainer's 64-bit seeds are mapped into the training block. With stage G, `run.checkpoint.eval_seed` must put every eval seed of the run in the validation block, which `configs/train/scenarios.yaml` does.
+
+### The scenario file
+
+A saved scenario is one JSON file that flies again without the generator and after `obstacles.toml` changes. `--scenarios` takes one file or a folder; the files of a folder share a car and a mode, and each has its own seed. A file can be written by hand (`python/tests/data/scenario_by_hand.json`); a bad field is refused by name. The course needs a `finish`, `start.position_m` must be inside `course.bounds`, and `start.air_kg` may be at most `car_values.tank_capacity_kg`.
+
+| Field | Holds |
+|---|---|
+| `version`, `units` | 1, and the units of every number (they may not be changed) |
+| `car`, `mode` | `current` or `reported`; `realistic` or `arcade` |
+| `seed` | what the gusts, sensor noise and driver wobble come from |
+| `obstacle`, `variation`, `conditions`, `difficulty`, `settings_hash` | labels: they name the scenario in reports and change nothing in the flight |
+| `course` | a course file ([SPEC §7.11](../SPEC.md)) |
+| `start` | position, rotation, velocity, spin and air in the tank |
+| `driver` | the line of ground points the driver bot follows and its speed |
+| `time_limit_s` | up to 600 |
+| `car_values` | the drawn car: mass, inertia, nozzle forces, tyres, ground, delay, noise, tank and stuck nozzle |
+| `wind`, `shoves` | the wind in m/s, and each shove ([below](#shoves-and-the-air-model)) |
+
+#### Shoves and the air model
+
+A shove is `trigger` (`at_step`, `in_flip_tilt_rad` or `before_touchdown_s`), `point_m` (where it lands, body frame, from the frame's origin), `impulse_n_s` (body frame, before any shrinking) and `angular_limit_n_m_s` (zero or more). The moment is worked out when the shove lands, about the centre of mass the car has then. If it is larger than the limit, the whole push shrinks to it.
+
+The air model is not part of the file. `--air` (or a setup's `air.model`) chooses it for the run, so a file saved under `--air pressure` and flown without it flies the constant model. A report names the air model it flew as `air`; without `air` it flew the constant one. With pressure air the centre of mass moves with the gas, so the same shove twists the car by a different amount.
+
+### Adding a variation or an obstacle
+
+Both are edits to `configs/obstacles.toml` alone: the generator, the setup names and the reports pick them up. A piece's `kind` is `ramp`, `kicker`, `flip_plate`, `kick_plate`, `halfpipe` or `table_top`, and a new kind of piece needs code. The file is checked when it is read. A test adds each example below and flies it (`python/tests/test_scenarios.py`).
+
+A new variation of the ramp, two at the steepest tested angle:
+
+<!-- obstacles: add-variation -->
+```toml
+[ramp.variations.steep_two]
+name = "Two steep ramps"
+enabled = true
+chance = 1.0
+pieces = [
+    { kind = "ramp", sizes = { angle_deg = [8.0, 8.0] } },
+    { kind = "ramp", gap_m = [60.0, 40.0], sizes = { angle_deg = [8.0, 8.0] } },
+]
+```
+
+A new obstacle needs its own table and at least one variation. `sizes` are `[easy, hard]`; take them and the top speed from something tested, and say where in `top_speed_source`:
+
+<!-- obstacles: add-obstacle -->
+```toml
+[low_wall]
+name = "Low wall"
+text = "A low wall with a ramp up to its top."
+enabled = true
+chance = 1.0
+top_speed_m_s = 25.0
+top_speed_provisional = true
+top_speed_source = "docs/research/hard-hits.md: not thrown at itself; the nearest shape, the course ramp, passes at 25 m/s"
+card = "the card that adds it"
+run_out_m = 60.0
+sizes = { height_m = [0.8, 1.0] }
+
+[low_wall.variations.single]
+name = "Single"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "table_top" }]
 ```
 
 ## `--set`

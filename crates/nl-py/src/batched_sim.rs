@@ -19,7 +19,7 @@ use pyo3::types::PyDict;
 use rayon::prelude::*;
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
-use crate::config::{SimConfig, parse_sim_config, parse_stage};
+use crate::config::{SimConfig, parse_sim_config, parse_stage, refuse_scenario_stage};
 use crate::env_slot::{EnvSlot, SlotControl, SlotStep};
 use crate::hybrid_pd::HybridPd;
 
@@ -82,6 +82,7 @@ impl BatchedSim {
         let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
         config.refuse_change().map_err(PyValueError::new_err)?;
         config.refuse_mujoco_only().map_err(PyValueError::new_err)?;
+        refuse_scenario_stage(config.stage).map_err(PyValueError::new_err)?;
         let control = slot_control(&config)?;
         let gated = config.residual.is_some_and(|settings| settings.gated);
         let action_size = if gated {
@@ -186,7 +187,7 @@ impl BatchedSim {
         }
     }
 
-    /// How many curriculum levels `stage` ("A" to "F") has; the last is the full stage.
+    /// How many curriculum levels `stage` ("A" to "G") has; the last is the full stage.
     fn level_count(&self, stage: &str) -> PyResult<u32> {
         let stage = parse_stage(stage).map_err(PyValueError::new_err)?;
         Ok(self.scenarios.level_count(stage))
@@ -196,6 +197,7 @@ impl BatchedSim {
     /// episode (SPEC §9.9); running episodes finish as they started.
     fn set_stage_and_level(&mut self, stage: &str, level: u32) -> PyResult<()> {
         let stage = parse_stage(stage).map_err(PyValueError::new_err)?;
+        refuse_scenario_stage(stage).map_err(PyValueError::new_err)?;
         for slot in &mut self.slots {
             slot.set_stage_and_level(stage, level);
         }
@@ -209,6 +211,7 @@ impl BatchedSim {
         let mut choices = Vec::with_capacity(mix.len());
         for (name, weight, level) in mix {
             let stage = parse_stage(&name).map_err(PyValueError::new_err)?;
+            refuse_scenario_stage(stage).map_err(PyValueError::new_err)?;
             choices.push(StageChoice {
                 stage,
                 weight,

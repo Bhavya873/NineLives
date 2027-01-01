@@ -62,7 +62,14 @@ def parse_choice(text: str) -> str | tuple[int, ...]:
     return seeds
 
 
-def read_baseline(path: Path, header: dict[str, Any], seeds: range) -> dict[int, dict[str, Any]]:
+def seed_span(seeds: Sequence[int]) -> str:
+    """An eval's seeds as its errors name them."""
+    return f"{min(seeds)} to {max(seeds)}"
+
+
+def read_baseline(
+    path: Path, header: dict[str, Any], seeds: Sequence[int]
+) -> dict[int, dict[str, Any]]:
     """The rows of the baseline report by seed, refusing one that did not fly these runs."""
     try:
         report = json.loads(path.read_text())
@@ -85,6 +92,7 @@ def read_baseline(path: Path, header: dict[str, Any], seeds: range) -> dict[int,
                 "air",
                 "boost",
                 "outside_forces",
+                "obstacles_hash",
             )
             if report.get(key, unnamed.get(key)) != header.get(key, unnamed.get(key))
         ]
@@ -93,9 +101,7 @@ def read_baseline(path: Path, header: dict[str, Any], seeds: range) -> dict[int,
     if differing:
         raise ValueError(f"the baseline {path} has another {', '.join(differing)}")
     if set(rows) != set(seeds):
-        raise ValueError(
-            f"the baseline {path} does not hold exactly the seeds {seeds.start} to {seeds[-1]}"
-        )
+        raise ValueError(f"the baseline {path} does not hold exactly the seeds {seed_span(seeds)}")
     return rows
 
 
@@ -113,7 +119,7 @@ class RunRecording:
         request: RecordRequest,
         header: dict[str, Any],
         scenarios_toml: str,
-        seeds: range,
+        seeds: Sequence[int],
         randomize_mode: bool,
     ) -> None:
         """`header` is the eval report's settings; `seeds` are the runs it flies;
@@ -123,7 +129,7 @@ class RunRecording:
         chosen = () if isinstance(request.choice, str) else request.choice
         outside = [seed for seed in chosen if seed not in seeds]
         if outside:
-            raise ValueError(f"seeds {outside} are not in this eval ({seeds.start} to {seeds[-1]})")
+            raise ValueError(f"seeds {outside} are not in this eval ({seed_span(seeds)})")
         self.request = request
         self.header = header
         self.outside_forces = OutsideForces.of(scenarios_toml)
@@ -132,6 +138,8 @@ class RunRecording:
         self.randomize_mode = randomize_mode
         # What each randomized run drew, by seed, as JSON.
         self.drawn: dict[int, str] = {}
+        # Each stage G run's scenario as its saved file, by seed.
+        self.scenarios: dict[int, str] = {}
         self.baseline = (
             None if request.baseline is None else read_baseline(request.baseline, header, seeds)
         )
@@ -142,9 +150,10 @@ class RunRecording:
         placed. Every run that might be kept is recorded."""
         chosen = self.seeds if isinstance(self.request.choice, str) else self.request.choice
         courses = flights.course_jsons()
-        runs = [
-            (seed - self.seeds.start, seed, courses[seed - self.seeds.start]) for seed in chosen
-        ]
+        cars = {seed: car for car, seed in enumerate(self.seeds)}
+        runs = [(cars[seed], seed, courses[cars[seed]]) for seed in chosen]
+        texts = zip(self.seeds, flights.scenario_jsons(), strict=True)
+        self.scenarios = {seed: text for seed, text in texts if text}
         if self.header["randomized"]:
             self.drawn = dict(zip(self.seeds, flights.drawn_values_jsons(), strict=True))
         self.recorder = module.Recorder(batch, self.request.directory, runs)
@@ -171,8 +180,13 @@ class RunRecording:
         Nothing that changes from one identical run to the next, such as the time."""
         header = self.header
         drawn = {"drawn": self.drawn[row["seed"]]} if header["randomized"] else {}
+        scenario = {}
+        if row["seed"] in self.scenarios:
+            text = self.scenarios[row["seed"]]
+            scenario = {"scenario": text, "obstacles_hash": json.loads(text)["settings_hash"]}
         return {
             **drawn,
+            **scenario,
             "randomized": json.dumps(header["randomized"]),
             "randomize_mode": json.dumps(self.randomize_mode),
             "car": header.get("car", DEFAULT_CAR),

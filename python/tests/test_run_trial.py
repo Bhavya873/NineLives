@@ -150,6 +150,18 @@ def test_a_residual_config_is_refused(tmp_path, no_training):
         run_trial.main(command(tmp_path, config, "--baseline"))
 
 
+def test_a_scenario_stage_config_is_refused_before_training(tmp_path, no_training):
+    config = tiny_config(
+        tmp_path,
+        stages=["G"],
+        simulator="mujoco",
+        curriculum={**BASE["curriculum"], "stage_weights": {"G": 1.0}},
+        checkpoint={**BASE["checkpoint"], "eval_seed": 20_000_000},
+    )
+    with pytest.raises(SystemExit, match="stage G configs cannot be scored"):
+        run_trial.main(command(tmp_path, config, "--baseline"))
+
+
 @pytest.mark.parametrize(
     ("args", "message"),
     [

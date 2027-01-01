@@ -14,7 +14,7 @@
 use crate::math::Vector;
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::chaos::random_direction;
 use crate::conventions::PHYSICS_HZ;
@@ -82,25 +82,37 @@ impl OutsideForcesConfig {
 }
 
 /// When a shove is due.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Trigger {
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Trigger {
     /// On this physics step from the start.
+    #[serde(rename = "at_step")]
     AtStep(u64),
     /// On the first step with nothing touching and the car tilted past this, in rad.
+    #[serde(rename = "in_flip_tilt_rad")]
     InFlip(f32),
     /// On the first step with nothing touching, ahead of a landing forecast within this,
     /// in s.
+    #[serde(rename = "before_touchdown_s")]
     BeforeTouchdown(f32),
 }
 
 /// One push on a point of the body.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Shove {
-    trigger: Trigger,
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Shove {
+    pub trigger: Trigger,
     /// Where it lands, body frame, from the frame's origin.
-    point_m: Vector,
-    impulse_n_s: Vector,
-    angular_limit_n_m_s: f32,
+    #[serde(serialize_with = "as_array")]
+    pub point_m: Vector,
+    /// Before any shrinking to the angular limit, body frame.
+    #[serde(serialize_with = "as_array")]
+    pub impulse_n_s: Vector,
+    /// The most angular impulse about the centre of mass it may give.
+    pub angular_limit_n_m_s: f32,
+}
+
+/// A vector as a scenario file writes it: `[x, y, z]`.
+fn as_array<S: Serializer>(vector: &Vector, serializer: S) -> Result<S::Ok, S::Error> {
+    vector.to_array().serialize(serializer)
 }
 
 impl Shove {
@@ -136,6 +148,18 @@ pub struct Shoves {
 }
 
 impl Shoves {
+    /// The shoves of a saved scenario.
+    pub fn of(shoves: &[Shove]) -> Shoves {
+        Shoves {
+            pending: shoves.to_vec(),
+        }
+    }
+
+    /// The shoves that have not landed yet.
+    pub fn pending(&self) -> &[Shove] {
+        &self.pending
+    }
+
     /// The shoves of the episode with `seed` on `vehicle`: the timed one somewhere in
     /// `time_s`, the flip one at a tilt between the upset and upside-down angles.
     pub fn draw(

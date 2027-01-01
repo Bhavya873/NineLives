@@ -14,14 +14,16 @@ the C++ build.
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import numpy as np
 
 from ninelives.recording import RunRecording
+from ninelives.saved_scenarios import SavedScenario, write_scenarios
 from ninelives.sim_config import DEFAULT_CAR, car_files
 from ninelives_sim import (
     MujocoEpisodes,
@@ -228,6 +230,8 @@ def run_mujoco_eval(
     urdf: str | None = None,
     boost: bool = False,
     watcher: Callable[[MujocoCars], Callable[[np.ndarray, np.ndarray], None]] | None = None,
+    scenarios: Sequence[SavedScenario] | None = None,
+    save_scenarios: Path | None = None,
 ) -> str:
     """`ninelives_sim.run_eval` on MuJoCo: the same report, as JSON, with the summary's
     `simulator_faults`. A car MuJoCo breaks ends its run there, as neither a success nor a
@@ -235,15 +239,32 @@ def run_mujoco_eval(
     also writes its runs; if that fails, this raises and returns no report. `urdf` must
     be of the car `config_json` was built for (without it, the default car). With `boost`,
     every car holds Boost for its whole episode. `watcher` makes a `watch` for
-    `MujocoCars.fly` from the eval's cars, e.g. to interfere with them in flight."""
+    `MujocoCars.fly` from the eval's cars, e.g. to interfere with them in flight.
+    With `scenarios` (stage G), one car flies each saved file and `episodes` and
+    `first_seed` are not used. `save_scenarios` is the folder each flown scenario is
+    written to."""
     flights = MujocoEval(controller, config_json, episodes, first_seed, policy_json, boost=boost)
+    if scenarios is None:
+        flights = MujocoEval(
+            controller, config_json, episodes, first_seed, policy_json, boost=boost
+        )
+    else:
+        texts = [(scenario.name, scenario.text) for scenario in scenarios]
+        flights = MujocoEval.from_scenarios(
+            controller, config_json, texts, policy_json, boost=boost
+        )
+        episodes = len(texts)
+    if save_scenarios is not None:
+        write_scenarios(save_scenarios, flights.scenario_jsons())
     cars = MujocoCars(episodes, config_json, threads, urdf)
     cars.place(flights)
     recorder = None if recording is None else recording.open(cars.module, cars.batch, flights)
 
     def end_flights(found: list[Any]) -> None:
         for fault in found:
-            log.warning(f"episode seed {first_seed + fault.car}: {fault.message}")
+            # Saved files need not have consecutive seeds.
+            seed = first_seed + fault.car if scenarios is None else scenarios[fault.car].seed
+            log.warning(f"episode seed {seed}: {fault.message}")
         flights.end_faulted([fault.car for fault in found])
 
     watch = None if watcher is None else watcher(cars)

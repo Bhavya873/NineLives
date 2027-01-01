@@ -16,7 +16,7 @@ use serde::Serialize;
 
 use crate::driver_bot::bot_view;
 use crate::obs::observe;
-use crate::stage_start::{Goal, StagePlan, StageStart, begin_stage, no_driver};
+use crate::stage_start::{Goal, StagePlan, StageStart, begin_scenario, begin_stage, no_driver};
 use crate::world::World;
 use nl_rules::actuator_model::ActuatorState;
 use nl_rules::car_state::{CarState, Touchdown};
@@ -30,14 +30,16 @@ use nl_rules::external::{PhysicsCommand, PhysicsSample, Push};
 use nl_rules::forecast::LandingView;
 use nl_rules::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, InputFrame};
 use nl_rules::landing::LandingQuality;
-use nl_rules::modes::ModesConfig;
+use nl_rules::modes::{ModeParams, ModesConfig};
 use nl_rules::obs::{Observation, PREV_ACTION_INDEX};
 use nl_rules::outside_forces::{Moment, Shoves};
 use nl_rules::play_moment::{MomentMode, PlayMoment};
-use nl_rules::randomization::{EpisodeVariation, ObsNoise, add_state_noise, noise_rng};
+use nl_rules::randomization::{EpisodeVariation, ObsNoise, WindDraw, add_state_noise, noise_rng};
+use nl_rules::scenario::Scenario;
 use nl_rules::scenarios::{EpisodeConfig, ScenariosConfig, Stage};
 use nl_rules::spin_axis::SpinAxis;
 use nl_rules::vehicle_config::VehicleConfig;
+use nl_rules::wind::WindLevelConfig;
 
 /// Where an episode stands after a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +111,11 @@ pub struct EpisodeResult {
     /// The axis the plate's kick or the start spin is mostly about, in the car's frame;
     /// None for stages without one.
     pub spin_axis: Option<SpinAxis>,
+    /// Stage G's obstacle and variation, by name; left out of the JSON elsewhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub obstacle: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variation: Option<String>,
 }
 
 /// The numbers an episode gathers while it runs.
@@ -255,6 +262,49 @@ impl Episode {
         let plan = StagePlan::draw(variation, scenarios, stage, seed)?;
         let world = Episode::world_on_course(variation, course, seed);
         Episode::begin(world, variation, scenarios, &plan, Some(course), seed)
+    }
+
+    /// Starts a stage G scenario: its course, car, start, wind, shoves and driver, on the
+    /// plain `vehicle` and `mode` of its car. A scenario drawn from a seed and one loaded
+    /// from a file start here alike. Only for a car MuJoCo moves.
+    pub fn from_scenario(
+        vehicle: &VehicleConfig,
+        mode: ModeParams,
+        scenarios: &ScenariosConfig,
+        scenario: &Scenario,
+    ) -> Result<Episode, PlaceCarError> {
+        if scenarios.active_outside_forces().is_some() {
+            return Err(PlaceCarError::Scenario(
+                "outside_forces.strength does not apply to stage G: its wind and shoves are \
+                 obstacles.conditions.wind and obstacles.conditions.shoves"
+                    .to_string(),
+            ));
+        }
+        let wind = scenario.wind;
+        let storm_m_s = scenarios.wind.storm.mean_speed_m_s;
+        let mut variation = scenario.car_values.variation(vehicle, mode);
+        variation.wind = WindDraw {
+            strength: if storm_m_s > 0.0 {
+                wind.mean_speed_m_s / storm_m_s
+            } else {
+                0.0
+            },
+            direction_yaw_rad: wind.direction_yaw_rad,
+        };
+        let seed = scenario.seed;
+        let mut world = Episode::world_on_course(&variation, &scenario.course, seed);
+        let level = WindLevelConfig {
+            mean_speed_m_s: wind.mean_speed_m_s,
+            gust_std_m_s: wind.gust_std_m_s,
+            gust_time_constant_s: wind.gust_time_constant_s,
+        };
+        world.set_wind(level, wind.direction_yaw_rad);
+        let stage_start = begin_scenario(&mut world, &variation, scenarios, scenario)?;
+        let limit_s = scenario.time_limit_s;
+        let mut episode = Episode::around(world, &variation, scenarios, stage_start, limit_s, seed);
+        episode.course = Some(scenario.course.clone());
+        episode.shoves = (!scenario.shoves.is_empty()).then(|| Shoves::of(&scenario.shoves));
+        Ok(episode)
     }
 
     /// Replays a play moment (docs/contracts/play-moments.md): the car, tank, mode and
@@ -685,6 +735,8 @@ impl Episode {
             preset: self.stage.tag.preset.clone(),
             strength: self.stage.tag.strength,
             spin_axis: self.stage.tag.spin_axis,
+            obstacle: self.stage.obstacle.as_ref().map(|(id, _)| id.clone()),
+            variation: self.stage.obstacle.as_ref().map(|(_, name)| name.clone()),
         }
     }
 

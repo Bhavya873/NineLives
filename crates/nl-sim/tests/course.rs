@@ -10,7 +10,10 @@ mod common;
 use common::{LEVEL, realistic, run_and_collect, vehicle};
 use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::course::{CourseError, CourseSpec, GAUNTLET_JSON};
-use nl_rules::course_build::{CourseShape, ShapeGeometry, Surface, build_course_shapes};
+use nl_rules::course_build::{
+    CourseShape, MAX_KINK_DEG, ShapeGeometry, Surface, build_course_shapes, ramp_lip_height_m,
+    wall_ramp_dims,
+};
 use nl_rules::events::{CrashCause, SimEvent};
 use nl_sim::world::World;
 use rapier3d::prelude::Vector;
@@ -400,4 +403,107 @@ fn the_same_course_and_seed_give_the_same_run() {
     run_and_collect(&mut second, 2.0);
 
     assert_eq!(first.chassis_pose(), second.chassis_pose());
+}
+
+/// The top of a table top along its length, as (distance, height) from its foot.
+fn table_top_side(extra: &str) -> Vec<[f32; 2]> {
+    let shapes = piece_shapes(&format!(
+        r#"{{ "type": "wall", "pos": [20, 0, 0], "height": 1.0, "with_ramp": true{extra} }}"#
+    ));
+    let mut side: Vec<[f32; 2]> = all_world_points(&shapes)
+        .into_iter()
+        .filter(|[_, y, z]| *z > 0.0 && *y > -0.1)
+        .map(|[x, y, _]| [x - 20.0, y])
+        .collect();
+    side.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    side
+}
+
+fn slopes_deg(side: &[[f32; 2]]) -> Vec<f32> {
+    side.windows(2)
+        .map(|pair| (pair[1][1] - pair[0][1]).atan2(pair[1][0] - pair[0][0]))
+        .map(f32::to_degrees)
+        .collect()
+}
+
+/// The height the curved way up to a wall of `height_m` ends at.
+fn lip_m(height_m: f32) -> f32 {
+    let (length_m, angle_deg) = wall_ramp_dims(height_m);
+    ramp_lip_height_m(length_m, angle_deg)
+}
+
+/// The height at `x` metres from the foot, on the straight segment holding it.
+fn height_at(side: &[[f32; 2]], x: f32) -> f32 {
+    let pair = side
+        .windows(2)
+        .find(|pair| (pair[0][0]..=pair[1][0]).contains(&x))
+        .unwrap();
+    let share = (x - pair[0][0]) / (pair[1][0] - pair[0][0]);
+    pair[0][1] + share * (pair[1][1] - pair[0][1])
+}
+
+#[test]
+fn a_sloped_table_top_climbs_along_its_deck_to_its_end_height() {
+    let side = table_top_side(r#", "deck_m": 8.0, "end_height": 1.4"#);
+    let (up_m, _) = wall_ramp_dims(1.0);
+    let (down_m, _) = wall_ramp_dims(1.4);
+
+    let end = side.last().unwrap();
+    assert!((end[0] - (up_m + 8.0 + down_m)).abs() < 1e-3, "{end:?}");
+    assert!(end[1].abs() < 1e-3);
+    assert!((height_at(&side, up_m) - lip_m(1.0)).abs() < 1e-3);
+    assert!((height_at(&side, up_m + 8.0) - lip_m(1.4)).abs() < 1e-3);
+    let halfway = (lip_m(1.0) + lip_m(1.4)) / 2.0;
+    assert!((height_at(&side, up_m + 4.0) - halfway).abs() < 1e-3);
+}
+
+#[test]
+fn a_two_level_table_top_rises_smoothly_to_its_second_deck() {
+    let side = table_top_side(r#", "deck_m": 8.0, "upper_height": 1.8"#);
+    let (up_m, _) = wall_ramp_dims(1.0);
+    let (down_m, _) = wall_ramp_dims(1.8);
+    let rise_m = lip_m(1.8) - lip_m(1.0);
+    let s_rise_m = 2.0 * wall_ramp_dims(rise_m / 2.0).0;
+
+    let end = side.last().unwrap();
+    let total_m = up_m + 8.0 + s_rise_m + 8.0 + down_m;
+    assert!((end[0] - total_m).abs() < 1e-3, "{end:?} {total_m}");
+    for x in [up_m, up_m + 4.0, up_m + 8.0] {
+        assert!((height_at(&side, x) - lip_m(1.0)).abs() < 1e-3, "{x}");
+    }
+    let upper_start_m = up_m + 8.0 + s_rise_m;
+    for x in [upper_start_m, upper_start_m + 4.0, upper_start_m + 8.0] {
+        assert!((height_at(&side, x) - lip_m(1.8)).abs() < 1e-3, "{x}");
+    }
+    let s_rise: Vec<[f32; 2]> = side
+        .iter()
+        .copied()
+        .filter(|[x, _]| (up_m + 7.999..=upper_start_m + 0.001).contains(x))
+        .collect();
+    for pair in slopes_deg(&s_rise).windows(2) {
+        let kink = (pair[1] - pair[0]).abs();
+        assert!(kink <= MAX_KINK_DEG + 1e-3, "{kink}");
+    }
+}
+
+#[test]
+fn a_table_top_that_makes_no_shape_is_refused_by_name() {
+    let cases = [
+        (r#""deck_m": 8.0"#, "with_ramp"),
+        (
+            r#""with_ramp": true, "end_height": 2.0, "upper_height": 2.0"#,
+            "not both",
+        ),
+        (r#""with_ramp": true, "upper_height": 1.0"#, "upper_height"),
+        (r#""with_ramp": true, "deck_m": 0.0"#, "deck_m"),
+    ];
+    for (fields, named) in cases {
+        let text = course_with(&format!(
+            r#"{{ "type": "wall", "pos": [20, 0, 0], "height": 1.0, {fields} }}"#
+        ));
+
+        let error = parse(&text).unwrap_err();
+
+        assert!(error.to_string().contains(named), "{fields}: {error}");
+    }
 }

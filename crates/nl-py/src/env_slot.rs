@@ -106,6 +106,7 @@ impl EnvSlot {
     /// With Hybrid gating, returns the observation at the gate's first handover (later
     /// episodes come from the stream if PD flies this one alone).
     pub fn reset(&mut self, seed: Option<u64>) -> Result<Observation, String> {
+        let drawn = seed.is_none();
         let seed = seed.unwrap_or_else(|| self.seeds.next_u64());
         match &mut self.control {
             SlotControl::Direct => {}
@@ -113,6 +114,9 @@ impl EnvSlot {
             SlotControl::Hybrid(hybrid) => {
                 return hybrid.start(&mut self.env, &mut self.seeds, seed);
             }
+        }
+        if drawn {
+            return start_drawn_env(&mut self.env, seed);
         }
         start_env(&mut self.env, seed)
     }
@@ -186,6 +190,12 @@ impl EnvSlot {
 pub(crate) fn start_env(env: &mut TrainingEnv, seed: u64) -> Result<Observation, String> {
     env.reset(seed)
         .map_err(|error| format!("episode seed {seed}: {error}"))
+}
+
+/// `start_env` for a seed drawn from a slot's own stream.
+fn start_drawn_env(env: &mut TrainingEnv, drawn: u64) -> Result<Observation, String> {
+    env.reset_drawn(drawn)
+        .map_err(|error| format!("episode seed {drawn}: {error}"))
 }
 
 /// What a controller sees of `env` now: the noisy state and observation the policy

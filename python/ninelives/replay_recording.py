@@ -6,7 +6,8 @@
 Exits 0 when every message of every step is the same, and non-zero on the first difference
 or when the run cannot be flown as it was: a config, the car, the policy or MuJoCo changed.
 A different git commit alone is reported and the run is compared anyway. For a randomized
-run, each drawn value that differs from the file's is named, in a refusal too.
+run, each drawn value that differs from the file's is named, in a refusal too. A stage G
+run is flown from the scenario its file holds, so it does not need the generator.
 """
 
 import argparse
@@ -24,6 +25,7 @@ from mcap_protobuf.decoder import DecoderFactory
 from ninelives.eval import evaluate
 from ninelives.recording import EARLIER_DEFAULTS, SCHEMA_VERSION, RecordRequest
 from ninelives.run_files import DEFAULT_POLICY_PATH
+from ninelives.saved_scenarios import SavedScenario
 from ninelives.sim_config import OutsideForces
 
 log = logging.getLogger(__name__)
@@ -130,6 +132,9 @@ def drawn_difference(recorded: str, again: str) -> str | None:
 def fly_again(metadata: dict[str, str], policy: Path) -> Run:
     """The recorded seed flown and recorded with today's code and configs."""
     seed = int(metadata["seed"])
+    scenarios = None
+    if "scenario" in metadata:
+        scenarios = [SavedScenario.of("the recording's scenario", metadata["scenario"])]
     with tempfile.TemporaryDirectory() as folder:
         evaluate(
             metadata["controller"],
@@ -138,7 +143,8 @@ def fly_again(metadata: dict[str, str], policy: Path) -> Run:
             episodes=1,
             first_seed=seed,
             policy=policy,
-            randomize=metadata["randomized"] == "true",
+            # The scenario holds what a randomized run drew.
+            randomize=scenarios is None and metadata["randomized"] == "true",
             randomize_mode=metadata["randomize_mode"] == "true",
             car=metadata["car"],
             air=metadata["air"],
@@ -147,6 +153,7 @@ def fly_again(metadata: dict[str, str], policy: Path) -> Run:
             widened=metadata["widened"] == "true",
             simulator="mujoco",
             record=RecordRequest((seed,), Path(folder)),
+            scenarios=scenarios,
         )
         return read_run(Path(folder) / f"seed_{seed}.mcap")
 
@@ -161,7 +168,7 @@ def replay(path: Path, policy: Path = DEFAULT_POLICY_PATH) -> str | None:
     settings = {**EARLIER_DEFAULTS, **recorded.metadata}
     flown = fly_again(settings, policy)
     drawn = None
-    if settings["randomized"] == "true":
+    if settings["randomized"] == "true" and "scenario" not in settings:
         drawn = drawn_difference(recorded.metadata["drawn"], flown.metadata["drawn"])
     changed = [key for key in MUST_MATCH if recorded.metadata[key] != flown.metadata[key]]
     if changed:

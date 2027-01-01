@@ -7,6 +7,7 @@ curriculum.py      which stages and levels a run trains on
 callbacks.py       progress, evaluation and checkpoint callbacks
 rollout.py         runs a policy on fixed seeds
 eval.py            fixed-seed evaluation report (python -m ninelives.eval)
+saved_scenarios.py saved stage G scenario files and the counts per obstacle
 compare.py         paired comparison against the M7 bar
 measure_speed.py   training steps per second and memory (python -m ninelives.measure_speed)
 mirror.py          the left-right mirror of states, observations, nozzles, wind and cars

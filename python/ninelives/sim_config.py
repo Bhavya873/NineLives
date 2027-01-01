@@ -108,6 +108,9 @@ class SimInputs:
     # Built into the Rust module; kept to say what a run was trained with.
     approach_toml: str
     urdf: str
+    # configs/obstacles.toml, stage G's catalogue. Empty in settings saved before stage G,
+    # which never run it.
+    obstacles_toml: str = ""
 
     @property
     def air(self) -> str:
@@ -145,6 +148,7 @@ class SimInputs:
             pieces_json=(CONFIGS_DIR / "pieces.json").read_text(),
             approach_toml=(CONFIGS_DIR / "approach.toml").read_text(),
             urdf=files.urdf.read_text(),
+            obstacles_toml=(CONFIGS_DIR / "obstacles.toml").read_text(),
         )
 
 
@@ -191,12 +195,15 @@ def load_sim_config(
         "reward_toml": override_reward_weights(inputs.reward_toml, reward_overrides or {}),
         "controllers_toml": inputs.controllers_toml,
         "pieces_json": inputs.pieces_json,
+        "car": inputs.car,
         "mode": mode,
         "stage": stage,
         "randomize": randomize,
         "randomize_mode": randomize_mode,
         "randomize_share": randomize_share,
     }
+    if inputs.obstacles_toml:
+        config["obstacles_toml"] = inputs.obstacles_toml
     if residual is not None:
         config["residual"] = residual
     if controller is not None:

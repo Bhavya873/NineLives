@@ -71,7 +71,7 @@ from ninelives.saved_settings import (
 )
 from ninelives.setup_loader import Setup, load_setup
 from ninelives.setup_values import check_range
-from ninelives.train_config import TrainConfig
+from ninelives.train_config import TrainConfig, check_scenario_stage
 
 log = logging.getLogger(__name__)
 
@@ -272,6 +272,8 @@ def load_config_for_run(args: argparse.Namespace) -> TrainConfig:
     if args.total_steps is not None:
         check_range("run.total_steps", args.total_steps)
         config.total_steps = args.total_steps
+        # More steps mean more checkpoints, so more eval seeds.
+        check_scenario_stage(args.config, config)
     if args.keep_curriculum and config.controller == "hybrid":
         raise SystemExit(
             "--keep-curriculum cannot be used with controller: hybrid (it trains every stage "

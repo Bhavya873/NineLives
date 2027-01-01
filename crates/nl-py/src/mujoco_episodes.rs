@@ -12,20 +12,24 @@
 //! `cpp/` with its placement, so both sides use the same car. So is each episode's wind:
 //! its level, direction and gust seed, which `cpp/` blows with its own generator.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use nl_control::{Controller, ControllerKind, build_controller};
 use nl_rules::car_state::WRENCH_SIZE;
+use nl_rules::checkpoint::PlaceCarError;
+use nl_rules::conventions::NOZZLE_COUNT;
 use nl_rules::conventions::throttles_from_action;
-use nl_rules::conventions::{NOZZLE_COUNT, NOZZLE_NAMES};
 use nl_rules::course::CourseSpec;
 use nl_rules::course_solids::{CourseSolids, course_solids};
 use nl_rules::external::{
     COMMAND_FIELDS, COMMAND_LEN, PhysicsCommand, PhysicsSample, ROW_FIELDS, ROW_LEN,
 };
 use nl_rules::input::InputFrame;
-use nl_rules::randomization::EpisodeVariation;
-use nl_rules::scenarios::ScenariosConfig;
+use nl_rules::randomization::{CarChange, CarValues, EpisodeVariation};
+use nl_rules::scenario::{Scenario, ScenarioFile};
+use nl_rules::scenario_gen::generate_scenario;
+use nl_rules::scenarios::{ScenariosConfig, Stage};
+use nl_rules::vehicle_config::VehicleConfig;
 use nl_sim::control::ctx_for_episode;
 use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus, HeldButtons};
 use nl_sim::eval::{EvalSummary, summarise};
@@ -475,6 +479,8 @@ enum Pilot {
 /// One evaluation episode and who flies it.
 struct Flight {
     episode: Episode,
+    /// Stage G: the scenario the episode started from.
+    scenario: Option<Scenario>,
     pilot: Pilot,
     throttles: [f32; NOZZLE_COUNT],
     /// MuJoCo broke the car: its episode stops where it was.
@@ -515,6 +521,9 @@ struct MujocoSummary {
 pub struct MujocoEval {
     flights: Vec<Flight>,
     plain: EpisodeVariation,
+    /// What a saved scenario states.
+    car: String,
+    mode_name: String,
 }
 
 #[pymethods]
@@ -608,6 +617,81 @@ impl MujocoEval {
                 (seed, Pilot::Plan(rows.into_iter()))
             });
         MujocoEval::flying(&config, None, false, pilots)
+    }
+
+    /// One car per (name, scenario file text), each flying its saved scenario with
+    /// `controller`; `name` is what errors call the file. The config's stage must be "G",
+    /// and its car and mode the files' own.
+    #[staticmethod]
+    #[pyo3(signature = (controller, config_json, scenarios, policy_json=None, boost=false))]
+    fn from_scenarios(
+        controller: &str,
+        config_json: &str,
+        scenarios: Vec<(String, String)>,
+        policy_json: Option<&str>,
+        boost: bool,
+    ) -> PyResult<Self> {
+        let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
+        if config.stage != Stage::G || config.training.randomize || config.change.is_some() {
+            return Err(refuse(
+                "a saved scenario flies as stage G, and it decides its own car: no \
+                 randomize or change",
+            ));
+        }
+        if scenarios.is_empty() {
+            return Err(refuse("give at least one scenario"));
+        }
+        let training = &config.training;
+        let prototype = build_controller(
+            controller,
+            &training.vehicle,
+            &config.controllers_toml,
+            policy_json,
+        )
+        .map_err(|error| refuse(&error.to_string()))?;
+        let mut seeds = BTreeSet::new();
+        let mut flights = Vec::with_capacity(scenarios.len());
+        for (name, text) in scenarios {
+            let scenario = read_scenario(&config, &text)
+                .map_err(|problem| refuse(&format!("{name}: {problem}")))?;
+            if !seeds.insert(scenario.seed) {
+                return Err(refuse(&format!(
+                    "{name}: seed {} is in two scenarios; results are told apart by seed",
+                    scenario.seed
+                )));
+            }
+            let mut pilot = prototype.clone();
+            pilot.reset(scenario.seed);
+            let pilot = Pilot::Controller(pilot);
+            let flight = scenario_flight(&config, scenario, pilot, boost)
+                .map_err(|problem| refuse(&format!("{name}: {problem}")))?;
+            flights.push(flight);
+        }
+        let plain = EpisodeVariation::none(&training.vehicle, training.mode);
+        Ok(MujocoEval {
+            flights,
+            plain,
+            car: config.car,
+            mode_name: config.mode_name,
+        })
+    }
+
+    /// Each stage G car's scenario as its saved file's text; empty for other stages.
+    fn scenario_jsons(&self) -> PyResult<Vec<String>> {
+        self.flights
+            .iter()
+            .map(|flight| {
+                let Some(scenario) = &flight.scenario else {
+                    return Ok(String::new());
+                };
+                let file = ScenarioFile {
+                    car: self.car.clone(),
+                    mode: self.mode_name.clone(),
+                    scenario: scenario.clone(),
+                };
+                file.to_json().map_err(|error| refuse(&error.to_string()))
+            })
+            .collect()
     }
 
     /// From the next step on, each car's throttles are its row of `throttles` (episodes ×
@@ -822,97 +906,120 @@ impl MujocoEval {
     ) -> PyResult<Self> {
         let training = &config.training;
         let (scenarios, stage) = (&training.scenarios, config.stage);
-        let nozzles = &training.vehicle.thrusters.nozzles;
-        let has_nozzle = std::array::from_fn(|index| nozzles[index].max_force_n > 0.0);
+        if stage == Stage::G && course.is_some() {
+            return Err(refuse("stage G lays its own course: leave course_json out"));
+        }
+        if stage == Stage::G && matches!(config.change, Some(CarChange::StuckNozzle(_))) {
+            return Err(refuse(
+                "a stuck_nozzle change does not apply to stage G, whose scenarios decide \
+                 their own: set obstacles.conditions.stuck_nozzle instead",
+            ));
+        }
         let flights = pilots
             .map(|(seed, pilot)| {
                 let variation = eval_variation(config, seed)?;
+                let failed =
+                    |error: PlaceCarError| refuse(&format!("episode seed {seed}: {error}"));
+                if stage == Stage::G {
+                    let scenario =
+                        generate_scenario(&variation, scenarios, seed).map_err(failed)?;
+                    return scenario_flight(config, scenario, pilot, boost)
+                        .map_err(|problem| refuse(&format!("episode seed {seed}: {problem}")));
+                }
                 let mut episode = match course {
                     Some(course) => {
                         Episode::start_on_course(&variation, scenarios, stage, course, seed)
                     }
                     None => Episode::start(&variation, scenarios, stage, seed),
                 }
-                .map_err(|error| refuse(&format!("episode seed {seed}: {error}")))?;
+                .map_err(failed)?;
                 episode.add_outside_forces(scenarios);
                 episode.hold_buttons(HeldButtons { hop: false, boost });
                 Ok(Flight {
                     episode,
+                    scenario: None,
                     pilot,
                     throttles: [0.0; NOZZLE_COUNT],
                     faulted: false,
-                    watch: FlightWatch::new(has_nozzle),
+                    watch: FlightWatch::new(plain_nozzles(&training.vehicle)),
                 })
             })
             .collect::<PyResult<Vec<_>>>()?;
         let plain = EpisodeVariation::none(&training.vehicle, training.mode);
-        Ok(MujocoEval { flights, plain })
+        Ok(MujocoEval {
+            flights,
+            plain,
+            car: config.car.clone(),
+            mode_name: config.mode_name.clone(),
+        })
     }
 }
 
 /// Everything an episode drew, by the names a recording keeps it under.
 #[derive(Serialize)]
 struct DrawnValues {
-    mass_kg: f32,
-    center_of_mass_m: [f32; 3],
-    inertia_kg_m2: [f32; 3],
-    /// By nozzle name; a stuck nozzle's is 0.
-    max_force_n: BTreeMap<&'static str, f32>,
-    valve_time_constant_s: f32,
-    tyre_friction_slip: f32,
-    ground_friction: f32,
-    thrust_scale: f32,
-    unlimited_air: bool,
-    tank_capacity_kg: f32,
-    latency_control_steps: usize,
-    noise_gravity_dir: f32,
-    noise_spin_rad_s: f32,
-    noise_speed_m_s: f32,
-    noise_height_m: f32,
+    #[serde(flatten)]
+    car: CarValues,
     wind_strength: f32,
     wind_direction_yaw_rad: f32,
-    /// The stuck nozzle's name and what it could push while healthy.
-    stuck_nozzle: Option<(&'static str, f32)>,
 }
 
 impl DrawnValues {
     fn of(variation: &EpisodeVariation) -> DrawnValues {
-        let EpisodeVariation {
-            vehicle,
-            mode,
-            ground_friction,
-            latency_control_steps,
-            obs_noise,
-            wind,
-            stuck_nozzle,
-        } = variation;
-        let chassis = &vehicle.chassis;
         DrawnValues {
-            mass_kg: chassis.dry_mass_kg,
-            center_of_mass_m: chassis.center_of_mass_offset_m,
-            inertia_kg_m2: chassis.inertia_kg_m2,
-            max_force_n: NOZZLE_NAMES
-                .into_iter()
-                .zip(vehicle.thrusters.nozzles.iter().map(|n| n.max_force_n))
-                .collect(),
-            valve_time_constant_s: vehicle.thrusters.valve_time_constant_s,
-            tyre_friction_slip: vehicle.wheels.friction_slip,
-            ground_friction: *ground_friction,
-            thrust_scale: mode.thrust_scale,
-            unlimited_air: mode.unlimited_air,
-            tank_capacity_kg: mode.tank_capacity_kg,
-            latency_control_steps: *latency_control_steps,
-            noise_gravity_dir: obs_noise.gravity_dir,
-            noise_spin_rad_s: obs_noise.spin_rad_s,
-            noise_speed_m_s: obs_noise.speed_m_s,
-            noise_height_m: obs_noise.height_m,
-            wind_strength: wind.strength,
-            wind_direction_yaw_rad: wind.direction_yaw_rad,
-            stuck_nozzle: stuck_nozzle
-                .as_ref()
-                .map(|stuck| (NOZZLE_NAMES[stuck.index], stuck.healthy.max_force_n)),
+            car: CarValues::of(variation),
+            wind_strength: variation.wind.strength,
+            wind_direction_yaw_rad: variation.wind.direction_yaw_rad,
         }
     }
+}
+
+/// A saved scenario's text, checked against the config it is to fly with.
+fn read_scenario(config: &SimConfig, text: &str) -> Result<Scenario, String> {
+    let file = ScenarioFile::from_json_str(text).map_err(|error| error.to_string())?;
+    let wanted = [
+        ("car", &file.car, &config.car),
+        ("mode", &file.mode, &config.mode_name),
+    ];
+    for (field, saved, flying) in wanted {
+        if saved != flying {
+            return Err(format!(
+                "scenario.json: {field}: is {saved:?}, but this run flies {flying:?}"
+            ));
+        }
+    }
+    Ok(file.scenario)
+}
+
+/// The flight of `scenario`, whether drawn from a seed or read from a file.
+fn scenario_flight(
+    config: &SimConfig,
+    scenario: Scenario,
+    pilot: Pilot,
+    boost: bool,
+) -> Result<Flight, String> {
+    let training = &config.training;
+    let mut episode = Episode::from_scenario(
+        &training.vehicle,
+        training.mode,
+        &training.scenarios,
+        &scenario,
+    )
+    .map_err(|error| error.to_string())?;
+    episode.hold_buttons(HeldButtons { hop: false, boost });
+    Ok(Flight {
+        episode,
+        scenario: Some(scenario),
+        pilot,
+        throttles: [0.0; NOZZLE_COUNT],
+        faulted: false,
+        watch: FlightWatch::new(plain_nozzles(&training.vehicle)),
+    })
+}
+
+/// The nozzles the plain car has (`FlightWatch::new`).
+fn plain_nozzles(vehicle: &VehicleConfig) -> [bool; NOZZLE_COUNT] {
+    std::array::from_fn(|index| vehicle.thrusters.nozzles[index].max_force_n > 0.0)
 }
 
 /// Moves every flight to its row of `starts` (flights × `START_LEN`). `own_course` says

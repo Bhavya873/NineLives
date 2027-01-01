@@ -12,18 +12,24 @@ VALUE_PATTERN = r'"(?:[^"\\\n]|\\.)*"|\[[^\[\]]*\]|[^\s#]+'
 
 def toml_leaves(table: dict[str, Any], prefix: str = "") -> dict[str, Any]:
     """Every value of a parsed TOML file by dotted path. The tables of an array are
-    named by their `name` (`thrusters.nozzles.L_FL.max_force_n`)."""
+    named by their `name` (`thrusters.nozzles.L_FL.max_force_n`); an array of tables
+    without names (an obstacle's `pieces`) is one value."""
     leaves: dict[str, Any] = {}
     for key, value in table.items():
         path = f"{prefix}{key}"
         if isinstance(value, dict):
             leaves.update(toml_leaves(value, f"{path}."))
-        elif isinstance(value, list) and value and isinstance(value[0], dict):
+        elif isinstance(value, list) and value and "name" in _first_table(value):
             for entry in value:
                 leaves.update(toml_leaves(entry, f"{path}.{entry['name']}."))
         else:
             leaves[path] = value
     return leaves
+
+
+def _first_table(values: list[Any]) -> dict[str, Any]:
+    """The first item of an array if it is a table, else an empty one."""
+    return values[0] if isinstance(values[0], dict) else {}
 
 
 def set_toml_value(text: str, path: str, value: object) -> str:

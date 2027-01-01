@@ -281,6 +281,9 @@ fn piece_cases() -> Result<Vec<PieceCase>, Box<dyn Error>> {
                 yaw: 0.0,
                 height: height_m,
                 with_ramp: true,
+                deck_m: None,
+                end_height: None,
+                upper_height: None,
             }],
             end_x_m: x + wall_ramp_total_length_m(height_m),
         });
