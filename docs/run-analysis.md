@@ -137,7 +137,12 @@ and a test holds them to its configs. It was chosen on seeds 0 to 999 of the rep
 before any run on the report's seeds: of the values 0.25, 0.4, 0.5, 0.6 and 0.8 it is the
 lowest at which under 1 in 5 successful runs match, averaged over PD and the Hybrid on
 Stages A and F (36%, 23%, 18%, 12% and 5%; the failed runs' average is 25% at 0.5). It
-separates failed from successful runs well on Stage F and poorly on Stage A.
+separates failed from successful runs well on Stage F and not at all on Stage A: on the
+report's seeds it matches 38% of PD's successful Stage A runs and 35% of the Hybrid's,
+against 46% and 30% of their failed ones. Do not read it as a cause there.
+
+Two rules match no successful run partly by definition: a hard hit is a crash, and on
+Stage F a judged landing turned 30° or more fails the run.
 
 ```bash
 python -m ninelives.failure_causes <root>/tables/runs/<batch>.parquet   # any recorded batch
