@@ -310,6 +310,7 @@ step_names() {
 secrets
 rust-format
 rust-clippy
+rust-no-rapier
 rust-test
 rust-test-control
 rust-test-rest
@@ -429,6 +430,20 @@ step_rust_format() {
 
 step_rust_clippy() {
   cargo clippy --workspace --all-targets --locked -- -D warnings
+}
+
+# The crates that build without the old physics engine, so that removing it stays a deletion
+# (docs/adr/006-rules-without-a-physics-engine.md). Every target and feature counts.
+step_rust_no_rapier() {
+  local crate tree
+  for crate in nl-rules nl-control nl-policy; do
+    tree=$(cargo tree -p "$crate" -e normal --target all --all-features --locked) ||
+      die "cargo tree failed for $crate; see above"
+    if grep -q rapier3d <<<"$tree"; then
+      echo "$tree"
+      die "$crate depends on rapier3d, which it must not; the tree above shows through what"
+    fi
+  done
 }
 
 step_rust_test() {
@@ -676,6 +691,7 @@ run_part() {
     rust)
       logged_step rust-format
       logged_step rust-clippy
+      logged_step rust-no-rapier
       logged_step rust-test
       ;;
     python)

@@ -20,6 +20,7 @@ case "$name $*" in
   "docker info")
     if [ -n "${STUB_DOCKER_HANGS:-}" ]; then exec sleep 60; fi
     exit "${STUB_DOCKER_STATUS:-0}" ;;
+  "cargo tree -p ${STUB_RAPIER_IN:-} "*) echo "└── rapier3d v0.36.1" ;;
 esac
 if [ -n "${STUB_FAIL:-}" ] && grep -qE -- "$STUB_FAIL" <<<"$name $*"; then
   for line in $(seq 1 400); do echo "error line $line of $name, padded to be long enough"; done
