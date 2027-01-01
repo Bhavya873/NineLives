@@ -52,9 +52,9 @@
           "full_thrust_s": 1.1,
           "half_thrust_s": 1.3916666666666666,
           "end_s": 2.125,
-          "impulse_n_s": 116427.79113464356,
+          "impulse_n_s": 116427.81880391439,
           "gas_used_kg": 241.44171142578125,
-          "gas_left_kg": 8.55825424194336,
+          "gas_left_kg": 8.558253288269043,
           "thrust_n_every_0_1_s": [
             19494,
             78206,
@@ -77,7 +77,7 @@
             9551,
             5997,
             3314,
-            1206
+            1207
           ]
         }
       },
@@ -128,7 +128,7 @@
           "full_thrust_s": 1.1,
           "half_thrust_s": 1.3916666666666666,
           "end_s": 2.125,
-          "impulse_n_s": 116383.89281921387,
+          "impulse_n_s": 116383.92233174642,
           "gas_used_kg": 241.44171142578125,
           "gas_left_kg": 8.558255195617676,
           "thrust_n_every_0_1_s": [
@@ -151,7 +151,7 @@
             19997,
             14076,
             9507,
-            5949,
+            5950,
             3263,
             1152
           ]
@@ -198,9 +198,9 @@
           "full_thrust_s": 0.5083333333333333,
           "half_thrust_s": 0.7083333333333334,
           "end_s": 1.075,
-          "impulse_n_s": 116632.94907023112,
+          "impulse_n_s": 116632.94752604167,
           "gas_used_kg": 241.726806640625,
-          "gas_left_kg": 8.273197174072266,
+          "gas_left_kg": 8.27319622039795,
           "thrust_n_every_0_1_s": [
             38989,
             156412,
@@ -236,18 +236,18 @@
         "controller_config_hash": "727118f1fa27ec3d",
         "car_model_hash": "6ba550ba43e8e41f",
         "mujoco_version": "4.2.0",
-        "git_sha": "cb3e30c730325325b9e02a22a1583b484b9b4f26"
+        "git_sha": "e45d360ae388acdff2f7032c2b21db59ec32a1d2"
       },
       "pressure": {
         "episodes": 1000,
-        "success_rate": 0.8169999718666077,
-        "crash_rate": 0.18299999833106995,
-        "air_per_save_kg": 74.44332885742188,
-        "physics_hash": "fa3a2f57b20aff3e",
+        "success_rate": 0.8159999847412109,
+        "crash_rate": 0.18400000035762787,
+        "air_per_save_kg": 74.54368591308594,
+        "physics_hash": "509ed3b8d4a057cb",
         "controller_config_hash": "727118f1fa27ec3d",
         "car_model_hash": "6ba550ba43e8e41f",
         "mujoco_version": "4.2.0",
-        "git_sha": "cb3e30c730325325b9e02a22a1583b484b9b4f26"
+        "git_sha": "e45d360ae388acdff2f7032c2b21db59ec32a1d2"
       }
     },
     "pressure_vs_constant": {

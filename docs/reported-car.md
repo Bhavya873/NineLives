@@ -263,11 +263,12 @@ high above the ground, and PD on Stage A, Realistic, seeds 0 to 999.
 | 160 kN (lift and rear): full thrust | 0.82 s | 0.51 s | |
 | half thrust | 0.96 s | 0.71 s | worse |
 | total impulse | 150 kN·s | 117 kN·s | worse |
-| PD success | 82.1 % | 81.7 % | worse |
-| PD crashes | 17.9 % | 18.3 % | worse |
-| PD gas per save | 70.0 kg | 74.4 kg | |
+| PD success | 82.1 % | 81.6 % | worse |
+| PD crashes | 17.9 % | 18.4 % | worse |
+| PD gas per save | 70.0 kg | 74.5 kg | |
 
-The file holds the thrust every 0.1 s. PD is not retuned: it plans with the car's mass
+PD's difference is 5 seeds in 1,000, within noise: one rate near 82 % over 1,000 seeds has a
+standard error of about 1.2 points. The file holds the thrust every 0.1 s. PD is not retuned: it plans with the car's mass
 without gas, its predicted torques use the centre of mass without gas, and for the gas it
 keeps for landing it assumes a fixed 600 m/s exhaust. It reads the thrust left from the tank gate, and its predictor runs the same model as the
 simulator. A test replays a trace of that predictor in C++.
