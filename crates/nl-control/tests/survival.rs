@@ -7,14 +7,16 @@
 #![allow(clippy::unwrap_used)]
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_control::{ControlCtx, Controller, build_controller};
-use nl_sim::conventions::PHYSICS_HZ;
-use nl_sim::course::{BoundsSpec, CourseSpec, PieceSpec, Side, StartSpec};
-use nl_sim::course_build::{MIN_CONCAVE_RADIUS_M, ramp_lip_height_m};
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_control::{Controller, build_controller};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::PHYSICS_HZ;
+use nl_rules::course::{BoundsSpec, CourseSpec, PieceSpec, Side, StartSpec};
+use nl_rules::course_build::{MIN_CONCAVE_RADIUS_M, ramp_lip_height_m};
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::control::ctx_for_world;
+use nl_sim::world::World;
 
 const PIECE_X_M: f32 = 60.0;
 const SPEEDS_M_S: [f32; 7] = [2.0, 5.0, 9.9, 20.0, 40.0, 55.5, 55.6];
@@ -147,7 +149,7 @@ fn crashes(pieces: &[PieceSpec], arcade: bool, speed_m_s: f32, seed: u64) -> boo
         )
         .unwrap();
     world.refill_tank();
-    let mut pd = build_controller("pd", &vehicle, mode, DEFAULT_CONTROLLERS_TOML, None).unwrap();
+    let mut pd = build_controller("pd", &vehicle, DEFAULT_CONTROLLERS_TOML, None).unwrap();
     pd.reset(seed);
     for _ in 0..(RUN_S * PHYSICS_HZ) {
         let error = speed_m_s - world.forward_speed_m_s();
@@ -156,7 +158,7 @@ fn crashes(pieces: &[PieceSpec], arcade: bool, speed_m_s: f32, seed: u64) -> boo
             ..InputFrame::default()
         };
         if world.is_control_step() {
-            let ctx = ControlCtx::for_world(&world, input);
+            let ctx = ctx_for_world(&world, input);
             world.set_controller_throttles(pd.act(&ctx));
         }
         world.step(input);

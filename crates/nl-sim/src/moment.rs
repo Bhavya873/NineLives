@@ -2,16 +2,16 @@
 //! landed, and whether the AI ever had the nozzles. The sharing server and training use
 //! it to tell which moments are worth keeping.
 
-use nl_sim::conventions::NOZZLE_COUNT;
-use nl_sim::episode::{Episode, EpisodeStatus};
-use nl_sim::modes::ModesConfig;
-use nl_sim::play_moment::PlayMoment;
-use nl_sim::scenarios::ScenariosConfig;
-use nl_sim::vehicle_config::VehicleConfig;
-use nl_sim::world::PlaceCarError;
+use crate::episode::{Episode, EpisodeStatus};
+use nl_rules::checkpoint::PlaceCarError;
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::modes::ModesConfig;
+use nl_rules::play_moment::PlayMoment;
+use nl_rules::scenarios::ScenariosConfig;
+use nl_rules::vehicle_config::VehicleConfig;
 
 use crate::eval::step_episode;
-use crate::{Controller, ControllerKind};
+use nl_control::{Controller, ControllerKind};
 
 /// How one flight of a moment went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,18 +77,20 @@ fn ai_has_nozzles(controller: &ControllerKind) -> bool {
 mod tests {
     // Test helpers may panic on bad setup; that is a test failure, not a library bug.
     #![allow(clippy::unwrap_used)]
-    use nl_sim::modes::DEFAULT_MODES_TOML;
-    use nl_sim::play_moment::{MomentCourse, MomentMode};
-    use nl_sim::provenance::default_physics_hash;
-    use nl_sim::scenarios::DEFAULT_SCENARIOS_TOML;
-    use nl_sim::vehicle_config::DEFAULT_VEHICLE_TOML;
-    use nl_sim::wind::WindLevel;
-    use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+    use crate::play_moment::moment_of_world;
+    use crate::world::World;
+    use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+    use nl_rules::modes::DEFAULT_MODES_TOML;
+    use nl_rules::play_moment::{MomentCourse, MomentMode};
+    use nl_rules::provenance::default_physics_hash;
+    use nl_rules::scenarios::DEFAULT_SCENARIOS_TOML;
+    use nl_rules::vehicle_config::DEFAULT_VEHICLE_TOML;
+    use nl_rules::wind::WindLevel;
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::build_controller;
-    use crate::config::DEFAULT_CONTROLLERS_TOML;
+    use nl_control::build_controller;
+    use nl_control::config::DEFAULT_CONTROLLERS_TOML;
 
     struct Setup {
         vehicle: VehicleConfig,
@@ -118,14 +120,7 @@ mod tests {
 
     fn controller(setup: &Setup, name: &str) -> ControllerKind {
         let policy = include_str!("../../../models/policy.json");
-        build_controller(
-            name,
-            &setup.vehicle,
-            setup.modes.realistic,
-            DEFAULT_CONTROLLERS_TOML,
-            Some(policy),
-        )
-        .unwrap()
+        build_controller(name, &setup.vehicle, DEFAULT_CONTROLLERS_TOML, Some(policy)).unwrap()
     }
 
     fn fly(setup: &Setup, moment: &PlayMoment, name: &str) -> MomentFlight {
@@ -344,7 +339,7 @@ mod tests {
         world.set_mode(setup.modes.arcade);
         assert_eq!(world.air_kg(), 50.0);
 
-        let captured = PlayMoment::of_world(
+        let captured = moment_of_world(
             &world,
             MomentCourse::Flat,
             MomentMode::Arcade,

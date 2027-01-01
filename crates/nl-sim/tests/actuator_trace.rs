@@ -7,11 +7,12 @@
 
 use std::fmt::Write as _;
 
-use nl_sim::conventions::{GRAVITY_M_S2, NOZZLE_COUNT, NOZZLE_NAMES, PHYSICS_DT_S};
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::{GRAVITY_M_S2, NOZZLE_COUNT, NOZZLE_NAMES, PHYSICS_DT_S};
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::world::World;
 use rapier3d::control::{DynamicRayCastVehicleController, WheelTuning};
 use rapier3d::prelude::{RigidBodyHandle, Vector};
 

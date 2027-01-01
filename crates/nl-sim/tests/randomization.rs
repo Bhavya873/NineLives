@@ -8,14 +8,14 @@
 mod common;
 
 use common::{realistic, scenarios, vehicle};
-use nl_sim::car_state::CarState;
-use nl_sim::episode::Episode;
-use nl_sim::obs::{OBS_SPEC, PREV_ACTION_INDEX};
-use nl_sim::randomization::{
+use nl_rules::car_state::CarState;
+use nl_rules::obs::{OBS_SPEC, PREV_ACTION_INDEX};
+use nl_rules::randomization::{
     CarChange, CarChangeError, EpisodeVariation, ObsNoise, RandomizationConfig, VaryParts,
     add_state_noise, noise_rng, sample_variation,
 };
-use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
+use nl_sim::episode::Episode;
 
 #[test]
 fn the_same_seed_gives_the_same_variation_and_another_seed_does_not() {

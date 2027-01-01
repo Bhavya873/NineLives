@@ -4,15 +4,15 @@
 use std::sync::Arc;
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_control::moment::{MomentFlight, fly_to_end};
 use nl_control::{ControllerChoices, ControllerKind};
 use nl_policy::Policy;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::play_moment::PlayMoment;
+use nl_rules::randomization::EpisodeVariation;
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::episode::Episode;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-use nl_sim::play_moment::PlayMoment;
-use nl_sim::randomization::EpisodeVariation;
-use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::moment::{MomentFlight, fly_to_end};
 
 use crate::PracticeError;
 
@@ -52,13 +52,8 @@ impl Pilot {
             .map_err(|error| PracticeError::Config(error.to_string()))?;
         let scenarios = ScenariosConfig::from_toml_str(DEFAULT_SCENARIOS_TOML)
             .map_err(|error| PracticeError::Config(error.to_string()))?;
-        let choices = ControllerChoices::from_configs(
-            &vehicle,
-            modes.realistic,
-            DEFAULT_CONTROLLERS_TOML,
-            None,
-        )
-        .map_err(|error| PracticeError::Config(error.to_string()))?;
+        let choices = ControllerChoices::from_configs(&vehicle, DEFAULT_CONTROLLERS_TOML, None)
+            .map_err(|error| PracticeError::Config(error.to_string()))?;
         Ok(Pilot {
             vehicle,
             modes,

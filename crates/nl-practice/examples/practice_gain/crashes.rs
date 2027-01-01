@@ -2,17 +2,20 @@
 //! dropped high and wide or driven into its flip plates and ramps, and every crash that
 //! followed an upset gives the moment the game would have kept.
 
+use nl_sim::control::ctx_for_world;
 use std::error::Error;
 
-use nl_control::{ControlCtx, Controller, ControllerKind};
-use nl_sim::course::{CourseSpec, PieceSpec};
-use nl_sim::input::InputFrame;
-use nl_sim::modes::ModesConfig;
-use nl_sim::play_moment::{MomentCourse, MomentMode, PlayMoment};
-use nl_sim::scenarios::ScenariosConfig;
-use nl_sim::vehicle_config::VehicleConfig;
-use nl_sim::wind::WindLevel;
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_control::{Controller, ControllerKind};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::course::{CourseSpec, PieceSpec};
+use nl_rules::input::InputFrame;
+use nl_rules::modes::ModesConfig;
+use nl_rules::play_moment::{MomentCourse, MomentMode, PlayMoment};
+use nl_rules::scenarios::ScenariosConfig;
+use nl_rules::vehicle_config::VehicleConfig;
+use nl_rules::wind::WindLevel;
+use nl_sim::play_moment::moment_of_world;
+use nl_sim::world::World;
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
@@ -98,7 +101,7 @@ impl CrashSource {
         let mut upset = None;
         for _ in 0..FLIGHT_STEPS {
             if world.is_control_step() {
-                let ctx = ControlCtx::for_world(&world, launch.input);
+                let ctx = ctx_for_world(&world, launch.input);
                 world.set_controller_throttles(hybrid.act(&ctx));
             }
             let before_s = world.upset_elapsed_s();
@@ -110,7 +113,7 @@ impl CrashSource {
                 None => None,
                 // A new upset began on this step, as `MomentRecorder` in nl-wasm sees it.
                 Some(now_s) if before_s.is_none_or(|before_s| now_s < before_s) => {
-                    PlayMoment::of_world(&world, MomentCourse::Playground, moment_mode, wind).ok()
+                    moment_of_world(&world, MomentCourse::Playground, moment_mode, wind).ok()
                 }
                 Some(_) => upset,
             };

@@ -5,12 +5,12 @@
 //! (`hybrid_pd.rs`) PD flies hidden until the gate hands over.
 
 use nl_control::{ControlCtx, RESIDUAL_ACTION_COUNT, ResidualPd};
-use nl_sim::conventions::NOZZLE_COUNT;
-use nl_sim::input::InputFrame;
-use nl_sim::obs::Observation;
-use nl_sim::play_starts::PlayStarts;
-use nl_sim::reward::RewardTerms;
-use nl_sim::scenarios::Stage;
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::input::InputFrame;
+use nl_rules::obs::Observation;
+use nl_rules::play_starts::PlayStarts;
+use nl_rules::reward::RewardTerms;
+use nl_rules::scenarios::Stage;
 use nl_sim::training::{FinishedEpisode, StageChoice, StepOutcome, TrainingConfig, TrainingEnv};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -196,7 +196,7 @@ pub(crate) fn controller_ctx(env: &TrainingEnv) -> ControlCtx {
         input: InputFrame::default(),
         state,
         observation,
-        // As eval's `ControlCtx::for_episode`, so a base PD plans with the same
+        // As eval's `nl_sim::control::ctx_for_episode`, so a base PD plans with the same
         // allocation the game and eval use.
         actuators: env.actuator_state(),
         // The same landing summary eval gives PD, so a zero residual flies exactly as PD does.

@@ -19,7 +19,7 @@ three places:
 | The browser game (`web/`) | wasm-bindgen `Game` (`crates/nl-wasm`) | play, the training viewer |
 
 The design rule that holds this together: physics, thruster forces, the air tank, events,
-observations and rewards exist only in `crates/nl-sim` (the MuJoCo simulator in `cpp/` repeats the
+observations and rewards exist only in Rust, in `crates/nl-sim` and `crates/nl-rules` (the MuJoCo simulator in `cpp/` repeats the
 physics rules, ADR-004). Python and TypeScript call into it and
 never re-implement any of it.
 
@@ -30,8 +30,9 @@ removed ([ADR-004](adr/004-mujoco-simulator-in-cpp.md)).
 
 | Crate or folder | Contents |
 |---|---|
-| `crates/nl-sim` | world, vehicle, thrusters, tank, modes, courses, events, observation, reward, scenarios, episodes, driver bot |
-| `crates/nl-control` | the `Controller` trait, Off, Manual, PD, thruster allocation, AI, Hybrid, the eval runner |
+| `crates/nl-rules` | world-free rules: configs, car state, conventions, courses, events, observation, reward, thrusters, tank, modes, scenarios, driver bot; no physics engine ([ADR-006](adr/006-rules-without-a-physics-engine.md)) |
+| `crates/nl-sim` | the Rapier car, world and ground queries, and what flies a world: episodes, training, eval runs |
+| `crates/nl-control` | the `Controller` trait, Off, Manual, PD, thruster allocation, AI, Hybrid |
 | `crates/nl-policy` | policy JSON loader and the MLP forward pass |
 | `crates/nl-py` | `BatchedSim` for training, eval helpers, `PdController` for a car from another simulator, `MujocoEpisodes` and `MujocoEval` for the rules on MuJoCo cars |
 | `crates/nl-wasm` | `Game` (one player car) and `Crowd` (the training viewer) |
@@ -50,7 +51,7 @@ removed ([ADR-004](adr/004-mujoco-simulator-in-cpp.md)).
 - Rotation signs follow the right-hand rule: roll about +X raises the left side, yaw about +Y
   turns the nose left, pitch about +Z raises the nose.
 - Physics step `dt = 1/120 s`; the controller runs every second step (60 Hz) and its throttles
-  are held in between (`crates/nl-sim/src/conventions.rs`).
+  are held in between (`crates/nl-rules/src/conventions.rs`).
 - Nozzle order `L_FL L_FR L_RL L_RR S_FL S_RL S_FR S_RR B_L B_R`; wheel order `FL FR RL RR`.
 - `f32` in the simulation, the policy and wasm.
 
@@ -145,7 +146,7 @@ achievable forces and torques are limited by one-sided thrust (no nozzle pushes 
 backwards), throttle bounds of 0 to 1, valve lag and the air left. Rank 6 does not mean any
 combined demand, such as strong lift while braking a roll, can be met.
 
-Each valve opens with a first-order lag (`Valves::update` in `crates/nl-sim/src/thrusters.rs`):
+Each valve opens with a first-order lag (`Valves::update` in `crates/nl-rules/src/thrusters.rs`):
 
     u_eff ← u_eff + (u_cmd − u_eff) · (1 − exp(−dt / τ)),  τ = 0.03 s
 
@@ -180,7 +181,7 @@ throttle on any lift nozzle and use the other six freely.
 ### 5.5 Air tank and modes
 
 Air use is `ṁ = F / v_e` with exhaust speed `v_e = 600 m/s`, so full lift (48 kN) uses 80 kg/s
-(`crates/nl-sim/src/tank.rs`). Thrust fades linearly to zero over the last 2% of the tank instead
+(`crates/nl-rules/src/tank.rs`). Thrust fades linearly to zero over the last 2% of the tank instead
 of cutting off (`AirTank::thrust_gate`). The tank refills at 20 kg/s while at least three wheels
 touch and no air has been used for 0.5 s; this rate is a gameplay concession.
 
@@ -192,7 +193,7 @@ touch and no air has been used for 0.5 s; this rate is a gameplay concession.
 
 ### 5.6 Events
 
-The world queues events and the caller drains them (`crates/nl-sim/src/events.rs`):
+The world queues events and the caller drains them (`crates/nl-rules/src/events.rs`):
 
 - **Airborne** starts when no wheel touches and ends when any wheel touches.
 - **Upset** starts after 0.3 s airborne or above 60° of tilt.
@@ -225,7 +226,7 @@ training a crash ends the episode.
 
 ### 5.7 Courses
 
-Courses are JSON (schema version 1, `crates/nl-sim/src/course.rs`). They are checked strictly
+Courses are JSON (schema version 1, `crates/nl-rules/src/course.rs`). They are checked strictly
 (field ranges, at most 200 pieces, unknown fields refused, errors that name the piece and the
 field) and built into static colliders (`course_build.rs`). Ramps, kickers and corkscrews are
 single curved trimeshes with Rapier's internal-edge fix, because separate convex segments stopped
@@ -309,7 +310,7 @@ headroom, the tank gate, the interlock, the centre of mass under randomization).
 baseline that any change is judged against is in `results/control_upgrade/`.
 
 With `[allocation] model = "actuator_aware"` PD instead plans with the actuator predictor
-(`crates/nl-sim/src/actuator_model.rs`). `World::actuator_state` copies the valves, tank and
+(`crates/nl-rules/src/actuator_model.rs`). `World::actuator_state` copies the valves, tank and
 Hop/Boost timers, and `ActuatorState::predict` steps those copies through the next two physics
 steps with the same functions as `World::step_car`. It returns the mean push about the true
 centre of mass, the Hop/Boost part of it, the saturated nozzles, the air used and the interlock.
@@ -405,7 +406,7 @@ velocities are the centre of mass's, which a drawn car has away from the chassis
 
 An eval can record its runs as MCAP files (`--record`, [recording.md](recording.md)).
 
-**Courses.** An episode's course (`crates/nl-sim/src/course_solids.rs`) reaches that car's world
+**Courses.** An episode's course (`crates/nl-rules/src/course_solids.rs`) reaches that car's world
 when it is placed. For a course with solid pieces the car's model is compiled again with them;
 every other car copies the one compiled at the start. Each physics step takes one command row per car
 (`COMMAND_FIELDS`: the ten throttles, pedal, steer, and a push, from a flip plate, a knock or a
@@ -423,7 +424,7 @@ saved").
 
 ### 7.2 Observation
 
-43 values, defined once in `crates/nl-sim/src/obs.rs` (`OBS_SPEC`), each clamped to a stated
+43 values, defined once in `crates/nl-rules/src/obs.rs` (`OBS_SPEC`), each clamped to a stated
 range:
 
 | Index | Content |
@@ -523,7 +524,7 @@ for other runtimes, with the normalization and both clips inside the graph.
 identical rows. Results go to `results/eval_<controller>_<stage>_<mode>.json`, one row per
 episode: success, saves, crash cause, air used, peak tilt, touchdown spin and fall speed, hard
 landings, heading error, speed kept, settle time and air left. Each file also carries
-`physics_hash`, `controller_config_hash`, `policy_hash` and `git_sha` (`nl_sim::provenance`, FNV-1a),
+`physics_hash`, `controller_config_hash`, `policy_hash` and `git_sha` (`nl_rules::provenance`, FNV-1a),
 so a result can be matched to the settings it ran on; `--out <dir>` picks the folder.
 
 The row's touchdown spin and fall speed are those just before the landing. A car that starts in

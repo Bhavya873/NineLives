@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use nl_moments::settings::Settings;
 use nl_moments::{App, Judge, MAX_FLIGHTS, MAX_WAITING};
-use nl_sim::play_moment::PlayMoment;
-use nl_sim::provenance::default_physics_hash;
+use nl_rules::play_moment::PlayMoment;
+use nl_rules::provenance::default_physics_hash;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 

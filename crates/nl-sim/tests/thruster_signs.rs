@@ -8,9 +8,9 @@
 mod common;
 
 use common::new_world;
-use nl_sim::conventions::{NOZZLE_COUNT, NOZZLE_NAMES, PHYSICS_HZ};
-use nl_sim::thrusters::nozzle_force_and_torque_at_full_throttle;
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_rules::conventions::{NOZZLE_COUNT, NOZZLE_NAMES, PHYSICS_HZ};
+use nl_rules::thrusters::nozzle_force_and_torque_at_full_throttle;
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::world::World;
 
 /// SPEC §7.4 torque table in kN·m as (roll X, yaw Y, pitch Z), in nozzle order.

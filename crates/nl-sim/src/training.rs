@@ -7,21 +7,22 @@
 use rand::RngExt;
 use serde::Serialize;
 
-use crate::actuator_model::ActuatorState;
-use crate::car_state::{CarState, Touchdown};
-use crate::conventions::{NOZZLE_COUNT, PHYSICS_DT_S};
-use crate::driving_stages::{pick_weighted, stream_rng};
 use crate::episode::{Episode, EpisodeResult, EpisodeStatus, HeldButtons};
-use crate::forecast::LandingView;
-use crate::modes::ModeParams;
-use crate::obs::{OBS_DIM, Observation};
-use crate::play_starts::PlayStarts;
-use crate::randomization::EpisodeVariation;
-use crate::reward::{RewardConfig, RewardTerms, StepSummary, reward_terms};
-use crate::scenarios::{ScenariosConfig, Stage};
-use crate::vehicle_config::VehicleConfig;
-use crate::world::external::{PhysicsCommand, PhysicsSample};
-use crate::world::{PlaceCarError, World};
+use crate::world::World;
+use nl_rules::actuator_model::ActuatorState;
+use nl_rules::car_state::{CarState, Touchdown};
+use nl_rules::checkpoint::PlaceCarError;
+use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_DT_S, throttles_from_action};
+use nl_rules::driving_stages::{pick_weighted, stream_rng};
+use nl_rules::external::{PhysicsCommand, PhysicsSample};
+use nl_rules::forecast::LandingView;
+use nl_rules::modes::ModeParams;
+use nl_rules::obs::{OBS_DIM, Observation};
+use nl_rules::play_starts::PlayStarts;
+use nl_rules::randomization::EpisodeVariation;
+use nl_rules::reward::{RewardConfig, RewardTerms, StepSummary, reward_terms};
+use nl_rules::scenarios::{ScenariosConfig, Stage};
+use nl_rules::vehicle_config::VehicleConfig;
 
 /// The ChaCha8 stream of the episode seed that picks the episode's stage from the mix.
 const STAGE_PICK_RNG_STREAM: u64 = 8;
@@ -444,18 +445,6 @@ impl TrainingEnv {
             play_moment: self.play_moment.clone(),
         })
     }
-}
-
-/// SPEC §9.3: an action in −1..1 becomes a throttle `(a + 1) / 2` in 0..1. Values
-/// outside the range are clamped, and NaN or infinity closes the valve.
-pub fn throttles_from_action(action: [f32; NOZZLE_COUNT]) -> [f32; NOZZLE_COUNT] {
-    let mut throttles = [0.0; NOZZLE_COUNT];
-    for (index, value) in action.iter().enumerate() {
-        if value.is_finite() {
-            throttles[index] = ((value + 1.0) / 2.0).clamp(0.0, 1.0);
-        }
-    }
-    throttles
 }
 
 /// Whether the training episode with `seed` runs on a randomized car and world: with

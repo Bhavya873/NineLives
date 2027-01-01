@@ -5,11 +5,13 @@
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
 use nl_control::stunt::{StuntDirector, StuntEvent, StuntKind, StuntPhase};
-use nl_control::{ControlCtx, Controller, Pd};
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_control::{Controller, Pd};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::control::{ctx_for_world, planner_inputs};
+use nl_sim::world::World;
 
 /// What one flown stunt did.
 struct Flight {
@@ -36,7 +38,7 @@ fn fly(kind: StuntKind, height_m: f32, speed_m_s: f32, seconds: f32) -> Flight {
             [0.0; 3],
         )
         .unwrap();
-    let pd = Pd::for_vehicle(&vehicle, mode, &controllers);
+    let pd = Pd::for_vehicle(&vehicle, &controllers);
     let mut fallback = pd.clone();
     let mut director = StuntDirector::new(controllers.stunt, pd);
     assert!(director.request(kind, 0.0));
@@ -44,8 +46,8 @@ fn fly(kind: StuntKind, height_m: f32, speed_m_s: f32, seconds: f32) -> Flight {
     let steps = (seconds * 120.0) as usize;
     for _ in 0..steps {
         if world.is_control_step() {
-            let ctx = ControlCtx::for_world(&world, InputFrame::default());
-            let step = director.step(&world, &ctx, 1.0 / 60.0);
+            let ctx = ctx_for_world(&world, InputFrame::default());
+            let step = director.step(&planner_inputs(&world, director.config(), 1.0 / 60.0), &ctx);
             events.extend(step.tick.events.iter().copied());
             let throttles = step.throttles.unwrap_or_else(|| fallback.act(&ctx));
             world.set_controller_throttles(throttles);

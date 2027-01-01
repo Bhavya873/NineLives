@@ -1,4 +1,4 @@
-// Fixed project conventions (SPEC §4), mirrored from crates/nl-sim/src/conventions.rs.
+// Fixed project conventions (SPEC §4), mirrored from crates/nl-rules/src/conventions.rs.
 // The trace test (tests/test_trace.cpp) checks the time step, gravity, tyre roll influence
 // and nozzle order against Rust; keep the rest in step by hand.
 #pragma once
@@ -12,7 +12,7 @@ namespace ninelives {
 inline constexpr int kPhysicsHz = 120;
 inline constexpr float kPhysicsDtS = 1.0F / kPhysicsHz;
 inline constexpr float kGravityMS2 = 9.81F;
-// Longest reported height above the ground (crates/nl-sim/src/car_state.rs).
+// Longest reported height above the ground (crates/nl-rules/src/car_state.rs).
 inline constexpr double kMaxHeightM = 20.0;
 
 inline constexpr std::size_t kNozzleCount = 10;

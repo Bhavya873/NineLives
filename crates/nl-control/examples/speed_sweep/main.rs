@@ -17,27 +17,29 @@
 //! enters dead centre; other seeds shift it inside the clean-approach limits (lateral
 //! ±0.5 m, heading ±2°, start phase within one tick's travel).
 
+use nl_sim::control::ctx_for_world;
 use std::error::Error;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_control::{ControlCtx, Controller, build_controller};
-use nl_sim::contacts::{ScrapeRule, is_underbody_scrape};
-use nl_sim::conventions::{PHYSICS_DT_S, PHYSICS_HZ};
-use nl_sim::course::{BoundsSpec, CourseSpec, PieceSpec, Side, StartSpec};
-use nl_sim::course_build::{
-    MIN_CONCAVE_RADIUS_M, OBSTACLE_USER_DATA, bump_spacing_m, ramp_lip_height_m,
-    wall_ramp_total_length_m,
+use nl_control::{Controller, build_controller};
+use nl_rules::contacts::{ScrapeRule, is_underbody_scrape};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::{PHYSICS_DT_S, PHYSICS_HZ};
+use nl_rules::course::{BoundsSpec, CourseSpec, PieceSpec, Side, StartSpec};
+use nl_rules::course_build::{
+    MIN_CONCAVE_RADIUS_M, bump_spacing_m, ramp_lip_height_m, wall_ramp_total_length_m,
 };
-use nl_sim::course_gen::PieceCatalog;
+use nl_rules::course_gen::PieceCatalog;
+use nl_rules::events::SimEvent;
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
+use nl_rules::traversal::ApproachConfig;
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::course_build::OBSTACLE_USER_DATA;
 use nl_sim::diagnostics::{ChassisContactPoint, ChassisPart};
-use nl_sim::events::SimEvent;
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
-use nl_sim::traversal::ApproachConfig;
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_sim::world::World;
 use serde::Serialize;
 
 mod args;
@@ -623,7 +625,7 @@ fn run_one(
     job: &Job,
 ) -> Result<RunRecord, Box<dyn Error>> {
     let mut world = start_run(vehicle, mode, case, job);
-    let mut controller = build_controller("pd", vehicle, mode, DEFAULT_CONTROLLERS_TOML, None)?;
+    let mut controller = build_controller("pd", vehicle, DEFAULT_CONTROLLERS_TOML, None)?;
     controller.reset(job.seed);
     let weight_n = vehicle.chassis.dry_mass_kg * STANDARD_GRAVITY_M_S2;
     let max_force_n = vehicle.wheels.max_suspension_force_n;
@@ -635,7 +637,7 @@ fn run_one(
     for step in 0..limit_steps {
         let input = driver_input(&world, job.speed_m_s);
         if world.is_control_step() {
-            let ctx = ControlCtx::for_world(&world, input);
+            let ctx = ctx_for_world(&world, input);
             world.set_controller_throttles(controller.act(&ctx));
         }
         let before = MotionBefore::of(&world);

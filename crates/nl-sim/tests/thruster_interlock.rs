@@ -9,8 +9,8 @@
 mod common;
 
 use common::{LEVEL, UPSIDE_DOWN, buttons, new_world};
-use nl_sim::conventions::NOZZLE_COUNT;
-use nl_sim::input::{BUTTON_HOP, InputFrame};
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::input::{BUTTON_HOP, InputFrame};
 use nl_sim::world::World;
 
 fn hold(world: &mut World, throttles: [f32; NOZZLE_COUNT], input: InputFrame, steps: usize) {

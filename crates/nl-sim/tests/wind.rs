@@ -10,10 +10,11 @@
 mod common;
 
 use common::{LEVEL, realistic, scenarios, vehicle};
-use nl_sim::conventions::{PHYSICS_DT_S, PHYSICS_HZ};
-use nl_sim::input::InputFrame;
-use nl_sim::wind::{Wind, WindLevel, WindLevelConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::{PHYSICS_DT_S, PHYSICS_HZ};
+use nl_rules::input::InputFrame;
+use nl_rules::wind::{Wind, WindLevel, WindLevelConfig};
+use nl_sim::world::World;
 
 /// Wind heading that blows towards world +Z: yaw is measured like the car's, 0 along +X
 /// and positive turning left (towards −Z), so −90° points along +Z.

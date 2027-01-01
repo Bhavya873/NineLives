@@ -4,7 +4,7 @@
 //! instead of `configs/*.toml`. Every other module uses these names and
 //! orders, so the Python trainer and the browser agree on them too.
 
-use rapier3d::math::Vector;
+use crate::math::Vector;
 
 /// Physics steps per second. SPEC §4: 120 Hz.
 pub const PHYSICS_HZ: u32 = 120;
@@ -45,6 +45,22 @@ pub const INVERTED_TILT_DEG: f32 = 150.0;
 /// The gravity vector in the world frame, in m/s².
 pub fn gravity_vector() -> Vector {
     Vector::new(0.0, -GRAVITY_M_S2, 0.0)
+}
+
+/// Ground friction for flat-ground worlds when nothing else is chosen (SPEC §7.2).
+/// It only matters when the car's body scrapes the ground.
+pub const DEFAULT_GROUND_FRICTION: f32 = 1.0;
+
+/// SPEC §9.3: an action in −1..1 becomes a throttle `(a + 1) / 2` in 0..1. Values
+/// outside the range are clamped, and NaN or infinity closes the valve.
+pub fn throttles_from_action(action: [f32; NOZZLE_COUNT]) -> [f32; NOZZLE_COUNT] {
+    let mut throttles = [0.0; NOZZLE_COUNT];
+    for (index, value) in action.iter().enumerate() {
+        if value.is_finite() {
+            throttles[index] = ((value + 1.0) / 2.0).clamp(0.0, 1.0);
+        }
+    }
+    throttles
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@ Frozen at Gate 0 (plan `docs/plans/2026-10-27-stunts-speed-viewer.md` §1.2). Bu
 ## What it is
 A record kept while the car goes over one piece. It answers "did the car come in cleanly?", separately from "what happened next?".
 
-It will live in a new file, `crates/nl-sim/src/traversal.rs`:
+It will live in a new file, `crates/nl-rules/src/traversal.rs`:
 
 ```text
 PieceTraversal { piece_id, entry_tick, entry_speed_m_s, approach: Approach, phase: Entering | Traversing | Airborne | Exited }

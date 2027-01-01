@@ -11,17 +11,17 @@
 //! Each comes from its own ChaCha8 stream of the episode seed, and every value is drawn
 //! whatever the strength and switches, so neither moves another draw.
 
+use crate::math::Vector;
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
-use rapier3d::prelude::*;
 use serde::Deserialize;
 
 use crate::chaos::random_direction;
 use crate::conventions::PHYSICS_HZ;
+use crate::external::Push;
 use crate::randomization::WindDraw;
 use crate::scenarios::draw;
 use crate::vehicle_config::VehicleConfig;
-use crate::world::external::Push;
 
 /// The ChaCha8 stream for the wind's direction.
 const WIND_DIRECTION_RNG_STREAM: u64 = 17;
@@ -52,7 +52,7 @@ impl OutsideForcesConfig {
     }
 
     /// The first bad number as (name, rule, value), if any.
-    pub(crate) fn first_bad_field(&self) -> Option<(&'static str, &'static str, f32)> {
+    pub fn first_bad_field(&self) -> Option<(&'static str, &'static str, f32)> {
         if !(0.0..=1.0).contains(&self.strength) {
             return Some(("outside_forces.strength", "from 0 to 1", self.strength));
         }
@@ -68,7 +68,7 @@ impl OutsideForcesConfig {
     }
 
     /// The wind of the episode with `seed`: calm with the wind switched off.
-    pub(crate) fn wind_draw(&self, seed: u64) -> WindDraw {
+    pub fn wind_draw(&self, seed: u64) -> WindDraw {
         let mut rng = stream_rng(seed, WIND_DIRECTION_RNG_STREAM);
         let direction_yaw_rad = rng.random_range(0.0..std::f32::consts::TAU);
         if !self.wind {
@@ -103,27 +103,27 @@ struct Shove {
 
 /// What a shove's trigger is judged on, as a physics step begins.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Moment {
+pub struct Moment {
     /// Physics steps since the episode began.
-    pub(crate) step: u64,
+    pub step: u64,
     /// Nothing (wheels, body or roof) is touching.
-    pub(crate) airborne: bool,
+    pub airborne: bool,
     /// The car's tilt from upright.
-    pub(crate) tilt_rad: f32,
+    pub tilt_rad: f32,
     /// A contact that began now would count as a landing.
-    pub(crate) landing_counts: bool,
+    pub landing_counts: bool,
 }
 
 /// The shoves of one episode that have not landed yet.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Shoves {
+pub struct Shoves {
     pending: Vec<Shove>,
 }
 
 impl Shoves {
     /// The shoves of the episode with `seed` on `vehicle`: the timed one somewhere in
     /// `time_s`, the flip one at a tilt between the upset and upside-down angles.
-    pub(crate) fn draw(
+    pub fn draw(
         config: &OutsideForcesConfig,
         vehicle: &VehicleConfig,
         time_s: [f32; 2],
@@ -152,7 +152,7 @@ impl Shoves {
     /// The push of the shoves due at `moment`, in the body frame, which are then spent;
     /// None if none is due. `touchdown_in_s` forecasts the landing, and is only asked
     /// while a touchdown shove could be due.
-    pub(crate) fn take_due(
+    pub fn take_due(
         &mut self,
         moment: Moment,
         touchdown_in_s: impl Fn() -> Option<f32>,

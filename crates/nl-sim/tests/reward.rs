@@ -4,7 +4,7 @@
 // Test helpers may panic on bad setup; that is a test failure, not a library bug.
 #![allow(clippy::unwrap_used)]
 
-use nl_sim::reward::{DEFAULT_REWARD_TOML, RewardConfig, StepSummary, reward_terms};
+use nl_rules::reward::{DEFAULT_REWARD_TOML, RewardConfig, StepSummary, reward_terms};
 
 fn config() -> RewardConfig {
     RewardConfig::from_toml_str(DEFAULT_REWARD_TOML).unwrap()

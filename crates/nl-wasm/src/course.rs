@@ -3,10 +3,11 @@
 //! built from, so what the player sees is what the car hits.
 
 use nl_control::Controller;
-use nl_sim::course::CourseSpec;
-use nl_sim::course_build::build_course_shapes;
-use nl_sim::play_moment::MomentCourse;
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::course::CourseSpec;
+use nl_rules::course_build::build_course_shapes;
+use nl_rules::play_moment::MomentCourse;
+use nl_sim::world::World;
 use wasm_bindgen::prelude::*;
 
 use crate::{Game, moment};
@@ -16,7 +17,7 @@ impl Game {
     /// Starts a fresh run on the course in `course_json` (the text of a `courses/*.json`
     /// file): the car at the start with a full tank, the clock, saves and crashes back
     /// at 0, the same mode and controller. Returns the course's shapes as JSON, a list
-    /// of `{piece, surface, geometry, pose, solid}` (see `nl_sim::course_build`).
+    /// of `{piece, surface, geometry, pose, solid}` (see `nl_rules::course_build`).
     /// Throws, naming the piece and field, if the course is invalid.
     pub fn load_course(&mut self, course_json: &str) -> Result<String, JsError> {
         let course = CourseSpec::from_json_str(course_json)?;

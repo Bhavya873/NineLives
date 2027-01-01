@@ -6,13 +6,15 @@
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
 use nl_control::{ControlCtx, Controller, Off, Pd};
-use nl_sim::car_state::{CarModel, CarState};
-use nl_sim::conventions::{NOZZLE_COUNT, PHYSICS_HZ};
-use nl_sim::events::SimEvent;
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::car_state::{CarModel, CarState};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_HZ};
+use nl_rules::events::SimEvent;
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::control::ctx_for_world;
+use nl_sim::world::World;
 
 /// Rolled +90° about forward: lying on its right side (nl-sim's test fixtures are not
 /// reachable from this crate, so this one constant is repeated).
@@ -42,7 +44,7 @@ fn run_with(world: &mut World, controller: &mut dyn Controller, seconds: f32) ->
     let mut events = Vec::new();
     for _ in 0..(seconds * PHYSICS_HZ as f32).round() as usize {
         if world.is_control_step() {
-            let ctx = ControlCtx::for_world(world, InputFrame::default());
+            let ctx = ctx_for_world(world, InputFrame::default());
             world.set_controller_throttles(controller.act(&ctx));
         }
         world.step(InputFrame::default());
@@ -373,7 +375,7 @@ fn pd_saves_a_car_dropped_on_its_side_from_8_m_and_off_does_not() {
 #[test]
 fn pd_driving_over_bumps_uses_almost_no_air() {
     // The owner saw thrusters fire whenever a wheel left the ground on bumps.
-    let course = nl_sim::course::CourseSpec::from_json_str(include_str!(
+    let course = nl_rules::course::CourseSpec::from_json_str(include_str!(
         "../../../courses/bumps-strip.json"
     ))
     .unwrap();
@@ -395,7 +397,7 @@ fn pd_driving_over_bumps_uses_almost_no_air() {
         ..InputFrame::default()
     };
 
-    let used_kg = nl_control::eval::air_used_driving(&mut world, &mut pd, drive, 8.0);
+    let used_kg = nl_sim::eval::air_used_driving(&mut world, &mut pd, drive, 8.0);
 
     let x_m = world.chassis_pose().position_m[0];
     assert!(x_m > 80.0, "only reached x = {x_m} m ({used_kg} kg used)");

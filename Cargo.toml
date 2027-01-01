@@ -1,7 +1,9 @@
-# Nine Lives Cargo workspace. All physics lives in nl-sim (see CONTRIBUTING.md, golden rule 1).
+# Nine Lives Cargo workspace. All physics and rules live in nl-rules and nl-sim
+# (see CONTRIBUTING.md, golden rule 1).
 [workspace]
 resolver = "3"
 members = [
+    "crates/nl-rules",
     "crates/nl-sim",
     "crates/nl-control",
     "crates/nl-policy",
@@ -18,10 +20,18 @@ license = "MIT"
 rust-version = "1.85"
 
 [workspace.dependencies]
+nl-rules = { path = "crates/nl-rules" }
 nl-sim = { path = "crates/nl-sim" }
 nl-control = { path = "crates/nl-control" }
 nl-policy = { path = "crates/nl-policy" }
 rapier3d = { version = "0.36.1", features = ["enhanced-determinism", "serde-serialize"] }
+# The rules' vector maths, without an engine. The version and the `libm` and `scalar-math`
+# features are the ones Rapier's `enhanced-determinism` builds glam with, so a build without
+# Rapier rounds the same way (docs/adr/006-rules-without-a-physics-engine.md).
+glam = { version = "=0.33.12", default-features = false, features = ["libm", "scalar-math", "serde", "std"] }
+# Rapier's own small maths crate (no engine), for the eigen solver that `chassis_mass` needs
+# to give PD the same bits Rapier does. It leaves with Rapier.
+glamx = { version = "=0.3.1", default-features = false, features = ["libm", "scalar-math", "std"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 toml = "1"

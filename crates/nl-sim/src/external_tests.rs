@@ -3,16 +3,16 @@
 //! and end flags.
 
 use super::*;
-use crate::contacts::{BodyPose, MotionBeforeStep, ScrapeRule, sampled_body_contacts};
-use crate::conventions::WHEEL_COUNT;
-use crate::course::PieceSpec;
 use crate::episode::course_for_stage;
-use crate::modes::ModesConfig;
-use crate::world::external::{
+use nl_rules::contacts::{BodyPose, MotionBeforeStep, ScrapeRule, sampled_body_contacts};
+use nl_rules::conventions::WHEEL_COUNT;
+use nl_rules::course::PieceSpec;
+use nl_rules::external::{
     COMMAND_FIELDS, COMMAND_LEN, ContactPoint, MAX_BODY_CONTACTS, PhysicsCommand, PhysicsSample,
     Push, ROW_FIELDS, ROW_LEN, SampleError,
 };
-use rapier3d::prelude::{Pose3, Vector};
+use nl_rules::modes::ModesConfig;
+use rapier3d::prelude::{Rotation, Vector};
 
 const SEEDS: u64 = 300;
 
@@ -398,7 +398,8 @@ fn a_sampled_contact_is_judged_along_its_own_normal() {
         max_tilt_rad: 1.0,
     };
     let body = BodyPose {
-        pose: Pose3::IDENTITY,
+        position_m: Vector::ZERO,
+        rotation: Rotation::IDENTITY,
         tilt_rad: 0.0,
     };
     let into_a_wall = |normal: [f32; 3]| {
@@ -432,7 +433,7 @@ fn has_a_kick_plate(stage: Stage, seed: u64) -> bool {
 
 /// Arcade, the mode whose Hop is high enough for Stage C to draw car rows.
 fn arcade() -> ModeParams {
-    ModesConfig::from_toml_str(crate::modes::DEFAULT_MODES_TOML)
+    ModesConfig::from_toml_str(nl_rules::modes::DEFAULT_MODES_TOML)
         .expect("modes")
         .arcade
 }

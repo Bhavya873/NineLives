@@ -9,7 +9,7 @@ use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use nl_sim::play_moment::{PlayConfig, PlayMoment, PlayMomentError};
+use nl_rules::play_moment::{PlayConfig, PlayMoment, PlayMomentError};
 use subtle::ConstantTimeEq;
 use tokio::sync::OwnedSemaphorePermit;
 

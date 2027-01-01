@@ -3,10 +3,9 @@
 //! A checkpoint is only the car's pose and velocities. Respawning places the car there
 //! with a full tank; everything else (mode, clock, random generator, stats) carries on.
 
-use rapier3d::prelude::RigidBody;
 use serde::{Deserialize, Serialize};
 
-use crate::world::Pose;
+use crate::pose::Pose;
 
 /// The car's pose and motion at the last checkpoint, in world coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -19,13 +18,16 @@ pub struct Checkpoint {
     pub angular_velocity_rad_s: [f32; 3],
 }
 
-impl Checkpoint {
-    /// Records where `chassis` is and how it moves right now.
-    pub fn of_chassis(chassis: &RigidBody) -> Checkpoint {
-        Checkpoint {
-            pose: Pose::new(chassis.translation(), *chassis.rotation()),
-            linear_velocity_m_s: chassis.linvel().to_array(),
-            angular_velocity_rad_s: chassis.angvel().to_array(),
-        }
-    }
+/// Why the car could not be placed.
+#[derive(Debug, thiserror::Error)]
+pub enum PlaceCarError {
+    #[error("place_car: `{what}` contains a NaN or infinite number")]
+    NotFinite { what: &'static str },
+
+    #[error("place_car: the rotation quaternion has zero length; use [0, 0, 0, 1] for no rotation")]
+    ZeroRotation,
+
+    /// A driving stage could not build its course (a broken pieces.json).
+    #[error("episode course: {0}")]
+    BadCourse(String),
 }

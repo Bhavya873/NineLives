@@ -3,10 +3,21 @@
 //! fall, high during hard braking pushes, landings and fast spins. The reward charges for
 //! it above a soft limit and the game darkens the screen; it is not an observation.
 
-use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::conventions::GRAVITY_M_S2;
+use crate::math::{Rotation, Vector};
+
+/// How the chassis moves and is turned at the end of a step, world frame.
+#[derive(Debug, Clone, Copy)]
+pub struct ChassisMotion {
+    /// Velocity of the centre of mass.
+    pub linear_velocity_m_s: Vector,
+    /// Angular velocity.
+    pub angular_velocity_rad_s: Vector,
+    /// Orientation.
+    pub rotation: Rotation,
+}
 
 /// The smoothed passenger g-load, carried from step to step with the velocities the last
 /// step ended on. The acceleration is the change from those, so it includes the wheel
@@ -51,15 +62,24 @@ impl GLoad {
         self.raw_g = 1.0;
     }
 
-    /// Measures the step `body` just took (seat at `seat_body_m`, body frame) and folds
+    /// Measures the step that ended in `motion` (seat at `seat_body_m`, body frame) and folds
     /// it into the smoothed g-load with time constant `smoothing_s`.
-    pub fn update(&mut self, body: &RigidBody, seat_body_m: [f32; 3], dt_s: f32, smoothing_s: f32) {
+    pub fn update(
+        &mut self,
+        motion: &ChassisMotion,
+        seat_body_m: [f32; 3],
+        dt_s: f32,
+        smoothing_s: f32,
+    ) {
         if let Some(before) = self.last_velocity {
-            let instant_g = seat_g(before, body, seat_body_m, dt_s);
+            let instant_g = seat_g(before, motion, seat_body_m, dt_s);
             self.raw_g = instant_g;
             self.smooth(instant_g, dt_s, smoothing_s);
         }
-        self.last_velocity = Some((body.linvel().to_array(), body.angvel().to_array()));
+        self.last_velocity = Some((
+            motion.linear_velocity_m_s.to_array(),
+            motion.angular_velocity_rad_s.to_array(),
+        ));
     }
 
     /// First-order filter: a single contact step's spike is not what a body feels.
@@ -72,11 +92,16 @@ impl GLoad {
 /// The g-load at the seat over the step just taken: the seat's acceleration
 /// a = a_cm + α × r + ω × (ω × r), minus gravity, as a multiple of g. `before` holds
 /// the linear and angular velocity the step started from.
-fn seat_g(before: ([f32; 3], [f32; 3]), body: &RigidBody, seat_body_m: [f32; 3], dt_s: f32) -> f32 {
-    let linear_accel = (body.linvel() - Vector::from_array(before.0)) / dt_s;
-    let angular_velocity = body.angvel();
+fn seat_g(
+    before: ([f32; 3], [f32; 3]),
+    motion: &ChassisMotion,
+    seat_body_m: [f32; 3],
+    dt_s: f32,
+) -> f32 {
+    let linear_accel = (motion.linear_velocity_m_s - Vector::from_array(before.0)) / dt_s;
+    let angular_velocity = motion.angular_velocity_rad_s;
     let angular_accel = (angular_velocity - Vector::from_array(before.1)) / dt_s;
-    let seat_m = body.rotation() * Vector::from_array(seat_body_m);
+    let seat_m = motion.rotation * Vector::from_array(seat_body_m);
     let seat_accel = linear_accel
         + angular_accel.cross(seat_m)
         + angular_velocity.cross(angular_velocity.cross(seat_m));

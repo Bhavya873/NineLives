@@ -1,22 +1,24 @@
 [package]
 name = "nl-sim"
-description = "The Nine Lives simulation: world, car, thrusters, air tank, events, observations and reward."
+description = "The Nine Lives simulation on Rapier: world, car, ground queries, episodes, training and eval runs."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+nl-control.workspace = true
+nl-rules.workspace = true
 libm.workspace = true
 postcard.workspace = true
 rand.workspace = true
 rand_chacha.workspace = true
 rapier3d.workspace = true
 serde.workspace = true
-# Course files are JSON (SPEC §7.11).
-serde_json.workspace = true
 thiserror.workspace = true
-toml.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

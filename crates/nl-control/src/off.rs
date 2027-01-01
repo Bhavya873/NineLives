@@ -1,7 +1,7 @@
 //! The Off controller (SPEC §8): every nozzle closed. Hop and Boost still work, because
 //! the sim adds their feed-forward on top of whatever the controller asks for.
 
-use nl_sim::conventions::NOZZLE_COUNT;
+use nl_rules::conventions::NOZZLE_COUNT;
 
 use crate::{ControlCtx, Controller};
 
@@ -20,7 +20,7 @@ impl Controller for Off {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nl_sim::input::InputFrame;
+    use nl_rules::input::InputFrame;
 
     #[test]
     fn off_closes_every_nozzle_whatever_the_driver_presses() {

@@ -9,13 +9,15 @@
 #![allow(clippy::unwrap_used)]
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_control::{ControlCtx, Controller, build_controller};
-use nl_sim::course::{CourseSpec, GAUNTLET_JSON, PieceSpec};
-use nl_sim::events::SimEvent;
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_control::{Controller, build_controller};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::course::{CourseSpec, GAUNTLET_JSON, PieceSpec};
+use nl_rules::events::SimEvent;
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::control::ctx_for_world;
+use nl_sim::world::World;
 
 /// Longest a section may take from a standing start, in s.
 const SECTION_LIMIT_S: usize = 25;
@@ -45,13 +47,13 @@ fn drive_section(course: &CourseSpec, start_x_m: f32, wanted: SimEvent) -> Resul
         .unwrap()
         .realistic;
     let mut world = World::new_on_course(&vehicle, mode, course, DEFAULT_GROUND_FRICTION, 0);
-    let mut pd = build_controller("pd", &vehicle, mode, DEFAULT_CONTROLLERS_TOML, None).unwrap();
+    let mut pd = build_controller("pd", &vehicle, DEFAULT_CONTROLLERS_TOML, None).unwrap();
     world
         .place_car([start_x_m, 0.7, 0.0], LEVEL, [0.0; 3], [0.0; 3])
         .unwrap();
     for _ in 0..SECTION_LIMIT_S * 120 {
         if world.is_control_step() {
-            let throttles = pd.act(&ControlCtx::for_world(&world, FULL_THROTTLE));
+            let throttles = pd.act(&ctx_for_world(&world, FULL_THROTTLE));
             world.set_controller_throttles(throttles);
         }
         world.step(FULL_THROTTLE);
@@ -109,7 +111,7 @@ fn the_whole_gauntlet_can_be_finished_in_one_run_with_respawns() {
         .realistic;
     let mut world = World::new_on_course(&vehicle, mode, &course, DEFAULT_GROUND_FRICTION, 0);
     world.enable_auto_respawn(vehicle.events.respawn_delay_s);
-    let mut pd = build_controller("pd", &vehicle, mode, DEFAULT_CONTROLLERS_TOML, None).unwrap();
+    let mut pd = build_controller("pd", &vehicle, DEFAULT_CONTROLLERS_TOML, None).unwrap();
 
     for _ in 0..90 * 120 {
         if world.is_finished() {
@@ -118,7 +120,7 @@ fn the_whole_gauntlet_can_be_finished_in_one_run_with_respawns() {
         if world.is_crashed() {
             pd.reset(0);
         } else if world.is_control_step() {
-            let throttles = pd.act(&ControlCtx::for_world(&world, FULL_THROTTLE));
+            let throttles = pd.act(&ctx_for_world(&world, FULL_THROTTLE));
             world.set_controller_throttles(throttles);
         }
         world.step(FULL_THROTTLE);

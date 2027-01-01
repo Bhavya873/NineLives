@@ -2,11 +2,12 @@
 //! car was when it was knocked off balance and hands that moment to the page if the upset
 //! ends in a crash. The type and its checks are `nl_sim::play_moment`.
 
-use nl_sim::course::CourseSpec;
-use nl_sim::course_gen::DEFAULT_PIECES_JSON;
-use nl_sim::play_moment::{MomentCourse, MomentMode, PlayMoment};
-use nl_sim::provenance::{DEFAULT_APPROACH_TOML, default_physics_hash, physics_hash};
-use nl_sim::wind::WindLevel;
+use nl_rules::course::CourseSpec;
+use nl_rules::course_gen::DEFAULT_PIECES_JSON;
+use nl_rules::play_moment::{MomentCourse, MomentMode, PlayMoment};
+use nl_rules::provenance::{DEFAULT_APPROACH_TOML, default_physics_hash, physics_hash};
+use nl_rules::wind::WindLevel;
+use nl_sim::play_moment::moment_of_world;
 use nl_sim::world::World;
 use wasm_bindgen::prelude::*;
 
@@ -108,7 +109,7 @@ impl MomentRecorder {
             return None;
         }
         // A car outside what a moment may hold (e.g. impossibly fast) gives none.
-        PlayMoment::of_world(world, self.course?, mode?, wind_level).ok()
+        moment_of_world(world, self.course?, mode?, wind_level).ok()
     }
 }
 
@@ -117,9 +118,9 @@ mod tests {
     // Test helpers may panic on bad setup; that is a test failure, not a library bug.
     #![allow(clippy::unwrap_used)]
     use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-    use nl_sim::input::BUTTON_RESET;
-    use nl_sim::modes::DEFAULT_MODES_TOML;
-    use nl_sim::vehicle_config::DEFAULT_VEHICLE_TOML;
+    use nl_rules::input::BUTTON_RESET;
+    use nl_rules::modes::DEFAULT_MODES_TOML;
+    use nl_rules::vehicle_config::DEFAULT_VEHICLE_TOML;
 
     use super::*;
     use crate::Game;

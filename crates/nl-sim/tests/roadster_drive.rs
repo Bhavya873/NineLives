@@ -11,11 +11,12 @@
 mod common;
 
 use common::{LEVEL, realistic, vehicle};
-use nl_sim::conventions::PHYSICS_HZ;
-use nl_sim::course::{BoundsSpec, CourseSpec, PieceSpec, StartSpec};
-use nl_sim::input::InputFrame;
-use nl_sim::vehicle_config::VehicleConfig;
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::PHYSICS_HZ;
+use nl_rules::course::{BoundsSpec, CourseSpec, PieceSpec, StartSpec};
+use nl_rules::input::InputFrame;
+use nl_rules::vehicle_config::VehicleConfig;
+use nl_sim::world::World;
 
 const HZ: usize = PHYSICS_HZ as usize;
 const SEAM_SPACING_M: f32 = 7.3;

@@ -33,6 +33,7 @@ SIGNATURES = {
     "secrets": ["gitleaks"],
     "rust-format": ["cargo fmt"],
     "rust-clippy": ["cargo clippy"],
+    "rust-no-rapier": ["cargo tree"],
     "rust-test": ["cargo test"],
     "rust-test-control": ["cargo test"],
     "rust-test-rest": ["cargo test"],
@@ -72,7 +73,13 @@ GROUPS = {
 JOB_STEPS = {
     "changes": set(),
     "secrets": {"secrets"},
-    "rust-checks": {"rust-format", "rust-clippy", "rust-test-rest", "rust-speed-sweep"},
+    "rust-checks": {
+        "rust-format",
+        "rust-clippy",
+        "rust-no-rapier",
+        "rust-test-rest",
+        "rust-speed-sweep",
+    },
     "rust-control": {"rust-test-control"},
     "python-checks": {"python-ruff", "python-types"},
     "pytest": {"python-module", "cpp-build", "mujoco-pytest"},
@@ -282,6 +289,33 @@ def test_a_step_that_needs_a_failed_build_is_reported_as_not_run(sandbox: Sandbo
     assert "cpp-test (needs cpp-build)" in done.stdout
     assert "mujoco-pytest (needs cpp-build)" in done.stdout
     assert not re.search(r"ctest --test-dir \S*/build/cpp ", sandbox.called())
+
+
+ENGINE_FREE_CRATES = ["nl-rules", "nl-control", "nl-policy"]
+
+
+def test_every_engine_free_crate_has_its_dependencies_checked(sandbox: Sandbox) -> None:
+    done = sandbox.check("--step", "rust-no-rapier")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    for crate in ENGINE_FREE_CRATES:
+        assert f"cargo tree -p {crate} -e normal " in sandbox.called()
+
+
+@pytest.mark.parametrize("crate", ENGINE_FREE_CRATES)
+def test_rapier_under_an_engine_free_crate_fails_and_names_it(sandbox: Sandbox, crate: str) -> None:
+    done = sandbox.check("--step", "rust-no-rapier", STUB_RAPIER_IN=crate)
+
+    assert done.returncode == 2
+    assert "rapier3d v0.36.1" in done.stdout
+    assert f"{crate} depends on rapier3d" in done.stderr
+
+
+def test_a_failing_cargo_tree_does_not_pass_for_a_clean_one(sandbox: Sandbox) -> None:
+    done = sandbox.check("--step", "rust-no-rapier", STUB_FAIL="^cargo tree")
+
+    assert done.returncode == 2
+    assert "cargo tree failed for nl-rules" in done.stderr
 
 
 def test_without_docker_the_linux_check_is_not_run_and_nothing_fails(sandbox: Sandbox) -> None:
