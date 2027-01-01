@@ -150,6 +150,7 @@ TRAIN_RULES = [
     train_rule("ppo", "ppo", LEARNING, key=""),
     train_rule("run", "seed", LEARNING),
     train_rule("run", "total_steps", LEARNING),
+    train_rule("run", "max_fault_share", LEARNING),
     train_rule("run", "checkpoint", LEARNING),
     train_rule("run", "simulator", WORLD, refused="a setup with parts always runs on MuJoCo"),
     train_rule("run", "play_moments", LEARNING, refused="MuJoCo has no play moments yet"),

@@ -12,6 +12,7 @@
 #include <mutex>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -90,6 +91,14 @@ inline constexpr std::size_t kCarLength = [] {
     return total;
 }();
 
+// A car MuJoCo broke on a step (`SimulationFault`).
+struct CarFault {
+    std::size_t car = 0;
+    int warning = 0;
+    double time_s = 0.0;
+    std::string message;
+};
+
 class Batch {
 public:
     // `cars` cars at the start of `Simulator`, stepped on `threads` threads (never more
@@ -100,7 +109,7 @@ public:
     std::size_t threads() const { return pool_.blocks(); }
     // Resets one car at `pose` with `air_kg` in its tank, as `drawn` or, without one, as
     // the configs' car, on flat ground with the solids of `course` if it has any, in
-    // `wind` (calm without one).
+    // `wind` (calm without one). A fault in the placed car is reported by the next step.
     void place(std::size_t car, const Pose& pose, float air_kg,
                const std::optional<DrawnCar>& drawn = std::nullopt,
                std::span<const Solid> course = {}, const WindSetting& wind = {});
@@ -111,6 +120,12 @@ public:
     // or one per car to fill with what a recording keeps of the active ones.
     void step(std::span<const float> commands, std::span<const bool> active,
               std::span<float> rows, std::span<RunSample> samples = {});
+    // `step`, except that a car MuJoCo broke is no failure: its row is zero and it is
+    // listed, in car order. It stays broken until it is placed again.
+    std::vector<CarFault> step_isolating_faults(std::span<const float> commands,
+                                                std::span<const bool> active,
+                                                std::span<float> rows,
+                                                std::span<RunSample> samples = {});
     const Simulator& car(std::size_t index) const { return *cars_.at(index); }
 
 private:
@@ -126,6 +141,12 @@ private:
         std::exception_ptr error;
     };
 
+    // What one thread's cars did on a step.
+    struct ThreadReport {
+        Failure failure;
+        std::vector<CarFault> faults;
+    };
+
     static void step_block(void* batch, std::size_t block) noexcept;
     void step_car(std::size_t car);
 
@@ -134,8 +155,9 @@ private:
     // The first car of the next chunk a thread takes.
     std::atomic<std::size_t> next_car_{0};
     std::size_t chunk_ = 1;
-    // One slot per thread, so threads never share one: its lowest failed car and why.
-    std::vector<Failure> errors_;
+    // One slot per thread, so threads never share one: its faulted cars, and its lowest
+    // car that failed otherwise and why.
+    std::vector<ThreadReport> reports_;
     Job job_{};
     std::mutex mutex_;
 };

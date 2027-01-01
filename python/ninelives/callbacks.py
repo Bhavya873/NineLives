@@ -1,5 +1,6 @@
 """SB3 callbacks for a training run: the curriculum (SPEC §9.9), periodic checkpoints
-with a best-by-eval copy (SPEC §9.10), and a wall-clock limit for `--max-minutes`.
+with a best-by-eval copy (SPEC §9.10), a wall-clock limit for `--max-minutes`, and the
+cases and limit of simulator faults.
 They share one `RunState`, which is what `state.json` saves."""
 
 import logging
@@ -12,6 +13,7 @@ from stable_baselines3.common.base_class import BaseAlgorithm
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.vec_env import VecEnv, VecNormalize
 
+from ninelives.fault_cases import save_case
 from ninelives.rollout import (
     checkpoint_policy_json,
     evaluate_fixed_seeds,
@@ -72,6 +74,51 @@ class CurriculumCallback(BaseCallback):
             self.logger.record("episode/play/success", success)
         self.episodes = []
         self.play_episodes = []
+
+
+class SimulatorFaultCallback(BaseCallback):
+    """Counts the episodes that end and those MuJoCo broke, saves the case of each broken
+    one (fault_cases.py), and stops the run with SystemExit once they pass
+    `max_fault_share`, so `latest/` stays as it was last saved."""
+
+    def __init__(self, state: RunState, run_dir: Path, config: TrainConfig) -> None:
+        super().__init__()
+        self.state = state
+        self.run_dir = run_dir
+        self.config = config
+
+    def _on_step(self) -> bool:
+        faults = []
+        for info in self.locals["infos"]:
+            fault = info.get("nl_fault")
+            if fault is not None:
+                faults.append(fault)
+            if fault is not None or "nl_episode" in info:
+                self.state.episodes_ended += 1
+        if not faults:
+            return True
+        cases = [
+            save_case(self.run_dir, self.config, fault, self.num_timesteps) for fault in faults
+        ]
+        self.state.simulator_faults += len(faults)
+        check_fault_limit(self.state, self.config.max_fault_share, cases[-1])
+        return True
+
+    def _on_rollout_end(self) -> None:
+        self.logger.record("episode/sim_faults", self.state.simulator_faults)
+
+
+def check_fault_limit(state: RunState, max_fault_share: float, case: Path) -> None:
+    """Raises SystemExit if more than `max_fault_share` of the ended episodes, and more
+    than one, ended in a simulator fault. `case` is the latest fault's file."""
+    if state.simulator_faults <= max(1.0, max_fault_share * state.episodes_ended):
+        return
+    raise SystemExit(
+        f"training stopped: MuJoCo broke the car in {state.simulator_faults} of "
+        f"{state.episodes_ended} episodes, above max_fault_share {max_fault_share} "
+        f"(run.max_fault_share in a setup). latest/ is as last saved. Fly one again with "
+        f"`python -m ninelives.replay_fault {case}`"
+    )
 
 
 def send_mix(training_env: VecEnv, state: RunState) -> None:
@@ -193,6 +240,8 @@ class RunCheckpointCallback(BaseCallback):
             self.logger.record(f"eval/{stage}/success_rate", success_and_crash_rates(rows)[0])
             all_rows.extend(rows)
         success, crash = success_and_crash_rates(all_rows)
+        faults = sum(row.get("simulator_fault", False) for row in all_rows)
+        self.logger.record("eval/sim_faults", faults)
         self.logger.record("eval/success_rate", success)
         self.logger.record("eval/crash_rate", crash)
         covered = ", ".join(stages)

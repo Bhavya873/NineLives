@@ -295,6 +295,12 @@ impl TrainingEnv {
         })
     }
 
+    /// The stage and curriculum level of the episode in progress (before the first reset,
+    /// the ones it was made with).
+    pub fn stage_and_level(&self) -> (Stage, u32) {
+        (self.stage, self.level)
+    }
+
     /// The running episode, for an engine that moves its car; None before a reset.
     pub fn episode(&self) -> Option<&Episode> {
         self.episode.as_ref()

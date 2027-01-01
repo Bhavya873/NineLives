@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from ninelives.eval import RESULTS_DIR, evaluate, positive_int
+from ninelives.mujoco_batch import refuse_faults
 from ninelives.sim_config import CARS, DEFAULT_CAR, car_files
 
 log = logging.getLogger(__name__)
@@ -78,6 +79,7 @@ def measure_car(car: str, episodes: int) -> dict[str, Any]:
     """`car`'s thrust figures and its PD result on Stage A."""
     report = evaluate("pd", "A", "realistic", episodes, 0, simulator="mujoco", car=car)
     summary = report["summary"]
+    refuse_faults(summary, f"PD on the {car} car")
     return {
         **thrust_figures(car),
         "pd_episodes": summary["episodes"],
@@ -118,7 +120,10 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", type=Path, default=OUT_PATH)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    comparison = compare(args.episodes)
+    try:
+        comparison = compare(args.episodes)
+    except ValueError as error:
+        parser.error(str(error))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(comparison, indent=2) + "\n", encoding="utf-8")
     log.info(f"wrote {args.out}")

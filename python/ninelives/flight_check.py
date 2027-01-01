@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from ninelives.env import performance_cores
-from ninelives.mujoco_batch import mujoco_provenance, run_mujoco_eval
+from ninelives.mujoco_batch import mujoco_provenance, refuse_faults, run_mujoco_eval
 from ninelives.provenance import provenance
 from ninelives.run_files import DEFAULT_POLICY_PATH
 from ninelives.sim_config import REPO_ROOT, load_sim_config
@@ -52,7 +52,9 @@ def fly_controllers(config_json: str, policy_json: str) -> dict[str, dict[str, A
             None if controller == "pd" else policy_json,
             threads=min(performance_cores(), episodes),
         )
-        flown[controller] = controller_result(json.loads(text)["episodes"])
+        report = json.loads(text)
+        refuse_faults(report["summary"], controller)
+        flown[controller] = controller_result(report["episodes"])
     return flown
 
 

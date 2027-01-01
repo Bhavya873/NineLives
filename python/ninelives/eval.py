@@ -206,7 +206,9 @@ def write_report(report: dict[str, Any], results_dir: Path = RESULTS_DIR) -> Pat
     json_path.write_text(json.dumps(report, separators=(",", ":")))
     rows = report["episodes"]
     with (results_dir / f"{stem}.csv").open("w", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        # Some keys are in some rows only, such as `simulator_fault`.
+        fields = list(dict.fromkeys(key for row in rows for key in row))
+        writer = csv.DictWriter(file, fieldnames=fields)
         writer.writeheader()
         writer.writerows(rows)
     return json_path

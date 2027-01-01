@@ -162,9 +162,17 @@ void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
     }
 }
 
-void step_batch(ninelives::Batch& batch, const Table<float>& commands,
-                const Table<bool>& active, Table<float>& rows,
-                ninelives::Recorder* recorder) {
+// The arrays of one step, as the batch takes them.
+struct StepSpans {
+    std::span<const float> commands;
+    std::span<const bool> active;
+    std::span<float> rows;
+    std::span<ninelives::RunSample> samples;
+};
+
+StepSpans step_spans(ninelives::Batch& batch, const Table<float>& commands,
+                     const Table<bool>& active, Table<float>& rows,
+                     ninelives::Recorder* recorder) {
     const auto cars = static_cast<py::ssize_t>(batch.cars());
     require_shape(commands, {cars, ninelives::kCommandLength}, "commands");
     require_shape(active, {cars}, "active");
@@ -176,8 +184,23 @@ void step_batch(ninelives::Batch& batch, const Table<float>& commands,
     const std::span<float> output(rows.mutable_data(), static_cast<std::size_t>(rows.size()));
     const std::span<ninelives::RunSample> samples =
         recorder == nullptr ? std::span<ninelives::RunSample>{} : recorder->samples();
+    return {values, flags, output, samples};
+}
+
+void step_batch(ninelives::Batch& batch, const Table<float>& commands,
+                const Table<bool>& active, Table<float>& rows,
+                ninelives::Recorder* recorder) {
+    const StepSpans step = step_spans(batch, commands, active, rows, recorder);
     const py::gil_scoped_release release;
-    batch.step(values, flags, output, samples);
+    batch.step(step.commands, step.active, step.rows, step.samples);
+}
+
+std::vector<ninelives::CarFault> step_batch_isolating_faults(
+    ninelives::Batch& batch, const Table<float>& commands, const Table<bool>& active,
+    Table<float>& rows, ninelives::Recorder* recorder) {
+    const StepSpans step = step_spans(batch, commands, active, rows, recorder);
+    const py::gil_scoped_release release;
+    return batch.step_isolating_faults(step.commands, step.active, step.rows, step.samples);
 }
 
 void add_batch(py::module_& module) {
@@ -185,6 +208,11 @@ void add_batch(py::module_& module) {
     module.attr("ROW_FIELDS") = ninelives::kRowFields;
     module.attr("CAR_FIELDS") = ninelives::kCarFields;
     module.attr("COMMAND_FIELDS") = ninelives::kCommandFields;
+    py::class_<ninelives::CarFault>(module, "CarFault")
+        .def_readonly("car", &ninelives::CarFault::car)
+        .def_readonly("warning", &ninelives::CarFault::warning)
+        .def_readonly("time_s", &ninelives::CarFault::time_s)
+        .def_readonly("message", &ninelives::CarFault::message);
     py::class_<Batch>(module, "Batch")
         .def(py::init([](const std::string& urdf, const std::string& vehicle_toml,
                          const std::string& modes_toml, const std::string& scenarios_toml,
@@ -218,7 +246,11 @@ void add_batch(py::module_& module) {
         .def("step", &step_batch, "commands"_a.noconvert(), "active"_a.noconvert(),
              "rows"_a.noconvert(), "recorder"_a = nullptr,
              "One physics step of the active cars, written into rows (and sampled for "
-             "`recorder`); releases the GIL.");
+             "`recorder`); releases the GIL.")
+        .def("step_isolating_faults", &step_batch_isolating_faults, "commands"_a.noconvert(),
+             "active"_a.noconvert(), "rows"_a.noconvert(), "recorder"_a = nullptr,
+             "`step`, except that a car MuJoCo broke raises nothing: its row is zero and it "
+             "is returned as a CarFault, until it is placed again.");
 }
 
 void push_step(ninelives::Recorder& recorder, const Table<bool>& active,
