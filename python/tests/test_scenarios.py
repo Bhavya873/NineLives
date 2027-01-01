@@ -386,10 +386,18 @@ def test_the_command_line_refuses_what_a_scenario_file_decides(option, capsys):
     assert option[0] in capsys.readouterr().err
 
 
+def test_a_stuck_nozzle_change_is_refused_on_stage_g():
+    config = stage_g(change={"stuck_nozzle": "L_FL"})
+
+    with pytest.raises(ValueError, match="obstacles.conditions.stuck_nozzle"):
+        MujocoEval("pd", config, 1, VALIDATION_SEED, None)
+
+
 # Recording
 
 
-def test_a_recorded_scenario_with_wind_and_shoves_flies_again(tmp_path):
+@pytest.mark.parametrize("randomize", [False, True])
+def test_a_recorded_scenario_with_wind_and_shoves_flies_again(tmp_path, randomize):
     pytest.importorskip("mcap_protobuf")
     from ninelives.recording import RecordRequest
     from ninelives.replay_recording import read_run, replay
@@ -411,12 +419,14 @@ def test_a_recorded_scenario_with_wind_and_shoves_flies_again(tmp_path):
         seeds.start,
         simulator="mujoco",
         inputs=inputs,
+        randomize=randomize,
         record=RecordRequest("all", tmp_path),
     )
 
+    # A saved scenario states its car, so its file flies without randomize.
     config = stage_g(inputs)
     shoved = 0
-    for scenario in drawn(config, len(seeds)):
+    for scenario in drawn(stage_g(inputs, randomize=randomize), len(seeds)):
         still = {**json.loads(scenario), "shoves": []}
         assert json.loads(scenario)["wind"]["mean_speed_m_s"] > 0
         calm = from_files(config, [json.dumps(still)], 1)[0]
@@ -473,6 +483,29 @@ def test_a_short_training_run_on_scenarios_writes_a_checkpoint(tmp_path):
 
     assert state.steps >= 4096
     assert (tmp_path / "run" / "best" / "model.zip").is_file()
+
+
+def test_more_total_steps_are_checked_against_the_validation_seeds(tmp_path):
+    pytest.importorskip("stable_baselines3")
+    from ninelives.train import train
+
+    # Room for the config's own two checkpoints, not for those of a far longer run.
+    config = scenario_train_config(tmp_path, eval_seed=29_999_900)
+    load_train_config(config)
+
+    with pytest.raises(ValueError, match="checkpoint.eval_seed must be"):
+        train(
+            [
+                "--config",
+                str(config),
+                "--run-id",
+                "run",
+                "--total-steps",
+                "1000000",
+                "--runs-dir",
+                str(tmp_path),
+            ]
+        )
 
 
 @pytest.mark.parametrize("eval_seed", [1_000_000, 19_999_999, 29_999_990])

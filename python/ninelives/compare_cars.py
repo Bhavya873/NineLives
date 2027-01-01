@@ -35,7 +35,12 @@ from ninelives.rollout import checkpoint_policy_json
 from ninelives.run_files import RunState
 from ninelives.sim_config import REPO_ROOT
 from ninelives.train import learn_and_save, make_vec_env, new_run
-from ninelives.train_config import MAX_CARS, TrainConfig, load_train_config
+from ninelives.train_config import (
+    MAX_CARS,
+    SCENARIO_STAGE,
+    TrainConfig,
+    load_train_config,
+)
 
 # Not the final test seeds (0–999), the training validation seeds or the block
 # docs/plans/tracked-runs.md reserves.
@@ -201,7 +206,13 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         parser.error("--cars lists a number twice")
     if max(args.cars) > MAX_CARS:
         parser.error(f"--cars: at most {MAX_CARS}")
-    default_cars = load_train_config(args.config).ppo.n_envs
+    config = load_train_config(args.config)
+    if config.stages[0] == SCENARIO_STAGE:
+        parser.error(
+            f"--config: stage {SCENARIO_STAGE} cannot be scored, its scenarios are not drawn "
+            f"from seed {EVAL_SEED}"
+        )
+    default_cars = config.ppo.n_envs
     if default_cars not in args.cars:
         parser.error(f"--cars must include the config's default, {default_cars}")
     return args

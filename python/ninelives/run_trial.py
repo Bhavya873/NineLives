@@ -35,7 +35,7 @@ from ninelives.provenance import provenance
 from ninelives.saved_settings import save_settings_once, settings_hash
 from ninelives.setup_loader import Setup, effective_values, load_setup
 from ninelives.sim_config import REPO_ROOT, load_sim_config
-from ninelives.train_config import TrainConfig
+from ninelives.train_config import SCENARIO_STAGE, TrainConfig
 from ninelives.trial_log import (
     TrialRecord,
     append_record,
@@ -76,6 +76,11 @@ def check_scorable(config: TrainConfig) -> None:
         raise ValueError("residual configs cannot be scored: eval has no residual control")
     if config.ppo.activation != "tanh":
         raise ValueError("only tanh policies can be scored: export supports no other")
+    if SCENARIO_STAGE in config.stages:
+        raise ValueError(
+            f"stage {SCENARIO_STAGE} configs cannot be scored: the scoring seeds are outside "
+            "the blocks its scenarios are drawn from"
+        )
 
 
 def record_config(setup: Setup, minutes: float, episodes: int) -> dict[str, Any]:
