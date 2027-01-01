@@ -41,6 +41,7 @@ use serde::Serialize;
 use crate::batched_sim::{StepReturn, observations_array, seeds_for_reset, step_return, table};
 use crate::config::{SimConfig, parse_sim_config, parse_stage};
 use crate::env_slot::{EnvSlot, NOT_RESET, SlotControl, SlotStep};
+use crate::situations::{FlightWatch, RunFacts, SituationCount, summarise_situations};
 
 /// Where a car starts, as `cpp/` places it: position 3, rotation (x, y, z, w) 4, linear
 /// velocity 3, angular velocity 3 (world frame), air in kg 1, wheel spin in rad/s 1.
@@ -476,6 +477,8 @@ struct Flight {
     throttles: [f32; NOZZLE_COUNT],
     /// MuJoCo broke the car: its episode stops where it was.
     faulted: bool,
+    /// What the run met along the way.
+    watch: FlightWatch,
 }
 
 impl Flight {
@@ -497,10 +500,11 @@ struct EvalRow {
 
 /// The summary of an eval report on MuJoCo. Faulted episodes count in its `episodes`.
 #[derive(Serialize)]
-struct FaultSummary {
+struct MujocoSummary {
     #[serde(flatten)]
     summary: EvalSummary,
     simulator_faults: usize,
+    situations: BTreeMap<&'static str, SituationCount>,
 }
 
 /// `run_eval` for cars MuJoCo moves: one car per seed, flown to the end of its episode by
@@ -712,6 +716,7 @@ impl MujocoEval {
                 .filter(|(_, (flight, _))| flight.running())
                 .try_for_each(|(index, (flight, row))| {
                     flight.episode.finish_external_step(&read_row(index, row)?);
+                    flight.watch.stepped(&flight.episode);
                     Ok::<(), String>(())
                 })
         })
@@ -763,7 +768,8 @@ impl MujocoEval {
     }
 
     /// The report `run_eval` returns, `{"summary": …, "episodes": […]}`, with the
-    /// summary's `simulator_faults` and `simulator_fault` on a broken car's row.
+    /// summary's `simulator_faults` and `situations`, `simulator_fault` on a broken car's
+    /// row, and `run_facts`: one `RunFacts` per episode, in the rows' order.
     fn report(&self) -> PyResult<String> {
         if self.stepping() {
             return Err(refuse("some episodes are still running"));
@@ -773,9 +779,20 @@ impl MujocoEval {
             .iter()
             .map(|flight| flight.episode.result())
             .collect();
-        let summary = FaultSummary {
+        let run_facts: Vec<RunFacts> = self
+            .flights
+            .iter()
+            .zip(&results)
+            .map(|(flight, result)| flight.watch.facts(&flight.episode, result))
+            .collect();
+        let summary = MujocoSummary {
             summary: summarise(&results),
             simulator_faults: self.flights.iter().filter(|flight| flight.faulted).count(),
+            situations: summarise_situations(
+                run_facts
+                    .iter()
+                    .zip(results.iter().map(|result| result.success)),
+            ),
         };
         let episodes: Vec<EvalRow> = results
             .into_iter()
@@ -785,7 +802,12 @@ impl MujocoEval {
                 simulator_fault: flight.faulted,
             })
             .collect();
-        Ok(serde_json::json!({ "summary": summary, "episodes": episodes }).to_string())
+        let report = serde_json::json!({
+            "summary": summary,
+            "episodes": episodes,
+            "run_facts": run_facts,
+        });
+        Ok(report.to_string())
     }
 }
 
@@ -799,6 +821,8 @@ impl MujocoEval {
     ) -> PyResult<Self> {
         let training = &config.training;
         let (scenarios, stage) = (&training.scenarios, config.stage);
+        let nozzles = &training.vehicle.thrusters.nozzles;
+        let has_nozzle = std::array::from_fn(|index| nozzles[index].max_force_n > 0.0);
         let flights = pilots
             .map(|(seed, pilot)| {
                 let variation = eval_variation(config, seed)?;
@@ -816,6 +840,7 @@ impl MujocoEval {
                     pilot,
                     throttles: [0.0; NOZZLE_COUNT],
                     faulted: false,
+                    watch: FlightWatch::new(has_nozzle),
                 })
             })
             .collect::<PyResult<Vec<_>>>()?;
@@ -980,8 +1005,21 @@ fn begin_flight_step(flight: &mut Flight) -> Option<PhysicsCommand> {
             Pilot::Plan(rows) => rows.next().unwrap_or([0.0; NOZZLE_COUNT]),
             Pilot::Caller => flight.throttles,
         };
+        if let Pilot::Controller(ControllerKind::Hybrid(hybrid)) = &flight.pilot {
+            let spin_rad_s = flight.episode.car_state().spin_rad_s();
+            let events = &flight.episode.variation().vehicle.events;
+            flight.watch.controlled(
+                hybrid.ai_in_control(),
+                spin_rad_s,
+                events.save_max_spin_rad_s,
+            );
+        }
     }
-    flight.episode.begin_external_step(flight.throttles)
+    let command = flight.episode.begin_external_step(flight.throttles);
+    if let Some(command) = &command {
+        flight.watch.commanded(command.throttles);
+    }
+    command
 }
 
 fn refuse(problem: &str) -> PyErr {

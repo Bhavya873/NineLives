@@ -28,6 +28,7 @@ import pyarrow.parquet as pq
 from ninelives import fingerprint
 from ninelives.recording import EARLIER_DEFAULTS, SCHEMA_VERSION, fingerprint_text
 from ninelives.replay_recording import Run, read_run
+from ninelives.run_measures import car_facts, flown_inputs, measure_run
 from ninelives.run_samples import sample_rows
 from ninelives.run_schema import HEADER_COLUMNS, RESULT_COLUMNS, arrow_schema
 from ninelives.run_storage import RunStorage, load_storage
@@ -65,6 +66,9 @@ def read_report(path: Path) -> dict[str, Any]:
         for row in rows:
             missing |= {name for name, _ in (*RESULT_COLUMNS, ("seed", "")) if name not in row}
         seeds = [row["seed"] for row in rows] if not missing else []
+        facts = report.get("run_facts")
+        if seeds and facts is not None and [run["seed"] for run in facts] != seeds:
+            raise ValueError(f"{path}: run_facts does not list the episodes' seeds in order")
     except (json.JSONDecodeError, KeyError, TypeError, AttributeError) as error:
         raise ValueError(f"{path} is not an eval report: {error!r}") from error
     if missing:
@@ -181,6 +185,18 @@ def run_row(
     }
 
 
+def fact_columns(report: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    """Each run's `FACT_COLUMNS` by seed; none for a report without `run_facts`."""
+    return {
+        run["seed"]: {
+            "landing_step": run["landing_step"],
+            "closing_speed_m_s": run["closing_speed_m_s"],
+            **{f"situation_{name}": met for name, met in run["situations"].items()},
+        }
+        for run in report.get("run_facts", ())
+    }
+
+
 def arrow_table(table: str, rows: list[dict[str, Any]]) -> pa.Table:
     """`rows` as an Arrow table with `table`'s schema."""
     try:
@@ -196,10 +212,17 @@ def write_samples(
     files: dict[int, Path],
     storage: RunStorage,
     checksums: dict[int, str],
-) -> dict[int, dict[str, str | None]]:
+) -> dict[int, dict[str, Any]]:
     """Writes every recorded step to `target`, holding a few runs at a time; returns what
     each recorded run adds to its `runs` row."""
     rows_by_seed = {row["seed"]: row for row in report["episodes"]}
+    facts_by_seed = fact_columns(report)
+    inputs = flown_inputs(report["car"], report["physics_hash"]) if files else None
+    if files and inputs is None:
+        log.warning(
+            f"the {report['car']} car's files changed since these runs, so the measures "
+            "that need them are left empty"
+        )
     recorded = {}
     seeds = list(files)
     with pq.ParquetWriter(target, arrow_schema("samples"), compression="zstd") as writer:
@@ -208,10 +231,15 @@ def write_samples(
             for seed in seeds[start : start + RUNS_PER_ROW_GROUP]:
                 run = checked_run(files[seed], report, rows_by_seed[seed])
                 try:
-                    samples += sample_rows(run, batch_id, seed)
+                    steps = sample_rows(run, batch_id, seed)
                 except ValueError as error:
                     raise ValueError(f"{files[seed]}: {error}") from error
+                samples += steps
+                drawn = json.loads(run.metadata["drawn"]) if report["randomized"] else None
+                car = None if inputs is None else car_facts(inputs, report["mode"], drawn)
+                landing_step = facts_by_seed.get(seed, {}).get("landing_step")
                 recorded[seed] = {
+                    **measure_run(steps, car, landing_step, report["controller"] == "hybrid"),
                     "generator_config_hash": run.metadata["generator_config_hash"],
                     "mcap_path": files[seed].resolve().relative_to(storage.root).as_posix(),
                     "mcap_sha256": checksums[seed],
@@ -263,8 +291,10 @@ def build_tables(
     with staged(samples_path) as samples_file, staged(runs_path) as runs_file:
         recorded = write_samples(samples_file, batch_id, report, files, storage, checksums)
         before_fix = landing_fix_mark(report["git_sha"])
+        facts = fact_columns(report)
         runs = [
             run_row(batch_id, report, row, recorded.get(row["seed"], {}))
+            | facts.get(row["seed"], {})
             | {"before_landing_fix": before_fix}
             for row in report["episodes"]
         ]

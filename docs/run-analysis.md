@@ -70,6 +70,9 @@ names: `success`, `crash_cause`, `touchdown_fall_m_s` (the landing speed), and s
 - `generator_config_hash`, `mcap_path` (from the root) and `mcap_sha256` come from the
   recording, so they are null for a run that has none.
 - `touchdown_fall_m_s` is null, not 0, for a run that never landed.
+- `landing_step`, `closing_speed_m_s` and the `situation_` columns come from the report's
+  `run_facts`, so every run of the report has them; the measures below need its recording.
+  All are null in a batch of a report made without `run_facts`.
 - `before_landing_fix` is true for a result whose commit lacks the landing-speed fix
   (commit `e2939da6`, [DECISIONS.md](DECISIONS.md)): on driven stages its landing speeds are
   those of the start drop. It is null if the checkout cannot tell, as in a shallow clone or
@@ -81,6 +84,113 @@ those at the **end** of a step, while contacts, sensors, wheel contact and suspe
 describe its **start**. Nozzle and wheel values are arrays in the recording's order,
 `contacts` is an array of structs (`part` is the `CarPart` number of the schema) and `events`
 holds the step's events as JSON. The obstacles are not a signal over time and are left out.
+
+## What each run is measured for
+
+Every measure is worked out from the recording (`python/ninelives/run_measures.py`) and the
+car's files. **Empty (null) means not measured**, never zero. If the car's files no longer
+give the report's `physics_hash`, the measures that need them are left empty and the build
+says so.
+
+*Flight* is every step on which no wheel, body or roof touched. A body or roof point touches
+within 5 mm, as in the crash rule. The *landing* is the episode's own: the first contact of
+a car that starts in the air, or the first contact after a flight longer than
+`upset_airborne_s` for a car that starts on its wheels.
+
+| Column | Definition | Empty when |
+|---|---|---|
+| `heading_error_at_landing_deg` | Angle between the nose, flattened onto the ground, as the wheels last left the ground before the landing and on the landing step | No landing; no take-off from the wheels (every Stage A drop); the nose points straight up or down |
+| `time_to_upright_s` | From the first step tilted past `upset_tilt_deg` (60°) to the next under `save_tilt_deg` (15°) | It never tipped over, or never got upright again |
+| `air_left_kg` | Air left when the run ended (the report's column) | Unlimited air |
+| `lowest_air_share_in_flight` | The least air in any flight step, as a share of the tank | Unlimited air; no flight |
+| `share_at_limit` | By nozzle, the share of flight steps with the valve told to open at 0.999 or more | No flight; null inside the list for a nozzle the car does not have (`S_RL`, `S_RR` on the reported car) |
+| `ai_pd_switches` | Steps on which the nozzles changed hands between the AI and PD | Any controller but the Hybrid |
+| `hardest_contact_force_n` | The largest single contact force, tyres included | It never touched |
+| `braking_spare_m` | The least, over the last flight before the landing and the landing itself, of height left to the landing's height (0 at or below it) less (v² − s²) / 2a, where v is the fall speed (0 rising), s the `crash_impact_speed_m_s` of 6 m/s and a full lift less gravity. Below 0, full lift could no longer slow the fall in time | No landing; a landing on step 1 |
+| `closing_speed_m_s` | The fastest the body or roof closed on anything, by the crash rule's own reading: scrapes left out, and the speed from before the step | Only without `run_facts`; 0 for a car whose body never hit |
+| `dead_nozzles` | Nozzles that gave no thrust with their valve over half open and the tank not empty | Empty list: none |
+
+A crash ends the run on the step it is judged, so `hardest_contact_force_n` can miss the
+force that would have followed; "hard hit" is judged on the closing speed instead. The
+braking figure takes the lift as upright, without Boost or drag, and takes the height the
+car did land at, so it is worked out after the fact.
+
+## Likely causes of failure
+
+`configs/failure_rules.toml` holds five rules, checked in this order. Each gives a signed
+margin: above 0 the run kept the rule, 0 or below it broke it. A failed run lists **every**
+rule it broke, and "unknown" if it broke none. A rule whose measure is empty has no margin
+and matches nothing. **These are likely causes, not proof:** a rule says what was true of a
+run, not that it made the run fail. For that reason the report also says how many
+successful runs each rule matches.
+
+| Rule | Margin |
+|---|---|
+| `wrong_heading` | 30° − `heading_error_at_landing_deg` |
+| `out_of_air` | `lowest_air_share_in_flight` − 0.02, the share below which thrust fades |
+| `thruster_at_limit` | 0.5 − the largest of `share_at_limit` |
+| `late_braking` | `braking_spare_m` − 0 |
+| `hard_hit` | 6 m/s − `closing_speed_m_s` |
+
+The limit of `thruster_at_limit` is **our choice**; the other four are the simulator's own,
+and a test holds them to its configs. It was chosen on seeds 0 to 999 of the reported car,
+before any run on the report's seeds: of the values 0.25, 0.4, 0.5, 0.6 and 0.8 it is the
+lowest at which under 1 in 5 successful runs match, averaged over PD and the Hybrid on
+Stages A and F (36%, 23%, 18%, 12% and 5%; the failed runs' average is 25% at 0.5). It
+separates failed from successful runs well on Stage F and poorly on Stage A.
+
+```bash
+python -m ninelives.failure_causes <root>/tables/runs/<batch>.parquet   # any recorded batch
+python -m ninelives.measure_failure_causes                              # the first report
+python -m ninelives.planted_faults                                      # the check below
+```
+
+`measure_failure_causes` writes `results/failure_causes.json`: PD and the shipped Hybrid
+with the reported car, Stages A and F, seeds 28,400,000 to 28,400,999. **No policy was
+trained on the reported car,** so the Hybrid's numbers are not what its AI can do. It also
+compares each margin's sign with a verdict the margin code did not compute
+(`margin_agreement`):
+
+| Rule | Compared with |
+|---|---|
+| `wrong_heading` | The report's `landing_heading_error_deg` of 30° or more, which only a run with a save has |
+| `out_of_air` | A flight step whose `thrust_gate` is below 1 |
+| `thruster_at_limit` | The share counted again in SQL over `samples` |
+| `late_braking` | `touchdown_fall_m_s` above 6 |
+| `hard_hit` | `crash_cause` of `hard_impact` |
+
+## Planted faults
+
+`planted_faults` flies the same seeds with and without a fault and asks whether the
+measures find it (`results/planted_faults.json`):
+
+- **A lift nozzle stuck shut** for the whole run, Stages A and F: seeds 0 to 249 of the
+  block on `L_FL`, then `L_FR`, `L_RL` and `L_RR`. Named if `dead_nozzles` is exactly that
+  nozzle. A nozzle whose valve never opened cannot be seen and counts as missed.
+- **The car turned 90°** 0.1 s before it lands, Stage F: left for an odd seed, right for an
+  even one, with the same position, velocity and air. Named if `wrong_heading` matches.
+  Putting the car back shuts its valves, zeroes the air it has used and sets its wheels to
+  the speed along the nose.
+
+The runs with a fault are recorded to a temporary folder only: they look like ordinary
+recordings and cannot be flown again.
+
+## Rare situations
+
+Every MuJoCo eval counts eight in `summary.situations`, with the success rate of the runs
+that met each, or "too few to say" under 100 runs (`crates/nl-py/src/situations.rs`). The
+eval's `run_facts` says which each run met; null where one cannot apply to it.
+
+| Name | A run meets it if | Null when |
+|---|---|---|
+| `nozzle_at_limit` | A valve was told to open fully on a flight step | |
+| `low_air_in_flight` | The tank was under 10% on a flight step | Unlimited air |
+| `two_wheels_first` | Exactly two wheels touched on the landing step | No landing |
+| `tilt_past_150` | It was tilted past 150° at any step | |
+| `stuck_lift_nozzle` | Its car had a lift nozzle stuck shut | |
+| `ai_pd_switch_in_spin` | The AI and PD changed hands while it spun faster than `save_max_spin_rad_s` | Any controller but the Hybrid |
+| `shove_before_landing` | An outside force shoved it within 0.5 s of the landing | No landing |
+| `take_off_before_landing` | It left the ground from its wheels, then landed | |
 
 ## Queries
 

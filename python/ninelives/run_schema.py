@@ -68,6 +68,40 @@ HEADER_COLUMNS = (
     ),
 )
 
+# What a report's `run_facts` say of each run; null for a report made without them. The
+# `situation_` columns are `ninelives_sim.situation_names()`, null where one cannot apply.
+FACT_COLUMNS = (
+    # Counted from 1; null for a run that never landed.
+    *columns("bigint", "landing_step"),
+    *columns("double", "closing_speed_m_s"),
+    *columns(
+        "boolean",
+        "situation_nozzle_at_limit",
+        "situation_low_air_in_flight",
+        "situation_two_wheels_first",
+        "situation_tilt_past_150",
+        "situation_stuck_lift_nozzle",
+        "situation_ai_pd_switch_in_spin",
+        "situation_shove_before_landing",
+        "situation_take_off_before_landing",
+    ),
+)
+# Measured from a recording (`ninelives.run_measures`), so null for a run that was not
+# recorded, and where the measure does not apply.
+MEASURE_COLUMNS = (
+    *columns(
+        "double",
+        "heading_error_at_landing_deg",
+        "time_to_upright_s",
+        "lowest_air_share_in_flight",
+    ),
+    # One value per nozzle; null for a nozzle the car does not have.
+    *columns("array<double>", "share_at_limit"),
+    *columns("bigint", "ai_pd_switches"),
+    *columns("double", "hardest_contact_force_n", "braking_spare_m"),
+    *columns("array<string>", "dead_nozzles"),
+)
+
 # The physics fingerprint's hash and the platform it was flown on; "no fingerprint" for a
 # report made without one. Compare hashes of one platform and MuJoCo version only.
 FINGERPRINT_COLUMNS = columns("string", "physics_fingerprint", "physics_fingerprint_platform")
@@ -80,6 +114,8 @@ RUN_COLUMNS = (
     # From a recording's metadata, so null for a run that was not recorded.
     *columns("string", "generator_config_hash"),
     *RESULT_COLUMNS,
+    *FACT_COLUMNS,
+    *MEASURE_COLUMNS,
     # True if the result is from before the landing-speed fix; null if that is unknown.
     *columns("boolean", "before_landing_fix"),
     # From the storage root; null for a run that was not recorded.

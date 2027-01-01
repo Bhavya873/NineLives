@@ -24,6 +24,8 @@ and a `.csv` of the rows; `--out <dir>` writes there instead. Every report also 
 `physics_hash`, `controller_config_hash`, `policy_hash` (None without a policy) and
 `git_sha`, so a result can be matched to the settings it ran on. A MuJoCo report also carries
 `physics_fingerprint` (`ninelives.physics_fingerprint`), which sees the simulator's code.
+Its summary also counts the rare `situations` runs met, and `run_facts` says which each run
+met, when it landed and how fast it hit (docs/run-analysis.md).
 
 On MuJoCo, `--record all|failed|changed|<seeds>` also writes each chosen run as an MCAP
 file (docs/recording.md) in `--record-dir`; "changed" needs `--baseline <report.json>`.
@@ -153,8 +155,8 @@ def evaluate(
         )
     else:
         text = run_eval(*args)
-    report = json.loads(text)
-    return {**header, "summary": report["summary"], "episodes": report["episodes"]}
+    # A MuJoCo report also has `run_facts`.
+    return {**header, **json.loads(text)}
 
 
 def _mujoco_header(config_json: str, urdf: str) -> dict[str, Any]:

@@ -16,9 +16,10 @@ from ninelives.measure_run_tables import LAYOUTS, QUESTIONS, measure
 from ninelives.recording import RecordRequest
 from ninelives.replay_recording import Message, Run
 from ninelives.run_samples import messages_by_step
-from ninelives.run_schema import arrow_schema
+from ninelives.run_schema import FACT_COLUMNS, arrow_schema
 from ninelives.run_storage import RunStorage
 from ninelives.run_tables import build_tables
+from ninelives_sim import situation_names
 
 pytest.importorskip("ninelives_mujoco")
 pytest.importorskip("mcap_protobuf")
@@ -170,6 +171,54 @@ def test_a_run_row_names_its_recording_only_if_it_has_one(evaluated, tmp_path):
         assert len(row["generator_config_hash"]) == len(row["physics_hash"])
 
 
+def test_facts_are_listed_for_every_run_and_measures_only_for_recorded_ones(evaluated, tmp_path):
+    runs_path, _ = build(evaluated, tmp_path)
+
+    report = json.loads(evaluated[0].read_text())
+    for row, run in zip(pq.read_table(runs_path).to_pylist(), report["run_facts"], strict=True):
+        assert row["landing_step"] == run["landing_step"]
+        assert row["closing_speed_m_s"] == run["closing_speed_m_s"]
+        assert {name: row[f"situation_{name}"] for name in situation_names()} == run["situations"]
+        recorded = row["seed"] in RECORDED
+        assert (row["hardest_contact_force_n"] is not None) == recorded
+        assert (row["share_at_limit"] is not None) == recorded
+        assert (row["ai_pd_switches"] is not None) == (recorded and report["controller"] != "pd")
+
+
+def test_the_situation_columns_are_the_situations_counted():
+    named = [name for name, _ in FACT_COLUMNS if name.startswith("situation_")]
+
+    assert named == [f"situation_{name}" for name in situation_names()]
+
+
+def test_a_report_made_without_run_facts_is_still_tabled(evaluated, tmp_path):
+    content = json.loads(evaluated[0].read_text())
+    del content["run_facts"]
+    report = tmp_path / "earlier.json"
+    report.write_text(json.dumps(content))
+    folder = tmp_path.resolve() / "recordings"
+    shutil.copytree(evaluated[1], folder)
+
+    runs_path, _ = build_tables(report, folder, RunStorage(tmp_path.resolve(), limit_bytes=1))
+
+    rows = pq.read_table(runs_path).to_pylist()
+    assert {(row["landing_step"], row["closing_speed_m_s"]) for row in rows} == {(None, None)}
+    assert {row["heading_error_at_landing_deg"] for row in rows} == {None}
+    assert any(row["hardest_contact_force_n"] for row in rows)
+
+
+def test_changed_car_files_leave_their_measures_empty_and_say_so(
+    evaluated, tmp_path, monkeypatch, caplog
+):
+    monkeypatch.setattr(run_tables, "flown_inputs", lambda car, physics: None)
+
+    runs_path, _ = build(evaluated, tmp_path)
+
+    rows = pq.read_table(runs_path).to_pylist()
+    assert {(row["share_at_limit"], row["dead_nozzles"]) for row in rows} == {(None, None)}
+    assert "files changed since these runs" in caplog.text
+
+
 def test_randomized_runs_and_their_recordings_are_tabled(tmp_path):
     root = tmp_path.resolve()
     recordings = root / "recordings" / "random"
@@ -225,6 +274,12 @@ def forced(report: Path, recordings: Path) -> None:
     report.write_text(json.dumps(content))
 
 
+def facts_out_of_order(report: Path, recordings: Path) -> None:
+    content = json.loads(report.read_text())
+    content["run_facts"].reverse()
+    report.write_text(json.dumps(content))
+
+
 def broken_car(report: Path, recordings: Path) -> None:
     content = json.loads(report.read_text())
     content["episodes"][-1]["simulator_fault"] = True
@@ -246,6 +301,7 @@ def randomized(report: Path, recordings: Path) -> None:
         (boosted, "held Boost"),
         (forced, "flew outside forces"),
         (broken_car, "has runs MuJoCo broke"),
+        (facts_out_of_order, "run_facts does not list"),
         (lambda _, folder: (folder / "seed_9.mcap").touch(), "that the report does not"),
         (lambda _, folder: (folder / "seed_1.mcap.partial").touch(), "unfinished"),
         (lambda _, folder: (folder / "extra.mcap").touch(), "not named"),
