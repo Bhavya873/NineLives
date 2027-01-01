@@ -82,7 +82,7 @@ def load_sweep_config(path: Path = SWEEP_PATH) -> SweepConfig:
     return config
 
 
-def check_strengths(strengths: object) -> None:
+def check_strengths(strengths: list[float]) -> None:
     require(
         isinstance(strengths, list) and all(type(s) in (int, float) for s in strengths),
         "strengths must be a list of numbers",
@@ -144,7 +144,7 @@ def mujoco_fly(config: SweepConfig, policy_json: str) -> Fly:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--config", type=Path, default=SWEEP_PATH)
     parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY_PATH, help="for hybrid")
     parser.add_argument("--out", type=Path, default=RESULTS_PATH)

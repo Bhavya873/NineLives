@@ -7,6 +7,7 @@ import sys
 import numpy as np
 import onnxruntime
 import pytest
+import torch
 from policy_helpers import OBS_DIM, random_observations, random_policy
 
 from ninelives.export import export_policy
@@ -45,8 +46,17 @@ def test_onnx_runtime_matches_sb3_and_rust_on_1000_observations_with_clipping():
     actions = onnx_actions(session_for(onnx_model(policy_json).SerializeToString()), observations)
 
     sb3_actions, _ = model.predict(normalizer.normalize_obs(observations), deterministic=True)
-    assert largest_difference(actions, sb3_actions) < PARITY_TOLERANCE
-    assert largest_difference(actions, policy_actions(policy_json, observations)) < PARITY_TOLERANCE
+    rust_actions = policy_actions(policy_json, observations)
+    onnx_to_sb3 = largest_difference(actions, sb3_actions)
+    onnx_to_rust = largest_difference(actions, rust_actions)
+    # All three pairs and torch's kernel, so a failure on another machine names the odd one out.
+    differences = (
+        f"ONNX-SB3 {onnx_to_sb3:.2g}, ONNX-Rust {onnx_to_rust:.2g}, "
+        f"SB3-Rust {largest_difference(sb3_actions, rust_actions):.2g}, "
+        f"torch CPU {torch.backends.cpu.get_cpu_capability()}"
+    )
+    assert onnx_to_sb3 < PARITY_TOLERANCE, differences
+    assert onnx_to_rust < PARITY_TOLERANCE, differences
     scaled = (observations - normalizer.obs_rms.mean) / np.sqrt(normalizer.obs_rms.var)
     assert (np.abs(scaled) > normalizer.clip_obs).any(), "no observation reaches the clip"
     assert (np.abs(actions) == 1.0).any() and (np.abs(actions) < 1.0).any()
