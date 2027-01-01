@@ -3,13 +3,13 @@
 //! everything crosses the boundary as numpy arrays (float32 observations, N × 43).
 
 use nl_control::{ControllerChoices, HybridSwitch, RESIDUAL_ACTION_COUNT, ResidualPd};
-use nl_sim::conventions::NOZZLE_COUNT;
-use nl_sim::modes::ModesConfig;
-use nl_sim::obs::{OBS_DIM, Observation};
-use nl_sim::play_moment::PlayMoment;
-use nl_sim::play_starts::PlayStarts;
-use nl_sim::reward::RewardTerms;
-use nl_sim::scenarios::ScenariosConfig;
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::modes::ModesConfig;
+use nl_rules::obs::{OBS_DIM, Observation};
+use nl_rules::play_moment::PlayMoment;
+use nl_rules::play_starts::PlayStarts;
+use nl_rules::reward::RewardTerms;
+use nl_rules::scenarios::ScenariosConfig;
 use nl_sim::training::{FinishedEpisode, StageChoice};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
@@ -321,13 +321,9 @@ fn slot_control(config: &SimConfig) -> PyResult<SlotControl> {
         return Ok(SlotControl::Direct);
     }
     let training = &config.training;
-    let choices = ControllerChoices::from_configs(
-        &training.vehicle,
-        training.mode,
-        &config.controllers_toml,
-        None,
-    )
-    .map_err(|error| PyValueError::new_err(format!("BatchedSim: {error}")))?;
+    let choices =
+        ControllerChoices::from_configs(&training.vehicle, &config.controllers_toml, None)
+            .map_err(|error| PyValueError::new_err(format!("BatchedSim: {error}")))?;
     let Some(settings) = config.residual else {
         let switch = HybridSwitch::new(choices.pd, choices.hybrid_gate);
         return Ok(SlotControl::Hybrid(HybridPd::new(switch)));

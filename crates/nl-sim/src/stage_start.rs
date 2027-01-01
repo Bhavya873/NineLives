@@ -3,20 +3,22 @@
 //! driver bot, the Chaos knocks and the car rows that must not be touched.
 //! `episode::Episode` draws a `StagePlan` once per reset, then applies the rules each step.
 
-use crate::course::{CourseSpec, PieceSpec};
-use crate::course_build::{PARKED_CAR_WIDTH_M, car_row_length_m};
-use crate::course_gen::generate_course;
-use crate::driver_bot::{Centerline, DriverBot, HopTrigger, has_hop_rows, row_hop_triggers};
-use crate::driving_stages::{
+use crate::scenarios::start_episode_tagged;
+use crate::world::World;
+use nl_rules::checkpoint::PlaceCarError;
+use nl_rules::course::{CourseSpec, PieceSpec};
+use nl_rules::course_build::{PARKED_CAR_WIDTH_M, car_row_length_m};
+use nl_rules::course_gen::generate_course;
+use nl_rules::driver_bot::{Centerline, DriverBot, HopTrigger, has_hop_rows, row_hop_triggers};
+use nl_rules::driving_stages::{
     HopSetup, draw_chaos_plan, draw_hop_setup, draw_target_speed, hop_course,
 };
-use crate::flight_stage::{FlightSetup, StartAttitude, draw_flight_setup, flight_course};
-use crate::hop_profile::HopProfile;
-use crate::randomization::EpisodeVariation;
-use crate::scenarios::{ScenariosConfig, Stage, start_episode_tagged};
-use crate::spin_axis::ScenarioTag;
-use crate::vehicle_config::VehicleConfig;
-use crate::world::{PlaceCarError, World};
+use nl_rules::flight_stage::{FlightSetup, StartAttitude, draw_flight_setup, flight_course};
+use nl_rules::hop_profile::HopProfile;
+use nl_rules::randomization::EpisodeVariation;
+use nl_rules::scenarios::{ScenariosConfig, Stage};
+use nl_rules::spin_axis::ScenarioTag;
+use nl_rules::vehicle_config::VehicleConfig;
 
 /// The obstacle zone reaches this much beyond the car's half size on each side, in m.
 /// A hit needs the chassis to touch an obstacle collider too, so the zone only says
@@ -315,7 +317,7 @@ fn roll_forward_off_level(
 ) -> Result<(), PlaceCarError> {
     use rapier3d::prelude::{Rotation, Vector};
     let pose = world.chassis_pose();
-    let heading = pose.to_rapier().rotation * Rotation::from_rotation_y(start.yaw_rad);
+    let heading = pose.rotation() * Rotation::from_rotation_y(start.yaw_rad);
     let axis = Vector::new(
         libm::cosf(start.tilt_axis_rad),
         0.0,
@@ -343,7 +345,7 @@ fn roll_forward_off_level(
 /// start heading, moving forward at `speed_m_s`, with a full tank.
 fn roll_forward(world: &mut World, speed_m_s: f32) -> Result<(), PlaceCarError> {
     let pose = world.chassis_pose();
-    let rotation = pose.to_rapier().rotation;
+    let rotation = pose.rotation();
     let velocity = rotation * rapier3d::prelude::Vector::X * speed_m_s;
     world.place_car(
         pose.position_m,

@@ -7,10 +7,11 @@
 
 use std::fmt::Write as _;
 
-use super::*;
-use crate::modes::{ModesConfig, ModesConfigError};
-use crate::vehicle_config::VehicleConfig;
-use crate::world::{DEFAULT_GROUND_FRICTION, SnapshotError, World};
+use crate::world::{SnapshotError, World};
+use nl_rules::conventions::{DEFAULT_GROUND_FRICTION, NOZZLE_COUNT};
+use nl_rules::hop_boost::combine_throttles;
+use nl_rules::modes::{ModeParams, ModesConfig, ModesConfigError};
+use nl_rules::vehicle_config::VehicleConfig;
 
 const REPORTED_VEHICLE_TOML: &str = include_str!("../../../configs/vehicle_reported.toml");
 const REPORTED_MODES_TOML: &str = include_str!("../../../configs/modes_reported.toml");

@@ -4,10 +4,10 @@
 //! is one episode for the policy, so it trains on exactly the flights it gets in the game.
 
 use nl_control::HybridSwitch;
-use nl_sim::conventions::NOZZLE_COUNT;
-use nl_sim::obs::Observation;
-use nl_sim::reward::RewardTerms;
-use nl_sim::scenarios::Stage;
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::obs::Observation;
+use nl_rules::reward::RewardTerms;
+use nl_rules::scenarios::Stage;
 use nl_sim::training::{FinishedEpisode, TrainingEnv};
 use rand::Rng;
 use rand_chacha::ChaCha8Rng;

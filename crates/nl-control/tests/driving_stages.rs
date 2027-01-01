@@ -9,13 +9,13 @@
 use std::ops::Range;
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_control::eval::{run_episode, step_episode};
 use nl_control::{ControllerKind, build_controller};
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
+use nl_rules::randomization::EpisodeVariation;
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus};
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
-use nl_sim::randomization::EpisodeVariation;
-use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::eval::{run_episode, step_episode};
 
 fn vehicle() -> VehicleConfig {
     VehicleConfig::from_toml_str(DEFAULT_VEHICLE_TOML).unwrap()
@@ -32,15 +32,15 @@ fn scenarios() -> ScenariosConfig {
     ScenariosConfig::from_toml_str(DEFAULT_SCENARIOS_TOML).unwrap()
 }
 
-fn pd(mode: ModeParams) -> ControllerKind {
-    build_controller("pd", &vehicle(), mode, DEFAULT_CONTROLLERS_TOML, None).unwrap()
+fn pd() -> ControllerKind {
+    build_controller("pd", &vehicle(), DEFAULT_CONTROLLERS_TOML, None).unwrap()
 }
 
 /// Runs `seeds` of `stage` in `mode_name` with PD and no randomization.
 fn run(stage: Stage, mode_name: &str, seeds: Range<u64>) -> Vec<EpisodeResult> {
     let mode = mode(mode_name);
     let variation = EpisodeVariation::none(&vehicle(), mode);
-    let mut controller = pd(mode);
+    let mut controller = pd();
     seeds
         .map(|seed| run_episode(&variation, &scenarios(), stage, &mut controller, seed).unwrap())
         .collect()
@@ -102,7 +102,7 @@ fn replay(stage: Stage, seed: u64) -> (EpisodeResult, [f32; 3]) {
     let mode = mode("realistic");
     let variation = EpisodeVariation::none(&vehicle(), mode);
     let mut episode = Episode::start(&variation, &scenarios(), stage, seed).unwrap();
-    let mut controller = pd(mode);
+    let mut controller = pd();
     let mut throttles = [0.0; 10];
     while step_episode(&mut episode, &mut controller, &mut throttles) == EpisodeStatus::Running {}
     (episode.result(), episode.world().chassis_pose().position_m)

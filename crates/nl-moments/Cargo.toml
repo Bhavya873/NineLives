@@ -7,6 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+nl-rules.workspace = true
 axum.workspace = true
 nl-control.workspace = true
 nl-sim.workspace = true

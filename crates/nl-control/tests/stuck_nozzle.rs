@@ -6,14 +6,15 @@
 #![allow(clippy::unwrap_used)]
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_control::{ControlCtx, Controller, build_controller};
-use nl_sim::conventions::NOZZLE_COUNT;
+use nl_control::{Controller, build_controller};
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::randomization::{CarChange, EpisodeVariation};
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::control::ctx_for_episode;
 use nl_sim::episode::Episode;
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-use nl_sim::randomization::{CarChange, EpisodeVariation};
-use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 
 #[test]
 fn pd_is_not_told_which_nozzle_is_stuck() {
@@ -22,7 +23,7 @@ fn pd_is_not_told_which_nozzle_is_stuck() {
         .unwrap()
         .realistic;
     let scenarios = ScenariosConfig::from_toml_str(DEFAULT_SCENARIOS_TOML).unwrap();
-    let pd = build_controller("pd", &vehicle, mode, DEFAULT_CONTROLLERS_TOML, None).unwrap();
+    let pd = build_controller("pd", &vehicle, DEFAULT_CONTROLLERS_TOML, None).unwrap();
     // What PD is told the valves would do, and what it then asks for.
     let plan = |variation: &EpisodeVariation| {
         let mut episode = Episode::start(variation, &scenarios, Stage::A, 4).unwrap();
@@ -30,10 +31,9 @@ fn pd_is_not_told_which_nozzle_is_stuck() {
             .actuator_state()
             .unwrap()
             .predict([1.0; NOZZLE_COUNT]);
-        let throttles = pd.clone().act(&ControlCtx::for_episode(
-            &mut episode,
-            InputFrame::default(),
-        ));
+        let throttles = pd
+            .clone()
+            .act(&ctx_for_episode(&mut episode, InputFrame::default()));
         (told, throttles)
     };
     let healthy = EpisodeVariation::none(&vehicle, mode);

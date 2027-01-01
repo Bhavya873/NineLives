@@ -7,7 +7,8 @@
 mod common;
 
 use common::{new_world, scenarios};
-use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage, start_episode};
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
+use nl_sim::scenarios::start_episode;
 
 #[test]
 fn the_same_seed_gives_the_same_start_and_another_seed_does_not() {

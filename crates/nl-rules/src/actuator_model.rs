@@ -6,7 +6,7 @@
 //! functions and in the same order as `World::step_car`. It uses no randomness. The
 //! actuator-aware allocation (nl-control) plans with it.
 
-use rapier3d::prelude::*;
+use crate::math::Vector;
 
 use crate::car_state::{WRENCH_SIZE, Wrench};
 use crate::conventions::{NOZZLE_COUNT, PHYSICS_DT_S, PHYSICS_STEPS_PER_CONTROL_STEP};
@@ -20,26 +20,26 @@ use crate::thrusters::{Valves, full_throttle_force_body_n, safe_throttle, scaled
 /// Everything that decides what the nozzles push next, copied out of a `World`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ActuatorState {
-    pub(crate) valves: Valves,
-    pub(crate) hop_boost: HopBoost,
-    pub(crate) tank: AirTank,
-    pub(crate) mode: ModeParams,
+    pub valves: Valves,
+    pub hop_boost: HopBoost,
+    pub tank: AirTank,
+    pub mode: ModeParams,
     /// The driver holds Boost (the last input); the predictor assumes they keep holding it.
-    pub(crate) boost_held: bool,
+    pub boost_held: bool,
     /// `boost_speed_share` at the current speed.
-    pub(crate) boost_share: f32,
+    pub boost_share: f32,
     /// Wheels touching now; Hop and refill use it.
-    pub(crate) wheels_down: usize,
+    pub wheels_down: usize,
     /// `World::thrusters_locked` now.
-    pub(crate) thrusters_locked: bool,
+    pub thrusters_locked: bool,
     /// The chassis' height above sea level now; the pressure air model reads it.
-    pub(crate) altitude_m: f32,
-    pub(crate) valve_time_constant_s: f32,
-    pub(crate) exhaust_speed_m_s: f32,
+    pub altitude_m: f32,
+    pub valve_time_constant_s: f32,
+    pub exhaust_speed_m_s: f32,
     /// Each nozzle's push at full throttle in a ×1 mode, body frame, in N.
-    pub(crate) full_push_body_n: [[f32; 3]; NOZZLE_COUNT],
+    pub full_push_body_n: [[f32; 3]; NOZZLE_COUNT],
     /// From the true centre of mass to each nozzle, body frame, in m.
-    pub(crate) lever_body_m: [[f32; 3]; NOZZLE_COUNT],
+    pub lever_body_m: [[f32; 3]; NOZZLE_COUNT],
 }
 
 /// What one control interval of the thrusters is predicted to do.
@@ -86,7 +86,7 @@ struct IntervalSums {
 
 impl ActuatorState {
     /// Gives a stuck nozzle the push it had while healthy: the controller is not told.
-    pub(crate) fn assume_healthy(&mut self, stuck: &StuckNozzle) {
+    pub fn assume_healthy(&mut self, stuck: &StuckNozzle) {
         self.full_push_body_n[stuck.index] = full_throttle_force_body_n(&stuck.healthy).to_array();
     }
 
@@ -100,7 +100,7 @@ impl ActuatorState {
     }
 
     /// `predict`, leaving the valves, tank and Hop/Boost as the interval ends.
-    pub(crate) fn run_interval(
+    pub fn run_interval(
         &mut self,
         controller_throttles: [f32; NOZZLE_COUNT],
     ) -> IntervalPrediction {
@@ -257,7 +257,3 @@ impl IntervalSums {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "pressure_trace_tests.rs"]
-mod pressure_trace_tests;

@@ -11,6 +11,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+nl-rules.workspace = true
 nl-sim.workspace = true
 nl-control.workspace = true
 nl-policy.workspace = true

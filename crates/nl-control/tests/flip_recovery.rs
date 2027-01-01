@@ -6,17 +6,19 @@
 // Test helpers may panic on bad setup; that is a test failure, not a library bug.
 #![allow(clippy::unwrap_used)]
 
+use nl_sim::control::ctx_for_world;
 use std::sync::{Arc, OnceLock};
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
-use nl_control::{Ai, ControlCtx, Controller, Hybrid, HybridGateSettings, Off, Pd};
+use nl_control::{Ai, Controller, Hybrid, HybridGateSettings, Off, Pd};
 use nl_policy::Policy;
-use nl_sim::conventions::PHYSICS_HZ;
-use nl_sim::events::SimEvent;
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::PHYSICS_HZ;
+use nl_rules::events::SimEvent;
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::world::World;
 
 /// Longest a recovery may take before the test gives up, in seconds.
 const RECOVERY_LIMIT_S: f32 = 8.0;
@@ -132,9 +134,9 @@ fn both_modes() -> [(&'static str, ModeParams); 2] {
     [("Realistic", modes.realistic), ("Arcade", modes.arcade)]
 }
 
-fn pd_for(mode: ModeParams) -> Pd {
+fn pd_for() -> Pd {
     let controllers = ControllersConfig::from_toml_str(DEFAULT_CONTROLLERS_TOML).unwrap();
-    Pd::for_vehicle(&vehicle(), mode, &controllers)
+    Pd::for_vehicle(&vehicle(), &controllers)
 }
 
 /// The shipped policy (models/policy.json), parsed once for every test in this file.
@@ -147,8 +149,8 @@ fn shipped_policy() -> Arc<Policy> {
 }
 
 /// Hybrid with the shipped policy.
-fn hybrid_for(mode: ModeParams) -> Hybrid {
-    Hybrid::new(pd_for(mode), Ai::new(shipped_policy()), shipped_gate())
+fn hybrid_for() -> Hybrid {
+    Hybrid::new(pd_for(), Ai::new(shipped_policy()), shipped_gate())
 }
 
 /// The shipped gate: the car's thresholds with controllers.toml's `[hybrid]` hand-over tilt.
@@ -175,7 +177,7 @@ fn let_go(mode: ModeParams, tumble: &Tumble) -> World {
 /// if it ended on this step.
 fn step_once(world: &mut World, controller: &mut dyn Controller) -> Option<Outcome> {
     if world.is_control_step() {
-        let ctx = ControlCtx::for_world(world, InputFrame::default());
+        let ctx = ctx_for_world(world, InputFrame::default());
         world.set_controller_throttles(controller.act(&ctx));
     }
     world.step(InputFrame::default());
@@ -211,7 +213,7 @@ fn recover(mode: ModeParams, tumble: &Tumble, controller: &mut dyn Controller) -
 /// and the AI.
 fn recover_with_hybrid(mode: ModeParams, tumble: &Tumble) -> (Outcome, usize) {
     let mut world = let_go(mode, tumble);
-    let mut hybrid = hybrid_for(mode);
+    let mut hybrid = hybrid_for();
     hybrid.reset(0);
     let mut handovers = 0;
     let mut ai_was_in_control = false;
@@ -243,7 +245,7 @@ fn with_the_thrusters_off_every_tumble_crashes() {
 fn pd_lands_every_tumble_except_hanging_still_upside_down_in_both_modes() {
     for (mode_name, mode) in both_modes() {
         for tumble in tumbles_pd_lands() {
-            let mut pd = pd_for(mode);
+            let mut pd = pd_for();
 
             let outcome = recover(mode, &tumble, &mut pd);
 

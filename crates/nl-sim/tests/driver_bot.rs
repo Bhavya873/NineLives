@@ -9,14 +9,16 @@
 mod common;
 
 use common::{realistic, scenarios, vehicle};
-use nl_sim::conventions::PHYSICS_HZ;
-use nl_sim::course::{CourseSpec, GAUNTLET_JSON, PieceSpec};
-use nl_sim::driver_bot::{
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::PHYSICS_HZ;
+use nl_rules::course::{CourseSpec, GAUNTLET_JSON, PieceSpec};
+use nl_rules::driver_bot::{
     BotView, Centerline, DriverBot, DriverBotConfig, HopTrigger, row_hop_triggers,
 };
-use nl_sim::hop_profile::HopProfile;
-use nl_sim::input::{BUTTON_HOP, InputFrame};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::hop_profile::HopProfile;
+use nl_rules::input::{BUTTON_HOP, InputFrame};
+use nl_sim::driver_bot::bot_view;
+use nl_sim::world::World;
 
 /// The repo's bot settings with the random wobble and jerks turned off.
 fn quiet_config() -> DriverBotConfig {
@@ -269,7 +271,7 @@ fn drive_bot_on_flat_ground(target_m_s: f32, seed: u64, seconds: f32) -> (f32, f
     let steps = (seconds * PHYSICS_HZ as f32) as usize;
     let (mut max_off_m, mut max_tilt_deg) = (0.0_f32, 0.0_f32);
     for step in 0..steps {
-        world.step(driver.input(&BotView::of(&world)));
+        world.step(driver.input(&bot_view(&world)));
         max_tilt_deg = max_tilt_deg.max(world.tilt_rad().to_degrees());
         if step > 5 * PHYSICS_HZ as usize {
             max_off_m = max_off_m.max(world.chassis_pose().position_m[2].abs());

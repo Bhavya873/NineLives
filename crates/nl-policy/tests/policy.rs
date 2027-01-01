@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used)]
 
 use nl_policy::{POLICY_FORMAT, POLICY_FORMAT_VERSION, Policy, PolicyError};
-use nl_sim::obs::{OBS_DIM, obs_schema_hash};
+use nl_rules::obs::{OBS_DIM, obs_schema_hash};
 use serde_json::{Value, json};
 
 /// An `OBS_DIM` → 2 (tanh) → 10 network: hidden unit 0 reads obs[0], hidden unit 1 reads

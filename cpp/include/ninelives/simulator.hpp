@@ -58,7 +58,7 @@ struct Pose {
     double wheel_spin_rad_s = 0.0;
 };
 
-// What a controller sees (crates/nl-sim/src/car_state.rs `CarState`).
+// What a controller sees (crates/nl-rules/src/car_state.rs `CarState`).
 struct CarState {
     Vec3 gravity_dir_body;
     Vec3 angular_velocity_body_rad_s;

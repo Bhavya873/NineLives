@@ -5,11 +5,11 @@
 // Test helpers may panic on bad setup; that is a test failure, not a library bug.
 #![allow(clippy::unwrap_used)]
 
-use nl_sim::course::{CourseSpec, PLAYGROUND_JSON, PieceSpec};
-use nl_sim::course_build::{
+use nl_rules::course::{CourseSpec, PLAYGROUND_JSON, PieceSpec};
+use nl_rules::course_build::{
     MAX_KINK_DEG, MIN_CONCAVE_RADIUS_M, ShapeGeometry, build_course_shapes, ramp_lip_height_m,
 };
-use nl_sim::course_gen::{
+use nl_rules::course_gen::{
     DEFAULT_PIECES_JSON, PieceCatalog, PieceTemplate, flight_distance_m, generate_course,
 };
 

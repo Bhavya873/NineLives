@@ -14,26 +14,30 @@ use std::collections::VecDeque;
 use rand_chacha::ChaCha8Rng;
 use serde::Serialize;
 
-use crate::actuator_model::ActuatorState;
-use crate::car_state::{CarState, Touchdown};
-use crate::conventions::{NOZZLE_COUNT, PHYSICS_HZ, WHEEL_COUNT};
-use crate::course::CourseSpec;
-use crate::driver_bot::{BotView, DriverBot};
-use crate::events::{CrashCause, SimEvent};
-use crate::forecast::LandingView;
-use crate::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, InputFrame};
-use crate::landing::LandingQuality;
-use crate::modes::ModesConfig;
-use crate::obs::{Observation, PREV_ACTION_INDEX, observe};
-use crate::outside_forces::{Moment, Shoves};
-use crate::play_moment::{MomentMode, PlayMoment};
-use crate::randomization::{EpisodeVariation, ObsNoise, add_state_noise, noise_rng};
-use crate::scenarios::{EpisodeConfig, ScenariosConfig, Stage};
-use crate::spin_axis::SpinAxis;
+use crate::driver_bot::bot_view;
+use crate::obs::observe;
 use crate::stage_start::{Goal, StagePlan, StageStart, begin_stage, no_driver};
-use crate::vehicle_config::VehicleConfig;
-use crate::world::external::{PhysicsCommand, PhysicsSample, Push};
-use crate::world::{DEFAULT_GROUND_FRICTION, PlaceCarError, World};
+use crate::world::World;
+use nl_rules::actuator_model::ActuatorState;
+use nl_rules::car_state::{CarState, Touchdown};
+use nl_rules::checkpoint::PlaceCarError;
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_HZ, WHEEL_COUNT};
+use nl_rules::course::CourseSpec;
+use nl_rules::driver_bot::DriverBot;
+use nl_rules::events::{CrashCause, SimEvent};
+use nl_rules::external::{PhysicsCommand, PhysicsSample, Push};
+use nl_rules::forecast::LandingView;
+use nl_rules::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, InputFrame};
+use nl_rules::landing::LandingQuality;
+use nl_rules::modes::ModesConfig;
+use nl_rules::obs::{Observation, PREV_ACTION_INDEX};
+use nl_rules::outside_forces::{Moment, Shoves};
+use nl_rules::play_moment::{MomentMode, PlayMoment};
+use nl_rules::randomization::{EpisodeVariation, ObsNoise, add_state_noise, noise_rng};
+use nl_rules::scenarios::{EpisodeConfig, ScenariosConfig, Stage};
+use nl_rules::spin_axis::SpinAxis;
+use nl_rules::vehicle_config::VehicleConfig;
 
 /// Where an episode stands after a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -689,7 +693,7 @@ impl Episode {
     /// success after knocks means the car settled after the last one.
     fn driver_input(&mut self) -> InputFrame {
         let mut input = match self.stage.driver.as_mut() {
-            Some(bot) => bot.input(&BotView::of(&self.world)),
+            Some(bot) => bot.input(&bot_view(&self.world)),
             None => InputFrame::default(),
         };
         if self.held.hop {

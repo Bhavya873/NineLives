@@ -232,7 +232,7 @@ pub fn draw_target_speed(range_m_s: [f32; 2], at_least_m_s: f32, seed: u64) -> f
 }
 
 /// One of `choices`, each as likely as its weight (weights ≥ 0, not all zero).
-pub(crate) fn pick_weighted<T: Copy>(choices: &[T], weights: &[f32], rng: &mut ChaCha8Rng) -> T {
+pub fn pick_weighted<T: Copy>(choices: &[T], weights: &[f32], rng: &mut ChaCha8Rng) -> T {
     let total: f32 = weights.iter().sum();
     let mut left = rng.random_range(0.0..1.0) * total;
     for (choice, weight) in choices.iter().zip(weights) {
@@ -253,7 +253,7 @@ pub(crate) fn pick_weighted<T: Copy>(choices: &[T], weights: &[f32], rng: &mut C
 }
 
 /// A generator for the episode with `seed` on ChaCha8 stream `stream`.
-pub(crate) fn stream_rng(seed: u64, stream: u64) -> ChaCha8Rng {
+pub fn stream_rng(seed: u64, stream: u64) -> ChaCha8Rng {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     rng.set_stream(stream);
     rng

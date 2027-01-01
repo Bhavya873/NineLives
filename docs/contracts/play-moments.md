@@ -8,7 +8,7 @@ A visitor's moment never changes the shared policy directly.
 
 ## The moment
 
-`nl-sim` owns the type (`play_moment.rs`), its checks and its JSON. Python, the server and TypeScript call it or carry the text; none of them parses the physics themselves (CONTRIBUTING.md rule 1).
+`nl-rules` owns the type (`play_moment.rs`), its checks and its JSON. Python, the server and TypeScript call it or carry the text; none of them parses the physics themselves (CONTRIBUTING.md rule 1).
 
 ```json
 {"v":1,"physics_hash":"0123456789abcdef","course":"playground","mode":"realistic",

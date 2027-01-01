@@ -11,12 +11,13 @@
 
 use std::error::Error;
 
-use nl_sim::conventions::PHYSICS_HZ;
-use nl_sim::course::{BoundsSpec, CourseSpec, PieceSpec, Side, StartSpec};
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::PHYSICS_HZ;
+use nl_rules::course::{BoundsSpec, CourseSpec, PieceSpec, Side, StartSpec};
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::world::World;
 
 const STANDARD_GRAVITY_M_S2: f32 = 9.81;
 /// The curve rig: where it starts, how long it is and its lip angle.

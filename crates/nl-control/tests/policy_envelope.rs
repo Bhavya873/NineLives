@@ -5,15 +5,17 @@
 // Test helpers may panic on bad setup; that is a test failure, not a library bug.
 #![allow(clippy::unwrap_used)]
 
+use nl_sim::control::ctx_for_world;
 use std::sync::Arc;
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
-use nl_control::{Ai, ControlCtx, Controller, Hybrid, HybridGateSettings, Pd};
+use nl_control::{Ai, Controller, Hybrid, HybridGateSettings, Pd};
 use nl_policy::Policy;
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::world::World;
 
 const UPSIDE_DOWN: [f32; 4] = [1.0, 0.0, 0.0, 0.0];
 
@@ -36,7 +38,7 @@ fn gate(max_speed_m_s: Option<f32>) -> HybridGateSettings {
 
 fn pd() -> Pd {
     let controllers = ControllersConfig::from_toml_str(DEFAULT_CONTROLLERS_TOML).unwrap();
-    Pd::for_vehicle(&vehicle(), mode(), &controllers)
+    Pd::for_vehicle(&vehicle(), &controllers)
 }
 
 fn hybrid(max_speed_m_s: Option<f32>) -> Hybrid {
@@ -64,7 +66,7 @@ fn fly(mut world: World, mut hybrid: Hybrid, control_steps: usize) -> (usize, us
     let mut done = 0;
     while done < control_steps {
         if world.is_control_step() {
-            let ctx = ControlCtx::for_world(&world, InputFrame::default());
+            let ctx = ctx_for_world(&world, InputFrame::default());
             let throttles = hybrid.act(&ctx);
             let pd_throttles = pd.act(&ctx);
             ai_steps += usize::from(hybrid.ai_in_control());

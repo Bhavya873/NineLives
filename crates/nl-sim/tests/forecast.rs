@@ -7,8 +7,9 @@
 mod common;
 
 use common::{LEVEL, realistic, vehicle};
-use nl_sim::course::{BoundsSpec, CourseSpec, PieceSpec, StartSpec};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::course::{BoundsSpec, CourseSpec, PieceSpec, StartSpec};
+use nl_sim::world::World;
 
 fn flat_world() -> World {
     World::new_on_flat_ground(&vehicle(), realistic(), DEFAULT_GROUND_FRICTION, 1)
@@ -118,7 +119,7 @@ fn nothing_below_gives_no_forecast() {
     let mut world = flat_world();
     // Flying away from the 2 km ground box.
     launch(&mut world, [0.0, 20.0, 0.0], [0.0, 80.0, 0.0]);
-    let settings = nl_sim::forecast::ForecastSettings {
+    let settings = nl_rules::forecast::ForecastSettings {
         max_time_s: 3.0,
         ..Default::default()
     };

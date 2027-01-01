@@ -7,14 +7,16 @@
 #![allow(clippy::unwrap_used, dead_code)]
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
-use nl_control::{ControlCtx, Controller, Pd};
-use nl_sim::conventions::{GRAVITY_M_S2, PHYSICS_DT_S};
-use nl_sim::course::CourseSpec;
-use nl_sim::events::SimEvent;
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_control::{Controller, Pd};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::{GRAVITY_M_S2, PHYSICS_DT_S};
+use nl_rules::course::CourseSpec;
+use nl_rules::events::SimEvent;
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::control::ctx_for_world;
+use nl_sim::world::World;
 
 /// Where the centre of mass sits on its wheels, in m.
 const REST_HEIGHT_M: f32 = 0.6;
@@ -55,7 +57,7 @@ pub fn surfaces() -> Vec<Surface> {
     }
     for height in [2.0_f32, 3.0] {
         // A table top: the ramp rises to the deck at `height` (x about 8 to 13 m).
-        let (ramp_len, _) = nl_sim::course_build::wall_ramp_dims(height);
+        let (ramp_len, _) = nl_rules::course_build::wall_ramp_dims(height);
         list.push(Surface {
             name: leak(format!("table top {height:.1} m, ramp")),
             piece_json: format!(
@@ -121,7 +123,7 @@ fn pd_and_world(course: &CourseSpec) -> (Pd, World) {
         .unwrap()
         .realistic;
     let world = World::new_on_course(&vehicle, mode, course, DEFAULT_GROUND_FRICTION, 0);
-    (Pd::for_vehicle(&vehicle, mode, &controllers), world)
+    (Pd::for_vehicle(&vehicle, &controllers), world)
 }
 
 /// Flies `world` with PD to the end of the drop.
@@ -132,7 +134,7 @@ fn fly(world: &mut World, pd: &mut Pd) -> DropResult {
     pd.reset(0);
     while time_s < RUN_LIMIT_S && !result.crashed {
         if world.is_control_step() {
-            let ctx = ControlCtx::for_world(world, InputFrame::default());
+            let ctx = ctx_for_world(world, InputFrame::default());
             world.set_controller_throttles(pd.act(&ctx));
         }
         world.step(InputFrame::default());

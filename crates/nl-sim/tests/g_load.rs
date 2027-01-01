@@ -7,8 +7,8 @@
 mod common;
 
 use common::{LEVEL, new_world};
-use nl_sim::conventions::NOZZLE_COUNT;
-use nl_sim::input::InputFrame;
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::input::InputFrame;
 use nl_sim::world::World;
 
 fn run(world: &mut World, throttles: [f32; NOZZLE_COUNT], steps: usize) {

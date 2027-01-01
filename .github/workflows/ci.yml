@@ -90,6 +90,8 @@ jobs:
         run: scripts/check.sh --step rust-format
       - name: Clippy
         run: scripts/check.sh --step rust-clippy
+      - name: No Rapier under the rules and the controllers
+        run: scripts/check.sh --step rust-no-rapier
       - name: Tests of every crate but nl-control
         run: scripts/check.sh --step rust-test-rest
       - name: Speed-sweep guard (one seed, no crashes)

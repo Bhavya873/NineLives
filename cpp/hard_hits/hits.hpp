@@ -86,7 +86,7 @@ struct Obstacle {
 // A side profile: (distance along, height) points.
 using Profile = std::vector<std::array<double, 2>>;
 
-// The game's curved ramp (crates/nl-sim/src/course_build.rs `ramp_profile`): straight
+// The game's curved ramp (crates/nl-rules/src/course_build.rs `ramp_profile`): straight
 // segments, each steeper than the last, ending at `lip_angle_deg`.
 Profile curved_profile(double length_m, double lip_angle_deg);
 // One convex piece under each segment of the profile, from z_min_m to z_max_m.

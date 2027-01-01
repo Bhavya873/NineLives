@@ -12,6 +12,7 @@ name = "ninelives_sim"
 crate-type = ["cdylib"]
 
 [dependencies]
+nl-rules.workspace = true
 nl-control.workspace = true
 nl-policy.workspace = true
 nl-sim.workspace = true

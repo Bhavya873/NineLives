@@ -6,8 +6,9 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 
 ## Layout
 
-- `crates/nl-sim` holds the world, vehicle, thrusters, tank, modes, courses, events, obs, reward, scenarios and driver bot.
-- `crates/nl-control` holds the Controller trait, Off, Manual, Pd and thruster allocation.
+- `crates/nl-rules` holds the world-free rules: configs, car state, conventions, courses, events, observation, reward, thrusters, tank, modes, scenarios and the driver bot. It has no physics engine.
+- `crates/nl-sim` holds the Rapier car, world and ground queries, and what flies a world: episodes, training, eval runs.
+- `crates/nl-control` holds the Controller trait, Off, Manual, Pd and thruster allocation. It and `nl-policy` build without Rapier ([ADR-006](docs/adr/006-rules-without-a-physics-engine.md)); `scripts/check.sh` fails if that changes.
 - `crates/nl-policy` loads the policy JSON and runs the MLP forward pass.
 - `crates/nl-practice` practises a player's crash moments on their copy of the policy (SPEC §9.14). It is not in the game.
 - `crates/nl-py` is the PyO3 module `ninelives_sim` (BatchedSim).
@@ -24,7 +25,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 
 ## Golden rules
 
-1. **Physics lives in `crates/nl-sim`.** Thruster forces, the air tank, events, observations and rewards are never re-implemented in Python or TypeScript. Python and the browser call into Rust. The one second copy is `cpp/`, the MuJoCo simulator (ADR-004): a change to a rule it repeats changes both.
+1. **Physics lives in Rust:** the engine side in `crates/nl-sim`, the rules (thruster forces, the air tank, events, observations and rewards) in `crates/nl-rules`. They are never re-implemented in Python or TypeScript. Python and the browser call into Rust. The one second copy is `cpp/`, the MuJoCo simulator (ADR-004): a change to a rule it repeats changes both.
 2. **Determinism.** While Rapier is here, it runs with `enhanced-determinism`. Use only a seeded `ChaCha8Rng`; no system time, `thread_rng` or `HashMap` iteration in sim logic. The golden-trace test must pass on native and wasm.
 3. **Conventions** (SPEC section 4): SI units; world +Y up; car body frame +X forward, +Y up, +Z right; `dt = 1/120`, control at 60 Hz; nozzle order `L_FL L_FR L_RL L_RR S_FL S_RL S_FR S_RR B_L B_R`; wheel order `FL FR RL RR`.
 4. **The observation layout** is defined once in Rust (`ObsSpec`, 41 values in v1). Any change bumps the schema hash. Python, the exporter and the browser all check the hash.
@@ -379,7 +380,7 @@ Readable beats clever, everywhere. A new teammate should follow any file without
 
 - **Names say what and in what unit:** `speed_m_s`, `air_left_kg`, `tilt_rad`. One-letter names only for loop indices or maths copied from a SPEC formula.
 - **Small pieces:** a function does one thing and fits on a screen (about 40 lines). A file covers one concept (`tank.rs`, `valve_lag.rs`).
-- **Plain constructs:** structs, enums, `for` loops and `match`. No home-made macros, no generic or trait-object gymnastics, no iterator chains longer than about three steps, no lifetimes beyond the obvious. Traits only where SPEC asks for one (`Controller`).
+- **Plain constructs:** structs, enums, `for` loops and `match`. No home-made macros, no generic or trait-object gymnastics, no iterator chains longer than about three steps, no lifetimes beyond the obvious. Traits only where SPEC asks for one (`Controller`), or where two physics engines must answer the same question (`Ground`, ADR-006).
 - **Comments:** every public item has a `///` (or docstring/JSDoc) comment saying what it is and its units. Inline comments explain why. A formula cites its SPEC section, e.g. `// SPEC §7.5: mass flow = force / exhaust speed`.
 - **Module header:** every file starts with 2-4 lines saying what it does and how it fits in.
 - **Errors** tell a person what to fix: "course.json: piece 4 'ramp' is missing 'length'".

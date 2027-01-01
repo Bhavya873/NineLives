@@ -1,6 +1,6 @@
 // The second air model (configs/pressure_air.toml, docs/reported-car.md): the gas left in the
 // tank cools and loses pressure, a regulator feeds choked nozzles, and the outside air thins
-// with height. The same rules and f32 arithmetic as crates/nl-sim/src/pressure_air.rs. No
+// with height. The same rules and f32 arithmetic as crates/nl-rules/src/pressure_air.rs. No
 // physics engine here.
 //
 // Every nozzle has the same shape, so its thrust and exhaust speed are the same multiple of

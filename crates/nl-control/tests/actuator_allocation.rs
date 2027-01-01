@@ -9,12 +9,14 @@
 use nl_control::allocation::{ActuatorPlan, AllocationModel, Allocator};
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
 use nl_control::{ControlCtx, Controller, Pd};
-use nl_sim::car_state::{CarState, Wrench};
-use nl_sim::conventions::NOZZLE_COUNT;
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::car_state::{CarState, Wrench};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::control::ctx_for_world;
+use nl_sim::world::World;
 
 /// Rolled 40° about the forward axis (quaternion x, y, z, w).
 const ROLLED_40_DEG: [f32; 4] = [0.342_020_14, 0.0, 0.0, 0.939_692_6];
@@ -98,7 +100,7 @@ fn the_legacy_model_is_picked_by_name_and_a_wrong_name_is_refused() {
 #[test]
 fn legacy_pd_ignores_the_actuator_state() {
     let world = rolled_world();
-    let with_actuators = ControlCtx::for_world(&world, InputFrame::default());
+    let with_actuators = ctx_for_world(&world, InputFrame::default());
     let without_actuators = ControlCtx {
         actuators: None,
         ..with_actuators
@@ -219,7 +221,7 @@ fn while_the_interlock_holds_actuator_aware_pd_fires_nothing_and_says_so() {
 #[test]
 fn fully_lag_compensating_pd_comes_closer_to_the_torque_it_asks_for_from_closed_valves() {
     let world = rolled_world();
-    let ctx = ControlCtx::for_world(&world, InputFrame::default());
+    let ctx = ctx_for_world(&world, InputFrame::default());
     let actuators = world.actuator_state();
     let mut legacy = pd(&world, AllocationModel::Legacy);
     let mut config = controllers(AllocationModel::ActuatorAware);

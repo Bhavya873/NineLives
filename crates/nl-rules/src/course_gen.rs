@@ -186,7 +186,7 @@ pub struct FlipPreset {
 }
 
 /// One of `presets`, drawn by weight (Stage F and generated flip plates share it).
-pub(crate) fn pick_preset<'a>(presets: &'a [FlipPreset], rng: &mut ChaCha8Rng) -> &'a FlipPreset {
+pub fn pick_preset<'a>(presets: &'a [FlipPreset], rng: &mut ChaCha8Rng) -> &'a FlipPreset {
     let weights: Vec<f32> = presets.iter().map(|preset| preset.weight).collect();
     let indices: Vec<usize> = (0..presets.len()).collect();
     &presets[pick_weighted(&indices, &weights, rng)]

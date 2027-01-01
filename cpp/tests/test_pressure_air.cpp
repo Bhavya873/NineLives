@@ -55,7 +55,7 @@ double thrust_n(const Simulator& sim) {
     return total;
 }
 
-// The values worked by hand in crates/nl-sim/src/pressure_air.rs.
+// The values worked by hand in crates/nl-rules/src/pressure_air.rs.
 void the_choked_nozzles_match_the_hand_worked_values(const std::string& repo) {
     const PressureAir air = repo_model(repo);
 

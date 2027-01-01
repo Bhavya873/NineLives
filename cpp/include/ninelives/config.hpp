@@ -1,5 +1,5 @@
 // The values the simulator reads from configs/vehicle.toml, modes.toml and scenarios.toml.
-// Each is checked as crates/nl-sim checks it; errors name the file and field.
+// Each is checked as crates/nl-rules checks it; errors name the file and field.
 // Vectors are in the repo's body frame (+X forward, +Y up, +Z right).
 #pragma once
 

@@ -1,6 +1,6 @@
 """Fingerprints that tie a result to the settings and policy it came from (plan G1).
 
-The hashes are computed in Rust (`nl_sim::provenance`), the same code the Rust eval runner
+The hashes are computed in Rust (`nl_rules::provenance`), the same code the Rust eval runner
 uses, so one config gives one value in both. Kept apart from `export` so the eval command
 does not need torch to start.
 """

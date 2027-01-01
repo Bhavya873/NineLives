@@ -7,19 +7,21 @@
 // Test helpers may panic on bad setup; that is a test failure, not a library bug.
 #![allow(clippy::unwrap_used)]
 
+use nl_sim::control::ctx_for_world;
 use std::sync::{Arc, OnceLock};
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
-use nl_control::{Ai, ControlCtx, Controller, Hybrid, HybridGateSettings, Pd};
+use nl_control::{Ai, Controller, Hybrid, HybridGateSettings, Pd};
 use nl_policy::Policy;
-use nl_sim::conventions::PHYSICS_HZ;
-use nl_sim::course::CourseSpec;
-use nl_sim::course_gen::{FlipPlates, FlipPreset, PieceCatalog};
-use nl_sim::events::SimEvent;
-use nl_sim::input::InputFrame;
-use nl_sim::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
-use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::conventions::PHYSICS_HZ;
+use nl_rules::course::CourseSpec;
+use nl_rules::course_gen::{FlipPlates, FlipPreset, PieceCatalog};
+use nl_rules::events::SimEvent;
+use nl_rules::input::InputFrame;
+use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
+use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::world::World;
 
 /// Where the plate sits along the course, in m; the car starts 3 m before it.
 const PLATE_X_M: f32 = 30.0;
@@ -54,18 +56,18 @@ fn both_modes() -> [(&'static str, ModeParams); 2] {
     [("Realistic", modes.realistic), ("Arcade", modes.arcade)]
 }
 
-fn pd_for(mode: ModeParams) -> Pd {
+fn pd_for() -> Pd {
     let controllers = ControllersConfig::from_toml_str(DEFAULT_CONTROLLERS_TOML).unwrap();
-    Pd::for_vehicle(&vehicle(), mode, &controllers)
+    Pd::for_vehicle(&vehicle(), &controllers)
 }
 
 /// Hybrid with the shipped policy, parsed once for every test in this file.
-fn hybrid_for(mode: ModeParams) -> Hybrid {
+fn hybrid_for() -> Hybrid {
     static POLICY: OnceLock<Arc<Policy>> = OnceLock::new();
     let policy = POLICY.get_or_init(|| {
         Arc::new(Policy::from_json(include_str!("../../../models/policy.json")).unwrap())
     });
-    Hybrid::new(pd_for(mode), Ai::new(Arc::clone(policy)), shipped_gate())
+    Hybrid::new(pd_for(), Ai::new(Arc::clone(policy)), shipped_gate())
 }
 
 /// The shipped gate: the car's thresholds with controllers.toml's `[hybrid]` hand-over tilt.
@@ -119,7 +121,7 @@ fn fly<C: Controller>(
     };
     for _ in 0..(PASS_LIMIT_S * PHYSICS_HZ as f32) as usize {
         if world.is_control_step() {
-            let ctx = ControlCtx::for_world(world, InputFrame::default());
+            let ctx = ctx_for_world(world, InputFrame::default());
             world.set_controller_throttles(controller.act(&ctx));
             pass.ai_took_over |= ai_in_control(controller);
         }
@@ -176,9 +178,9 @@ fn pd_and_hybrid_land_every_mild_flip_plate_in_both_modes() {
         for (label, preset, strength, speed_m_s) in plates(&drawn, &flip.strength) {
             let plate = (preset, strength);
             let mut world = approach(mode, plate, speed_m_s, GENERATED_HALF_WIDTH_M);
-            let pd = fly(&mut world, &mut pd_for(mode), never_ai);
+            let pd = fly(&mut world, &mut pd_for(), never_ai);
             let mut world = approach(mode, plate, speed_m_s, GENERATED_HALF_WIDTH_M);
-            let hybrid = fly(&mut world, &mut hybrid_for(mode), Hybrid::ai_in_control);
+            let hybrid = fly(&mut world, &mut hybrid_for(), Hybrid::ai_in_control);
 
             for (name, pass) in [("PD", pd), ("Hybrid", hybrid)] {
                 passes += 1;
@@ -216,7 +218,7 @@ fn on_strong_flip_plates_the_car_turns_over_and_hybrids_ai_lands_it() {
         for (label, preset, strength, speed_m_s) in plates(&presets, &[flip.strong_strength]) {
             let mut world = approach(mode, (preset, strength), speed_m_s, STRONG_HALF_WIDTH_M);
 
-            let pass = fly(&mut world, &mut hybrid_for(mode), Hybrid::ai_in_control);
+            let pass = fly(&mut world, &mut hybrid_for(), Hybrid::ai_in_control);
 
             passes += 1;
             let label = format!("{mode_name} {label}: peak {}°", pass.peak_tilt_deg);

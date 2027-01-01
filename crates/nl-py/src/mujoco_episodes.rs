@@ -2,32 +2,34 @@
 //! Nothing here simulates: Python steps the C++ batch with the commands from
 //! `begin_physics_step` and hands its rows to `finish_physics_step`, which runs the same
 //! `nl-sim` rules as `BatchedSim` (`world::external`). Each placement also says which
-//! course solids the car's world holds (`nl_sim::course_solids`).
+//! course solids the car's world holds (`nl_rules::course_solids`).
 //!
 //! A car MuJoCo broke is not judged on that step: `end_faulted` takes it out of training,
 //! where its episode ends with no reward, and out of an eval, where its run is marked a
 //! simulator fault.
 //!
-//! A randomised or changed car is drawn here once (`nl_sim::randomization`) and handed to
+//! A randomised or changed car is drawn here once (`nl_rules::randomization`) and handed to
 //! `cpp/` with its placement, so both sides use the same car. So is each episode's wind:
 //! its level, direction and gust seed, which `cpp/` blows with its own generator.
 
 use std::collections::BTreeMap;
 
-use nl_control::eval::{EvalSummary, summarise};
-use nl_control::{ControlCtx, Controller, ControllerKind, build_controller};
-use nl_sim::car_state::WRENCH_SIZE;
-use nl_sim::conventions::{NOZZLE_COUNT, NOZZLE_NAMES};
-use nl_sim::course::CourseSpec;
-use nl_sim::course_solids::{CourseSolids, course_solids};
-use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus, HeldButtons};
-use nl_sim::input::InputFrame;
-use nl_sim::randomization::EpisodeVariation;
-use nl_sim::scenarios::ScenariosConfig;
-use nl_sim::training::{ControlStart, StageChoice, throttles_from_action};
-use nl_sim::world::external::{
+use nl_control::{Controller, ControllerKind, build_controller};
+use nl_rules::car_state::WRENCH_SIZE;
+use nl_rules::conventions::throttles_from_action;
+use nl_rules::conventions::{NOZZLE_COUNT, NOZZLE_NAMES};
+use nl_rules::course::CourseSpec;
+use nl_rules::course_solids::{CourseSolids, course_solids};
+use nl_rules::external::{
     COMMAND_FIELDS, COMMAND_LEN, PhysicsCommand, PhysicsSample, ROW_FIELDS, ROW_LEN,
 };
+use nl_rules::input::InputFrame;
+use nl_rules::randomization::EpisodeVariation;
+use nl_rules::scenarios::ScenariosConfig;
+use nl_sim::control::ctx_for_episode;
+use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus, HeldButtons};
+use nl_sim::eval::{EvalSummary, summarise};
+use nl_sim::training::{ControlStart, StageChoice};
 use numpy::ndarray::Array2;
 use numpy::{
     IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3,
@@ -552,7 +554,6 @@ impl MujocoEval {
         let prototype = build_controller(
             controller,
             &training.vehicle,
-            training.mode,
             &config.controllers_toml,
             policy_json,
         )
@@ -999,7 +1000,7 @@ fn begin_flight_step(flight: &mut Flight) -> Option<PhysicsCommand> {
     {
         flight.throttles = match &mut flight.pilot {
             Pilot::Controller(controller) => {
-                let ctx = ControlCtx::for_episode(&mut flight.episode, InputFrame::default());
+                let ctx = ctx_for_episode(&mut flight.episode, InputFrame::default());
                 controller.act(&ctx)
             }
             Pilot::Plan(rows) => rows.next().unwrap_or([0.0; NOZZLE_COUNT]),

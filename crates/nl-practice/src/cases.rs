@@ -1,8 +1,8 @@
 //! What practice is judged on: the player's moments, split by id into practice and
 //! held-out, each with nudged copies on its own side, and a fixed set of ordinary starts.
 
-use nl_sim::play_moment::PlayMoment;
-use nl_sim::scenarios::Stage;
+use nl_rules::play_moment::PlayMoment;
+use nl_rules::scenarios::Stage;
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
@@ -133,7 +133,7 @@ fn nudged(moment: &PlayMoment, copy: u64) -> Option<PlayMoment> {
 pub(crate) mod tests {
     // Test helpers may panic on bad setup; that is a test failure, not a library bug.
     #![allow(clippy::unwrap_used)]
-    use nl_sim::provenance::default_physics_hash;
+    use nl_rules::provenance::default_physics_hash;
 
     use super::*;
 

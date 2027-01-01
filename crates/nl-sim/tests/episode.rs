@@ -7,11 +7,11 @@
 mod common;
 
 use common::{realistic, vehicle};
-use nl_sim::conventions::NOZZLE_COUNT;
+use nl_rules::conventions::NOZZLE_COUNT;
+use nl_rules::events::SimEvent;
+use nl_rules::randomization::EpisodeVariation;
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 use nl_sim::episode::{Episode, EpisodeStatus, quiet_throttle_sum};
-use nl_sim::events::SimEvent;
-use nl_sim::randomization::EpisodeVariation;
-use nl_sim::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 
 const NO_THRUST: [f32; NOZZLE_COUNT] = [0.0; NOZZLE_COUNT];
 

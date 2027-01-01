@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use nl_sim::conventions::{INVERTED_TILT_DEG, NOZZLE_COUNT, NOZZLE_NAMES, PHYSICS_HZ};
+use nl_rules::conventions::{INVERTED_TILT_DEG, NOZZLE_COUNT, NOZZLE_NAMES, PHYSICS_HZ};
 use nl_sim::episode::{Episode, EpisodeResult};
 use serde::Serialize;
 

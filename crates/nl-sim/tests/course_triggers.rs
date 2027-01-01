@@ -8,10 +8,11 @@
 mod common;
 
 use common::{LEVEL, realistic, run_and_collect, vehicle};
-use nl_sim::course::CourseSpec;
-use nl_sim::events::SimEvent;
-use nl_sim::input::InputFrame;
-use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+use nl_rules::course::CourseSpec;
+use nl_rules::events::SimEvent;
+use nl_rules::input::InputFrame;
+use nl_sim::world::World;
 
 /// A straight course with these pieces, inside a 300 × 80 × 100 m box.
 fn course_world(pieces_json: &str) -> World {

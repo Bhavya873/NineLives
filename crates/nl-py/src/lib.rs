@@ -16,9 +16,9 @@ mod play;
 mod rows;
 mod situations;
 
-use nl_sim::conventions;
-use nl_sim::obs::{OBS_SPEC, obs_schema_hash};
-use nl_sim::reward::RewardTerms;
+use nl_rules::conventions;
+use nl_rules::obs::{OBS_SPEC, obs_schema_hash};
+use nl_rules::reward::RewardTerms;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
@@ -54,7 +54,7 @@ fn throttle_at_limit() -> f32 {
 /// A contact point this close to a surface, or closer, counts as touching, in m.
 #[pyfunction]
 fn touch_distance_m() -> f32 {
-    nl_sim::contacts::TOUCH_DISTANCE_M
+    nl_rules::contacts::TOUCH_DISTANCE_M
 }
 
 /// The physics step length, in seconds.
@@ -86,15 +86,15 @@ fn obs_schema_hash_py() -> String {
 }
 
 /// A fingerprint (16 hex digits) of the given texts, in order; the same one the Rust eval
-/// runner writes into its artifacts (`nl_sim::provenance::text_hash`).
+/// runner writes into its artifacts (`nl_rules::provenance::text_hash`).
 #[pyfunction]
 fn text_hash(parts: Vec<String>) -> String {
     let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
-    nl_sim::provenance::text_hash(&parts)
+    nl_rules::provenance::text_hash(&parts)
 }
 
 /// The fingerprint of the physics settings, from their file texts
-/// (`nl_sim::provenance::physics_hash`).
+/// (`nl_rules::provenance::physics_hash`).
 #[pyfunction]
 fn physics_hash(
     vehicle_toml: &str,
@@ -102,7 +102,7 @@ fn physics_hash(
     pieces_json: &str,
     approach_toml: &str,
 ) -> String {
-    nl_sim::provenance::physics_hash(vehicle_toml, modes_toml, pieces_json, approach_toml)
+    nl_rules::provenance::physics_hash(vehicle_toml, modes_toml, pieces_json, approach_toml)
 }
 
 /// The `format` and `version` an exported policy file must carry (SPEC §9.12).

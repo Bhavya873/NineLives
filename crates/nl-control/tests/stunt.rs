@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+use nl_sim::control::planner_inputs;
 use std::f32::consts::TAU;
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML, StuntConfig};
@@ -10,8 +11,8 @@ use nl_control::stunt::{
     NozzleOwner, PlannerInputs, StuntEvent, StuntKind, StuntMode, StuntPhase, StuntPlanner,
     StuntReason, authorize, landing_reserve_kg,
 };
-use nl_sim::car_state::CarState;
-use nl_sim::forecast::LandingForecast;
+use nl_rules::car_state::CarState;
+use nl_rules::forecast::LandingForecast;
 
 const DT: f32 = 1.0 / 60.0;
 
@@ -571,9 +572,10 @@ fn completion_needs_the_slack_exact_threshold() {
 
 #[test]
 fn a_world_forecast_feeds_the_planner() {
-    use nl_sim::modes::{DEFAULT_MODES_TOML, ModesConfig};
-    use nl_sim::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
-    use nl_sim::world::{DEFAULT_GROUND_FRICTION, World};
+    use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
+    use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
+    use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+    use nl_sim::world::World;
     let vehicle = VehicleConfig::from_toml_str(DEFAULT_VEHICLE_TOML).unwrap();
     let mode = ModesConfig::from_toml_str(DEFAULT_MODES_TOML)
         .unwrap()
@@ -590,7 +592,7 @@ fn a_world_forecast_feeds_the_planner() {
     // The wheels' rays have not been cast yet, so no wheel reads as touching.
     let mut planner = StuntPlanner::new(config());
     planner.request(StuntKind::FrontFlip, 0.0);
-    let tick = planner.tick_world(&world, DT);
+    let tick = planner.tick(&planner_inputs(&world, planner.config(), DT));
     assert_eq!(
         tick.events,
         vec![StuntEvent::Started {
@@ -611,7 +613,7 @@ fn a_world_forecast_feeds_the_planner() {
         .unwrap();
     let mut planner = StuntPlanner::new(config());
     planner.request(StuntKind::FrontFlip, 0.0);
-    let tick = planner.tick_world(&world, DT);
+    let tick = planner.tick(&planner_inputs(&world, planner.config(), DT));
     assert_eq!(
         tick.events,
         vec![StuntEvent::Refused {

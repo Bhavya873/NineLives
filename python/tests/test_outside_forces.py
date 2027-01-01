@@ -44,7 +44,7 @@ STAGES = "ABCDEF"
 # change a flight much, and no other push is this small.
 TINY_STRENGTH = 0.01
 TINY_IMPULSE_N_S, TINY_ANGULAR_N_M_S = 80.01, 30.01
-# A contact this close counts as touching (nl_sim::contacts).
+# A contact this close counts as touching (nl_rules::contacts).
 TOUCH_DISTANCE_M = 0.005
 CONTACT_WIDTH = 9
 CAR_MASS_KG = 1800.0

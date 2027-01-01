@@ -50,9 +50,9 @@ At start-up the page compares the two modules' field lists, as Python does. A C+
 
 ## Ground queries
 
-Height, terrain probes, the forecast and the landing view still answer from Rapier (`car_state.rs`, `forecast.rs`).
+Height, terrain probes, the forecast and the landing view still answer from Rapier (`crates/nl-sim/src/ground.rs`, behind the `Ground` trait of [ADR-006](006-rules-without-a-physics-engine.md)).
 
-**Replace them with a small ray caster in Rust** (`crates/nl-sim/src/ground.rs`) over the ground plane and the course's shapes, the same shapes MuJoCo collides with.
+**Replace them with a small ray caster in Rust**, a second `Ground`, over the ground plane and the course's shapes, the same shapes MuJoCo collides with.
 
 - `mj_ray` was rejected. One landing view casts up to about 400 rays (`forecast.rs`: 12 s in 1/30 s samples, then 4 edges of 6 m in 0.5 m steps), at 60 Hz. In (a) each ray would leave the Rust module, cross JavaScript and enter the C++ one.
 - `mj_ray` stays the test's reference: an existing check already compares heights and probes with it to 1 mm (ADR-004).
@@ -114,7 +114,7 @@ All these limits are proposals; none has been measured on today's car. 1 mm foll
 
 ## Files that use Rapier
 
-Every file in `crates/` that these searches print, at the commit this ADR was written on, is in a table below:
+Every file in `crates/` that these searches print, is in a table below or in [ADR-006](006-rules-without-a-physics-engine.md#what-still-needs-rapier). The lists were brought up to date when ADR-006 moved the rules to `crates/nl-rules`:
 
 ```bash
 # Direct use (first table)
@@ -135,29 +135,11 @@ The Rust list was cross-checked by logging every Rapier world built during `carg
 
 ### Direct use
 
-`maths` means the file uses Rapier only for its vector and rotation types, which become `glam`'s (the maths library under Rapier).
-
-| File | What replaces it |
-|---|---|
-| `Cargo.toml`, `crates/nl-sim/Cargo.toml` | `rapier3d` out, `glam` in |
-| `crates/nl-sim/src/world.rs` | Rapier's world becomes a small struct of the car's pose and velocities |
-| `crates/nl-sim/src/world/external.rs` | The only step path |
-| `crates/nl-sim/src/car.rs` | The raycast vehicle and its forces are deleted (`cpp/` does them); the file keeps the state the rules and renderer read |
-| `crates/nl-sim/src/car_state.rs` | Height and probes from `ground.rs`; mass and inertia from the vehicle config, checked against the values PD gets today |
-| `crates/nl-sim/src/forecast.rs` | `ground.rs` |
-| `crates/nl-sim/src/course_build.rs` | Collider building is deleted; the shapes stay for drawing, MuJoCo and ground queries |
-| `crates/nl-sim/src/contacts.rs` | Reading Rapier's contacts is deleted; the sampled contacts stay |
-| `crates/nl-sim/src/floor_hook.rs` | Deleted (a fix for Rapier's floor contacts) |
-| `crates/nl-sim/src/diagnostics.rs` | Rapier's wheel-ray readouts are deleted |
-| `crates/nl-sim/src/checkpoint.rs`, `g_load.rs` | Read the car struct instead of a Rapier body |
-| `crates/nl-sim/src/actuator_model.rs`, `chaos.rs`, `conventions.rs`, `course_solids.rs`, `course_triggers.rs`, `driver_bot.rs`, `scenarios.rs`, `stage_start.rs`, `thrusters.rs` | maths |
-| `crates/nl-sim/src/external_tests.rs` | Deleted: it compares with the Rapier path |
-| `crates/nl-sim/tests/actuator_trace.rs` | The tyre roll share becomes a constant; the trace stays as a fixture for `cpp/tests/test_trace.cpp` |
-| `crates/nl-sim/tests/arena.rs`, `course.rs`, `events.rs`, `playground.rs`, `thruster_signs_in_flight.rs` | maths, and `nl-mujoco` (step 4) where they drive |
+The current list, and the step that replaces each use, is in [ADR-006](006-rules-without-a-physics-engine.md#what-still-needs-rapier). The table first written here missed `outside_forces.rs` and called `chaos.rs` and `thrusters.rs` maths-only, though both took a Rapier body.
 
 ### Comments or settings text only
 
-`crates/nl-control/tests/gauntlet.rs`, `crates/nl-sim/src/course.rs`, `course_mesh.rs`, `vehicle_config.rs`, `crates/nl-sim/tests/car_state.rs`: reword in step 12. `crates/nl-sim/tests/golden/vehicle.toml` is a frozen fixture; it goes with the golden trace, with the owner's approval.
+`crates/nl-control/tests/gauntlet.rs`, `crates/nl-py/src/config.rs`, `crates/nl-rules/src/` (`car_state.rs`, `chassis_mass.rs`, `course.rs`, `course_build.rs`, `course_mesh.rs`, `ground.rs`, `lib.rs`, `math.rs`, `vehicle_config.rs`), `crates/nl-sim/tests/car_state.rs`: reword in step 12. `crates/nl-sim/tests/golden/vehicle.toml` is a frozen fixture; it goes with the golden trace, with the owner's approval.
 
 ### Through calls into `nl-sim` and `nl-control`
 
@@ -173,21 +155,21 @@ These run Rapier by calling those crates. "Flies" means it steps the physics, so
 | `crates/nl-wasm/src/moment.rs` | Same code; moments name the engine (step 8); its tests fly |
 | `crates/nl-moments/src/judge.rs` | Flies on the native car (step 8) |
 | `crates/nl-moments/src/api.rs`, `store.rs`, `crates/nl-moments/tests/api.rs` | Same code; old moments are counted as old physics |
-| `crates/nl-control/src/moment.rs` | `fly_moment` takes the engine from its caller |
-| `crates/nl-control/src/eval.rs` | `step_episode` takes the engine from its caller. Flies |
-| `crates/nl-control/src/lib.rs`, `pd.rs`, `stunt.rs` | No change: they read `World`, which answers from the car struct and `ground.rs`. `Pd::for_vehicle` builds a world only to read the car's mass, inertia and pushes |
+| `crates/nl-sim/src/moment.rs` | `fly_moment` takes the engine from its caller |
+| `crates/nl-sim/src/eval.rs` | `step_episode` takes the engine from its caller. Flies |
+| `crates/nl-control/src/`: `config.rs`, `controller_kind.rs`, `envelope.rs`, `hybrid.rs`, `lib.rs`, `pd.rs`, `residual.rs`, `stunt.rs` | No change: they take plain inputs and build no world ([ADR-006](006-rules-without-a-physics-engine.md)) |
 | `crates/nl-control/tests/`: `actuator_allocation.rs`, `driving_stages.rs`, `eval.rs`, `flip_plates.rs`, `flip_recovery.rs`, `gauntlet.rs`, `obstacle_cases/mod.rs`, `obstacle_landings.rs`, `pd.rs`, `playground_stunts.rs`, `policy_envelope.rs`, `stunt.rs`, `stunt_chain.rs`, `stunt_flight.rs`, `survival.rs` | Flies |
 | `crates/nl-control/examples/eval.rs`, `obstacle_landings.rs`, `speed_sweep/main.rs`, `stunt_budget.rs` | Flies; delete those that only studied Rapier |
 | `crates/nl-practice/src/cases.rs`, `learner.rs`, `pilot.rs`, `crates/nl-practice/examples/practice_gain/crashes.rs`, `crates/nl-practice/examples/practice_gain/main.rs` | Flies |
 | `crates/nl-py/src/batched_sim.rs`, `env_slot.rs` | The Rapier batch is deleted; MuJoCo training is the only one |
 | `crates/nl-py/src/eval.rs`, `hybrid_pd.rs`, `lib.rs`, `mujoco_episodes.rs` | Rapier paths deleted, the rest unchanged |
 | `crates/nl-py/src/play.rs` | Flies play moments on MuJoCo (step 8) |
-| `crates/nl-sim/src/`: `driving_stages.rs`, `episode.rs`, `flight_stage.rs`, `obs.rs`, `play_moment.rs`, `randomization.rs`, `training.rs`, `traversal.rs`, `wind.rs` | Same rules on the car struct; `World::step` is gone |
+| `crates/nl-sim/src/`: `control.rs`, `episode.rs`, `obs.rs`, `play_moment.rs`, `scenarios.rs`, `training.rs` | Same rules on the car struct; `World::step` is gone |
 | `crates/nl-sim/src/golden_trace.rs`, `crates/nl-sim/examples/golden_trace.rs` | Replaced by the native against wasm test |
 | `crates/nl-sim/examples/`: `drive.rs`, `drive_feel.rs`, `drive_target.rs`, `suspension_load.rs` | Flies; delete those that only studied Rapier |
 | `crates/nl-sim/tests/`: `actuator_model.rs`, `bump_stop.rs`, `car_state.rs`, `common/mod.rs`, `course_for_stage.rs`, `course_triggers.rs`, `determinism.rs`, `driver_bot.rs`, `driving.rs`, `driving_stages.rs`, `episode.rs`, `flight_stage.rs`, `flips.rs`, `g_load.rs`, `half_loop.rs`, `obs.rs`, `obstacle_climb.rs`, `randomization.rs`, `randomization_signs.rs`, `respawn.rs`, `roadster_drive.rs`, `tank_and_hop.rs`, `thruster_interlock.rs`, `thruster_signs.rs`, `training.rs`, `traversal.rs`, `widening.rs`, `wind.rs` | Flies. A test of Rapier's own behaviour is rewritten against physics or deleted, never tuned to Rapier's numbers |
-| Builds a world or places the car, never steps it: `crates/nl-control/src/controller_kind.rs`, `residual.rs`, `crates/nl-control/tests/allocation.rs`, `hybrid_gate_config.rs`, `stuck_nozzle.rs`, `crates/nl-py/src/pd.rs`, `crates/nl-sim/tests/forecast.rs`, `scenarios.rs` | No native car needed: the car's figures come from the vehicle config, queries from `ground.rs` |
-| Found by name only, they build no world: `crates/nl-control/src/config.rs`, `envelope.rs`, `hybrid.rs`, `crates/nl-sim/src/events.rs`, `modes.rs`, `play_starts.rs` | No change |
+| Builds a world or places the car, never steps it: `crates/nl-control/tests/allocation.rs`, `hybrid_gate_config.rs`, `stuck_nozzle.rs`, `crates/nl-py/src/pd.rs`, `crates/nl-sim/tests/forecast.rs`, `scenarios.rs` | No native car needed: the car's figures come from the vehicle config, queries from `Ground` |
+| Found by name only, they build no world: `crates/nl-rules/src/` | No change |
 
 ### Web
 
@@ -225,10 +207,10 @@ For the owner to approve. Nothing was installed for this plan.
 | MuJoCo Linux library | 4.2.0 | Moments server image; CI `rust-checks` and `rust-control` jobs from step 4, from the Python venv as `cpp-test` has it | Not in them |
 | CMake 3.25+, a C++20 compiler | as `cpp/CMakeLists.txt` | Moments image, game image, CI `car-module`, `rust-checks` and `rust-control` jobs | On this Mac and GitHub's runners |
 | Debian base for the moments image | `bookworm`, replacing `alpine` | `deploy/moments.Dockerfile` | MuJoCo 4.2.0 on PyPI has glibc Linux, macOS and Windows builds, none for Alpine's musl |
-| `glam` as a direct dependency | 0.33.12, which Rapier already uses, with its `libm` feature (same bits native and in wasm) | `crates/nl-sim` | Already downloaded |
+| `glam` as a direct dependency | 0.33.12, which Rapier already uses, with its `libm` feature (same bits native and in wasm) | `crates/nl-rules` ([ADR-006](006-rules-without-a-physics-engine.md)) | Already downloaded |
 | Playwright WebKit (optional) | matching Playwright 1.64.1 | Mac, to test Safari's engine | Not installed |
 
-CI also gains `actions/download-artifact`, GitHub's own, for the car module. No new npm package, Rust crate from crates.io (other than `glam`) or server-side wasm runtime.
+CI also gains `actions/download-artifact`, GitHub's own, for the car module. No new npm package, Rust crate from crates.io (other than `glam`, and the `glamx` of ADR-006) or server-side wasm runtime.
 
 ## Checks used by the steps
 
@@ -277,8 +259,8 @@ Each step needs the ones before it, except step 9, which needs only step 1. Size
 
 ### 3. Ground queries (medium)
 
-- **Do:** `ground.rs`, chosen when a world is built for MuJoCo.
-- **Files:** `crates/nl-sim/src/ground.rs`, `car_state.rs`, `forecast.rs`, `world.rs`, `crates/nl-py/src/mujoco_episodes.rs`.
+- **Do:** a `Ground` for MuJoCo, chosen when a world is built for it.
+- **Files:** `crates/nl-sim/src/ground.rs`, `world.rs`, `crates/nl-py/src/mujoco_episodes.rs`.
 - **Training code:** yes: observations and PD's landing view. **Fingerprint:** F, E and R. If E differs, stop: show the owner the differing runs and the query differences (each within 1 mm), and merge only if accepted.
 - **Done:** heights, probes and the landing view's rays agree with `mj_ray` within 1 mm over every course MuJoCo loads; a ray from inside a solid reports 0.
 
@@ -297,7 +279,7 @@ Each step needs the ones before it, except step 9, which needs only step 1. Size
 ### 5. Course pieces (large: physics to measure)
 
 - **Do:** corkscrews, half loops and floor gaps, which MuJoCo refuses today (`course_solids.rs`). The playground has 5 corkscrews and a half loop, the gauntlet a gap. A gap needs a floor of boxes in place of the ground plane, only on courses that have one. Throw the car at every piece under the [hard hits](../research/hard-hits.md) rules, including ramps and bumps, where only 21 of 24 and 6 of 24 hits passed. For a piece that fails, the owner chooses: change its shape, take it off the course, or keep it and accept the listed hits. Contact settings shared with today's cars are not changed, and nor are Stage D's draw weights: a piece admitted for the game is not thereby added to training.
-- **Files:** `crates/nl-sim/src/course_solids.rs`, `course_mesh.rs`, `cpp/src/car_model.cpp`, `cpp/hard_hits/`, `results/hard_hits.json`, `docs/research/hard-hits.md`.
+- **Files:** `crates/nl-rules/src/course_solids.rs`, `course_mesh.rs`, `cpp/src/car_model.cpp`, `cpp/hard_hits/`, `results/hard_hits.json`, `docs/research/hard-hits.md`.
 - **Training code:** yes (course solids and model building). **Fingerprint:** F and E.
 - **Done:** every shipped course loads; each piece has a hard-hit result and a recorded decision; the native test drives each.
 
@@ -318,7 +300,7 @@ Each step needs the ones before it, except step 9, which needs only step 1. Size
 ### 8. Moments server (medium)
 
 - **Do:** `nl-moments` judges through `nl-mujoco`, the build training uses, so "useful to train on" is judged in training's physics. Running wasm on the server was rejected: it needs a wasm runtime and a second copy of the TypeScript loop, to judge in physics training does not use. A moment's `physics_hash` also covers the engine's name and version, so Rapier moments count as old physics, which the store already handles. This is a moment-only hash in `play_moment.rs`, built on the shared one; `provenance::physics_hash` does not change, so eval and practice reports keep their values. `ninelives_sim` then links the C++ car, so the Rust module's cache key (`.github/actions/module-cache-keys`) gains `cpp/`, or `pytest` would restore a stale module. The moments image's cached `deps` stage gets CMake, the compiler and MuJoCo. It is deployed with step 10, not before: until then players send Rapier moments.
-- **Files:** `crates/nl-moments/`, `crates/nl-control/src/moment.rs`, `crates/nl-sim/src/play_moment.rs`, `crates/nl-py/src/play.rs`, `python/ninelives/eval_play.py`, `deploy/moments.Dockerfile`, `.github/actions/module-cache-keys/`, `scripts/check.sh` (`cpp/CMakeLists.txt` now shapes an image, so it runs `docker`), `python/tests/test_check_script.py`, `docs/DEPLOY-MOMENTS.md`, `docs/contracts/play-moments.md`.
+- **Files:** `crates/nl-moments/`, `crates/nl-sim/src/moment.rs`, `crates/nl-rules/src/play_moment.rs`, `crates/nl-py/src/play.rs`, `python/ninelives/eval_play.py`, `deploy/moments.Dockerfile`, `.github/actions/module-cache-keys/`, `scripts/check.sh` (`cpp/CMakeLists.txt` now shapes an image, so it runs `docker`), `python/tests/test_check_script.py`, `docs/DEPLOY-MOMENTS.md`, `docs/contracts/play-moments.md`.
 - **Training code:** yes (play moments in eval). **Fingerprint:** F and R.
 - **Done:** the server's tests and the Docker smoke test pass; a Rapier moment is refused with a message.
 

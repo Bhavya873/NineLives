@@ -5,11 +5,12 @@
 //! tank gate the allocation needs. `CarModel` is what does not change during a run: mass,
 //! inertia and what each nozzle can push.
 
-use rapier3d::prelude::*;
-
-use crate::car::Car;
+use crate::chassis_mass::as_rapier_stores;
 use crate::conventions::{NOZZLE_COUNT, ON_WHEELS_MIN_WHEELS, WHEEL_COUNT};
+use crate::ground::Ground;
+use crate::math::{Rotation, Vector};
 use crate::thrusters::nozzle_force_and_torque_at_full_throttle;
+use crate::vehicle_config::{ThrusterConfig, VehicleConfig};
 
 /// Longest downward ray for `CarState::height_m` (SPEC §9.2: capped at 20 m).
 pub const MAX_HEIGHT_M: f32 = 20.0;
@@ -126,21 +127,44 @@ pub struct CarModel {
     pub exhaust_speed_m_s: f32,
 }
 
-/// SPEC §9.2: a world-down ray from the centre of mass, ignoring the car itself.
-pub(crate) fn height_above_ground_m(physics: &PhysicsWorld, car: &Car) -> f32 {
-    let centre = physics.bodies[car.chassis].translation();
-    distance_down_m(physics, car, centre, MAX_HEIGHT_M).unwrap_or(MAX_HEIGHT_M)
+impl CarModel {
+    /// The model of the car `vehicle` describes, bit for bit what a Rapier world holding
+    /// it reports (`chassis_mass`).
+    pub fn from_config(vehicle: &VehicleConfig) -> CarModel {
+        let stored = as_rapier_stores(&vehicle.chassis);
+        CarModel {
+            mass_kg: stored.mass_kg,
+            principal_inertia_kg_m2: stored.inertia_kg_m2,
+            nozzle_wrenches: nozzle_wrenches(&vehicle.thrusters, stored.centre_of_mass_m),
+            exhaust_speed_m_s: vehicle.thrusters.exhaust_speed_m_s,
+        }
+    }
 }
 
-/// How far straight down from `start` the nearest thing other than the car is, looking
-/// at most `max_m`; None if nothing is that close. The height and the terrain probes
-/// both use it, so they always see the world the same way.
-fn distance_down_m(physics: &PhysicsWorld, car: &Car, start: Vector, max_m: f32) -> Option<f32> {
-    let ray = Ray::new(start, Vector::new(0.0, -1.0, 0.0));
-    let filter = QueryFilter::default().exclude_rigid_body(car.chassis);
-    physics
-        .cast_ray(&ray, max_m, true, filter)
-        .map(|(_, distance_m)| distance_m)
+/// Each nozzle's push and twist at full throttle in Realistic mode, about the centre of
+/// mass at `centre_of_mass_m` (body frame).
+pub fn nozzle_wrenches(
+    thrusters: &ThrusterConfig,
+    centre_of_mass_m: Vector,
+) -> [Wrench; NOZZLE_COUNT] {
+    let mut wrenches = [[0.0; WRENCH_SIZE]; NOZZLE_COUNT];
+    for (wrench, nozzle) in wrenches.iter_mut().zip(&thrusters.nozzles) {
+        let (force_n, _) = nozzle_force_and_torque_at_full_throttle(nozzle);
+        // Rapier turns a push into torque about the true centre of mass.
+        let lever_m = Vector::from_array(nozzle.position_m) - centre_of_mass_m;
+        let torque_n_m = lever_m.cross(force_n);
+        let [fx, fy, fz] = force_n.to_array();
+        let [tx, ty, tz] = torque_n_m.to_array();
+        *wrench = [fx, fy, fz, tx, ty, tz];
+    }
+    wrenches
+}
+
+/// SPEC §9.2: a world-down ray from the centre of mass.
+pub fn height_above_ground_m(ground: &impl Ground, centre_m: Vector) -> f32 {
+    ground
+        .distance_down_m(centre_m, MAX_HEIGHT_M)
+        .unwrap_or(MAX_HEIGHT_M)
 }
 
 /// SPEC §9.2 rows 26–30: the ground height relative to the centre of mass at each of
@@ -148,18 +172,17 @@ fn distance_down_m(physics: &PhysicsWorld, car: &Car, start: Vector, max_m: f32)
 /// ±`TERRAIN_PROBE_CAP_M`. Each probe is a world-down ray starting the cap above the
 /// centre of mass, so a ramp or wall taller than the car shows up as a positive height.
 /// A probe that finds nothing reads minus the cap (a drop deeper than the cap).
-pub(crate) fn terrain_probe_heights_m(
-    physics: &PhysicsWorld,
-    car: &Car,
+pub fn terrain_probe_heights_m(
+    ground: &impl Ground,
+    centre_m: Vector,
+    rotation: Rotation,
 ) -> [f32; TERRAIN_PROBE_COUNT] {
     let cap_m = TERRAIN_PROBE_CAP_M;
-    let body = &physics.bodies[car.chassis];
-    let centre = body.translation();
-    let heading = horizontal_heading(body.rotation());
+    let heading = horizontal_heading(rotation);
     let mut heights_m = [-cap_m; TERRAIN_PROBE_COUNT];
     for (index, distance_m) in TERRAIN_PROBE_DISTANCES_M.iter().enumerate() {
-        let start = centre + heading * *distance_m + Vector::new(0.0, cap_m, 0.0);
-        if let Some(hit_distance_m) = distance_down_m(physics, car, start, 2.0 * cap_m) {
+        let start = centre_m + heading * *distance_m + Vector::new(0.0, cap_m, 0.0);
+        if let Some(hit_distance_m) = ground.distance_down_m(start, 2.0 * cap_m) {
             heights_m[index] = cap_m - hit_distance_m;
         }
     }
@@ -168,8 +191,8 @@ pub(crate) fn terrain_probe_heights_m(
 
 /// The car's nose direction flattened onto the ground plane, as a unit vector. When the
 /// nose points almost straight up or down there is no clear heading, so world +X is used.
-fn horizontal_heading(rotation: &Rotation) -> Vector {
-    let nose = *rotation * Vector::X;
+fn horizontal_heading(rotation: Rotation) -> Vector {
+    let nose = rotation * Vector::X;
     let flat = Vector::new(nose.x, 0.0, nose.z);
     if flat.length() < 1e-3 {
         return Vector::X;
@@ -177,30 +200,32 @@ fn horizontal_heading(rotation: &Rotation) -> Vector {
     flat.normalize()
 }
 
-/// Reads the car's mass, inertia and nozzle pushes.
-pub(crate) fn read_car_model(physics: &PhysicsWorld, car: &Car) -> CarModel {
-    let body = &physics.bodies[car.chassis];
-    let mass_properties = &body.mass_properties().local_mprops;
-    // The body axes are the principal axes, but `principal_inertia()` lists the moments
-    // in Rapier's own axis order (it swapped yaw and pitch), so read the body-frame
-    // inertia matrix's diagonal instead.
-    let inertia = mass_properties.reconstruct_inertia_matrix();
-    let inertia_body_kg_m2 = [inertia.x_axis.x, inertia.y_axis.y, inertia.z_axis.z];
-    let centre_of_mass_m = mass_properties.local_com;
-    let mut nozzle_wrenches = [[0.0; WRENCH_SIZE]; NOZZLE_COUNT];
-    for (index, nozzle) in car.config().thrusters.nozzles.iter().enumerate() {
-        let (force_n, _) = nozzle_force_and_torque_at_full_throttle(nozzle);
-        // Rapier turns a push into torque about the true centre of mass.
-        let lever_m = Vector::from_array(nozzle.position_m) - centre_of_mass_m;
-        let torque_n_m = lever_m.cross(force_n);
-        let [fx, fy, fz] = force_n.to_array();
-        let [tx, ty, tz] = torque_n_m.to_array();
-        nozzle_wrenches[index] = [fx, fy, fz, tx, ty, tz];
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ground::testing::Ledge;
+
+    #[test]
+    fn the_height_is_the_distance_down_and_no_more_than_the_cap() {
+        let ground = Ledge { edge_x_m: 0.0 };
+
+        let low = height_above_ground_m(&ground, Vector::new(0.0, 3.0, 0.0));
+        let high = height_above_ground_m(&ground, Vector::new(0.0, 500.0, 0.0));
+        let over_nothing = height_above_ground_m(&ground, Vector::new(1.0, 3.0, 0.0));
+
+        assert_eq!(low, 3.0);
+        assert_eq!(high, MAX_HEIGHT_M);
+        assert_eq!(over_nothing, MAX_HEIGHT_M);
     }
-    CarModel {
-        mass_kg: body.mass(),
-        principal_inertia_kg_m2: inertia_body_kg_m2,
-        nozzle_wrenches,
-        exhaust_speed_m_s: car.exhaust_speed_m_s(),
+
+    #[test]
+    fn a_probe_past_the_edge_reads_the_deepest_drop() {
+        let ground = Ledge { edge_x_m: 5.0 };
+
+        let heights_m =
+            terrain_probe_heights_m(&ground, Vector::new(0.0, 2.0, 0.0), Rotation::IDENTITY);
+
+        let drop = -TERRAIN_PROBE_CAP_M;
+        assert_eq!(heights_m, [-2.0, -2.0, drop, drop, drop]);
     }
 }

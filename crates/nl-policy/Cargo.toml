@@ -7,8 +7,8 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+nl-rules.workspace = true
 libm.workspace = true
-nl-sim.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
