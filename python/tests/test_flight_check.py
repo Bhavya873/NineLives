@@ -32,6 +32,14 @@ def made_up_result(failed: int) -> dict[str, Any]:
     )
 
 
+def test_a_car_mujoco_broke_fails_the_check(monkeypatch):
+    report = json.dumps({"summary": {"simulator_faults": 1}, "episodes": []})
+    monkeypatch.setattr(flight_check, "run_mujoco_eval", lambda *_args, **_kwargs: report)
+
+    with pytest.raises(ValueError, match="pd: MuJoCo broke the car in 1 runs"):
+        flight_check.fly_controllers("{}", "{}")
+
+
 def made_up_report(pd_failed: int = 100, ai_failed: int = 100) -> dict[str, Any]:
     return {
         **{key: "same" for key in flight_check.HASH_FIELDS},

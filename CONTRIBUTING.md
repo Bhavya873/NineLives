@@ -81,6 +81,7 @@ ctest --test-dir build/cpp-tsan --output-on-failure
 PYTHONPATH=build/cpp/python pytest python/tests/test_mujoco_batch.py
 PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --stage A --simulator mujoco
 PYTHONPATH=build/cpp/python python -m ninelives.measure_reported_car   # results/reported_car.json (docs/reported-car.md)
+PYTHONPATH=build/cpp/python python -m ninelives.measure_air_model      # results/air_model.json, the two air models
 # where each controller starts to fail as delay, mass, grip or a nozzle changes
 PYTHONPATH=build/cpp/python python -m ninelives.robustness_sweep        # results/robustness_sweep.json
 # PD and the Hybrid on every stage under rising wind and shoves (docs/EXPERIMENTS.md); about 40 minutes
@@ -103,6 +104,7 @@ build/cpp/hard_hits .                                                   # result
 PYTHONPATH=build/cpp/python python -m ninelives.mujoco_drop --out build/drop.webp
 # after changing a rule both sims share
 UPDATE_ACTUATOR_TRACE=1 cargo test -p nl-sim --test actuator_trace
+UPDATE_PRESSURE_TRACE=1 cargo test -p nl-sim --lib pressure_trace   # the pressure air model's
 
 # Web
 cd web && npm install

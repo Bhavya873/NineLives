@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> None:
         policy_json = args.policy.read_text()
         report = sweep_report(config, policy_json, mujoco_fly(config, policy_json))
     except (ValueError, OSError) as error:
-        # A bad config or policy file.
+        # A bad config or policy file, or a broken car.
         parser.error(str(error))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=1) + "\n")

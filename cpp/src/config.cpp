@@ -52,17 +52,17 @@ public:
         return value;
     }
 
-    std::array<float, 3> vector(const std::string& key) {
+    std::array<float, 3> vector(const std::string& key) { return triple(key, at(key)); }
+
+    // An array of arrays of 3 numbers.
+    std::vector<std::array<float, 3>> triples(const std::string& key) {
         const auto* items = std::get_if<std::vector<toml::Value>>(&at(key).data);
-        if (items == nullptr || items->size() != 3) {
-            fail(key, "must be an array of 3 numbers");
+        if (items == nullptr) {
+            fail(key, "must be an array of arrays");
         }
-        std::array<float, 3> result{};
-        for (std::size_t i = 0; i < 3; ++i) {
-            result[i] = to_float(key, (*items)[i]);
-            if (!std::isfinite(result[i])) {
-                fail(key, "must hold finite numbers");
-            }
+        std::vector<std::array<float, 3>> result;
+        for (const toml::Value& item : *items) {
+            result.push_back(triple(key, item));
         }
         return result;
     }
@@ -106,6 +106,21 @@ private:
         }
         read_.insert(key);
         return found->second;
+    }
+
+    std::array<float, 3> triple(const std::string& key, const toml::Value& value) const {
+        const auto* items = std::get_if<std::vector<toml::Value>>(&value.data);
+        if (items == nullptr || items->size() != 3) {
+            fail(key, "must be an array of 3 numbers");
+        }
+        std::array<float, 3> result{};
+        for (std::size_t i = 0; i < 3; ++i) {
+            result[i] = to_float(key, (*items)[i]);
+            if (!std::isfinite(result[i])) {
+                fail(key, "must hold finite numbers");
+            }
+        }
+        return result;
     }
 
     float to_float(const std::string& key, const toml::Value& value) const {
@@ -237,6 +252,27 @@ ThrusterConfig read_thrusters(const toml::Document& document) {
     return config;
 }
 
+// Each row above the one before in all three values.
+std::vector<CurvePoint> read_curve(Section& table) {
+    constexpr std::size_t kMaxRows = 48;
+    const std::vector<std::array<float, 3>> rows = table.triples("curve");
+    if (rows.size() < 2 || rows.size() > kMaxRows) {
+        table.fail("curve", "must have 2 to 48 rows");
+    }
+    std::vector<CurvePoint> curve;
+    std::array<float, 3> previous{};
+    for (const std::array<float, 3>& row : rows) {
+        for (std::size_t i = 0; i < 3; ++i) {
+            if (!(row[i] > previous[i])) {
+                table.fail("curve", "rows must be positive and rise in all three values");
+            }
+        }
+        previous = row;
+        curve.push_back({row[0], row[1], row[2]});
+    }
+    return curve;
+}
+
 }  // namespace
 
 VehicleConfig parse_vehicle_config(std::string_view vehicle_toml) {
@@ -265,6 +301,41 @@ ModeConfig parse_mode_config(std::string_view modes_toml, const std::string& mod
     }
     table.ignore({"hop_ff", "hop_s", "hop_cooldown_s", "hop_min_air_kg", "boost_ff"});
     table.finish();
+    return config;
+}
+
+std::optional<PressureAirConfig> parse_pressure_air(std::string_view modes_toml) {
+    const toml::Document document = toml::parse(modes_toml, "modes.toml");
+    if (!document.tables.contains("pressure_air")) {
+        return std::nullopt;
+    }
+    Section table = section(document, "modes.toml", "pressure_air");
+    const PressureAirConfig config{
+        table.positive("tank_volume_m3"),
+        table.positive("tank_fill_kg"),
+        table.vector("tank_centre_m"),
+        table.positive("regulator_pressure_pa"),
+        table.positive("nozzle_exit_pressure_pa"),
+        table.positive("heat_capacity_ratio"),
+        table.positive("nitrogen_gas_constant_j_per_kg_k"),
+        table.positive("sea_level_pressure_pa"),
+        table.positive("sea_level_temperature_k"),
+        table.positive("lapse_rate_k_per_m"),
+        table.positive("troposphere_top_m"),
+        table.positive("air_gas_constant_j_per_kg_k"),
+        table.positive("standard_gravity_m_s2"),
+        read_curve(table),
+    };
+    table.finish();
+    if (config.heat_capacity_ratio <= 1.0F) {
+        table.fail("heat_capacity_ratio", "must be above 1");
+    }
+    if (config.nozzle_exit_pressure_pa >= config.regulator_pressure_pa) {
+        table.fail("nozzle_exit_pressure_pa", "must be below regulator_pressure_pa");
+    }
+    if (config.lapse_rate_k_per_m * config.troposphere_top_m >= config.sea_level_temperature_k) {
+        table.fail("lapse_rate_k_per_m", "leaves no temperature at troposphere_top_m");
+    }
     return config;
 }
 

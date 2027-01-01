@@ -40,8 +40,8 @@ never written again, so building the same inputs twice is refused the second tim
 under another root, they give the same rows. A build writes under temporary names and
 publishes `runs` last.
 
-The command refuses a Rapier report, a report that held Boost (the tables have no column
-for it), recordings outside the root, unfinished (`.partial`)
+The command refuses a Rapier report, a report that held Boost or has a run MuJoCo broke
+(`simulator_fault`; the tables have no column for either), recordings outside the root, unfinished (`.partial`)
 recordings, and a recording whose seed, settings, hashes, commit or result differ from the
 report's. A batch built without recordings has no samples: its `samples` file is empty. The
 tables hold neither a run's drawn values nor its course; they are in its recording

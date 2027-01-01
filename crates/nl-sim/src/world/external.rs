@@ -267,14 +267,15 @@ impl World {
     /// Takes the state the external engine reached and applies the rules of `step` that
     /// follow the physics.
     pub fn finish_external_step(&mut self, sample: &PhysicsSample) {
-        // The body is still where the step started.
+        // The body and the tank are still as the step started.
+        let body = &self.physics.bodies[self.car.chassis];
         let motion_before = MotionBeforeStep {
             linear_velocity_m_s: Vector::from_array(sample.linear_velocity_before_step_m_s),
             angular_velocity_rad_s: Vector::from_array(sample.angular_velocity_before_step_rad_s),
-            centre_of_mass_m: self.physics.bodies[self.car.chassis].center_of_mass(),
+            centre_of_mass_m: body.center_of_mass() + body.rotation() * self.gas_shift_m(),
         };
         self.take_sample(sample);
-        self.update_g_load();
+        self.update_g_load(self.gas_shift_m());
         let touching_after = self.wheels_touching();
         self.pending_push = self.update_triggers();
         let scrape_rule = self.scrape_rule();
@@ -287,6 +288,27 @@ impl World {
         self.apply_event_rules(&motion_before, touching_after, &contacts);
         self.update_traversal(touching_after);
         self.step_count += 1;
+    }
+
+    /// From the dry car's centre of mass to the centre of mass now, body frame: the other
+    /// engine's tank gas weighs under the pressure air model, and its velocities are of
+    /// the centre of mass with the gas.
+    fn gas_shift_m(&self) -> Vector {
+        let Some(air) = &self.mode.pressure_air else {
+            return Vector::ZERO;
+        };
+        let chassis = &self.car.config().chassis;
+        Vector::from_array(air.centre_of_mass_shift_m(
+            chassis.center_of_mass_offset_m,
+            chassis.dry_mass_kg,
+            self.tank.air_kg(),
+        ))
+    }
+
+    /// Where the centre of mass is now, body frame, with the tank's gas.
+    pub(crate) fn centre_of_mass_body_m(&self) -> Vector {
+        let chassis = &self.car.config().chassis;
+        Vector::from_array(chassis.center_of_mass_offset_m) + self.gas_shift_m()
     }
 
     /// Puts the sample's state into the car, its wheels, valves and tank.

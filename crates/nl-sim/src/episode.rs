@@ -559,6 +559,7 @@ impl Episode {
             airborne: !self.touching,
             tilt_rad: self.world.tilt_rad(),
             landing_counts: self.contact_is_landing(self.world.time_s() as f32),
+            centre_of_mass_m: self.world.centre_of_mass_body_m(),
         };
         let world = &self.world;
         let touchdown_in_s = || world.landing_view().map(|view| view.time_s);

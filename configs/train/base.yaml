@@ -6,6 +6,10 @@ mode: realistic        # base preset; with randomize, only its Hop/Boost setting
 stages: [A, B, C, D, E]  # SPEC §9.6, §9.9 unlock order; [A] trains Stage A alone
 randomize: true        # SPEC §9.8 domain randomization (mode, car, latency, noise)
 total_steps: 50_000_000
+# A car MuJoCo breaks ends its episode and training goes on; the run stops once more than
+# this share of its episodes ended that way (the first never stops it). 1 in 1,000 is our
+# choice.
+max_fault_share: 0.001
 
 ppo:
   n_envs: 64

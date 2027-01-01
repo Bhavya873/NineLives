@@ -89,7 +89,7 @@ pub struct AllocationDiagnostics {
     pub saturated: [bool; NOZZLE_COUNT],
     /// Air the interval is predicted to use, in kg.
     pub air_used_kg: f32,
-    /// The tank gate at the end of the interval, 0..1.
+    /// The tank gate at the end of the interval (`IntervalPrediction::final_tank_gate`).
     pub tank_gate: f32,
     /// The interlock cut the controller's throttles, so nothing was solved.
     pub thrusters_locked: bool,

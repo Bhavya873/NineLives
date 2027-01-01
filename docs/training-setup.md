@@ -34,6 +34,7 @@ A file without `parts` names every value itself and trains as it always did.
 | the car | `car.name` (`current`, `reported`) | `car: reported` |
 | drag, springs, engine, valves, nozzle force, save and crash rules | `car.<table>.<key>` of `vehicle.toml`, nozzles by name: `car.thrusters.nozzles.L_FL.max_force_n` | |
 | the mode and its air tank | `air.mode`, `air.randomize_mode`, `air.realistic.<key>`, `air.arcade.<key>` | |
+| the air model | `air.model` (`constant`, `pressure`; pressure needs `car.name: reported`), then `air.pressure_air.<key>` of `pressure_air.toml` | |
 | the random air draws | `air.randomization.thrust_scale`, `.tank_capacity_kg`, `.unlimited_air_probability` | |
 | the random tyre grip | `tyres.randomization.tyre_grip_factor`, `tyres.randomization.vary.tyre_grip` | |
 | sensor noise | `sensors.randomization.noise.<key>`, `sensors.randomization.vary.sensor_noise` | |
@@ -49,6 +50,7 @@ A file without `parts` names every value itself and trains as it always did.
 | the reward | `reward.weights.<name>`, `reward.shape.<name>`, `reward.survival_bonus` | `reward: strict_heading` |
 | PPO | `ppo.<key>` | `ppo: refine` |
 | steps, seed, checkpoints | `run.total_steps`, `run.seed`, `run.checkpoint.<key>` | |
+| the share of episodes a simulator fault may end before training stops ([TRAINING.md](TRAINING.md#a-broken-car)) | `run.max_fault_share` | |
 
 A key is the value's place in its file, so `show` lists every name there is.
 
@@ -149,7 +151,7 @@ python -m ninelives.train --config runs/<id>/settings.yaml --run-id <new-id>
 
 It reuses `--init-from` and `--keep-curriculum`, and is refused if the checkpoint, the play moments file or `approach.toml` has changed since, or if the file was edited (its hash no longer matches). The same code and machine are needed for the same policy, bit for bit. `--set` cannot change a saved file; `--total-steps` still applies and is saved into the new run. `--resume` never rewrites the file: it warns and names the settings that now differ.
 
-`run_trial` saves the same file once per hash in `trial_settings/` beside its log, and each record holds the hash. A changed preset or TOML value changes the hash, so the old baseline no longer matches. Baselines logged before setups had a hash do not match either: run `--baseline` again.
+`run_trial` saves the same file once per hash in `trial_settings/` beside its log, and each record holds the hash. A changed preset or TOML value changes the hash, so the old baseline no longer matches. Baselines logged before setups had a hash do not match either: run `--baseline` again. A new setting changes every hash too: a `settings.yaml` or baseline made before `run.max_fault_share` existed no longer matches, so start from the setup file instead.
 
 ## Old files, checked once
 

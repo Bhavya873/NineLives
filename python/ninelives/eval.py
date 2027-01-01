@@ -9,7 +9,8 @@ With `--simulator mujoco --dr` the episodes draw the same cars and wind levels a
 but the gusts come from the C++ generator.
 
 `--car reported` flies the car built from published figures (docs/reported-car.md), on
-MuJoCo only; its files are named `..._reported.*`.
+MuJoCo only; its files are named `..._reported.*`. With `--air pressure` its gas has
+weight and its thrust falls as the tank empties; the files end in `_pressure_air`.
 
 `--outside-forces <0 to 1>` (MuJoCo only) replaces the strength in scenarios.toml's
 `[outside_forces]`, with `--no-wind` and `--no-shoves` to switch one off. Above 0 the
@@ -45,7 +46,9 @@ from ninelives.recording import RecordRequest, RunRecording, parse_choice
 from ninelives.run_files import DEFAULT_POLICY_PATH
 from ninelives.run_storage import load_storage
 from ninelives.sim_config import (
+    AIR_MODELS,
     CARS,
+    DEFAULT_AIR,
     DEFAULT_CAR,
     REPO_ROOT,
     SIMULATORS,
@@ -80,6 +83,7 @@ def evaluate(
     inputs: SimInputs | None = None,
     boost: bool = False,
     outside_forces: OutsideForces | None = None,
+    air: str = DEFAULT_AIR,
 ) -> dict[str, Any]:
     """The eval report: settings, the SPEC §10 summary and every episode's row. `policy` is the
     exported policy file the AI and Hybrid controllers load; `randomize` gives every episode
@@ -95,7 +99,8 @@ def evaluate(
     MuJoCo only. `inputs` (a training setup's car and texts) is flown instead of `car`'s
     files. `boost` (MuJoCo only) holds the Boost button on every car for its whole
     episode; the report names it. `outside_forces` (MuJoCo only) replaces the scenarios'
-    setting; above strength 0 the report names it."""
+    setting; above strength 0 the report names it. `air` (`sim_config.AIR_MODELS`) other
+    than the default is named in the report and changes its `physics_hash`."""
     if simulator not in SIMULATORS:
         raise ValueError(f"simulator must be one of {SIMULATORS}, not {simulator!r}")
     if record is not None and simulator != "mujoco":
@@ -104,9 +109,11 @@ def evaluate(
         raise ValueError('only simulator "mujoco" holds Boost')
     if inputs is not None and car not in (DEFAULT_CAR, inputs.car):
         raise ValueError(f"car {car!r} was asked for, but the inputs are of {inputs.car!r}")
+    if inputs is not None and air not in (DEFAULT_AIR, inputs.air):
+        raise ValueError(f"air {air!r} was asked for, but the inputs have {inputs.air!r}")
     car = car if inputs is None else inputs.car
     check_car(car, simulator)
-    inputs = inputs or SimInputs.read(car)
+    inputs = inputs or SimInputs.read(car, air)
     if policy_json is None and controller in ("ai", "hybrid"):
         policy_json = policy.read_text()
     config = load_sim_config(
@@ -127,6 +134,7 @@ def evaluate(
         "randomized": randomize,
         "widened": widened,
         **({} if car == DEFAULT_CAR else {"car": car}),
+        **({} if inputs.air == DEFAULT_AIR else {"air": inputs.air}),
         **({"boost": True} if boost else {}),
         **({"outside_forces": asdict(forces)} if forces.strength > 0 else {}),
         **provenance(config, policy_json),
@@ -172,6 +180,7 @@ def run_name(
     car: str,
     boost: bool,
     forces: OutsideForces | None = None,
+    air: str = DEFAULT_AIR,
 ) -> str:
     """What an eval's result files and recordings are named after."""
     name = f"{controller}_{stage}_{mode}"
@@ -179,6 +188,8 @@ def run_name(
         name += "_dr"
     if car != DEFAULT_CAR:
         name += f"_{car}"
+    if air != DEFAULT_AIR:
+        name += f"_{air}_air"
     if boost:
         name += "_boost"
     if forces is not None and forces.strength > 0:
@@ -199,6 +210,7 @@ def write_report(report: dict[str, Any], results_dir: Path = RESULTS_DIR) -> Pat
         report.get("car", DEFAULT_CAR),
         report.get("boost", False),
         OutsideForces(**report.get("outside_forces", {})),
+        report.get("air", DEFAULT_AIR),
     )
     stem = f"eval_{name}"
     json_path = results_dir / f"{stem}.json"
@@ -206,7 +218,9 @@ def write_report(report: dict[str, Any], results_dir: Path = RESULTS_DIR) -> Pat
     json_path.write_text(json.dumps(report, separators=(",", ":")))
     rows = report["episodes"]
     with (results_dir / f"{stem}.csv").open("w", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        # Some keys are in some rows only, such as `simulator_fault`.
+        fields = list(dict.fromkeys(key for row in rows for key in row))
+        writer = csv.DictWriter(file, fieldnames=fields)
         writer.writeheader()
         writer.writerows(rows)
     return json_path
@@ -240,7 +254,14 @@ def record_request(args: argparse.Namespace) -> RecordRequest | None:
     if directory is None:
         forces = outside_forces_request(args) or OutsideForces.of(scenarios_text(True))
         name = run_name(
-            args.controller, args.stage, args.mode, args.dr, args.car, args.boost, forces
+            args.controller,
+            args.stage,
+            args.mode,
+            args.dr,
+            args.car,
+            args.boost,
+            forces,
+            args.air,
         )
         directory = load_storage().recordings / name
     return RecordRequest(parse_choice(args.record), directory, args.baseline)
@@ -257,6 +278,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY_PATH, help="for ai")
     parser.add_argument("--simulator", choices=SIMULATORS, default="rapier")
     parser.add_argument("--car", choices=tuple(CARS), default=DEFAULT_CAR, help="which car")
+    parser.add_argument(
+        "--air",
+        choices=AIR_MODELS,
+        default=DEFAULT_AIR,
+        help="the air model; pressure is set up for --car reported",
+    )
     parser.add_argument("--dr", action="store_true", help="domain randomization (SPEC §9.8)")
     parser.add_argument(
         "--keep-mode", action="store_true", help="with --dr, keep the mode's preset"
@@ -308,6 +335,7 @@ def main(argv: list[str] | None = None) -> None:
             car=args.car,
             boost=args.boost,
             outside_forces=outside_forces_request(args),
+            air=args.air,
         )
     except ValueError as error:
         # Refused arguments and failed recordings (the C++ module's errors are ValueErrors).

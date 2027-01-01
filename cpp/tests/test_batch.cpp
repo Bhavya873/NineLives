@@ -749,6 +749,66 @@ void a_car_that_breaks_is_named_and_the_others_still_step(const std::string& rep
                 "the other cars did not step");
 }
 
+// Every row of `steps` steps of `cars` dropped cars, with car `broken` placed at a speed
+// MuJoCo refuses halfway; `faults` gets the reported cars.
+std::vector<float> drop_and_break(const std::string& repo, std::size_t threads,
+                                  std::optional<std::size_t> broken,
+                                  std::vector<ninelives::CarFault>& faults) {
+    constexpr int kHalf = 30;
+    Batch batch(check::repo_setup(repo), kCars, threads);
+    for (std::size_t car = 0; car < kCars; ++car) {
+        batch.place(car, drop(car), 200.0F);
+    }
+    std::vector<float> commands(kCars * kCommandLength);
+    std::vector<float> rows(kCars * kRowLength);
+    std::array<bool, kCars> active{};
+    active.fill(true);
+    std::vector<float> flown;
+    for (int step = 0; step < 2 * kHalf; ++step) {
+        if (step == kHalf && broken) {
+            batch.place(*broken, {.position_m = {0.0, 5.0, 0.0},
+                                  .linear_velocity_m_s = {1e12, 0.0, 0.0}},
+                        200.0F);
+        }
+        const auto found = batch.step_isolating_faults(commands, active, rows);
+        faults.insert(faults.end(), found.begin(), found.end());
+        for (const ninelives::CarFault& fault : found) {
+            active[fault.car] = false;
+        }
+        flown.insert(flown.end(), rows.begin(), rows.end());
+    }
+    return flown;
+}
+
+void a_broken_car_leaves_the_others_as_they_were(const std::string& repo) {
+    constexpr std::size_t kBroken = 4;
+    std::vector<ninelives::CarFault> none;
+    const std::vector<float> whole = drop_and_break(repo, 1, std::nullopt, none);
+    check::that(none.empty(), "a car broke by itself");
+    for (const std::size_t threads : {std::size_t{1}, std::size_t{8}}) {
+        std::vector<ninelives::CarFault> faults;
+        const std::vector<float> flown = drop_and_break(repo, threads, kBroken, faults);
+
+        check::that(faults.size() == 1 && faults[0].car == kBroken, "one fault, of that car");
+        check::that(faults[0].warning == mjWARN_BADQVEL, "the warning number");
+        check::that(faults[0].message.find("car 4: the simulation broke") == 0,
+                    faults[0].message);
+        for (std::size_t at = 0; at < whole.size(); at += kRowLength) {
+            const std::size_t car = (at / kRowLength) % kCars;
+            const std::size_t step = at / (kCars * kRowLength);
+            const std::span<const float> row = std::span(flown).subspan(at, kRowLength);
+            if (car != kBroken) {
+                check::that(std::ranges::equal(row, std::span(whole).subspan(at, kRowLength)),
+                            "car " + std::to_string(car) + " felt the fault");
+            } else if (step >= 30) {
+                check::that(std::all_of(row.begin(), row.end(),
+                                        [](float value) { return value == 0.0F; }),
+                            "a broken car's row is not zero");
+            }
+        }
+    }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -771,5 +831,6 @@ int main(int argc, char** argv) {
                        {"a push on a tilted drawn car keeps to its axes", a_push_on_a_tilted_drawn_car_keeps_to_its_axes},
                        {"stepping allocates nothing", stepping_allocates_nothing},
                        {"bad calls are refused", bad_calls_are_refused},
-                       {"a broken car is named", a_car_that_breaks_is_named_and_the_others_still_step}});
+                       {"a broken car is named", a_car_that_breaks_is_named_and_the_others_still_step},
+                       {"a broken car leaves the others as they were", a_broken_car_leaves_the_others_as_they_were}});
 }

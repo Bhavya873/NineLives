@@ -67,7 +67,7 @@ std::size_t checked_threads(std::size_t cars, std::size_t threads) {
 }  // namespace
 
 Batch::Batch(const SimulatorSetup& setup, std::size_t cars, std::size_t threads)
-    : pool_(checked_threads(cars, threads)), errors_(pool_.blocks()) {
+    : pool_(checked_threads(cars, threads)), reports_(pool_.blocks()) {
     // A few chunks per thread: small enough to even out, large enough to rarely meet.
     chunk_ = std::max<std::size_t>(1, cars / (pool_.blocks() * kChunksPerThread));
     // The URDF is compiled once; the other cars copy that model.
@@ -88,6 +88,9 @@ void Batch::place(std::size_t car, const Pose& pose, float air_kg,
     try {
         cars_[car]->set_wind(wind);
         cars_[car]->reset(pose, drawn, course);
+    } catch (const SimulationFault&) {
+        // The car is placed and MuJoCo keeps its warning, so the next step reports it
+        // with the other cars' faults.
     } catch (const Error& error) {
         throw Error("car " + std::to_string(car) + ": " + error.what());
     }
@@ -96,6 +99,16 @@ void Batch::place(std::size_t car, const Pose& pose, float air_kg,
 
 void Batch::step(std::span<const float> commands, std::span<const bool> active,
                  std::span<float> rows, std::span<RunSample> samples) {
+    const std::vector<CarFault> faults = step_isolating_faults(commands, active, rows, samples);
+    if (!faults.empty()) {
+        throw Error(faults.front().message);
+    }
+}
+
+std::vector<CarFault> Batch::step_isolating_faults(std::span<const float> commands,
+                                                   std::span<const bool> active,
+                                                   std::span<float> rows,
+                                                   std::span<RunSample> samples) {
     const std::lock_guard lock(mutex_);
     if (commands.size() != cars() * kCommandLength || active.size() != cars() ||
         rows.size() != cars() * kRowLength) {
@@ -106,23 +119,33 @@ void Batch::step(std::span<const float> commands, std::span<const bool> active,
     }
     job_ = {commands, active, rows, samples};
     next_car_ = 0;
-    std::fill(errors_.begin(), errors_.end(), Failure{});
+    for (ThreadReport& report : reports_) {
+        report.failure = {};
+        report.faults.clear();
+    }
     pool_.run(&Batch::step_block, this);
     const Failure* first = nullptr;
-    for (const Failure& failure : errors_) {
+    std::vector<CarFault> faults;
+    for (const ThreadReport& report : reports_) {
+        const Failure& failure = report.failure;
         if (failure.error && (first == nullptr || failure.car < first->car)) {
             first = &failure;
         }
+        faults.insert(faults.end(), report.faults.begin(), report.faults.end());
     }
     if (first != nullptr) {
         std::rethrow_exception(first->error);
     }
+    std::sort(faults.begin(), faults.end(),
+              [](const CarFault& one, const CarFault& other) { return one.car < other.car; });
+    return faults;
 }
 
 // Threads take the next few cars until none are left, so a slow core holds nobody up.
 void Batch::step_block(void* batch, std::size_t block) noexcept {
     Batch& self = *static_cast<Batch*>(batch);
-    Failure& failure = self.errors_[block];
+    ThreadReport& report = self.reports_[block];
+    Failure& failure = report.failure;
     while (true) {
         const std::size_t begin = self.next_car_.fetch_add(self.chunk_);
         if (begin >= self.cars()) {
@@ -132,6 +155,10 @@ void Batch::step_block(void* batch, std::size_t block) noexcept {
         for (std::size_t car = begin; car < end; ++car) {
             try {
                 self.step_car(car);
+            } catch (const SimulationFault& fault) {
+                std::fill_n(self.job_.rows.data() + car * kRowLength, kRowLength, 0.0F);
+                report.faults.push_back({car, fault.warning(), fault.time_s(),
+                                         "car " + std::to_string(car) + ": " + fault.what()});
             } catch (const std::exception& error) {
                 // This thread's cars only go up, so its first failure is its lowest.
                 if (!failure.error) {

@@ -5,8 +5,10 @@ one. Pick it with `--car reported`; the current car stays the default.
 
 ```
 python -m ninelives.eval --controller pd --simulator mujoco --car reported
+python -m ninelives.eval --controller pd --simulator mujoco --car reported --air pressure
 python -m ninelives.car_urdf --car reported      # assets/car/car_reported.urdf
 python -m ninelives.measure_reported_car         # results/reported_car.json
+python -m ninelives.measure_air_model            # results/air_model.json
 ```
 
 Its files are `configs/vehicle_reported.toml`, `configs/modes_reported.toml` and
@@ -81,7 +83,7 @@ we read gives it.
 
 | Setting | Value | From | Confidence |
 |---|---|---|---|
-| `dry_mass_kg` | 1700 | S1. The whole flying mass, gas and kit included, is our estimate | Low |
+| `dry_mass_kg` | 1700 | S1. Reading it as the mass without gas is our estimate | Low |
 | `inertia_kg_m2` | 802.8, 3069.4, 2738.9 | Our estimate: the current car's, times 1700 / 1800 | Low |
 | `mount_points_m` | x = ±1.4125, z = ±0.85 | x is half of S6's wheelbase; track z is our estimate | Low |
 | `friction_slip` | 1.26 | S11 (the grip figure read as the friction coefficient) | Low |
@@ -145,6 +147,9 @@ force is now accepted by both config readers; negative and non-finite forces are
 
 Gas used per second is thrust over exhaust speed: 80,000 N / 600 m/s = 133 kg/s.
 
+This section uses the constant air model's 600 m/s. [The pressure air
+model](#the-pressure-air-model) asks the same questions with pressure and temperature.
+
 Nitrogen at 20 °C (S9) weighs 333.8 kg/m³ at 5,000 psi and 494.7 kg/m³ at 10,000 psi.
 So a full 200 L tank holds at most **99 kg**, and 600 L at most 297 kg.
 
@@ -166,9 +171,11 @@ These agree, or cannot be settled:
   against 21 kN. "Over 80 kN" covers it only if it is well over.
 - **More than 3 times the weight in lift** (S2) needs 74 kN at 2,500 kg or 50 kN at
   1,700 kg. No source gives the corner thrusters' own force.
-- **1,700 kg** may or may not include the 250 kg of gas and the flying kit. If it does
-  not, the flying car is near 2,000 kg or more, and its thrust to weight falls from 4.8
-  to about 4.1.
+- **1,700 kg** may or may not include the 250 kg of gas, and no source says. If it does,
+  the dry car is 1,450 kg, the full one 1,700 kg and 80 kN is 4.8 times its weight. If it
+  does not, the full car is 1,950 kg and 80 kN is 4.2 times its weight. The simulator
+  takes the second reading. The constant air model weighs the gas as nothing, so its car
+  is 1,700 kg full or empty.
 
 ## What the two cars do
 
@@ -192,11 +199,121 @@ no source says the real car can.
 PD's gains were tuned on the current car and are used unchanged on both, so this is not
 the best PD could do with either.
 
+## The pressure air model
+
+`--air pressure` is a second air model for this car, on MuJoCo only. The default,
+`constant`, is unchanged, and the current car has only that one. Its numbers, each with a
+source or marked "our estimate", are in [`configs/pressure_air.toml`](../configs/pressure_air.toml).
+
+- **Gas has weight.** The car weighs 1,950 kg full and 1,700 kg empty. The gas is a point
+  at the tank's centre, 0.3 m behind the dry car's centre of mass (our estimate), so mass,
+  centre of mass and inertia change after every physics step. Crash speeds, the g-meter and
+  shoves are judged about the centre of mass with the gas. Drag acts at the same point of the
+  bodywork full or empty. Height, terrain probes and course markings are still read from the
+  dry car's centre of mass, at most 3.8 cm away.
+- **The tank cools as it empties.** Its gas follows nitrogen's constant-entropy curve from
+  the NIST WebBook, with no heat from the walls. A full tank is 49 MPa (about 7,100 psi) at
+  20 °C. Below about 111 K part of the nitrogen is liquid.
+- **A regulator** holds the nozzles at 3.5 MPa (our estimate) while the tank is above it,
+  so thrust is steady, then falls with the tank.
+- **Choked nozzle equations** give the mass flow and thrust. Each nozzle is sized to give
+  its configured force at the regulator's pressure at sea level. Below about 2.6 times the
+  outside pressure the thrust is zero and the gas left stays in the tank.
+- **Outside air thins with height** (U.S. Standard Atmosphere, 1976), which raises thrust a
+  little and lowers drag. The ground is at sea level (our estimate), where this atmosphere's
+  1.225 kg/m³ is 2 % denser than the constant model's 1.2.
+
+It is slower. With 512 reported cars on an Apple M1 Pro, the C++ batch fell from 199,000 to
+159,000 car control steps per second, and the training environment from 149,000 to 138,000
+(medians of 5, each build with the constant model then the pressure model).
+
+With the constant model, the default, the speed is as before. On the current car, medians
+of 5 before this model was added (commit `906eca4`) and after: the C++ batch with 512 cars
+172,000 and 171,000 car control steps per second, the training environment 146,000 and
+143,000, and PD's 1,000 Stage A episodes 1.58 s and 1.54 s on MuJoCo. Each difference is
+inside the spread between repeats.
+
+The nozzles are fed at the tank's temperature (our estimate). Real nitrogen changes
+temperature as a regulator throttles it, and this is ignored.
+
+Not modelled: heat from the tank's walls (a real tank would hold more pressure and give
+more), losses in pipes, the regulator's own behaviour (droop under flow, dip and overshoot),
+flow separating from the walls of the nozzles when the tank is nearly empty, and the 200 L
+and 400 L tanks as two.
+
+### Can the reported figures all be true?
+
+| Figure | With this model |
+|---|---|
+| 200 L and 400 L tanks, up to 10,000 psi, about 250 kg | Yes. 250 kg in 600 L is 417 kg/m³, about 7,100 psi at 20 °C, inside the rating. 600 L holds at most 297 kg. 250 kg does not fit in the 200 L tank, which holds 99 kg |
+| Over 80 kN from four rear thrusters | Yes, as a burst: full thrust for 1.1 s, half by 1.4 s. It takes 128 kg of gas a second, through throats about 7 cm and exits about 14 cm across (our estimate's pressures) |
+| 80 kN for longer | No. Cold nitrogen gives at most about 716 m/s (S10), so 250 kg holds 80 kN for 2.2 s at the very most |
+| Corner and rear thrusters together, 160 kN | Only for 0.5 s at full, half by 0.7 s. No source says they can fire together |
+
+### The two air models compared
+
+From `results/air_model.json`: the reported car with a full tank, its nozzles held at full
+high above the ground, and PD on Stage A, Realistic, seeds 0 to 999.
+
+| | Constant | Pressure | Pressure is |
+|---|---|---|---|
+| 80 kN (lift or rear): full thrust | 1.73 s | 1.10 s | |
+| half thrust | 1.89 s | 1.39 s | worse |
+| total impulse | 150 kN·s | 116 kN·s | worse |
+| 160 kN (lift and rear): full thrust | 0.82 s | 0.51 s | |
+| half thrust | 0.96 s | 0.71 s | worse |
+| total impulse | 150 kN·s | 117 kN·s | worse |
+| PD success | 82.1 % | 81.6 % | worse |
+| PD crashes | 17.9 % | 18.4 % | worse |
+| PD gas per save | 70.0 kg | 74.5 kg | |
+
+PD's difference is 5 seeds in 1,000, within noise: one rate near 82 % over 1,000 seeds has a
+standard error of about 1.2 points. The file holds the thrust every 0.1 s. PD is not retuned: it plans with the car's mass
+without gas, its predicted torques use the centre of mass without gas, and for the gas it
+keeps for landing it assumes a fixed 600 m/s exhaust. It reads the thrust left from the tank gate, and its predictor runs the same model as the
+simulator. A test replays a trace of that predictor in C++.
+
+### Compared with NASA/TM-2012-217271
+
+Hauser and Quinn, [Simulation of a Cold Gas Thruster System and Test Data
+Correlation](https://ntrs.nasa.gov/citations/20120003741), February 2012, read on 1 January
+2027 from [the Internet Archive's copy](https://archive.org/details/NASA_NTRS_Archive_20120003741).
+It models a nitrogen roll-control system (four tanks at 3,600 psig holding 400 lb, a
+regulator set to 600 psig, one valve and a 150 lbf nozzle) in the EASY5 fluid modeller and
+compares it with a ground test.
+
+| Part | The memo's model | This model |
+|---|---|---|
+| Tank | One supply volume | One volume, on nitrogen's constant-entropy curve |
+| Regulator | A sprung poppet, stepped in time | Holds its pressure exactly and at once |
+| Pipes | Gas momentum and losses at bends and fittings | None |
+| Valve | A pilot-operated poppet, stepped in time | A 30 ms lag |
+| Nozzle | Mass flow from the pressure and temperature upstream | The same, from the choked-flow equations |
+
+What its test shows that this model leaves out, read from Figures 9 and 10 (approximate):
+
+- **The regulator sags under flow.** 730 psia with the valve shut, about 510 to 560 psia
+  while firing, after a dip to about 360 psia that takes about 0.3 s to recover. It rises to
+  about 1,000 psia when the valve closes.
+- **The nozzle gets less than the regulator gives**: about 430 to 460 psia, some 15 % less.
+- **The dip can shut a pilot-operated valve** for a moment, which the test saw.
+
+A constant loss changes nothing here, because each nozzle is sized to give its configured
+force at the pressure it is fed. The rest makes this model optimistic: a real system would be
+slower to reach full thrust, and its thrust would start to fall with more gas still in the
+tank, so 1.1 s of full thrust is an upper figure. We have no figures for the car's regulator
+or pipes, so neither is added. The memo's valve closes within 40 ms, the same order as our
+30 ms lag.
+
+The memo reports no thrust, mass flow or gas temperature, so the thrust and flow figures here
+are still checked only against hand-worked values and published gas and air tables. Its own
+model's chamber pressure while firing was about a quarter above the measured one.
+
 ## Not modelled
 
-- Gas mass: the car weighs the same with a full tank as with an empty one.
-- Thrust falling as tank pressure falls. The thrust figure is held until the tank is
-  nearly empty, so the car gets more from its gas at full force than a real one would.
+- With the constant air model: the gas' weight (the car weighs the same full as empty) and
+  thrust falling as tank pressure falls. The thrust figure is held until the tank is nearly
+  empty, so the car gets more from its gas at full force than a real one would.
 - Rear-wheel drive: the simulator drives all four wheels.
 - Fans, skirts, active wings and downforce.
 - The hop and boost settings are the current car's, so with stronger nozzles Hop jumps

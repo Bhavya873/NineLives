@@ -30,7 +30,12 @@ def made_up_fly(scores: dict[tuple[str, str], float]) -> sweep.Fly:
 
     def fly(stage, controller, change):
         rate = scores.get((controller, json.dumps(change)), 0.8)
-        return {"episodes": 100, "success_rate": rate, "crash_rate": 1 - rate}
+        return {
+            "episodes": 100,
+            "success_rate": rate,
+            "crash_rate": 1 - rate,
+            "simulator_faults": 0,
+        }
 
     return fly
 
@@ -126,3 +131,19 @@ def test_the_sweep_flies_every_point_on_mujoco():
     assert report["simulator"] == "mujoco"
     assert {p["controller"] for p in report["points"]} == {"pd", "ai", "hybrid"}
     assert all(p["episodes"] == 4 for p in report["points"])
+
+
+def test_a_car_mujoco_broke_stops_the_sweep_instead_of_counting_as_a_failure(
+    tmp_path, monkeypatch, capsys
+):
+    def broken(stage, controller, change):
+        return {"episodes": 100, "success_rate": 0.5, "crash_rate": 0.0, "simulator_faults": 1}
+
+    monkeypatch.setattr(sweep, "mujoco_fly", lambda *_: broken)
+    out, chart = tmp_path / "sweep.json", tmp_path / "sweep.svg"
+
+    with pytest.raises(SystemExit):
+        sweep.main(["--out", str(out), "--chart", str(chart)])
+
+    assert "stage A pd plain=0: MuJoCo broke the car in 1 runs" in capsys.readouterr().err
+    assert not out.exists() and not chart.exists()

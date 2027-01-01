@@ -45,6 +45,7 @@ use crate::hop_boost::{HopBlockedReason, HopBoost, boost_speed_share, combine_th
 use crate::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, BUTTON_RESET, InputFrame};
 use crate::landing::heading_error_sin_cos;
 use crate::modes::ModeParams;
+use crate::pressure_air::NozzleFlow;
 use crate::tank::AirTank;
 use crate::thrusters::full_throttle_force_body_n;
 use crate::traversal::{ApproachConfig, CarSample, TraversalNote, TraversalTracker};
@@ -101,6 +102,9 @@ pub const SNAPSHOT_FORMAT_VERSION: u32 = 20;
 pub enum SnapshotError {
     #[error("world snapshot could not be encoded or decoded: {0}")]
     Encoding(#[from] postcard::Error),
+
+    #[error("a world with the pressure air model cannot be saved: a snapshot leaves it out")]
+    PressureAir,
 
     #[error("world snapshot has format version {found}, but this build reads version {expected}")]
     WrongVersion { found: u32, expected: u32 },
@@ -310,7 +314,8 @@ impl World {
         self.apply_driver_input(input, presses);
         let commanded = self.commanded_throttles();
         // 5–8. Valve lag, tank gate, air drag in this step's wind, nozzle forces, wheels.
-        let thrust_multiplier = self.thrust_multiplier();
+        let flow = self.air_flow();
+        let thrust_multiplier = self.mode.thrust_scale * flow.gate;
         self.wind.step(PHYSICS_DT_S);
         let thrust_n = self.car.prepare_physics_step(
             &mut self.physics,
@@ -327,13 +332,13 @@ impl World {
             self.commanded_last_step = commanded;
         }
         self.physics.step_with_events(&FloorNormalHook, &());
-        self.update_g_load();
+        // Rapier's car has no gas weight.
+        self.update_g_load(Vector::ZERO);
         let touching_after = self.wheels_touching();
         let wheels_down_after = count_true(touching_after);
         // 10. The tank: pay for this step's thrust, then refill if on the ground.
-        let exhaust_m_s = self.car.exhaust_speed_m_s();
         self.tank
-            .use_air(thrust_n, exhaust_m_s, PHYSICS_DT_S, &self.mode);
+            .use_air(thrust_n, flow.exhaust_speed_m_s, PHYSICS_DT_S, &self.mode);
         self.tank
             .refill(wheels_down_after, PHYSICS_DT_S, &self.mode);
         // 11. Course triggers (SPEC §7.11), before the crash rules so a line crossed on
@@ -382,12 +387,14 @@ impl World {
     }
 
     /// Folds this step's seat g-load into the smoothed passenger g-load (SPEC §9.4).
-    fn update_g_load(&mut self) {
+    /// `gas_shift_m` is how far the centre of mass that the velocities are of lies from
+    /// the dry car's, which the seat is measured from.
+    fn update_g_load(&mut self, gas_shift_m: Vector) {
         let passenger = &self.car.config().passenger;
         let body = &self.physics.bodies[self.car.chassis];
         self.g_load.update(
             body,
-            passenger.seat_offset_m,
+            (Vector::from_array(passenger.seat_offset_m) - gas_shift_m).to_array(),
             PHYSICS_DT_S,
             passenger.smoothing_s,
         );
@@ -842,10 +849,12 @@ impl World {
         self.tank.air_kg()
     }
 
-    /// True once the tank is so low that thrust fades (below `empty_fade_fraction`,
-    /// SPEC §7.5); never with unlimited air. The HUD shows "NO AIR" then.
+    /// True once the tank gate is below 1; never with unlimited air on the ground or above.
+    /// In the constant model the tank is then below `empty_fade_fraction` (SPEC §7.5) and the HUD
+    /// shows "NO AIR"; in the pressure model, which the game does not fly, it is below the
+    /// regulator's pressure with gas still left.
     pub fn is_out_of_air(&self) -> bool {
-        self.tank.thrust_gate(&self.mode) < 1.0
+        self.air_flow().gate < 1.0
     }
 
     /// Air left as a fraction of capacity; 1 when air is unlimited.
@@ -885,14 +894,19 @@ impl World {
             height_m: height_above_ground_m(&self.physics, &self.car),
             wheel_contact: self.wheels_touching(),
             mode_thrust_scale: self.mode.thrust_scale,
-            tank_gate: self.tank.thrust_gate(&self.mode),
+            tank_gate: self.air_flow().gate,
         }
     }
 
-    /// What every nozzle's push is multiplied by now: the mode's scale times the tank
-    /// gate (SPEC §7.5, §7.7). `car_state` reports the two parts separately.
-    fn thrust_multiplier(&self) -> f32 {
-        self.mode.thrust_scale * self.tank.thrust_gate(&self.mode)
+    /// The tank gate and exhaust speed now (`AirTank::flow`). The chassis' height is its
+    /// height above sea level: the ground is at sea level.
+    fn air_flow(&self) -> NozzleFlow {
+        self.tank
+            .flow(&self.mode, self.altitude_m(), self.car.exhaust_speed_m_s())
+    }
+
+    fn altitude_m(&self) -> f32 {
+        self.physics.bodies[self.car.chassis].translation().y
     }
 
     /// A world-frame vector as seen from the car's body frame (SPEC §4 axes).
@@ -951,6 +965,7 @@ impl World {
             boost_share: boost_speed_share(&config.drive, forward_speed_m_s),
             wheels_down: self.wheels_touching_count(),
             thrusters_locked: self.thrusters_locked(),
+            altitude_m: self.altitude_m(),
             valve_time_constant_s: config.thrusters.valve_time_constant_s,
             exhaust_speed_m_s: config.thrusters.exhaust_speed_m_s,
             full_push_body_n,
@@ -980,7 +995,8 @@ impl World {
     /// opening times the tank gate (SPEC §7.5), so an empty tank shows no flames even
     /// with the valves open. The renderer sizes the flames from these.
     pub fn flame_fractions(&self) -> [f32; NOZZLE_COUNT] {
-        let gate = self.tank.thrust_gate(&self.mode);
+        // Thin air high up lifts the gate a little past 1; a flame stays within 0..1.
+        let gate = self.air_flow().gate.min(1.0);
         let mut fractions = self.car.effective_throttles();
         for fraction in &mut fractions {
             *fraction *= gate;
@@ -1058,6 +1074,9 @@ impl World {
 
     /// Saves the complete state of the world as bytes: the format version, then the world.
     pub fn snapshot(&self) -> Result<Vec<u8>, SnapshotError> {
+        if self.mode.pressure_air.is_some() {
+            return Err(SnapshotError::PressureAir);
+        }
         Ok(postcard::to_allocvec(&(SNAPSHOT_FORMAT_VERSION, self))?)
     }
 

@@ -89,7 +89,8 @@ def batched_sim(
 class NineLivesVecEnv(VecEnv):
     """SB3 VecEnv over `BatchedSim` (or, with `simulator="mujoco"`, the MuJoCo batch).
     Finished envs restart inside Rust; their last observation is passed on as
-    `infos[i]["terminal_observation"]` and their row as `infos[i]["nl_episode"]`."""
+    `infos[i]["terminal_observation"]` and their row as `infos[i]["nl_episode"]`. An
+    episode MuJoCo broke has no row: its `EpisodeFault` is `infos[i]["nl_fault"]`."""
 
     render_mode = None
 
@@ -163,8 +164,14 @@ class NineLivesVecEnv(VecEnv):
         for row, episode in enumerate(info["episode"]):
             if episode is not None:
                 infos[row]["nl_episode"] = finished_episode(info, row)
+        faults = info.get("faults", [])
+        for fault in faults:
+            infos[fault.car]["nl_fault"] = fault
         if self.survival_bonus:
-            rewards = rewards + self.survival_bonus * self._upright(observations, info)
+            upright = self._upright(observations, info)
+            # A faulted step earns nothing.
+            upright[[fault.car for fault in faults]] = 0.0
+            rewards = rewards + self.survival_bonus * upright
         return observations, rewards, terminated | truncated, infos
 
     @staticmethod

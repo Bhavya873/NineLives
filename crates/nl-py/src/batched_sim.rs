@@ -81,9 +81,7 @@ impl BatchedSim {
             .map_err(|error| PyValueError::new_err(format!("BatchedSim: threads: {error}")))?;
         let config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
         config.refuse_change().map_err(PyValueError::new_err)?;
-        config
-            .refuse_outside_forces()
-            .map_err(PyValueError::new_err)?;
+        config.refuse_mujoco_only().map_err(PyValueError::new_err)?;
         let control = slot_control(&config)?;
         let gated = config.residual.is_some_and(|settings| settings.gated);
         let action_size = if gated {
@@ -366,8 +364,9 @@ pub(crate) fn step_return<'py>(py: Python<'py>, steps: &[SlotStep]) -> PyResult<
 /// - `terminal_obs`: that episode's last observation (N × 43; zeros where not done);
 /// - `episode`: the row of a sim episode that ended as a JSON object string
 ///   (`FinishedEpisode`: the eval `EpisodeResult` fields plus `stage`, `level`,
-///   `control_steps`), else None. Without Hybrid gating it comes exactly with `done`;
-///   with gating an episode can end under PD after the policy's last stretch;
+///   `control_steps`), else None. Without Hybrid gating it comes exactly with `done`,
+///   except that an episode MuJoCo broke has none (`MujocoEpisodes.end_faulted`); with
+///   gating an episode can end under PD after the policy's last stretch;
 /// - `reward_terms`: this step's reward per term (N × `reward_term_names().len()`, in that order).
 fn info_dict<'py>(py: Python<'py>, steps: &[SlotStep]) -> PyResult<Bound<'py, PyDict>> {
     let count = steps.len();
