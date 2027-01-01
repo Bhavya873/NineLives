@@ -103,7 +103,7 @@ Each fault is saved in `runs/<id>/faults/<steps>-<car>.json`: the episode's seed
 PYTHONPATH=python:build/cpp/python .venv/bin/python -m ninelives.replay_fault runs/<id>/faults/<steps>-<car>.json
 ```
 
-Training stops once more than `max_fault_share` of the ended episodes broke (`configs/train/base.yaml`, `run.max_fault_share` in a setup; 0.001 is 1 in 1,000, our choice). A single fault never stops a run, however few episodes have ended. `latest/` stays as last saved. In a run list the run is marked `failed`, and a retry resumes it from there.
+Training stops once more than `max_fault_share` of the ended episodes broke (`configs/train/base.yaml`, `run.max_fault_share` in a setup; 0.001 is 1 in 1,000, our choice). A single fault never stops a run, however few episodes have ended. `latest/` stays as last saved. In a run list the run is marked `failed`, and a retry resumes it from there. A retry starts from the same checkpoint with the same seed, so it will probably stop again if the limit was passed before the next checkpoint: replay the saved faults first.
 
 In an eval, a broken car's row has `simulator_fault: true` and the summary counts it in `simulator_faults`. It is never a success or a crash, but stays among the episodes, so it lowers `success_rate`. Commands that publish scores (`ninelives.flight_check`, `ninelives.robustness_sweep`, `ninelives.outside_force_sweep` and `ninelives.measure_reported_car`) stop on one and write nothing, and `ninelives.run_tables` refuses the report.
 
@@ -121,7 +121,7 @@ Until then nothing is copied. Folders that iCloud or a cloud drive may sync (`~/
 PYTHONPATH=python .venv/bin/python -m ninelives.backup save
 ```
 
-This copies the main checkout's `runs/` and `mlruns/` into a new `ninelives-<time>/` in that folder (`mlruns/` exists only once a run is tracked in MLflow; without it the backup holds `runs/` alone), takes `mlflow.db` with SQLite's backup call, writes `SHA256SUMS` and reads the whole copy back against it. Source files and older backups are never deleted, so clear old backups off the drive yourself.
+This copies the main checkout's `runs/` and `mlruns/` into a new `ninelives-<time>/` in that folder (`mlruns/` exists only once a run is tracked in MLflow; without it the backup holds `runs/` alone), takes `mlflow.db` with SQLite's backup call, writes `SHA256SUMS` and reads the whole copy back against it. Source files and older backups are never deleted, so clear old backups off the drive yourself. Eject the drive before you unplug it: a format without a full flush, such as exFAT, may still hold part of the copy in the drive's cache.
 
 ```bash
 PYTHONPATH=python .venv/bin/python -m ninelives.backup restore /Volumes/MyDrive/ninelives/ninelives-<time>

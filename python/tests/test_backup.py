@@ -2,11 +2,14 @@
 on, a damaged copy is found, nothing is overwritten, and nothing is copied without a
 folder that is safe to use."""
 
+import errno
 import hashlib
 import json
 import logging
+import os
 import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -15,7 +18,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from ninelives import backup
+from ninelives import backup, safe_files
 from ninelives.sim_config import CONFIGS_DIR
 
 
@@ -103,6 +106,49 @@ def test_runs_that_mlflow_never_tracked_are_saved_and_restored(repo, tmp_path, c
     assert sums(tmp_path / "elsewhere" / "runs") == sums(repo.runs)
     assert not repo.mlruns.exists()
     assert "only works at" not in caplog.text
+
+
+def refuse_full_sync(monkeypatch) -> list[bool]:
+    """A drive without F_FULLFSYNC, as an exFAT one; returns whether each fsync that
+    follows was of a folder."""
+
+    def refuse(descriptor, command):
+        raise OSError(errno.ENOTSUP, os.strerror(errno.ENOTSUP))
+
+    folders = []
+    real_fsync = os.fsync
+
+    def record(descriptor):
+        folders.append(stat.S_ISDIR(os.fstat(descriptor).st_mode))
+        real_fsync(descriptor)
+
+    monkeypatch.setattr(safe_files, "fcntl", SimpleNamespace(F_FULLFSYNC=51, fcntl=refuse))
+    monkeypatch.setattr(os, "fsync", record)
+    return folders
+
+
+def test_a_drive_without_a_full_sync_is_saved_to_with_fsync(repo, monkeypatch):
+    folders = refuse_full_sync(monkeypatch)
+
+    made = save(repo)
+
+    assert not backup.damaged_files(made)
+    assert set(folders) == {False, True}, "files and folders both need an fsync"
+
+
+def test_a_failed_fsync_fails_the_backup_and_names_the_file(repo, monkeypatch):
+    refuse_full_sync(monkeypatch)
+
+    def fail(descriptor):
+        raise OSError(errno.EIO, os.strerror(errno.EIO))
+
+    monkeypatch.setattr(os, "fsync", fail)
+    set_folder(repo.runs, repo.drive)
+
+    with pytest.raises(SystemExit, match=r"Input/output error: '.*\.partial/runs/a/state\.json'"):
+        command(repo, "save")
+
+    assert not list(repo.drive.iterdir())
 
 
 def test_a_second_backup_keeps_the_first(repo):
