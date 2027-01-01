@@ -243,7 +243,6 @@ def run_mujoco_eval(
     With `scenarios` (stage G), one car flies each saved file and `episodes` and
     `first_seed` are not used. `save_scenarios` is the folder each flown scenario is
     written to."""
-    flights = MujocoEval(controller, config_json, episodes, first_seed, policy_json, boost=boost)
     if scenarios is None:
         flights = MujocoEval(
             controller, config_json, episodes, first_seed, policy_json, boost=boost

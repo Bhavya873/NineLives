@@ -387,6 +387,24 @@ def test_the_command_line_refuses_what_a_scenario_file_decides(option, capsys):
     assert option[0] in capsys.readouterr().err
 
 
+def test_a_saved_scenario_flies_with_every_obstacle_switched_off():
+    scenarios = read_scenarios(BY_HAND)
+    inputs = with_obstacles("enabled = true", "enabled = false")
+
+    report = evaluate(
+        "pd",
+        "G",
+        "realistic",
+        1,
+        VALIDATION_SEED,
+        simulator="mujoco",
+        inputs=inputs,
+        scenarios=scenarios,
+    )
+
+    assert [row["seed"] for row in report["episodes"]] == [scenarios[0].seed]
+
+
 @pytest.mark.parametrize("air", ["constant", "pressure"])
 def test_a_report_names_the_air_model_a_saved_file_was_flown_with(tmp_path, air):
     saved = tmp_path / "saved"
