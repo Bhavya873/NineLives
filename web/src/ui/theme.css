@@ -35,7 +35,7 @@
   --slate-line: #4a525c; /* thin panel edges and quiet marks: lost hearts, bar tracks */
   --sand: #f1ede2; /* 15.1:1 on slate */
   --sand-soft: #aeb0b3; /* 8.1:1 on slate, for small labels */
-  /* Rust is 4.6:1 on slate: fine for fills and large text (the wordmark, the speed), and just
+  /* Rust is 4.6:1 on slate: fine for fills and large text (the wordmark), and just
      enough for small text, but small text stays bone. */
   --rust: #e0542f;
   --red: #ff5b5b; /* danger only; 4.9:1 on slate */

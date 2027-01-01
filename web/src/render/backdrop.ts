@@ -1,5 +1,6 @@
 // The sky (SPEC §11.4): a big dome around the car, pale at the horizon and blue overhead.
-// Its horizon colour is the fog colour, so the floor fades into it with no visible step. The colours follow world height, so they stay put when the camera tilts.
+// Its horizon colour is the fog colour, so the floor fades into it with no visible step. The
+// colours follow world height, so they stay put when the camera tilts.
 import { BackSide, BufferAttribute, Color, Mesh, MeshBasicMaterial, SphereGeometry } from 'three';
 
 /** Colour at and below the horizon; also the fog colour and the page background. */
