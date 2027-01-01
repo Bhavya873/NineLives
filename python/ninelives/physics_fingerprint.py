@@ -341,11 +341,8 @@ def physics_fingerprint(config_json: str, urdf: str, threads: int) -> PhysicsFin
     config.update(stage="A", randomize=False, randomize_mode=True, randomize_share=1.0)
     # The flights set their own wind, and no shove may move them.
     forces = OutsideForces.of(config["scenarios_toml"])
-    config["scenarios_toml"] = (
-        replace(forces, strength=0.0).write(config["scenarios_toml"])
-        if forces.strength > 0
-        else config["scenarios_toml"]
-    )
+    if forces.strength > 0:
+        config["scenarios_toml"] = replace(forces, strength=0.0).write(config["scenarios_toml"])
     flights, skipped = flight_plan(config)
     batches: dict[tuple[str, str | None, bool], list[Flight]] = {}
     for flight in flights:

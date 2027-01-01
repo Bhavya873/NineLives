@@ -130,7 +130,7 @@ def test_a_wind_preset_sets_the_strength_of_the_outside_forces(tmp_path, preset,
     assert OutsideForces.of(setup.config.inputs.scenarios_toml) == OutsideForces(strength)
 
 
-def test_a_setup_may_train_the_reported_car_on_random_cars(tmp_path):
+def test_a_setup_of_the_reported_car_draws_random_cars(tmp_path):
     setup = load_setup(setup_file(tmp_path, {"parts": {"car": "reported"}}))
 
     assert setup.config.randomize

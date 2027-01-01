@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tomllib
 
 import pytest
 import yaml
@@ -354,6 +355,17 @@ def test_the_pd_bar_checkpoints_and_trials_fly_the_setups_world(tmp_path, monkey
 
     assert scores == {"A_realistic": trial_eval(config.inputs)}
     assert scores["A_realistic"] != trial_eval(SimInputs.read())
+
+
+def test_training_steps_random_cars_of_the_reported_car(tmp_path):
+    run_dir = train_in(tmp_path, tiny_setup(tmp_path, {"car": "reported"}), "r")
+
+    assert json.loads((run_dir / "latest" / "state.json").read_text())["steps"] == 64
+    saved = saved_in(run_dir)
+    assert saved["car"] == "reported"
+    assert saved["train"]["randomize"]
+    randomization = tomllib.loads(saved["texts"]["scenarios_toml"])["randomization"]
+    assert randomization["tank_capacity_kg"] == pytest.approx([150 * 250 / 260, 350 * 250 / 260])
 
 
 def test_a_tracked_run_logs_the_hash_the_settings_file_and_the_setups_car(tmp_path):

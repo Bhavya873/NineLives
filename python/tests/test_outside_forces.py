@@ -4,6 +4,7 @@ Most tests need the C++ build."""
 import hashlib
 import json
 import platform
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,7 +21,14 @@ from ninelives.sim_config import (
     scenarios_text,
 )
 from ninelives.toml_edit import set_toml_value
-from ninelives_sim import BatchedSim, MujocoEval, mujoco_row_fields, obs_spec
+from ninelives_sim import (
+    BatchedSim,
+    MujocoEval,
+    driving_air_kg,
+    fly_play_moments,
+    mujoco_row_fields,
+    obs_spec,
+)
 
 pytest.importorskip("ninelives_mujoco")
 pytest.importorskip("mcap_protobuf")
@@ -497,11 +505,28 @@ def test_the_simulator_refuses_a_bad_value_in_the_config_text():
         MujocoEval("pd", json.dumps({**config, "scenarios_toml": text}), 1, 0)
 
 
-def test_rapier_refuses_outside_forces():
-    with pytest.raises(ValueError, match="outside forces work only on MuJoCo"):
-        eval.evaluate("pd", "A", "realistic", 1, 0, outside_forces=OutsideForces(0.5))
-    with pytest.raises(ValueError, match="outside forces work only on MuJoCo"):
-        BatchedSim(1, load_sim_config(outside_forces=OutsideForces(0.5)), 0)
+# Each is refused before it reads the moments or the course, so they are left empty.
+RAPIER_RUNNERS = {
+    "eval": lambda: eval.evaluate("pd", "A", "realistic", 1, 0, outside_forces=OutsideForces(0.5)),
+    "batch": lambda: BatchedSim(1, load_sim_config(outside_forces=OutsideForces(0.5)), 0),
+    "play moments": lambda: fly_play_moments(
+        "pd", load_sim_config(outside_forces=OutsideForces(0.5)), ""
+    ),
+    "driving": lambda: driving_air_kg(
+        "pd", load_sim_config(outside_forces=OutsideForces(0.5)), "", 1.0
+    ),
+}
+
+
+@pytest.mark.parametrize("runner", RAPIER_RUNNERS)
+def test_rapier_refuses_outside_forces(runner):
+    message = (
+        "sim config JSON: outside forces work only on MuJoCo "
+        '(set outside_forces.strength to 0, or use simulator "mujoco")'
+    )
+
+    with pytest.raises(ValueError, match=re.escape(message)):
+        RAPIER_RUNNERS[runner]()
 
 
 @pytest.mark.parametrize(

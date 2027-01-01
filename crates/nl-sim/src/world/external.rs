@@ -8,8 +8,8 @@
 //! ground queries (height, terrain probes, landing view), so removing Rapier must
 //! replace those queries. A kick plate's push goes to the other engine with the next
 //! step's command, and so does a Chaos knock or a shove (`outside_forces`) on its own
-//! step. The other engine blows the
-//! wind itself, from the level and direction set here (`World::wind_level`).
+//! step. The other engine blows the wind itself, from the level and direction set here
+//! (`World::wind_level`).
 
 use rapier3d::prelude::*;
 
