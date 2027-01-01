@@ -15,7 +15,6 @@ use rand_chacha::ChaCha8Rng;
 use serde::Serialize;
 
 use crate::driver_bot::bot_view;
-use crate::forecast::LandingView;
 use crate::obs::observe;
 use crate::stage_start::{Goal, StagePlan, StageStart, begin_stage, no_driver};
 use crate::world::World;
@@ -28,6 +27,7 @@ use nl_rules::course::CourseSpec;
 use nl_rules::driver_bot::DriverBot;
 use nl_rules::events::{CrashCause, SimEvent};
 use nl_rules::external::{PhysicsCommand, PhysicsSample, Push};
+use nl_rules::forecast::LandingView;
 use nl_rules::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, InputFrame};
 use nl_rules::landing::LandingQuality;
 use nl_rules::modes::ModesConfig;

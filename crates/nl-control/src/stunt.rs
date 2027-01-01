@@ -19,7 +19,7 @@ use std::f32::consts::TAU;
 
 use nl_rules::car_state::CarState;
 use nl_rules::conventions::{GRAVITY_M_S2, NOZZLE_COUNT};
-use nl_sim::forecast::{ForecastSettings, LandingForecast};
+use nl_rules::forecast::{ForecastSettings, LandingForecast};
 use nl_sim::world::World;
 
 use crate::config::StuntConfig;

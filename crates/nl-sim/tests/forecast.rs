@@ -119,7 +119,7 @@ fn nothing_below_gives_no_forecast() {
     let mut world = flat_world();
     // Flying away from the 2 km ground box.
     launch(&mut world, [0.0, 20.0, 0.0], [0.0, 80.0, 0.0]);
-    let settings = nl_sim::forecast::ForecastSettings {
+    let settings = nl_rules::forecast::ForecastSettings {
         max_time_s: 3.0,
         ..Default::default()
     };

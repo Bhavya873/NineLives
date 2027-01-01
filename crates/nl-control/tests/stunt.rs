@@ -11,7 +11,7 @@ use nl_control::stunt::{
     StuntReason, authorize, landing_reserve_kg,
 };
 use nl_rules::car_state::CarState;
-use nl_sim::forecast::LandingForecast;
+use nl_rules::forecast::LandingForecast;
 
 const DT: f32 = 1.0 / 60.0;
 

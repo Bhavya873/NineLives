@@ -7,10 +7,9 @@
 //! ±`speed_spread` and the pitch of the velocity tilted by ±`pitch_spread_deg`; the spread
 //! of those touchdowns is the uncertainty.
 
-use rapier3d::prelude::*;
-
-use crate::car::Car;
-use crate::course_build::OBSTACLE_USER_DATA;
+use crate::conventions::gravity_vector;
+use crate::ground::{Ground, SurfaceBelow};
+use crate::math::{Rotation, Vector};
 
 /// Spacing of the sampled path, in s.
 const STEP_S: f32 = 1.0 / 60.0;
@@ -124,21 +123,19 @@ pub struct LandingView {
 
 /// Forecasts the landing of a body at `position` with `velocity`, or None if it does not
 /// touch anything within `settings.max_time_s`.
-pub(crate) fn forecast(
-    physics: &PhysicsWorld,
-    car: &Car,
+pub fn forecast(
+    ground: &impl Ground,
     position: Vector,
     velocity: Vector,
+    rotation: Rotation,
     settings: &ForecastSettings,
 ) -> Option<LandingForecast> {
-    let gravity = physics.gravity;
-    let nominal = touch_down(physics, car, position, velocity, gravity, settings, STEP_S)?;
+    let nominal = touch_down(ground, position, velocity, settings, STEP_S)?;
     let (time_spread, position_spread) =
-        sample_spreads(physics, car, position, velocity, &nominal, settings);
-    let heading = horizontal(velocity).unwrap_or_else(|| {
-        horizontal(*physics.bodies[car.chassis].rotation() * Vector::X).unwrap_or(Vector::X)
-    });
-    let usable_length_m = usable_length(physics, car, &nominal, heading, settings);
+        sample_spreads(ground, position, velocity, &nominal, settings);
+    let heading = horizontal(velocity)
+        .unwrap_or_else(|| horizontal(rotation * Vector::X).unwrap_or(Vector::X));
+    let usable_length_m = usable_length(ground, &nominal, heading, settings);
     let normal_tilt_deg = nominal.normal.y.clamp(-1.0, 1.0).acos().to_degrees();
     Some(LandingForecast {
         time_s: nominal.time_s,
@@ -154,14 +151,12 @@ pub(crate) fn forecast(
 /// How far the landing time (s) and point (m, on the ground plane) move when the launch
 /// speed and pitch are nudged by the settings' spreads, against the `nominal` landing.
 fn sample_spreads(
-    physics: &PhysicsWorld,
-    car: &Car,
+    ground: &impl Ground,
     position: Vector,
     velocity: Vector,
     nominal: &Touchdown,
     settings: &ForecastSettings,
 ) -> (f32, f32) {
-    let gravity = physics.gravity;
     let mut time_spread = 0.0_f32;
     let mut position_spread = 0.0_f32;
     for speed_scale in [
@@ -174,15 +169,7 @@ fn sample_spreads(
                 continue;
             }
             let sample_velocity = tilt_pitch(velocity * speed_scale, pitch_deg.to_radians());
-            let sample = touch_down(
-                physics,
-                car,
-                position,
-                sample_velocity,
-                gravity,
-                settings,
-                STEP_S,
-            );
+            let sample = touch_down(ground, position, sample_velocity, settings, STEP_S);
             let (time_s, position_m) = sample_offsets(sample, nominal, velocity, settings);
             time_spread = time_spread.max(time_s);
             position_spread = position_spread.max(position_m);
@@ -217,15 +204,13 @@ fn sample_offsets(
 /// Flies one ballistic path until the centre of mass is within the rest height of the
 /// ground below it.
 fn touch_down(
-    physics: &PhysicsWorld,
-    car: &Car,
+    ground: &impl Ground,
     start: Vector,
     velocity: Vector,
-    gravity: Vector,
     settings: &ForecastSettings,
     step_s: f32,
 ) -> Option<Touchdown> {
-    let filter = QueryFilter::default().exclude_rigid_body(car.chassis);
+    let gravity = gravity_vector();
     let down = Vector::new(0.0, -1.0, 0.0);
     let steps = (settings.max_time_s / step_s).ceil() as u32;
     let reach = settings.rest_height_m + 60.0;
@@ -233,21 +218,21 @@ fn touch_down(
     for step in 0..=steps {
         let t = step as f32 * step_s;
         let position = start + velocity * t + gravity * (0.5 * t * t);
-        let cast = cast_down(physics, position, reach, filter);
-        if let Some((handle, hit)) = cast {
-            let gap = hit.time_of_impact - settings.rest_height_m;
+        let cast = cast_down(ground, position, reach);
+        if let Some(hit) = cast {
+            let gap = hit.distance_m - settings.rest_height_m;
             if gap <= 0.0 {
                 // Interpolate where the gap closed between the last sample and this one.
                 let time_s = match previous_gap {
                     Some(before) if before > 0.0 => t - step_s * (-gap) / (before - gap),
                     _ => t,
                 };
-                let point = position + down * hit.time_of_impact;
+                let point = position + down * hit.distance_m;
                 return Some(Touchdown {
                     time_s: time_s.max(0.0),
                     point,
                     normal: hit.normal,
-                    on_obstacle: physics.colliders[handle].user_data == OBSTACLE_USER_DATA,
+                    on_obstacle: hit.on_obstacle,
                 });
             }
             previous_gap = Some(gap);
@@ -260,25 +245,18 @@ fn touch_down(
 
 /// Casts a ray straight down from `position` for up to `reach` m, and returns the first
 /// surface hit with its normal.
-fn cast_down(
-    physics: &PhysicsWorld,
-    position: Vector,
-    reach: f32,
-    filter: QueryFilter,
-) -> Option<(ColliderHandle, RayIntersection)> {
-    let down = Vector::new(0.0, -1.0, 0.0);
-    let ray = Ray::new(position, down);
-    let mut cast = physics.cast_ray_and_get_normal(&ray, reach, true, filter);
-    if let Some((_, hit)) = &cast {
+fn cast_down(ground: &impl Ground, position: Vector, reach: f32) -> Option<SurfaceBelow> {
+    let mut cast = ground.surface_below(position, reach);
+    if let Some(hit) = &cast {
         // A fast fall can step from just above the ground to just inside it, and a ray
         // that starts inside a solid reports distance 0 and no normal. Cast again from
         // a little higher, so the touchdown still gets its surface and normal.
-        if hit.time_of_impact <= 0.0 {
+        if hit.distance_m <= 0.0 {
             let lift = INSIDE_LIFT_M;
-            let higher = Ray::new(position + Vector::new(0.0, lift, 0.0), down);
-            cast = physics.cast_ray_and_get_normal(&higher, reach + lift, true, filter);
-            if let Some((_, lifted)) = cast.as_mut() {
-                lifted.time_of_impact -= lift;
+            let higher = position + Vector::new(0.0, lift, 0.0);
+            cast = ground.surface_below(higher, reach + lift);
+            if let Some(lifted) = cast.as_mut() {
+                lifted.distance_m -= lift;
             }
         }
     }
@@ -304,26 +282,18 @@ fn horizontal(v: Vector) -> Option<Vector> {
 /// How far the ground around the touchdown point is flat enough and free of obstacles,
 /// ahead of it and behind it, along `heading`.
 fn usable_length(
-    physics: &PhysicsWorld,
-    car: &Car,
+    ground: &impl Ground,
     touchdown: &Touchdown,
     heading: Vector,
     settings: &ForecastSettings,
 ) -> f32 {
-    let filter = QueryFilter::default().exclude_rigid_body(car.chassis);
     let max_rise = GROUND_STEP_M * settings.flat_tilt_deg.to_radians().tan() + 0.02;
     let min_normal_y = settings.flat_tilt_deg.to_radians().cos();
     // None = the surface at this offset is not usable; Some(height) = it is.
     let probe = |offset_m: f32| -> Option<f32> {
         let from = touchdown.point + heading * offset_m + Vector::new(0.0, GROUND_LIFT_M, 0.0);
-        let (handle, hit) = physics.cast_ray_and_get_normal(
-            &Ray::new(from, Vector::new(0.0, -1.0, 0.0)),
-            GROUND_REACH_M,
-            true,
-            filter,
-        )?;
-        let obstacle = physics.colliders[handle].user_data == OBSTACLE_USER_DATA;
-        (!obstacle && hit.normal.y >= min_normal_y).then_some(from.y - hit.time_of_impact)
+        let hit = ground.surface_below(from, GROUND_REACH_M)?;
+        (!hit.on_obstacle && hit.normal.y >= min_normal_y).then_some(from.y - hit.distance_m)
     };
     let Some(point_height) = probe(0.0) else {
         return 0.0;
@@ -349,26 +319,18 @@ fn usable_length(
 /// surface normal (turned into the body frame by `to_body`), whether it is an obstacle
 /// top, and the edge distances along the body's `front` and `right` axes. Always Some;
 /// with no touchdown in `VIEW_MAX_TIME_S` the time and gap are infinite.
-pub(crate) fn landing_view(
-    physics: &PhysicsWorld,
-    car: &Car,
+pub fn landing_view(
+    ground: &impl Ground,
     position: Vector,
     velocity: Vector,
-    to_body: impl Fn(Vector) -> [f32; 3],
+    rotation: Rotation,
 ) -> LandingView {
+    let to_body = |world_vector: Vector| (rotation.inverse() * world_vector).to_array();
     let settings = ForecastSettings {
         max_time_s: VIEW_MAX_TIME_S,
         ..ForecastSettings::default()
     };
-    let touchdown = touch_down(
-        physics,
-        car,
-        position,
-        velocity,
-        physics.gravity,
-        &settings,
-        VIEW_STEP_S,
-    );
+    let touchdown = touch_down(ground, position, velocity, &settings, VIEW_STEP_S);
     let Some(touchdown) = touchdown else {
         return LandingView {
             time_s: f32::INFINITY,
@@ -380,11 +342,10 @@ pub(crate) fn landing_view(
             edge_m: [EDGE_FAR_M; 4],
         };
     };
-    let rotation = *physics.bodies[car.chassis].rotation();
     let front = horizontal(rotation * Vector::X).unwrap_or(Vector::X);
     let right = horizontal(rotation * Vector::Z).unwrap_or(Vector::Z);
     let edge_m = [front, -front, right, -right]
-        .map(|direction| edge_distance(physics, car, &touchdown, direction));
+        .map(|direction| edge_distance(ground, &touchdown, direction));
     LandingView {
         time_s: touchdown.time_s,
         gap_m: position.y - touchdown.point.y,
@@ -398,18 +359,11 @@ pub(crate) fn landing_view(
 
 /// How far from the touchdown point along `direction` the surface stays at about the same
 /// height (no step down, no wall), in m, at most `EDGE_FAR_M`.
-fn edge_distance(
-    physics: &PhysicsWorld,
-    car: &Car,
-    touchdown: &Touchdown,
-    direction: Vector,
-) -> f32 {
-    let filter = QueryFilter::default().exclude_rigid_body(car.chassis);
+fn edge_distance(ground: &impl Ground, touchdown: &Touchdown, direction: Vector) -> f32 {
     let height_at = |offset_m: f32| -> Option<f32> {
         let from = touchdown.point + direction * offset_m + Vector::new(0.0, GROUND_LIFT_M, 0.0);
-        let ray = Ray::new(from, Vector::new(0.0, -1.0, 0.0));
-        let (_, hit) = physics.cast_ray_and_get_normal(&ray, GROUND_REACH_M, true, filter)?;
-        Some(from.y - hit.time_of_impact)
+        let hit = ground.surface_below(from, GROUND_REACH_M)?;
+        Some(from.y - hit.distance_m)
     };
     let mut last = touchdown.point.y;
     let mut length = 0.0;
@@ -423,4 +377,46 @@ fn edge_distance(
         }
     }
     length
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::conventions::GRAVITY_M_S2;
+    use crate::ground::testing::Ledge;
+
+    #[test]
+    fn a_drop_touches_down_when_free_fall_reaches_the_rest_height() {
+        let ground = Ledge { edge_x_m: 100.0 };
+        let settings = ForecastSettings::default();
+
+        let forecast = forecast(
+            &ground,
+            Vector::new(0.0, 10.0, 0.0),
+            Vector::ZERO,
+            Rotation::IDENTITY,
+            &settings,
+        )
+        .expect("the ground is below");
+
+        let fall_m = 10.0 - settings.rest_height_m;
+        let expected_s = (2.0 * fall_m / GRAVITY_M_S2).sqrt();
+        assert!((forecast.time_s - expected_s).abs() < 0.01, "{forecast:?}");
+        assert_eq!(forecast.normal, [0.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn with_nothing_below_the_landing_view_is_far_away() {
+        let ground = Ledge { edge_x_m: -100.0 };
+
+        let view = landing_view(
+            &ground,
+            Vector::new(0.0, 10.0, 0.0),
+            Vector::ZERO,
+            Rotation::IDENTITY,
+        );
+
+        assert_eq!(view.time_s, f32::INFINITY);
+        assert_eq!(view.edge_m, [EDGE_FAR_M; 4]);
+    }
 }

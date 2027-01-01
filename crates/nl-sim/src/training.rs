@@ -8,7 +8,6 @@ use rand::RngExt;
 use serde::Serialize;
 
 use crate::episode::{Episode, EpisodeResult, EpisodeStatus, HeldButtons};
-use crate::forecast::LandingView;
 use crate::world::World;
 use nl_rules::actuator_model::ActuatorState;
 use nl_rules::car_state::{CarState, Touchdown};
@@ -16,6 +15,7 @@ use nl_rules::checkpoint::PlaceCarError;
 use nl_rules::conventions::{NOZZLE_COUNT, PHYSICS_DT_S, throttles_from_action};
 use nl_rules::driving_stages::{pick_weighted, stream_rng};
 use nl_rules::external::{PhysicsCommand, PhysicsSample};
+use nl_rules::forecast::LandingView;
 use nl_rules::modes::ModeParams;
 use nl_rules::obs::{OBS_DIM, Observation};
 use nl_rules::play_starts::PlayStarts;

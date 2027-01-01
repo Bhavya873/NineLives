@@ -105,6 +105,28 @@ pub fn thrusters_locked(
 mod tests {
     use super::*;
     use crate::conventions::PHYSICS_DT_S;
+    use crate::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+
+    fn interlock() -> InterlockConfig {
+        let vehicle = VehicleConfig::from_toml_str(DEFAULT_VEHICLE_TOML).unwrap();
+        vehicle.thrusters.interlock
+    }
+
+    #[test]
+    fn a_car_steady_on_the_ground_has_its_thrusters_locked() {
+        assert!(thrusters_locked(&interlock(), 0.0, 0.0, 0.0, || 0.0));
+    }
+
+    #[test]
+    fn a_tumbling_car_is_not_locked_and_costs_no_height_ray() {
+        let lock = interlock();
+
+        let locked = thrusters_locked(&lock, std::f32::consts::PI, 0.0, 0.0, || {
+            panic!("the height ray is cast only for a steady car")
+        });
+
+        assert!(!locked);
+    }
 
     #[test]
     fn a_valve_reaches_63_percent_after_one_time_constant() {

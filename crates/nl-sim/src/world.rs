@@ -16,16 +16,18 @@ use rapier3d::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::car::Car;
-use crate::car_state::{height_above_ground_m, read_car_model, terrain_probe_heights_m};
 use crate::contacts::{is_touching, is_touching_tagged, motion_before_step, read_body_contacts};
 use crate::course_build::{OBSTACLE_USER_DATA, shape_collider};
 use crate::diagnostics::{
     ChassisContactPoint, WheelDiagnostics, chassis_contact_points, wheel_diagnostics,
 };
 use crate::floor_hook::FloorNormalHook;
-use crate::forecast::{ForecastSettings, LandingForecast, LandingView, forecast, landing_view};
+use crate::ground::RapierGround;
 use nl_rules::actuator_model::ActuatorState;
-use nl_rules::car_state::{CarModel, CarState, TERRAIN_PROBE_COUNT, Touchdown};
+use nl_rules::car_state::{
+    CarModel, CarState, TERRAIN_PROBE_COUNT, Touchdown, height_above_ground_m,
+    terrain_probe_heights_m,
+};
 use nl_rules::chaos::draw_chaos_knock;
 use nl_rules::checkpoint::{Checkpoint, PlaceCarError};
 use nl_rules::contacts::{BodyContacts, BodyPose, MotionBeforeStep, ScrapeRule};
@@ -38,6 +40,7 @@ use nl_rules::course_build::build_course_shapes;
 use nl_rules::course_triggers::{CourseTriggers, TriggerAction};
 use nl_rules::events::{EventInputs, EventTracker, SimEvent};
 use nl_rules::external::Push;
+use nl_rules::forecast::{ForecastSettings, LandingForecast, LandingView, forecast, landing_view};
 use nl_rules::g_load::{ChassisMotion, GLoad};
 use nl_rules::hop_boost::{HopBlockedReason, HopBoost, boost_speed_share, combine_throttles};
 use nl_rules::input::{BUTTON_BOOST, BUTTON_CHAOS, BUTTON_HOP, BUTTON_RESET, InputFrame};
@@ -771,7 +774,7 @@ impl World {
             self.tilt_rad(),
             body.angvel().length(),
             body.linvel().y,
-            || height_above_ground_m(&self.physics, &self.car),
+            || self.height_m(),
         )
     }
 
@@ -859,7 +862,7 @@ impl World {
             angular_velocity_body_rad_s: self.angular_velocity_body_rad_s(),
             linear_velocity_body_m_s: self
                 .in_body_frame(self.physics.bodies[self.car.chassis].linvel()),
-            height_m: height_above_ground_m(&self.physics, &self.car),
+            height_m: self.height_m(),
             wheel_contact: self.wheels_touching(),
             mode_thrust_scale: self.mode.thrust_scale,
             tank_gate: self.tank.thrust_gate(&self.mode),
@@ -870,6 +873,20 @@ impl World {
     /// gate (SPEC §7.5, §7.7). `car_state` reports the two parts separately.
     fn thrust_multiplier(&self) -> f32 {
         self.mode.thrust_scale * self.tank.thrust_gate(&self.mode)
+    }
+
+    /// The ground and course under the car.
+    fn ground(&self) -> RapierGround<'_> {
+        RapierGround {
+            physics: &self.physics,
+            chassis: self.car.chassis,
+        }
+    }
+
+    /// The distance straight down from the centre of mass, capped (SPEC §9.2).
+    fn height_m(&self) -> f32 {
+        let centre_m = self.physics.bodies[self.car.chassis].translation();
+        height_above_ground_m(&self.ground(), centre_m)
     }
 
     /// A world-frame vector as seen from the car's body frame (SPEC §4 axes).
@@ -886,7 +903,8 @@ impl World {
     /// Ground height relative to the centre of mass at each probe distance ahead along
     /// the car's horizontal heading, capped (SPEC §9.2 terrain probe; see `car_state`).
     pub fn terrain_probe_heights_m(&self) -> [f32; TERRAIN_PROBE_COUNT] {
-        terrain_probe_heights_m(&self.physics, &self.car)
+        let body = &self.physics.bodies[self.car.chassis];
+        terrain_probe_heights_m(&self.ground(), body.translation(), *body.rotation())
     }
 
     /// The driver's input on the latest step.
@@ -902,7 +920,7 @@ impl World {
 
     /// The car's mass, inertia and what each nozzle can push (for PD's allocation).
     pub fn car_model(&self) -> CarModel {
-        read_car_model(&self.physics, &self.car)
+        self.car.model(&self.physics)
     }
 
     /// A copy of everything that decides what the nozzles push next, for predicting a
@@ -1097,21 +1115,21 @@ impl World {
 
     /// Forecasts the landing from the car's current position and velocity: touchdown time
     /// and point, surface normal, usable landing length and the spread from ±speed and
-    /// ±pitch samples (`crate::forecast`). None if nothing is hit within the horizon.
+    /// ±pitch samples (`nl_rules::forecast`). None if nothing is hit within the horizon.
     /// Read-only: it never changes the world.
     pub fn forecast_landing_with(&self, settings: &ForecastSettings) -> Option<LandingForecast> {
         let body = &self.physics.bodies[self.car.chassis];
         forecast(
-            &self.physics,
-            &self.car,
+            &self.ground(),
             body.translation(),
             body.linvel(),
+            *body.rotation(),
             settings,
         )
     }
 
     /// The cheap landing summary for controllers: None on the ground or crashed, else the
-    /// nominal touchdown, its surface and the edges around it (`crate::forecast::LandingView`).
+    /// nominal touchdown, its surface and the edges around it (`nl_rules::forecast::LandingView`).
     /// Read-only: it never changes the world.
     pub fn landing_view(&self) -> Option<LandingView> {
         if self.is_crashed() || self.wheels_touching_count() > 0 {
@@ -1119,11 +1137,10 @@ impl World {
         }
         let body = &self.physics.bodies[self.car.chassis];
         let view = landing_view(
-            &self.physics,
-            &self.car,
+            &self.ground(),
             body.translation(),
             body.linvel(),
-            |world_vector| self.in_body_frame(world_vector),
+            *body.rotation(),
         );
         Some(LandingView {
             limited_air: !self.mode.unlimited_air,
