@@ -32,7 +32,7 @@ export const ROW_LABEL_GAP_M = 5.2;
 /** How see-through a car is while it flies or after it lands. */
 const FLYING_OPACITY = 0.7;
 /** How faint a crashed car becomes. */
-const CRASHED_OPACITY = 0.12;
+const CRASHED_OPACITY = 0.3;
 /** The `CrowdOutcome` value for a crash (crates/nl-wasm/src/crowd.rs). */
 const OUTCOME_CRASHED = 2;
 /** Row label height on screen, in CSS pixels (its text is then 15 px). */

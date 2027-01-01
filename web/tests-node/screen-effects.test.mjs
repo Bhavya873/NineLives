@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { URLSearchParams } from 'node:url';
 
+import { NormalBlending, Scene } from 'three';
+
 import { cameraYawRad, windArrowAngleRad, windLabel } from '../src/ui/wind-indicator.ts';
-import { wrap } from '../src/render/wind-streaks.ts';
+import { createWindStreaks, wrap } from '../src/render/wind-streaks.ts';
 import { nextWindLevel, startingWindLevel } from '../src/render/screen-effects.ts';
 
 test('camera yaw is 0 looking along +X and a quarter turn looking along -Z', () => {
@@ -50,4 +52,11 @@ test('the wind level comes from ?wind= and V cycles Off, Breeze, Storm', () => {
   assert.equal(nextWindLevel('off'), 'breeze');
   assert.equal(nextWindLevel('breeze'), 'storm');
   assert.equal(nextWindLevel('storm'), 'off');
+});
+
+test('wind streaks are laid over the scene, so they show against a light sky', () => {
+  const { material } = createWindStreaks(new Scene()).lines;
+
+  assert.equal(material.blending, NormalBlending);
+  assert.ok(material.color.getHSL({ h: 0, s: 0, l: 0 }).l < 0.2, 'dark, not white');
 });

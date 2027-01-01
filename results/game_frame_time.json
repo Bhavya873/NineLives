@@ -1,0 +1,43 @@
+{
+  "generated_by": "web/scripts/measure-game-frame.mjs",
+  "note": "Headed Chromium on this computer, the game in the playground with ArrowUp held. work_ms: one frame of the game loop (physics, drawing, HUD), waiting for the GPU. interval_ms: time between animation frames.",
+  "limit": {
+    "frames_per_s": 59,
+    "work_p95_ms": 16.7
+  },
+  "old": {
+    "date": "2027-01-01",
+    "commit": "906eca4-dirty",
+    "machine": {
+      "cpu": "Apple M1 Pro",
+      "gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+      "os": "darwin 27.0.0",
+      "browser": "156.0.8078.4"
+    },
+    "window": {
+      "width": 1280,
+      "height": 800
+    },
+    "device_scale_factor": 2,
+    "canvas": {
+      "width": 2560,
+      "height": 1600
+    },
+    "frames": 600,
+    "driven_m": 225,
+    "frames_per_s": 115.6,
+    "work_ms": {
+      "mean": 7.19,
+      "median": 6.8,
+      "p95": 11,
+      "max": 105.9
+    },
+    "interval_ms": {
+      "mean": 8.65,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 99.9
+    },
+    "verdict": "met"
+  }
+}

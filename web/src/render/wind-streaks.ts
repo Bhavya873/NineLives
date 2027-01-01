@@ -1,9 +1,8 @@
-// Wind streaks (rendering only): faint white lines drifting with the wind around the
+// Wind streaks (rendering only): faint dark lines drifting with the wind around the
 // car, so a breeze or storm is visible in the scene. They live in a box that follows
 // the car and wrap around its edges, and hide entirely while the wind is off.
 // The wind comes from the sim (HudField WindXMS/WindZMS); this file only draws it.
 import {
-  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
   LineBasicMaterial,
@@ -22,7 +21,9 @@ const BOX_HIGH_M = 6;
 const STREAK_TIME_S = 0.12;
 /** Below this wind speed (m/s) the streaks hide. */
 const HIDE_BELOW_M_S = 0.5;
-const STREAK_OPACITY = 0.2;
+/** Ink, not white: a white line is lost on the pale sky. */
+const STREAK_COLOUR = 0x15191a;
+const STREAK_OPACITY = 0.35;
 
 /** The streaks and where each one is, relative to the box's centre. */
 export interface WindStreaks {
@@ -43,10 +44,9 @@ export function createWindStreaks(scene: Scene): WindStreaks {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(STREAK_COUNT * 6), 3));
   const material = new LineBasicMaterial({
-    color: 0xffffff,
+    color: STREAK_COLOUR,
     transparent: true,
     opacity: STREAK_OPACITY,
-    blending: AdditiveBlending,
     depthWrite: false,
   });
   const lines = new LineSegments(geometry, material);

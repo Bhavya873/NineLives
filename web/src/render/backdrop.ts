@@ -1,16 +1,15 @@
-// The arena's backdrop (SPEC §11.4): a big dome around the car, dark at the horizon and
-// lighter overhead. Its horizon colour is the fog colour, so the floor fades into it with
-// no visible edge. The colours follow world height, so they stay put when the camera tilts.
+// The sky (SPEC §11.4): a big dome around the car, pale at the horizon and blue overhead.
+// Its horizon colour is the fog colour, so the floor fades into it with no visible step. The colours follow world height, so they stay put when the camera tilts.
 import { BackSide, BufferAttribute, Color, Mesh, MeshBasicMaterial, SphereGeometry } from 'three';
 
 /** Colour at and below the horizon; also the fog colour and the page background. */
-export const BACKDROP_HORIZON = '#2a3d52';
+export const BACKDROP_HORIZON = '#d3d9da';
 /** Colour straight overhead. */
-const BACKDROP_TOP = '#6b90b5';
+const BACKDROP_TOP = '#6f9cc4';
 /** Dome radius: inside the camera's far plane, far beyond the fog. */
 export const BACKDROP_RADIUS_M = 1500;
 /** How quickly the colour climbs from the horizon (below 1 brightens it sooner). */
-const GRADIENT_CURVE = 0.6;
+const GRADIENT_CURVE = 0.55;
 
 /** Builds the dome. Move it with the car each frame so the car stays at its centre. */
 export function buildBackdropDome(): Mesh {
@@ -26,7 +25,13 @@ export function buildBackdropDome(): Mesh {
     colour.toArray(colours, vertex * 3);
   }
   geometry.setAttribute('color', new BufferAttribute(colours, 3));
-  // Seen from inside, never fogged, never shadowed: it is the far wall of the world.
-  const material = new MeshBasicMaterial({ vertexColors: true, side: BackSide, fog: false });
+  // Seen from inside, never fogged, never shadowed: it is the far wall of the world. Not tone
+  // mapped, since the fog and page background are not: the horizon would show a step.
+  const material = new MeshBasicMaterial({
+    vertexColors: true,
+    side: BackSide,
+    fog: false,
+    toneMapped: false,
+  });
   return new Mesh(geometry, material);
 }

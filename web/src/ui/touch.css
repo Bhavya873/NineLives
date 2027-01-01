@@ -75,7 +75,7 @@
 :root[data-touch='on'] #touch-boost.pressed,
 :root[data-touch='on'] #touch-pause:active {
   transform: scale(0.92);
-  background: rgb(var(--bone-rgb) / 0.35);
+  background: rgb(var(--ink-rgb) / 0.92);
 }
 /* Each button is at least 56 px, even when the screen scales the layout down. */
 :root[data-touch='on'] #touch-hop {
@@ -149,7 +149,7 @@
 }
 .touch-arrow.pressed {
   transform: scale(0.92);
-  background: rgb(var(--bone-rgb) / 0.35);
+  background: rgb(var(--ink-rgb) / 0.92);
 }
 /* The arrow shape: a triangle pointing up, turned for the other three. */
 .arrow-glyph {
