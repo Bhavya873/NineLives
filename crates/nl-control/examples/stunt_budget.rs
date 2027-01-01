@@ -6,12 +6,13 @@
 //!
 //! cargo run --release -p nl-control --example stunt_budget   (from the repo root)
 
+use nl_sim::control::ctx_for_world;
 use std::error::Error;
 use std::f32::consts::{PI, TAU};
 
 use nl_control::allocation::{ActuatorPlan, AllocationConfig, Allocator};
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
-use nl_control::{ControlCtx, Controller, Pd};
+use nl_control::{Controller, Pd};
 use nl_rules::car_state::{CarModel, WRENCH_SIZE, Wrench};
 use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::{GRAVITY_M_S2, NOZZLE_COUNT, PHYSICS_DT_S};
@@ -534,7 +535,7 @@ fn catch_with_pd(
                     is_settled: true,
                 };
             }
-            let throttles = pd.act(&ControlCtx::for_world(world, InputFrame::default()));
+            let throttles = pd.act(&ctx_for_world(world, InputFrame::default()));
             world.set_controller_throttles(throttles);
         }
         flight.step(world, axis);
@@ -689,7 +690,7 @@ fn run_ramp(
         let input = cruise_input(&world, approach.speed_m_s);
         if world.is_control_step() {
             if let Some(pd) = pd.as_deref_mut() {
-                world.set_controller_throttles(pd.act(&ControlCtx::for_world(&world, input)));
+                world.set_controller_throttles(pd.act(&ctx_for_world(&world, input)));
             }
         }
         world.step(input);

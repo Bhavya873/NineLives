@@ -9,7 +9,8 @@
 
 use nl_control::config::ControllersConfig;
 use nl_control::stunt::{StuntDirector, StuntEvent, StuntKind, StuntReason};
-use nl_control::{ControlCtx, Controller, ControllerChoices, ControllerKind};
+use nl_control::{Controller, ControllerChoices, ControllerKind};
+use nl_sim::control::{ctx_for_world, planner_inputs};
 use std::sync::Arc;
 
 use nl_policy::Policy;
@@ -421,10 +422,11 @@ impl Game {
                 ..input
             };
             self.buttons_since_control_step = 0;
-            let ctx = ControlCtx::for_world(&self.world, controller_input);
+            let ctx = ctx_for_world(&self.world, controller_input);
             // A stunt, once authorized, owns the nozzles until it settles (PD catches it);
             // otherwise the controller flies.
-            let step = self.stunt.step(&self.world, &ctx, CONTROL_DT_S);
+            let inputs = planner_inputs(&self.world, self.stunt.config(), CONTROL_DT_S);
+            let step = self.stunt.step(&inputs, &ctx);
             self.record_stunt_events(&step.tick.events);
             let throttles = match step.throttles {
                 Some(throttles) => throttles,
@@ -501,7 +503,7 @@ impl Game {
     /// The same test the Hybrid's gate applies (`nl_control::PolicyEnvelope`), on the car
     /// as the game's controllers see it.
     fn out_of_envelope(&self) -> bool {
-        let ctx = ControlCtx::for_world(&self.world, InputFrame::default());
+        let ctx = ctx_for_world(&self.world, InputFrame::default());
         self.choices
             .hybrid_gate
             .envelope
@@ -946,7 +948,7 @@ mod tests {
         for _ in 0..ticks {
             game.tick(&[0, 0, 0, 0]).unwrap();
             if world.is_control_step() {
-                let ctx = ControlCtx::for_world(&world, InputFrame::default());
+                let ctx = ctx_for_world(&world, InputFrame::default());
                 let throttles = native.act(&ctx);
                 world.set_controller_throttles(throttles);
             }

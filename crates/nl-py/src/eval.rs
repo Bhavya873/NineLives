@@ -1,13 +1,12 @@
 //! Fixed-seed evaluation and the policy forward pass for Python (SPEC §9.12, §10).
 //!
 //! `run_eval` runs whole episodes with a Rust controller (Off, PD or the AI policy)
-//! through `nl_control::eval::run_episode`, the same code as the Rust eval runner, so
+//! through `nl_sim::eval::run_episode`, the same code as the Rust eval runner, so
 //! Python's results match it exactly. `policy_actions` exposes the policy's forward pass
 //! for the export parity test.
 
 use nl_control::ControllerKind;
 use nl_control::build_controller;
-use nl_control::eval::{air_used_driving, run_episode, summarise};
 use nl_policy::Policy;
 use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::NOZZLE_COUNT;
@@ -16,6 +15,7 @@ use nl_rules::input::InputFrame;
 use nl_rules::obs::{OBS_DIM, Observation};
 use nl_rules::randomization::EpisodeVariation;
 use nl_sim::episode::EpisodeResult;
+use nl_sim::eval::{air_used_driving, run_episode, summarise};
 use nl_sim::world::World;
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};

@@ -5,7 +5,6 @@
 #![allow(clippy::unwrap_used)]
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
-use nl_control::eval::{run_episode, summarise};
 use nl_control::{Controller, Off, Pd};
 use nl_rules::events::CrashCause;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
@@ -13,6 +12,7 @@ use nl_rules::randomization::EpisodeVariation;
 use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::episode::EpisodeResult;
+use nl_sim::eval::{run_episode, summarise};
 
 fn vehicle() -> VehicleConfig {
     VehicleConfig::from_toml_str(DEFAULT_VEHICLE_TOML).unwrap()

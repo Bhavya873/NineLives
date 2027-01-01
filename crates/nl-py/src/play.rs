@@ -3,8 +3,8 @@
 //! a controller for the `play` eval cell. Both call the Rust type and replay.
 
 use nl_control::build_controller;
-use nl_control::moment::{MomentFlight, fly_moment};
 use nl_rules::play_moment::PlayMoment;
+use nl_sim::moment::{MomentFlight, fly_moment};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rayon::prelude::*;

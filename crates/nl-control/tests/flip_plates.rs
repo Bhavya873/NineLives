@@ -7,10 +7,11 @@
 // Test helpers may panic on bad setup; that is a test failure, not a library bug.
 #![allow(clippy::unwrap_used)]
 
+use nl_sim::control::ctx_for_world;
 use std::sync::{Arc, OnceLock};
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
-use nl_control::{Ai, ControlCtx, Controller, Hybrid, HybridGateSettings, Pd};
+use nl_control::{Ai, Controller, Hybrid, HybridGateSettings, Pd};
 use nl_policy::Policy;
 use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::PHYSICS_HZ;
@@ -120,7 +121,7 @@ fn fly<C: Controller>(
     };
     for _ in 0..(PASS_LIMIT_S * PHYSICS_HZ as f32) as usize {
         if world.is_control_step() {
-            let ctx = ControlCtx::for_world(world, InputFrame::default());
+            let ctx = ctx_for_world(world, InputFrame::default());
             world.set_controller_throttles(controller.act(&ctx));
             pass.ai_took_over |= ai_in_control(controller);
         }

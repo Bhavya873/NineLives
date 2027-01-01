@@ -6,13 +6,14 @@
 #![allow(clippy::unwrap_used)]
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_control::{ControlCtx, Controller, build_controller};
+use nl_control::{Controller, build_controller};
 use nl_rules::conventions::NOZZLE_COUNT;
 use nl_rules::input::InputFrame;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_rules::randomization::{CarChange, EpisodeVariation};
 use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::control::ctx_for_episode;
 use nl_sim::episode::Episode;
 
 #[test]
@@ -30,10 +31,9 @@ fn pd_is_not_told_which_nozzle_is_stuck() {
             .actuator_state()
             .unwrap()
             .predict([1.0; NOZZLE_COUNT]);
-        let throttles = pd.clone().act(&ControlCtx::for_episode(
-            &mut episode,
-            InputFrame::default(),
-        ));
+        let throttles = pd
+            .clone()
+            .act(&ctx_for_episode(&mut episode, InputFrame::default()));
         (told, throttles)
     };
     let healthy = EpisodeVariation::none(&vehicle, mode);

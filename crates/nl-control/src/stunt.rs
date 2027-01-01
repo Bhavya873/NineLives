@@ -20,7 +20,6 @@ use std::f32::consts::TAU;
 use nl_rules::car_state::CarState;
 use nl_rules::conventions::{GRAVITY_M_S2, NOZZLE_COUNT};
 use nl_rules::forecast::{ForecastSettings, LandingForecast};
-use nl_sim::world::World;
 
 use crate::config::StuntConfig;
 use crate::{ControlCtx, Controller, Pd};
@@ -203,26 +202,6 @@ pub struct PlannerInputs {
     pub unlimited_air: bool,
     /// None if nothing is forecast to be hit.
     pub forecast: Option<LandingForecast>,
-}
-
-impl PlannerInputs {
-    /// What `world` shows now, with the forecast made under `config`'s sample spreads.
-    pub fn from_world(world: &World, config: &StuntConfig, dt_s: f32) -> PlannerInputs {
-        let mode = world.mode();
-        PlannerInputs {
-            time_s: world.time_s() as f32,
-            dt_s,
-            state: world.car_state(),
-            air_kg: world.air_kg(),
-            mode: if mode.unlimited_air {
-                StuntMode::Arcade
-            } else {
-                StuntMode::Realistic
-            },
-            unlimited_air: mode.unlimited_air,
-            forecast: world.forecast_landing_with(&forecast_settings(config)),
-        }
-    }
 }
 
 /// The forecast settings that follow from the `[stunt]` table.
@@ -820,12 +799,6 @@ impl StuntPlanner {
         self.clear_run();
     }
 
-    /// `tick` for a world: builds the inputs, with `dt_s` the time the tick covers.
-    pub fn tick_world(&mut self, world: &World, dt_s: f32) -> StuntTick {
-        let inputs = PlannerInputs::from_world(world, &self.config, dt_s);
-        self.tick(&inputs)
-    }
-
     /// Advances the machine by one control tick: tracks the rotation, replans against the
     /// fresh forecast, and says what the nozzles should do and who owns them.
     pub fn tick(&mut self, inputs: &PlannerInputs) -> StuntTick {
@@ -1190,10 +1163,15 @@ impl StuntDirector {
         self.pd.reset(0);
     }
 
-    /// One control tick covering `dt_s`: replans against `world` and says whether the
-    /// director has the nozzles.
-    pub fn step(&mut self, world: &World, ctx: &ControlCtx, dt_s: f32) -> StuntStep {
-        let tick = self.planner.tick_world(world, dt_s);
+    /// The planner's settings, which the inputs of `step` are built under.
+    pub fn config(&self) -> &StuntConfig {
+        self.planner.config()
+    }
+
+    /// One control tick: replans against `inputs` and says whether the director has the
+    /// nozzles.
+    pub fn step(&mut self, inputs: &PlannerInputs, ctx: &ControlCtx) -> StuntStep {
+        let tick = self.planner.tick(inputs);
         let throttles = match (tick.owner, tick.command) {
             (NozzleOwner::StuntDirector, Some(command)) => {
                 let config = self.planner.config();

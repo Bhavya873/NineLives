@@ -16,10 +16,9 @@
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
 use nl_control::stunt::{
-    PlannerInputs, StuntDirector, StuntEvent, StuntKind, StuntPhase, authorize_chain,
-    landing_reserve_kg,
+    StuntDirector, StuntEvent, StuntKind, StuntPhase, authorize_chain, landing_reserve_kg,
 };
-use nl_control::{ControlCtx, Controller, Pd};
+use nl_control::{Controller, Pd};
 use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::PHYSICS_DT_S;
 use nl_rules::course::{CourseSpec, PieceSpec};
@@ -27,6 +26,7 @@ use nl_rules::events::SimEvent;
 use nl_rules::input::InputFrame;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModeParams, ModesConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::control::{ctx_for_world, planner_inputs};
 use nl_sim::world::World;
 
 /// The car starts this far before the ramp foot, in m, and holds its speed on the way.
@@ -161,8 +161,8 @@ fn run_chain(
             ..InputFrame::default()
         };
         if world.is_control_step() {
-            let ctx = ControlCtx::for_world(&world, input);
-            let step = director.step(&world, &ctx, 1.0 / 60.0);
+            let ctx = ctx_for_world(&world, input);
+            let step = director.step(&planner_inputs(&world, director.config(), 1.0 / 60.0), &ctx);
             result.events.extend(step.tick.events.iter().copied());
             result.chain_len = result.chain_len.max(director.planner().chain().len());
             result.rotation_done |= director.planner().rotation_complete()
@@ -171,7 +171,7 @@ fn run_chain(
                 (stunt.as_ref(), takeoff_s, landing_s, result.plan)
             {
                 let config = *director.planner().config();
-                let inputs = PlannerInputs::from_world(&world, &config, 1.0 / 60.0);
+                let inputs = planner_inputs(&world, &config, 1.0 / 60.0);
                 let tilt_deg = world.tilt_rad().to_degrees();
                 if let (true, Ok(plan)) = (
                     tilt_deg <= *max_tilt_deg,

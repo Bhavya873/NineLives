@@ -2,9 +2,10 @@
 //! dropped high and wide or driven into its flip plates and ramps, and every crash that
 //! followed an upset gives the moment the game would have kept.
 
+use nl_sim::control::ctx_for_world;
 use std::error::Error;
 
-use nl_control::{ControlCtx, Controller, ControllerKind};
+use nl_control::{Controller, ControllerKind};
 use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::course::{CourseSpec, PieceSpec};
 use nl_rules::input::InputFrame;
@@ -100,7 +101,7 @@ impl CrashSource {
         let mut upset = None;
         for _ in 0..FLIGHT_STEPS {
             if world.is_control_step() {
-                let ctx = ControlCtx::for_world(&world, launch.input);
+                let ctx = ctx_for_world(&world, launch.input);
                 world.set_controller_throttles(hybrid.act(&ctx));
             }
             let before_s = world.upset_elapsed_s();

@@ -1,7 +1,7 @@
 //! Controllers: whatever produces the 10 nozzle throttles each control step (SPEC §8).
 //!
 //! Each controller implements `Controller`. The game and the eval runner call `act` at
-//! 60 Hz and hand the throttles to `World::set_controller_throttles`: `Off`, the debug
+//! 60 Hz and hand the throttles to `World::set_controller_throttles` (`nl-sim`): `Off`, the debug
 //! `Manual`, the `Pd` baseline with its thruster allocation, `Ai`, the trained policy, and
 //! `Hybrid`, where the AI flies and PD drives.
 
@@ -11,19 +11,14 @@ use nl_rules::conventions::NOZZLE_COUNT;
 use nl_rules::forecast::LandingView;
 use nl_rules::input::InputFrame;
 use nl_rules::obs::{OBS_DIM, Observation};
-use nl_sim::episode::Episode;
-use nl_sim::obs::observe;
-use nl_sim::world::World;
 
 mod ai;
 pub mod allocation;
 pub mod config;
 mod controller_kind;
 pub mod envelope;
-pub mod eval;
 mod hybrid;
 mod manual;
-pub mod moment;
 mod off;
 mod pd;
 mod residual;
@@ -43,7 +38,8 @@ pub use residual::{
     RESIDUAL_ACTION_COUNT, ResidualPd, ResidualSettings, add_residual, gate_opening,
 };
 
-/// What a controller may look at on a control step (SPEC §8).
+/// What a controller may look at on a control step (SPEC §8). `nl_sim::control` builds
+/// it from a world or an episode.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ControlCtx {
     /// The driver's input this step; `Manual` reads its nozzle buttons.
@@ -59,37 +55,6 @@ pub struct ControlCtx {
     /// and the air left (`World::landing_view`); None on the ground, and where nobody
     /// filled it in (then `Pd` flies as it did before it looked ahead).
     pub landing: Option<LandingView>,
-}
-
-impl ControlCtx {
-    /// What a controller sees of `world` now, with the driver's `input`: the game's
-    /// context (no latency, no sensor noise). Episodes use `for_episode` instead.
-    pub fn for_world(world: &World, input: InputFrame) -> ControlCtx {
-        let state = world.car_state();
-        ControlCtx {
-            input,
-            state,
-            observation: observe(world, &state),
-            actuators: Some(world.actuator_state()),
-            landing: world.landing_view(),
-        }
-    }
-}
-
-impl ControlCtx {
-    /// What a controller sees of a running episode: the state and observation with the
-    /// episode's sensor noise, and `prev_action` as last commanded (SPEC §9.8). Eval and
-    /// training use this, so PD and the AI see the same noisy car.
-    pub fn for_episode(episode: &mut Episode, input: InputFrame) -> ControlCtx {
-        let (state, observation) = episode.controller_view();
-        ControlCtx {
-            input,
-            state,
-            observation,
-            actuators: episode.actuator_state(),
-            landing: episode.landing_view(),
-        }
-    }
 }
 
 impl Default for ControlCtx {

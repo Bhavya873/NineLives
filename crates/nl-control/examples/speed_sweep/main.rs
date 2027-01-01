@@ -17,12 +17,13 @@
 //! enters dead centre; other seeds shift it inside the clean-approach limits (lateral
 //! ±0.5 m, heading ±2°, start phase within one tick's travel).
 
+use nl_sim::control::ctx_for_world;
 use std::error::Error;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_control::{ControlCtx, Controller, build_controller};
+use nl_control::{Controller, build_controller};
 use nl_rules::contacts::{ScrapeRule, is_underbody_scrape};
 use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::{PHYSICS_DT_S, PHYSICS_HZ};
@@ -636,7 +637,7 @@ fn run_one(
     for step in 0..limit_steps {
         let input = driver_input(&world, job.speed_m_s);
         if world.is_control_step() {
-            let ctx = ControlCtx::for_world(&world, input);
+            let ctx = ctx_for_world(&world, input);
             world.set_controller_throttles(controller.act(&ctx));
         }
         let before = MotionBefore::of(&world);

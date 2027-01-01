@@ -7,7 +7,7 @@
 #![allow(clippy::unwrap_used)]
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_control::{ControlCtx, Controller, build_controller};
+use nl_control::{Controller, build_controller};
 use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::PHYSICS_HZ;
 use nl_rules::course::{BoundsSpec, CourseSpec, PieceSpec, Side, StartSpec};
@@ -15,6 +15,7 @@ use nl_rules::course_build::{MIN_CONCAVE_RADIUS_M, ramp_lip_height_m};
 use nl_rules::input::InputFrame;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::control::ctx_for_world;
 use nl_sim::world::World;
 
 const PIECE_X_M: f32 = 60.0;
@@ -157,7 +158,7 @@ fn crashes(pieces: &[PieceSpec], arcade: bool, speed_m_s: f32, seed: u64) -> boo
             ..InputFrame::default()
         };
         if world.is_control_step() {
-            let ctx = ControlCtx::for_world(&world, input);
+            let ctx = ctx_for_world(&world, input);
             world.set_controller_throttles(pd.act(&ctx));
         }
         world.step(input);

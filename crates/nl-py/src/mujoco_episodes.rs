@@ -8,10 +8,10 @@
 //! `cpp/` with its placement, so both sides use the same car. So is each episode's wind:
 //! its level, direction and gust seed, which `cpp/` blows with its own generator.
 
+use nl_sim::control::ctx_for_episode;
 use std::collections::BTreeMap;
 
-use nl_control::eval::summarise;
-use nl_control::{ControlCtx, Controller, ControllerKind, build_controller};
+use nl_control::{Controller, ControllerKind, build_controller};
 use nl_rules::car_state::WRENCH_SIZE;
 use nl_rules::conventions::throttles_from_action;
 use nl_rules::conventions::{NOZZLE_COUNT, NOZZLE_NAMES};
@@ -24,6 +24,7 @@ use nl_rules::input::InputFrame;
 use nl_rules::randomization::EpisodeVariation;
 use nl_rules::scenarios::ScenariosConfig;
 use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus, HeldButtons};
+use nl_sim::eval::summarise;
 use nl_sim::training::{ControlStart, StageChoice};
 use numpy::ndarray::Array2;
 use numpy::{
@@ -861,7 +862,7 @@ fn begin_flight_step(flight: &mut Flight) -> Option<PhysicsCommand> {
     {
         flight.throttles = match &mut flight.pilot {
             Pilot::Controller(controller) => {
-                let ctx = ControlCtx::for_episode(&mut flight.episode, InputFrame::default());
+                let ctx = ctx_for_episode(&mut flight.episode, InputFrame::default());
                 controller.act(&ctx)
             }
             Pilot::Plan(rows) => rows.next().unwrap_or([0.0; NOZZLE_COUNT]),

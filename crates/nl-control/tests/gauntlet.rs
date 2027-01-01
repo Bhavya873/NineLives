@@ -9,13 +9,14 @@
 #![allow(clippy::unwrap_used)]
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_control::{ControlCtx, Controller, build_controller};
+use nl_control::{Controller, build_controller};
 use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::course::{CourseSpec, GAUNTLET_JSON, PieceSpec};
 use nl_rules::events::SimEvent;
 use nl_rules::input::InputFrame;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::control::ctx_for_world;
 use nl_sim::world::World;
 
 /// Longest a section may take from a standing start, in s.
@@ -52,7 +53,7 @@ fn drive_section(course: &CourseSpec, start_x_m: f32, wanted: SimEvent) -> Resul
         .unwrap();
     for _ in 0..SECTION_LIMIT_S * 120 {
         if world.is_control_step() {
-            let throttles = pd.act(&ControlCtx::for_world(&world, FULL_THROTTLE));
+            let throttles = pd.act(&ctx_for_world(&world, FULL_THROTTLE));
             world.set_controller_throttles(throttles);
         }
         world.step(FULL_THROTTLE);
@@ -119,7 +120,7 @@ fn the_whole_gauntlet_can_be_finished_in_one_run_with_respawns() {
         if world.is_crashed() {
             pd.reset(0);
         } else if world.is_control_step() {
-            let throttles = pd.act(&ControlCtx::for_world(&world, FULL_THROTTLE));
+            let throttles = pd.act(&ctx_for_world(&world, FULL_THROTTLE));
             world.set_controller_throttles(throttles);
         }
         world.step(FULL_THROTTLE);

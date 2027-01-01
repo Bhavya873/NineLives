@@ -560,7 +560,6 @@ version = "0.1.0"
 dependencies = [
  "libm",
  "nl-rules",
- "nl-sim",
  "serde",
  "serde_json",
  "thiserror",
@@ -619,6 +618,7 @@ name = "nl-sim"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "nl-control",
  "nl-rules",
  "postcard",
  "rand",
@@ -627,7 +627,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
- "toml",
 ]
 
 [[package]]

@@ -9,13 +9,14 @@ use nl_control::stunt::{
     MAX_STUNTS, PlannerInputs, StuntDirector, StuntEvent, StuntKind, StuntMode, StuntPhase,
     StuntPlanner, StuntReason, authorize, authorize_chain,
 };
-use nl_control::{ControlCtx, Controller, Pd};
+use nl_control::{Controller, Pd};
 use nl_rules::car_state::CarState;
 use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::forecast::LandingForecast;
 use nl_rules::input::InputFrame;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::control::{ctx_for_world, planner_inputs};
 use nl_sim::world::World;
 
 const DT: f32 = 1.0 / 60.0;
@@ -273,8 +274,8 @@ fn fly(first: &[StuntKind], later: &[(StuntKind, usize)], up_m_s: f32, unlimited
                 }
             }
             control_tick += 1;
-            let ctx = ControlCtx::for_world(&world, InputFrame::default());
-            let step = director.step(&world, &ctx, DT);
+            let ctx = ctx_for_world(&world, InputFrame::default());
+            let step = director.step(&planner_inputs(&world, director.config(), DT), &ctx);
             events.extend(step.tick.events.iter().copied());
             if director.planner().chain().len() > chain.len() {
                 chain = director.planner().chain();

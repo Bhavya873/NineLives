@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+use nl_sim::control::planner_inputs;
 use std::f32::consts::TAU;
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML, StuntConfig};
@@ -591,7 +592,7 @@ fn a_world_forecast_feeds_the_planner() {
     // The wheels' rays have not been cast yet, so no wheel reads as touching.
     let mut planner = StuntPlanner::new(config());
     planner.request(StuntKind::FrontFlip, 0.0);
-    let tick = planner.tick_world(&world, DT);
+    let tick = planner.tick(&planner_inputs(&world, planner.config(), DT));
     assert_eq!(
         tick.events,
         vec![StuntEvent::Started {
@@ -612,7 +613,7 @@ fn a_world_forecast_feeds_the_planner() {
         .unwrap();
     let mut planner = StuntPlanner::new(config());
     planner.request(StuntKind::FrontFlip, 0.0);
-    let tick = planner.tick_world(&world, DT);
+    let tick = planner.tick(&planner_inputs(&world, planner.config(), DT));
     assert_eq!(
         tick.events,
         vec![StuntEvent::Refused {

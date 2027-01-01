@@ -1,18 +1,19 @@
 //! The Rust eval runner (SPEC §10, M4): run a controller through many seeded episodes of
 //! one stage and summarise how it did. No Python needed; the M5 Python eval steps the
-//! same `nl_sim::episode::Episode`, so the numbers can be compared.
+//! same `crate::episode::Episode`, so the numbers can be compared.
 
+use crate::episode::{Episode, EpisodeResult, EpisodeStatus};
+use crate::world::World;
 use nl_rules::checkpoint::PlaceCarError;
 use nl_rules::conventions::{INVERTED_TILT_DEG, NOZZLE_COUNT, PHYSICS_HZ};
 use nl_rules::course::CourseSpec;
 use nl_rules::input::InputFrame;
 use nl_rules::randomization::EpisodeVariation;
 use nl_rules::scenarios::{ScenariosConfig, Stage};
-use nl_sim::episode::{Episode, EpisodeResult, EpisodeStatus};
-use nl_sim::world::World;
 use serde::Serialize;
 
-use crate::{ControlCtx, Controller};
+use crate::control::{ctx_for_episode, ctx_for_world};
+use nl_control::Controller;
 
 /// The whole run, summarised (SPEC §10's metrics). Rates are fractions, 0..1.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -92,7 +93,7 @@ pub fn air_used_driving(
     let steps = (seconds * PHYSICS_HZ as f32).round() as usize;
     for _ in 0..steps {
         if world.is_control_step() {
-            let ctx = ControlCtx::for_world(world, input);
+            let ctx = ctx_for_world(world, input);
             world.set_controller_throttles(controller.act(&ctx));
         }
         world.step(input);
@@ -109,7 +110,7 @@ fn fly_episode(mut episode: Episode, controller: &mut dyn Controller, seed: u64)
 }
 
 /// One physics step of `episode`, with `controller` acting at 60 Hz (SPEC §7.1) on what
-/// `ControlCtx::for_episode` shows it; `throttles` holds its latest throttles between
+/// `ctx_for_episode` shows it; `throttles` holds its latest throttles between
 /// control steps. Eval and the browser's training viewer both step episodes this way.
 pub fn step_episode(
     episode: &mut Episode,
@@ -117,7 +118,7 @@ pub fn step_episode(
     throttles: &mut [f32; NOZZLE_COUNT],
 ) -> EpisodeStatus {
     if episode.status() == EpisodeStatus::Running && episode.world().is_control_step() {
-        let ctx = ControlCtx::for_episode(episode, InputFrame::default());
+        let ctx = ctx_for_episode(episode, InputFrame::default());
         *throttles = controller.act(&ctx);
     }
     episode.step(*throttles)

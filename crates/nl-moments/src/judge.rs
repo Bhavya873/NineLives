@@ -1,15 +1,15 @@
 //! Whether a moment is worth keeping: it is flown by the shipped Hybrid
-//! (`nl_control::moment`). The flight ends at the episode's time limit at the latest, so
+//! (`nl_sim::moment`). The flight ends at the episode's time limit at the latest, so
 //! no moment can keep the server busy for long.
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_control::moment::{MomentFlight, fly_moment};
 use nl_control::{BuildControllerError, ControllerChoices, ControllerKind};
 use nl_rules::checkpoint::PlaceCarError;
 use nl_rules::modes::{DEFAULT_MODES_TOML, ModesConfig};
 use nl_rules::play_moment::PlayMoment;
 use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
+use nl_sim::moment::{MomentFlight, fly_moment};
 
 /// The released policy, the one the game flies.
 const POLICY_JSON: &str = include_str!("../../../models/policy.json");

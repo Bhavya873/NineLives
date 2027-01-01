@@ -22,7 +22,6 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use nl_control::config::DEFAULT_CONTROLLERS_TOML;
-use nl_control::moment::fly_to_end;
 use nl_control::{ControllerChoices, ControllerKind};
 use nl_policy::Policy;
 use nl_practice::{Method, Practice, PracticeProgress};
@@ -33,6 +32,7 @@ use nl_rules::randomization::EpisodeVariation;
 use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig, Stage};
 use nl_rules::vehicle_config::{DEFAULT_VEHICLE_TOML, VehicleConfig};
 use nl_sim::episode::Episode;
+use nl_sim::moment::fly_to_end;
 use serde::Serialize;
 
 use crate::crashes::CrashSource;

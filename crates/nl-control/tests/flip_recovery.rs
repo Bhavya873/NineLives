@@ -6,10 +6,11 @@
 // Test helpers may panic on bad setup; that is a test failure, not a library bug.
 #![allow(clippy::unwrap_used)]
 
+use nl_sim::control::ctx_for_world;
 use std::sync::{Arc, OnceLock};
 
 use nl_control::config::{ControllersConfig, DEFAULT_CONTROLLERS_TOML};
-use nl_control::{Ai, ControlCtx, Controller, Hybrid, HybridGateSettings, Off, Pd};
+use nl_control::{Ai, Controller, Hybrid, HybridGateSettings, Off, Pd};
 use nl_policy::Policy;
 use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
 use nl_rules::conventions::PHYSICS_HZ;
@@ -176,7 +177,7 @@ fn let_go(mode: ModeParams, tumble: &Tumble) -> World {
 /// if it ended on this step.
 fn step_once(world: &mut World, controller: &mut dyn Controller) -> Option<Outcome> {
     if world.is_control_step() {
-        let ctx = ControlCtx::for_world(world, InputFrame::default());
+        let ctx = ctx_for_world(world, InputFrame::default());
         world.set_controller_throttles(controller.act(&ctx));
     }
     world.step(InputFrame::default());
