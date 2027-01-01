@@ -12,6 +12,7 @@ from typing import Any
 
 import yaml
 
+from ninelives.safe_files import write_atomically
 from ninelives.sim_config import CONFIGS_DIR, SimInputs
 from ninelives.train_config import TrainConfig, nested, read_train_config, train_values
 
@@ -109,6 +110,14 @@ def saved_text(config: TrainConfig, start: StartRecord) -> str:
     return yaml.dump(content, Dumper=BlockDumper, sort_keys=False, allow_unicode=True)
 
 
+def save_settings_once(folder: Path, config: TrainConfig) -> Path:
+    """The full settings of `config` as `folder/<hash>.yaml`, written once per hash."""
+    path = folder / f"{settings_hash(config)}.yaml"
+    if not path.exists():
+        write_atomically(path, saved_text(config, start_record(config)))
+    return path
+
+
 def read_saved(path: Path, raw: dict[str, Any]) -> tuple[TrainConfig, StartRecord]:
     """The settings and start of the saved file `raw`, read from `path`; refused if it
     was edited."""
@@ -164,4 +173,6 @@ def differing_settings(saved: TrainConfig, now: TrainConfig) -> list[str]:
 
 def copy_toml_configs(destination: Path) -> None:
     """The repo's simulator configs, as a run or an MLflow start keeps them."""
-    shutil.copytree(CONFIGS_DIR, destination, ignore=shutil.ignore_patterns("train", "parts"))
+    # A run killed before its first checkpoint starts again in the same folder.
+    ignore = shutil.ignore_patterns("train", "parts")
+    shutil.copytree(CONFIGS_DIR, destination, ignore=ignore, dirs_exist_ok=True)

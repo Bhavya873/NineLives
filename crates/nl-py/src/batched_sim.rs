@@ -366,8 +366,9 @@ pub(crate) fn step_return<'py>(py: Python<'py>, steps: &[SlotStep]) -> PyResult<
 /// - `terminal_obs`: that episode's last observation (N × 43; zeros where not done);
 /// - `episode`: the row of a sim episode that ended as a JSON object string
 ///   (`FinishedEpisode`: the eval `EpisodeResult` fields plus `stage`, `level`,
-///   `control_steps`), else None. Without Hybrid gating it comes exactly with `done`;
-///   with gating an episode can end under PD after the policy's last stretch;
+///   `control_steps`), else None. Without Hybrid gating it comes exactly with `done`,
+///   except that an episode MuJoCo broke has none (`MujocoEpisodes.end_faulted`); with
+///   gating an episode can end under PD after the policy's last stretch;
 /// - `reward_terms`: this step's reward per term (N × `reward_term_names().len()`, in that order).
 fn info_dict<'py>(py: Python<'py>, steps: &[SlotStep]) -> PyResult<Bound<'py, PyDict>> {
     let count = steps.len();

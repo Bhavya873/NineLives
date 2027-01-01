@@ -4,13 +4,17 @@
 //! `nl-sim` rules as `BatchedSim` (`world::external`). Each placement also says which
 //! course solids the car's world holds (`nl_sim::course_solids`).
 //!
+//! A car MuJoCo broke is not judged on that step: `end_faulted` takes it out of training,
+//! where its episode ends with no reward, and out of an eval, where its run is marked a
+//! simulator fault.
+//!
 //! A randomised or changed car is drawn here once (`nl_sim::randomization`) and handed to
 //! `cpp/` with its placement, so both sides use the same car. So is each episode's wind:
 //! its level, direction and gust seed, which `cpp/` blows with its own generator.
 
 use std::collections::BTreeMap;
 
-use nl_control::eval::summarise;
+use nl_control::eval::{EvalSummary, summarise};
 use nl_control::{ControlCtx, Controller, ControllerKind, build_controller};
 use nl_sim::car_state::WRENCH_SIZE;
 use nl_sim::conventions::{NOZZLE_COUNT, NOZZLE_NAMES};
@@ -141,6 +145,10 @@ pub fn mujoco_control_fields() -> Vec<(&'static str, usize)> {
     CONTROL_FIELDS.to_vec()
 }
 
+/// What `end_faulted` returns for a training car: the broken episode's seed, stage and
+/// level, and the actions it was given (control steps × 10), which fly it again.
+type FaultedEpisode<'py> = (u64, String, u32, Bound<'py, PyArray2<f32>>);
+
 /// One training environment and its control step in progress.
 struct TrainingCar {
     slot: EnvSlot,
@@ -152,12 +160,17 @@ struct TrainingCar {
     placement: Option<Placement>,
     /// The buttons the caller holds, kept across episodes.
     held: HeldButtons,
+    /// The episode's actions so far, one per control step.
+    actions: Vec<[f32; NOZZLE_COUNT]>,
+    /// MuJoCo broke the car on this control step.
+    faulted: bool,
 }
 
 impl TrainingCar {
     fn record_placement(&mut self, plain: &EpisodeVariation) -> Result<(), String> {
         let episode = self.slot.env_mut().episode().ok_or(NOT_RESET)?;
         self.placement = Some(placement(episode, plain)?);
+        self.actions.clear();
         Ok(())
     }
 }
@@ -203,6 +216,8 @@ impl MujocoEpisodes {
                 running: false,
                 placement: None,
                 held: HeldButtons::default(),
+                actions: Vec::new(),
+                faulted: false,
             })
             .collect();
         let plain = EpisodeVariation::none(&config.training.vehicle, config.training.mode);
@@ -226,6 +241,7 @@ impl MujocoEpisodes {
         for (car, seed) in self.cars.iter_mut().zip(seeds) {
             car.start = None;
             car.running = false;
+            car.faulted = false;
             observations.push(car.slot.reset(seed).map_err(PyValueError::new_err)?);
             car.record_placement(&self.plain)
                 .map_err(PyValueError::new_err)?;
@@ -260,6 +276,7 @@ impl MujocoEpisodes {
             for (value, given) in action.iter_mut().zip(row) {
                 *value = *given;
             }
+            car.actions.push(action);
             car.throttles = throttles_from_action(action);
             car.slot.env_mut().hold_buttons(car.held);
             car.start = car.slot.env_mut().begin_control_step();
@@ -296,6 +313,27 @@ impl MujocoEpisodes {
             })
             .collect();
         commands_arrays(py, &commands)
+    }
+
+    /// Takes the cars MuJoCo broke out of this control step (before its
+    /// `finish_physics_step`). `finish_step` then ends their episodes with no reward and
+    /// no episode row. Returns what flies each broken episode again, in `cars`' order.
+    fn end_faulted<'py>(
+        &mut self,
+        py: Python<'py>,
+        cars: Vec<usize>,
+    ) -> PyResult<Vec<FaultedEpisode<'py>>> {
+        cars.into_iter()
+            .map(|index| {
+                let car = self
+                    .cars
+                    .get_mut(index)
+                    .ok_or_else(|| refuse(&format!("there is no car {index}")))?;
+                car.running = false;
+                car.faulted = true;
+                faulted_episode(py, car)
+            })
+            .collect()
     }
 
     /// Applies the rules to the state the C++ cars reached (N × the row layout).
@@ -389,16 +427,37 @@ fn finish_car_step(car: &mut TrainingCar, plain: &EpisodeVariation) -> Result<Sl
         return Err("MujocoEpisodes: finish_step needs both physics steps first".to_string());
     }
     let start = car.start.take().ok_or(NOT_RESET)?;
-    let outcome = car
-        .slot
-        .env_mut()
-        .finish_control_step(start, car.throttles)
-        .ok_or(NOT_RESET)?;
-    let step = car.slot.close_step(outcome)?;
+    let step = if std::mem::take(&mut car.faulted) {
+        car.slot.abandon_episode()?
+    } else {
+        let outcome = car
+            .slot
+            .env_mut()
+            .finish_control_step(start, car.throttles)
+            .ok_or(NOT_RESET)?;
+        car.slot.close_step(outcome)?
+    };
     if step.terminal_observation.is_some() {
         car.record_placement(plain)?;
     }
     Ok(step)
+}
+
+fn faulted_episode<'py>(py: Python<'py>, car: &mut TrainingCar) -> PyResult<FaultedEpisode<'py>> {
+    let env = car.slot.env_mut();
+    let seed = env.episode().ok_or_else(|| refuse(NOT_RESET))?.seed();
+    let (stage, level) = env.stage_and_level();
+    let stage = serde_json::to_value(stage).map_err(|error| refuse(&error.to_string()))?;
+    let stage = stage
+        .as_str()
+        .ok_or_else(|| refuse("a stage has no name"))?;
+    let actions = table(
+        py,
+        car.actions.len(),
+        NOZZLE_COUNT,
+        car.actions.as_flattened().to_vec(),
+    )?;
+    Ok((seed, stage.to_string(), level, actions))
 }
 
 /// Who sets a flight's throttles on each control step.
@@ -415,6 +474,33 @@ struct Flight {
     episode: Episode,
     pilot: Pilot,
     throttles: [f32; NOZZLE_COUNT],
+    /// MuJoCo broke the car: its episode stops where it was.
+    faulted: bool,
+}
+
+impl Flight {
+    fn running(&self) -> bool {
+        !self.faulted && self.episode.status() == EpisodeStatus::Running
+    }
+}
+
+/// One episode's row of an eval report on MuJoCo.
+#[derive(Serialize)]
+struct EvalRow {
+    #[serde(flatten)]
+    result: EpisodeResult,
+    /// The run ended because MuJoCo broke the car: neither a success nor a crash. Left
+    /// out of every other row's JSON.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    simulator_fault: bool,
+}
+
+/// The summary of an eval report on MuJoCo. Faulted episodes count in its `episodes`.
+#[derive(Serialize)]
+struct FaultSummary {
+    #[serde(flatten)]
+    summary: EvalSummary,
+    simulator_faults: usize,
 }
 
 /// `run_eval` for cars MuJoCo moves: one car per seed, flown to the end of its episode by
@@ -598,6 +684,18 @@ impl MujocoEval {
         commands_arrays(py, &commands)
     }
 
+    /// Ends the runs of the cars MuJoCo broke (before that step's
+    /// `finish_physics_step`) as simulator faults.
+    fn end_faulted(&mut self, cars: Vec<usize>) -> PyResult<()> {
+        for index in cars {
+            self.flights
+                .get_mut(index)
+                .ok_or_else(|| refuse(&format!("there is no car {index}")))?
+                .faulted = true;
+        }
+        Ok(())
+    }
+
     /// Applies the rules to the state the C++ cars reached (N × the row layout).
     fn finish_physics_step(
         &mut self,
@@ -611,7 +709,7 @@ impl MujocoEval {
                 .par_iter_mut()
                 .zip(rows.par_chunks_exact(ROW_LEN))
                 .enumerate()
-                .filter(|(_, (flight, _))| flight.episode.status() == EpisodeStatus::Running)
+                .filter(|(_, (flight, _))| flight.running())
                 .try_for_each(|(index, (flight, row))| {
                     flight.episode.finish_external_step(&read_row(index, row)?);
                     Ok::<(), String>(())
@@ -661,12 +759,11 @@ impl MujocoEval {
 
     /// True while an episode is still running.
     fn stepping(&self) -> bool {
-        self.flights
-            .iter()
-            .any(|flight| flight.episode.status() == EpisodeStatus::Running)
+        self.flights.iter().any(Flight::running)
     }
 
-    /// The report `run_eval` returns: `{"summary": …, "episodes": […]}`.
+    /// The report `run_eval` returns, `{"summary": …, "episodes": […]}`, with the
+    /// summary's `simulator_faults` and `simulator_fault` on a broken car's row.
     fn report(&self) -> PyResult<String> {
         if self.stepping() {
             return Err(refuse("some episodes are still running"));
@@ -676,7 +773,19 @@ impl MujocoEval {
             .iter()
             .map(|flight| flight.episode.result())
             .collect();
-        Ok(serde_json::json!({ "summary": summarise(&results), "episodes": results }).to_string())
+        let summary = FaultSummary {
+            summary: summarise(&results),
+            simulator_faults: self.flights.iter().filter(|flight| flight.faulted).count(),
+        };
+        let episodes: Vec<EvalRow> = results
+            .into_iter()
+            .zip(&self.flights)
+            .map(|(result, flight)| EvalRow {
+                result,
+                simulator_fault: flight.faulted,
+            })
+            .collect();
+        Ok(serde_json::json!({ "summary": summary, "episodes": episodes }).to_string())
     }
 }
 
@@ -706,6 +815,7 @@ impl MujocoEval {
                     episode,
                     pilot,
                     throttles: [0.0; NOZZLE_COUNT],
+                    faulted: false,
                 })
             })
             .collect::<PyResult<Vec<_>>>()?;
@@ -857,6 +967,9 @@ fn control_row(flight: &Flight) -> [f32; CONTROL_LEN] {
 
 /// The pilot's turn and the start of one physics step; None once the episode ended.
 fn begin_flight_step(flight: &mut Flight) -> Option<PhysicsCommand> {
+    if flight.faulted {
+        return None;
+    }
     if flight.episode.status() == EpisodeStatus::Running && flight.episode.world().is_control_step()
     {
         flight.throttles = match &mut flight.pilot {

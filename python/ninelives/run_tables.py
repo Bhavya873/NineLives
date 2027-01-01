@@ -57,6 +57,8 @@ def read_report(path: Path) -> dict[str, Any]:
         report.setdefault("car", DEFAULT_CAR)
         fingerprint.from_report(report)  # Refuses a damaged one.
         rows = report["episodes"]
+        if any(row.get("simulator_fault") for row in rows):
+            raise ValueError(f"{path} has runs MuJoCo broke, which the tables do not record")
         missing = {name for name, _ in HEADER_COLUMNS if name not in report}
         for row in rows:
             missing |= {name for name, _ in (*RESULT_COLUMNS, ("seed", "")) if name not in row}

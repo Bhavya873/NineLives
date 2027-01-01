@@ -52,7 +52,11 @@ def fly_controllers(config_json: str, policy_json: str) -> dict[str, dict[str, A
             None if controller == "pd" else policy_json,
             threads=min(performance_cores(), episodes),
         )
-        flown[controller] = controller_result(json.loads(text)["episodes"])
+        report = json.loads(text)
+        faults = report["summary"]["simulator_faults"]
+        if faults:
+            raise ValueError(f"{controller}: MuJoCo broke the car in {faults} runs")
+        flown[controller] = controller_result(report["episodes"])
     return flown
 
 

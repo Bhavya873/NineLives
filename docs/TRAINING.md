@@ -56,7 +56,80 @@ runs/<run-id>/
   checkpoints/<steps>/ model.zip, vecnormalize.pkl every 1M steps
   tb/                  TensorBoard logs
   mlflow_run_id        with --mlflow only: the MLflow run a resume continues
+  faults/              only after a simulator fault: one file per broken car and its settings
 ```
+
+`runs/lists/<list name>/` holds a [run list](#train-a-list-of-runs)'s manifest. A checkpoint is written beside the old one and then swapped in, so a process killed during a save leaves a whole `latest/`.
+
+## Long runs
+
+These commands train on MuJoCo, so they need the C++ module ([CONTRIBUTING.md](../CONTRIBUTING.md#commands)) on the path: `PYTHONPATH=python:build/cpp/python`.
+
+### Train a list of runs
+
+A list is a YAML file with any name. Each run has an `id` (a new folder name in `runs/`), a `config` (a training YAML, from the repo root, that trains on MuJoCo) and optionally `set`, as `train --set`:
+
+```yaml
+# night.yaml
+runs:
+  - id: night-refine
+    config: configs/train/example.yaml
+  - id: night-gamma
+    config: configs/train/example.yaml
+    set: [ppo.gamma=0.995]
+```
+
+```bash
+PYTHONPATH=python:build/cpp/python .venv/bin/python -m ninelives.run_list --list night.yaml --max-minutes 480
+```
+
+The runs train one after another, each to its `total_steps`, tracked in MLflow. `--max-minutes` is the training time for the whole list; each run's last eval, export and MLflow reports come on top.
+
+Before the first run, `runs/lists/night/manifest.json` records each run's id, the hash of its final settings, the commit, times and state; the settings themselves are saved beside it and the runs train from them. The manifest, the runs and `mlruns/` are always in the main checkout, so the command can be started from any worktree.
+
+### Retry
+
+Run the same command again, after a stop, a crash, a power cut or a failed run. Finished runs are skipped. A partial or failed run resumes from its `latest/`, or starts again if it was stopped before its first checkpoint. A run that fails does not stop the ones after it; the command then exits with code 1.
+
+It refuses to go on, naming what changed, if the list's runs, a run's `config` or `set`, or any final setting (a preset, `base.yaml`, a TOML file) differs from the manifest. Put it back, or start a list with another file name and new run ids. A different commit only warns, and each start's commit is recorded.
+
+### A broken car
+
+MuJoCo can lose one car's state (a bad position, velocity, acceleration or control, or full contact memory). In training, that car's episode ends with no reward from the step, the car is reset and the other cars fly on unchanged. The episode counts for no curriculum stage and no success or crash average; TensorBoard counts faults in `episode/sim_faults`.
+
+Each fault is saved in `runs/<id>/faults/<steps>-<car>.json`: the episode's seed, stage, level and actions, MuJoCo's warning, and the hashes of the settings (saved beside it), physics, controller and car model. This flies it again, and exits with 0 if the car breaks the same way on the same step:
+
+```bash
+PYTHONPATH=python:build/cpp/python .venv/bin/python -m ninelives.replay_fault runs/<id>/faults/<steps>-<car>.json
+```
+
+Training stops once more than `max_fault_share` of the ended episodes broke (`configs/train/base.yaml`, `run.max_fault_share` in a setup; 0.001 is 1 in 1,000, our choice). A single fault never stops a run, however few episodes have ended. `latest/` stays as last saved. In a run list the run is marked `failed`, and a retry resumes it from there.
+
+In an eval, a broken car's row has `simulator_fault: true` and the summary counts it in `simulator_faults`. It is never a success or a crash, but stays among the episodes, so it lowers `success_rate`. `ninelives.flight_check` fails on one, and `ninelives.run_tables` refuses the report.
+
+### Back up and restore
+
+The backup folder is yours to choose: a USB drive will do. Name it in `backup.toml` in the main checkout's `runs/` (ignored by git), as a folder that exists:
+
+```toml
+folder = "/Volumes/MyDrive/ninelives"
+```
+
+Until then nothing is copied. Folders that iCloud or a cloud drive may sync (`~/Library/Mobile Documents`, `~/Library/CloudStorage`, `~/Desktop`, `~/Documents`) and network drives are refused, and a folder on the same disk as `runs/` gets a warning, since it is lost with that disk. Stop training first; a file that changes during the copy fails the backup.
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.backup save
+```
+
+This copies the main checkout's `runs/` and `mlruns/` into a new `ninelives-<time>/` in that folder, takes `mlflow.db` with SQLite's backup call, writes `SHA256SUMS` and reads the whole copy back against it. Source files and older backups are never deleted, so clear old backups off the drive yourself.
+
+```bash
+PYTHONPATH=python .venv/bin/python -m ninelives.backup restore /Volumes/MyDrive/ninelives/ninelives-<time>
+```
+
+A restore first checks every file against its checksum and stops at a damaged one. It puts the files back where they came from (recorded in `backup.json`) and never overwrites: a file that is already there and the same is left, and if any differs, nothing is copied. Then [retry](#retry) the list, or resume a run with `train --resume`.
+
+`mlflow.db` holds full paths, so `mlruns/` must go back to the folder it came from, on a new disk too. `--to <folder>` restores elsewhere, to read the files; MLflow will not find its artifacts there.
 
 ## Track runs in MLflow
 

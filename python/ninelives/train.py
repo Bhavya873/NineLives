@@ -14,7 +14,8 @@ warm-started from one that did. `ninelives.promote` then requires the `play` eva
 A `--config` may name every value, be made of parts, or be a run's saved settings
 (docs/training-setup.md). Everything lands in runs/<name>/ (see run_files.py). A run
 always saves `latest/` when it stops, even on Ctrl-C, so `--resume` loses at most the
-last rollout.
+last rollout. A car MuJoCo breaks ends its own episode only; its case goes to
+`runs/<name>/faults/`, and too many of them stop the run (`max_fault_share`).
 """
 
 import argparse
@@ -36,6 +37,7 @@ from ninelives.callbacks import (
     CurriculumCallback,
     FiniteCheckCallback,
     RunCheckpointCallback,
+    SimulatorFaultCallback,
     TimeLimitCallback,
     controller_json,
     residual_json,
@@ -51,7 +53,13 @@ from ninelives.play_moments import (
     record_training_start,
 )
 from ninelives.rollout_buffer import RustRolloutBuffer
-from ninelives.run_files import RUNS_DIR, RunState, load_checkpoint, save_checkpoint
+from ninelives.run_files import (
+    RUNS_DIR,
+    RunState,
+    load_checkpoint,
+    recover_checkpoint,
+    save_checkpoint,
+)
 from ninelives.saved_settings import (
     SETTINGS_FILE,
     StartRecord,
@@ -381,6 +389,7 @@ def learn_and_save(
     # The finite check comes first, so a NaN step never reaches a checkpoint save.
     callbacks = [
         FiniteCheckCallback(),
+        SimulatorFaultCallback(state, run_dir, config),
         CurriculumCallback(state, promote_from_training),
         checkpoints,
         TimeLimitCallback(args.max_minutes),
@@ -395,8 +404,8 @@ def learn_and_save(
         )
     except KeyboardInterrupt:
         log.info("stopped by Ctrl-C")
-    # Saved on a normal end, the time limit or Ctrl-C, but not after an error: a
-    # diverged model must not overwrite the last good latest/.
+    # Saved on a normal end, the time limit or Ctrl-C, but not after an error or too many
+    # simulator faults: a diverged model must not overwrite the last good latest/.
     checkpoints.record_progress(model.num_timesteps)
     normalizer = model.get_vec_normalize_env()
     if normalizer is not None:
@@ -411,6 +420,7 @@ def train(argv: list[str] | None = None) -> RunState:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     config = load_config_for_run(args)
     run_dir = args.runs_dir / args.run_id
+    recover_checkpoint(run_dir / "latest")
     if not args.resume and (run_dir / "latest").exists():
         raise SystemExit(f"{run_dir} already has a run; pass --resume or pick a new --run-id")
     moments = load_play_moments(config)
