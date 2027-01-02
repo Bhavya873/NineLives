@@ -36,6 +36,14 @@ pub struct HopBoost {
 }
 
 impl HopBoost {
+    /// Takes the timers and Boost state another copy of the car reached, as
+    /// `hop_time_left_s`, `hop_cooldown_left_s` and `boost_active` report them.
+    pub fn restore(&mut self, hop_time_left_s: f32, hop_cooldown_left_s: f32, boost_active: bool) {
+        self.hop_time_left_s = hop_time_left_s;
+        self.hop_cooldown_left_s = hop_cooldown_left_s;
+        self.boost_active = boost_active;
+    }
+
     /// Advances the timers by `dt_s` and reacts to the buttons. A Hop starts when
     /// `hop_just_pressed` (the Hop button went down this step) and nothing blocks it;
     /// Boost runs while `boost_held`.
@@ -209,6 +217,17 @@ mod tests {
             commanded,
             [1.0, 0.75, 0.75, 0.85, 0.3, 0.0, 0.0, 0.0, 1.0, 1.0]
         );
+    }
+
+    #[test]
+    fn restored_timers_and_boost_read_back() {
+        let mut hop_boost = HopBoost::default();
+
+        hop_boost.restore(0.25, 0.75, true);
+
+        assert_eq!(hop_boost.hop_time_left_s(), 0.25);
+        assert_eq!(hop_boost.hop_cooldown_left_s(), 0.75);
+        assert!(hop_boost.boost_active());
     }
 
     fn drive_config() -> DriveConfig {

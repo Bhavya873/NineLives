@@ -18,6 +18,7 @@ pub mod config;
 mod controller_kind;
 pub mod envelope;
 mod hybrid;
+pub mod link;
 mod manual;
 mod off;
 mod pd;
