@@ -23,6 +23,14 @@ async function readCourse(page: Page, what: 'meshes' | 'checkpoints'): Promise<n
   }, what);
 }
 
+async function readCarMaterialTypes(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    (
+      window as unknown as { ninelivesDebug: { carMaterialTypes: () => string[] } }
+    ).ninelivesDebug.carMaterialTypes(),
+  );
+}
+
 test('free driving opens in the playground, and ?world=flat in the empty arena', async ({
   page,
 }) => {
@@ -36,6 +44,11 @@ test('free driving opens in the playground, and ?world=flat in the empty arena',
   // The playground's 50 parked cars merge into at most four vehicle meshes (one per type), not 50 boxes.
   expect(await readCourse(page, 'meshes')).toBeLessThan(100);
   expect(await readCourse(page, 'checkpoints')).toBe(0);
+  // The game's own car is the glossy one; the views with many cars are tested in tests-node.
+  expect(await readCarMaterialTypes(page)).toEqual([
+    'MeshPhysicalMaterial',
+    'MeshPhysicalMaterial',
+  ]);
 
   await page.goto('/?play=1&world=flat');
   await expect.poll(() => readCourse(page, 'meshes'), { timeout: SLOW_MACHINE_TIMEOUT_MS }).toBe(0);

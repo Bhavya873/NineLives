@@ -28,7 +28,7 @@
 }
 
 :root {
-  /* ink panels, bone text, one rust accent (the car's colour in the scene). The token names
+  /* ink panels, bone text, one rust accent. The token names
      keep their old slate and sand names so the rest of the CSS did not have to change. */
   --slate: #15191f;
   --slate-deep: #0d1014;

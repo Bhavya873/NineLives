@@ -10,7 +10,9 @@ import {
   BoxGeometry,
   CylinderGeometry,
   Group,
+  type Material,
   Mesh,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   type Object3D,
 } from 'three';
@@ -36,20 +38,43 @@ const CABIN_BEVEL_M = 0.09;
 /** The dark liner between the arches stops short of the tyres' inner faces (z ±0.72). */
 const LINER_WIDTH_M = 1.4;
 
-/** The body paint. */
-const paint = new MeshStandardMaterial({
-  color: 0xe0542f,
-  flatShading: true,
-  roughness: 0.4,
-  metalness: 0.15,
+const PAINT_COLOUR = 0xd8441c;
+const GLASS_COLOUR = 0x14191d;
+
+/** The materials a car body's painted panels and windows take. */
+export interface CarFinish {
+  paint: Material;
+  glass: Material;
+}
+
+/** Lacquered paint and glossy glass, for the game's one car (SPEC §11.4). Smooth shading,
+ * so a rounded body can use them; a faceted one keeps its own per-face normals. */
+export const glossyPaint = new MeshPhysicalMaterial({
+  color: PAINT_COLOUR,
+  roughness: 0.42,
+  clearcoat: 1,
 });
-/** Tinted glass; light enough that the cabin still reads when the car is upside down, but not glossy. */
-const glass = new MeshStandardMaterial({
-  color: 0x3d5a72,
-  flatShading: true,
-  roughness: 0.55,
-  metalness: 0.2,
+export const glossyGlass = new MeshPhysicalMaterial({
+  color: GLASS_COLOUR,
+  roughness: 0.08,
+  clearcoat: 1,
 });
+
+/** The same colours, cheap to draw, for the views with many cars. */
+const plainFinish: CarFinish = {
+  paint: new MeshStandardMaterial({
+    color: PAINT_COLOUR,
+    flatShading: true,
+    roughness: 0.4,
+    metalness: 0.15,
+  }),
+  glass: new MeshStandardMaterial({
+    color: GLASS_COLOUR,
+    flatShading: true,
+    roughness: 0.55,
+    metalness: 0.2,
+  }),
+};
 /** Diffuser, skirts, intake and wheel wells. */
 const trim = new MeshStandardMaterial({ color: 0x23262b, flatShading: true, roughness: 0.75 });
 const headlight = new MeshStandardMaterial({
@@ -107,7 +132,7 @@ const spoke = new MeshStandardMaterial({ color: 0x5a5f66, flatShading: true, met
 /**
  * The car body: painted body, glass cabin, dark trim, and the head and tail lights.
  */
-export function buildCarBody(): Group {
+export function buildCarBody({ paint, glass }: CarFinish = plainFinish): Group {
   const body = new Group();
   body.add(new Mesh(paintGeometry, paint));
   body.add(new Mesh(glassGeometry, glass));
