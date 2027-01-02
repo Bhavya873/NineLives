@@ -16,7 +16,6 @@ import logging
 import os
 import re
 import secrets
-import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -26,6 +25,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ninelives import fingerprint
+from ninelives.provenance import contains_commit
 from ninelives.recording import EARLIER_DEFAULTS, SCHEMA_VERSION, fingerprint_text
 from ninelives.replay_recording import Run, read_run
 from ninelives.run_measures import car_facts, flown_inputs, measure_run
@@ -146,18 +146,9 @@ def checked_run(path: Path, report: dict[str, Any], row: dict[str, Any]) -> Run:
 
 def landing_fix_mark(git_sha: str, repo: Path = REPO_ROOT, fix: str = LANDING_FIX) -> bool | None:
     """True if the commit `git_sha` is from before `fix`, that is, does not contain it;
-    None if this checkout cannot tell. A "-dirty" commit counts as its commit."""
-    commit = git_sha.removesuffix("-dirty")
-    if not re.fullmatch(r"[0-9a-f]{40}", commit):
-        return None
-    try:
-        found = subprocess.run(
-            ["git", "merge-base", "--is-ancestor", fix, commit], cwd=repo, capture_output=True
-        )
-    except FileNotFoundError:  # no git on this machine
-        return None
-    # 0: an ancestor. 1: not one. Anything else: git does not know a commit.
-    return {0: False, 1: True}.get(found.returncode)
+    None if this checkout cannot tell."""
+    contained = contains_commit(git_sha, fix, repo)
+    return None if contained is None else not contained
 
 
 def batch_id_of(report: dict[str, Any], checksums: dict[int, str]) -> str:
