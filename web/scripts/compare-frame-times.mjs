@@ -3,7 +3,8 @@
 // each page downloads and the physics step's time to one file in results/.
 // Build each version with `npm run wasm:release` and `npm run build`, copy its dist folder
 // aside, then `node scripts/compare-frame-times.mjs <before-dist> <before-commit>
-// <after-dist> <after-commit> <result-name>`.
+// <after-dist> <after-commit> <result-name> [remark]`, where the remark says what else the
+// machine was doing.
 import { existsSync, writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -31,10 +32,11 @@ const SIDES = [
   { side: 'after', port: 4323 },
 ];
 const USAGE =
-  'Usage: node scripts/compare-frame-times.mjs <before-dist> <before-commit> <after-dist> <after-commit> <result-name>';
+  'Usage: node scripts/compare-frame-times.mjs <before-dist> <before-commit> <after-dist> <after-commit> <result-name> [remark]';
 
-const [beforeDist, beforeCommit, afterDist, afterCommit, resultName] = process.argv.slice(2);
-if (process.argv.length !== 7 || !/^[a-z0-9_]+$/.test(resultName)) {
+const [beforeDist, beforeCommit, afterDist, afterCommit, resultName, remark] =
+  process.argv.slice(2);
+if (![7, 8].includes(process.argv.length) || !/^[a-z0-9_]+$/.test(resultName)) {
   console.error(USAGE);
   process.exit(1);
 }
@@ -119,7 +121,12 @@ try {
   ]);
   const result = {
     generated_by: 'web/scripts/compare-frame-times.mjs',
-    note: 'Headed Chromium on this computer, before and after taking turns. game: the playground with ArrowUp held; game_phone and crowd_phone are phone-sized windows drawn by this computer, not a phone. viewer: every stage at once. physics_step_ms: one wasm tick in Node, the same code in both builds. spread: the lowest and highest run. change: "same" when the medians differ by no more than the wider spread.',
+    note: [
+      'Headed Chromium on this computer, before and after taking turns. game: the playground with ArrowUp held; game_phone and crowd_phone are phone-sized windows drawn by this computer, not a phone. viewer: every stage at once. physics_step_ms: one wasm tick in Node, the same code in both builds. spread: the lowest and highest run. change: "same" when the medians differ by no more than the wider spread. load_1m includes this script and its browser.',
+      remark,
+    ]
+      .filter(Boolean)
+      .join(' '),
     date: new Date().toISOString().slice(0, 10),
     commits: { before: beforeCommit, after: afterCommit },
     machine: machineOf(browser),

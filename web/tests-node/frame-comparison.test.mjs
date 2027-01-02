@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { framesVerdict } from '../bench/limits.ts';
-import { compareRuns } from '../scripts/frame-comparison.mjs';
+import { compareRuns, costliestPart } from '../scripts/frame-comparison.mjs';
 
 function runs(...p95s) {
   return p95s.map((p95) => ({ frames_per_s: 120, work_median_ms: 5, work_p95_ms: p95 }));
@@ -38,4 +38,20 @@ test('a miss that is slower than before is not excused', () => {
 
 test('comparing no runs is an error', () => {
   assert.throws(() => compareRuns([], runs(1), framesVerdict), /no runs/);
+});
+
+test('the costliest part is the one whose leaving out saves the most within its round', () => {
+  const round = (all, car, hud) => ({
+    nothing: { work_median_ms: all },
+    car: { work_median_ms: car },
+    hud: { work_median_ms: hud },
+  });
+
+  // A slow second round must not make either part look costly.
+  const found = costliestPart([round(8, 7, 5), round(16, 14, 13), round(8, 7.5, 5.5)]);
+
+  assert.equal(found.costliest, 'hud');
+  assert.deepEqual(found.saved_work_ms.car, { median: 1, spread: [0.5, 2] });
+  assert.deepEqual(found.saved_work_ms.hud, { median: 3, spread: [2.5, 3] });
+  assert.throws(() => costliestPart([]), /no rounds/);
 });

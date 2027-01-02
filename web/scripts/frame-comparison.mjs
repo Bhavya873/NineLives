@@ -1,4 +1,5 @@
-// How compare-frame-times.mjs judges runs of two builds: medians, spread and the frame limit.
+// How compare-frame-times.mjs judges runs of two builds (medians, spread and the frame limit)
+// and how measure-scene-cost.mjs names the costliest part of a scene.
 
 /** The measures of one run, and whether a higher value is the worse one. */
 const MEASURES = {
@@ -56,4 +57,29 @@ export function compareRuns(beforeRuns, afterRuns, verdict) {
     ...(missed && !isSlower ? { note: 'to check alone' } : {}),
     runs: { before: beforeRuns, after: afterRuns },
   };
+}
+
+/**
+ * Names the part of a scene whose leaving out saves the most frame work. Each of `rounds`
+ * holds one run of every case, `nothing` (all drawn) among them, taken one after another, so
+ * each saving is taken within its round and load that drifts between rounds cancels.
+ */
+export function costliestPart(rounds) {
+  if (rounds.length === 0) {
+    throw new Error('frame-comparison.mjs: no rounds to compare');
+  }
+  const parts = Object.keys(rounds[0]).filter((name) => name !== 'nothing');
+  const savings = parts.map((part) => [
+    part,
+    summarize(
+      rounds.map((round) => {
+        const saved = round.nothing.work_median_ms - round[part].work_median_ms;
+        return Math.round(saved * 100) / 100;
+      }),
+    ),
+  ]);
+  const [costliest] = savings.reduce((most, next) =>
+    next[1].median > most[1].median ? next : most,
+  );
+  return { costliest, saved_work_ms: Object.fromEntries(savings) };
 }
