@@ -27,7 +27,7 @@ from ninelives.saved_scenarios import (
 )
 from ninelives.saved_settings import differing_settings, saved_text, settings_hash, start_record
 from ninelives.setup_loader import load_setup
-from ninelives.sim_config import CONFIGS_DIR, REPO_ROOT, SimInputs, load_sim_config
+from ninelives.sim_config import CARS, CONFIGS_DIR, REPO_ROOT, SimInputs, load_sim_config
 from ninelives.train_config import load_train_config
 from ninelives_sim import (
     BatchedSim,
@@ -41,8 +41,16 @@ from ninelives_sim import (
 pytest.importorskip("ninelives_mujoco")
 pytest.importorskip("mujoco")
 
-from ninelives.mujoco_batch import MujocoBatchedSim, MujocoCars  # noqa: E402
-from ninelives.scenario_count import count_scenarios  # noqa: E402
+from ninelives import scenario_count  # noqa: E402
+from ninelives.mujoco_batch import (  # noqa: E402
+    MujocoBatchedSim,
+    MujocoCars,
+    mujoco_provenance,
+)
+from ninelives.save_flights import Flyer  # noqa: E402
+from ninelives.save_planner import header  # noqa: E402
+from ninelives.scenario_count import count_path, count_scenarios  # noqa: E402
+from ninelives.scenario_report import catalogue  # noqa: E402
 
 INPUTS = SimInputs.read()
 VALIDATION_SEED = 20_000_000
@@ -67,9 +75,11 @@ def drawn(config: str, count: int, first_seed: int = VALIDATION_SEED) -> list[st
     return MujocoEval("off", config, count, first_seed, None).scenario_jsons()
 
 
-def flight_steps(flights: MujocoEval, cars: int, config: str, threads: int) -> list[str]:
+def flight_steps(
+    flights: MujocoEval, cars: int, config: str, threads: int, urdf: str | None = None
+) -> list[str]:
     """A fingerprint of every car's state after each physics step of the whole flight."""
-    batch = MujocoCars(cars, config, threads)
+    batch = MujocoCars(cars, config, threads, urdf)
     batch.place(flights)
     steps: list[str] = []
 
@@ -81,29 +91,39 @@ def flight_steps(flights: MujocoEval, cars: int, config: str, threads: int) -> l
     return steps
 
 
-def from_seeds(config: str, count: int, threads: int) -> tuple[list[str], str]:
+def from_seeds(
+    config: str, count: int, threads: int, urdf: str | None = None
+) -> tuple[list[str], str]:
     flights = MujocoEval("pd", config, count, VALIDATION_SEED, None)
-    return flight_steps(flights, len(flights.seeds()), config, threads), flights.report()
+    return flight_steps(flights, len(flights.seeds()), config, threads, urdf), flights.report()
 
 
-def from_files(config: str, texts: list[str], threads: int) -> tuple[list[str], str]:
+def from_files(
+    config: str, texts: list[str], threads: int, urdf: str | None = None
+) -> tuple[list[str], str]:
     named = [(f"file {index}", text) for index, text in enumerate(texts)]
     flights = MujocoEval.from_scenarios("pd", config, named)
-    return flight_steps(flights, len(texts), config, threads), flights.report()
+    return flight_steps(flights, len(texts), config, threads, urdf), flights.report()
 
 
 # One seed, one flight
 
 
-def test_seeds_fly_alike_on_1_and_8_threads_and_from_their_files():
-    config = stage_g()
+@pytest.mark.parametrize("car", tuple(CARS))
+def test_seeds_fly_alike_on_1_and_8_threads_and_from_their_files(car):
+    inputs = SimInputs.read(car)
+    # The scenarios below are capped at these speeds, so none may be a stand-in.
+    obstacles = catalogue(inputs.obstacles_toml).values()
+    assert not any(table["top_speed_provisional"] for table in obstacles)
+    config = stage_g(inputs)
     texts = drawn(config, 128)
-    catalogue = {(s["obstacle"], s["variation"]) for s in map(json.loads, texts)}
-    assert len(catalogue) == 20, "every variation with a chance must be among the seeds"
+    assert drawn(config, 128) == texts
+    seen = {(s["obstacle"], s["variation"]) for s in map(json.loads, texts)}
+    assert len(seen) == 20, "every variation with a chance must be among the seeds"
 
-    one = from_seeds(config, 128, threads=1)
-    eight = from_seeds(config, 128, threads=8)
-    saved = from_files(config, texts, threads=8)
+    one = from_seeds(config, 128, threads=1, urdf=inputs.urdf)
+    eight = from_seeds(config, 128, threads=8, urdf=inputs.urdf)
+    saved = from_files(config, texts, threads=8, urdf=inputs.urdf)
 
     assert len(one[0]) > 600
     assert eight == one
@@ -888,6 +908,52 @@ def test_each_difficulty_band_is_counted_and_adds_up():
         assert counts["rejected"] == len(band["rejected_seeds"]) > 0
         assert len(band["starts"]) == 6 - counts["rejected"] > 0
         assert sum(band["shares"].values()) == pytest.approx(1.0)
+        assert sum(band["unknown_parts"].values()) == counts["unknown"]
+    assert report["car"] == "current"
+
+
+def test_the_unknown_are_split_by_whether_the_limit_holds(monkeypatch):
+    def nothing_found(_flyer, _search, start):
+        return {"seed": start.seed, "label": "unknown"}
+
+    monkeypatch.setattr(scenario_count, "label_start", nothing_found)
+    policy = (REPO_ROOT / "models" / "policy.json").read_text()
+    planner = load_planner_config()
+    flyer = Flyer("G", "realistic", policy, 2, planted())
+    verdicts = scenario_verdicts(
+        flyer.config_json, list(range(VALIDATION_SEED, VALIDATION_SEED + 20))
+    )
+
+    band = scenario_count.count_band(flyer, planner, 1.0, VALIDATION_SEED, 20)
+
+    assert band["unknown_parts"] == {
+        "limit_does_not_hold": verdicts.count("unknown"),
+        "no_landing_found": verdicts.count("not_ruled_out"),
+    }
+    assert all(band["unknown_parts"].values())
+
+
+def test_the_planner_flies_the_car_of_its_inputs():
+    policy = (REPO_ROOT / "models" / "policy.json").read_text()
+    flyer = Flyer("G", "realistic", policy, 2, SimInputs.read("reported"))
+
+    flown = flyer.outcome("pd", VALIDATION_SEED, 12).episodes
+
+    report = evaluate(
+        "pd", "G", "realistic", 12, VALIDATION_SEED, simulator="mujoco", car="reported"
+    )
+    assert flown == report["episodes"]
+    assert header(flyer)["car_model_hash"] == report["car_model_hash"]
+    assert report["car_model_hash"] != mujoco_provenance()["car_model_hash"]
+
+
+def test_each_car_counts_into_its_own_file():
+    names = [count_path("realistic", car, 20_600_000).name for car in CARS]
+
+    assert names == [
+        "scenario_count_realistic_20600000.json",
+        "scenario_count_realistic_reported_20600000.json",
+    ]
 
 
 @pytest.mark.parametrize(

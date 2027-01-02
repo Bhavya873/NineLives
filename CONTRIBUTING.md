@@ -102,6 +102,10 @@ PYTHONPATH=build/cpp/python python -m ninelives.outside_force_sweep     # result
 PYTHONPATH=build/cpp/python python -m ninelives.flight_check
 # training to replay as one run (see "The whole chain" below)
 PYTHONPATH=build/cpp/python python -m ninelives.whole_chain
+# count the generated scenarios, score PD on them and draw them (docs/training-setup.md)
+PYTHONPATH=build/cpp/python python -m ninelives.scenario_count --car reported --first-seed 20600000 --count 50
+PYTHONPATH=build/cpp/python python -m ninelives.scenario_report   # results/generated_scenarios.json
+PYTHONPATH=build/cpp/python python -m ninelives.scenario_sheet    # needs OpenGL
 # record runs as MCAP files and fly one again (docs/recording.md)
 python -m ninelives.eval --controller pd --simulator mujoco --record failed
 python -m ninelives.replay_recording runs/recordings/pd_A_realistic/seed_8.mcap

@@ -41,6 +41,8 @@ save_starts.py     the controllers on a sample of starts
 save_study.py      how the save planner's search was chosen
 save_flights.py    planned and controller flights for the save planner
 scenario_count.py  stage G scenarios per difficulty band: rejected and the planner's labels
+scenario_report.py those counts with PD's scores (python -m ninelives.scenario_report)
+scenario_sheet.py  a contact sheet of the scenarios (python -m ninelives.scenario_sheet)
 save_config.py     configs/save_planner.toml, checked
 trial_log.py       the log of training experiments, one record per line
 sim_config.py      builds the sim's JSON config from configs/

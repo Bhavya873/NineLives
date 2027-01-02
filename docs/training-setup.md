@@ -165,9 +165,19 @@ To count, per difficulty band, the share rejected and the save planner's label (
 
 ```bash
 python -m ninelives.scenario_count --first-seed <seed> --count <seeds per band>
+python -m ninelives.scenario_count ... --car reported
 ```
 
-The bands are `[count] difficulty_bands` of `configs/save_planner.toml`, each a value of `generator.difficulty`, and every band draws the same seeds. One run takes at most 200 scenarios over all bands. It writes `results/save_planner/scenario_count_<mode>_<first seed>.json`, and `.partial` beside it while it runs. Here `impossible` is ruled out from the state the car flew to, after the plate, which is tighter than the bounds used before flying.
+The bands are `[count] difficulty_bands` of `configs/save_planner.toml`, each a value of `generator.difficulty`, and every band draws the same seeds. One run takes at most 200 scenarios over all bands. It writes `results/save_planner/scenario_count_<mode>_<first seed>.json` (`..._<mode>_<car>_<first seed>.json` for another car), and `.partial` beside it while it runs. Here `impossible` is ruled out from the state the car flew to, after the plate, which is tighter than the bounds used before flying. `unknown_parts` splits each band's unknown scenarios into those the limit does not hold for and those it holds for with no landing found, which is not proof that none exists.
+
+### Scoring PD and drawing the scenarios
+
+```bash
+python -m ninelives.scenario_report   # results/generated_scenarios.json
+python -m ninelives.scenario_sheet    # docs/images/generated-scenarios.png (needs OpenGL)
+```
+
+The report takes the count of the reported car from seed 20600000 (`--counts` names another; `--car` and `--mode` must match it) and refuses one made on another simulator or other obstacle settings, so count again after changing `obstacles.toml`. PD flies every band on the validation seeds 20610000 to 20619999 (`--first-seed` and `--count` stay inside them). Each variation that is switched off is listed with what [the hits](research/hard-hits.md#obstacle-top-speeds) measured of it and PD's success with only it switched on. The sheet has one row per obstacle and one column per band.
 
 ### The scenario file
 
