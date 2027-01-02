@@ -6,7 +6,9 @@
 #include <string>
 
 #include "check.hpp"
+#include "energy.hpp"
 #include "run.hpp"
+#include "shapes.hpp"
 
 namespace {
 
@@ -246,6 +248,152 @@ void a_solid_with_no_volume_is_refused(const std::string& repo) {
     check::throws([&] { const Simulator refused(setup); }, "MuJoCo could not build");
 }
 
+// A shapes file of one variation holding one throw, a small solid 1 m on.
+std::string shapes_text() {
+    return R"(version = 1
+shapes_hash = "abc"
+[[variations]]
+obstacle = "kicker"
+variation = "one_side"
+[[variations]]
+obstacle = "flip_plate"
+variation = "front_flip"
+[[throws]]
+obstacle = "kicker"
+variation = "one_side"
+name = "step side -1"
+attitudes = "kicker"
+side = -1
+last_climb_m = 2.5
+dropped_normals = 3
+hulls = [[[1, 0, 0], [2, 0, 0], [1, 1, 0], [1, 0, 1]]]
+normals = [[-0.6, 0.8, 0]]
+)";
+}
+
+void the_shape_file_is_read_and_a_left_shape_mirrors_its_attitudes(const std::string&) {
+    const hard_hits::Shapes shapes = hard_hits::parse_shapes(shapes_text(), "shapes.toml");
+
+    check::that(shapes.hash == "abc", "the hash was not read");
+    check::that(shapes.variations.size() == 2, "a variation was lost");
+    check::that(shapes.variations[1].shapes.empty(), "a plate was given a shape");
+    const auto& shape = shapes.variations[0].shapes.at(0);
+    check::that(shape.dropped_normals == 3 && shape.obstacle.last_climb_m == 2.5,
+                "the shape's numbers were not read");
+
+    const auto hits = hard_hits::variation_hits(shapes.variations[0]);
+    check::that(hits.size() == 3 * hard_hits::kPieceSpeedsMS.size(),
+                "not every attitude at every speed");
+    for (const hard_hits::Hit& hit : hits) {
+        const auto& attitude = hit.attitude;
+        const bool fully_on = attitude.name == "fully_on";
+        check::near(attitude.lateral_m, fully_on ? -1.5 : 0.0, 0.0, "mirrored lateral (m)");
+        check::near(attitude.roll_deg, attitude.name == "straddling_roll_10" ? -10.0 : 0.0,
+                    0.0, "mirrored roll (deg)");
+    }
+}
+
+void a_bad_shape_file_is_refused_with_what_is_wrong(const std::string&) {
+    const std::array<std::array<std::string, 3>, 11> cases = {
+        {{"version = 1", "version = 2", "version must be 1"},
+         {"side = -1", "side = 0", "side must be 1 or -1"},
+         {"side = -1\n", "", "is missing side"},
+         {"side = -1", "side = \"left\"", "side has the wrong type"},
+         {"side = -1", "side = -1\nspin = 1", "a key this file does not use"},
+         {"attitudes = \"kicker\"", "attitudes = \"wall\"", "attitudes must be"},
+         {"[1, 0, 1]]]", "]]", "at least four points"},
+         {"[-0.6, 0.8, 0]", "[0.6, 0.8, 0]", "leans along +X"},
+         {"[-0.6, 0.8, 0]", "[-0.6, 0.6, 0]", "not of length 1"},
+         {"variation = \"one_side\"\nname", "variation = \"pair\"\nname",
+          "no [[variations]] table lists kicker/pair"},
+         {"[1, 0, 0]", "[1, 0]", "points of three numbers"}}};
+    for (const auto& [from, to, words] : cases) {
+        const std::string text = check::replaced(shapes_text(), from, to);
+        check::throws([&] { hard_hits::parse_shapes(text, "shapes.toml"); }, words);
+    }
+}
+
+// The exporter's ramp at radius 110 m and 8 degrees is the hand-built one of the course
+// pieces, 10 m wide instead of 8.
+void the_generators_ramp_is_the_hand_built_one(const std::string& repo) {
+    const hard_hits::Shapes shapes = hard_hits::parse_shapes(
+        check::read(repo + "/cpp/tests/data/ramp_shapes.toml"), "ramp_shapes.toml");
+    const hard_hits::Obstacle& exported = shapes.variations.at(0).shapes.at(0).obstacle;
+    const auto profile = hard_hits::curved_profile(110.0 * radians(8.0), 8.0);
+    const auto built = hard_hits::slope_pieces(profile, -5.0, 5.0);
+
+    check::that(exported.built.size() == built.size(), "the segments differ in number");
+    for (std::size_t i = 0; i < built.size(); ++i) {
+        const auto& ours = std::get<Hull>(built[i]).points_m;
+        const auto& theirs = std::get<Hull>(exported.built[i]).points_m;
+        check::that(ours.size() == theirs.size(), "a segment has other corners");
+        for (const Vec3& corner : theirs) {
+            const bool found = std::any_of(ours.begin(), ours.end(), [&](const Vec3& other) {
+                return std::hypot(corner[0] - other[0], corner[1] - other[1],
+                                  corner[2] - other[2]) < 1e-3;
+            });
+            check::that(found, "segment " + std::to_string(i) + " has a corner elsewhere");
+        }
+    }
+
+    const auto pieces = hard_hits::piece_hits();
+    const auto ramp = std::find_if(pieces.begin(), pieces.end(), [](const hard_hits::Hit& h) {
+        return h.obstacle.name == "piece_ramp";
+    });
+    const auto& normals = ramp->obstacle.slope_normals;
+    check::that(exported.slope_normals.size() == normals.size(), "the faces differ in number");
+    for (std::size_t i = 0; i < normals.size(); ++i) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            check::near(exported.slope_normals[i][k], normals[i][k], 1e-4, "face normal");
+        }
+    }
+}
+
+void the_top_speed_is_the_last_pass_before_the_first_failure(const std::string&) {
+    // Only a hit's speed and result count.
+    const hard_hits::Obstacle flat{"flat", {}, {}, {}, {}};
+    const auto top = [&](const std::vector<std::pair<double, int>>& outcomes) {
+        std::vector<hard_hits::Hit> hits;
+        std::vector<hard_hits::HitResult> results;
+        for (const auto& [speed_m_s, failed_offsets] : outcomes) {
+            hits.push_back({flat, {.name = "level"}, speed_m_s});
+            results.push_back({.worst = {}, .failed_offsets = failed_offsets});
+        }
+        return hard_hits::top_speed_m_s(hits, results);
+    };
+
+    check::that(top({{5, 0}, {10, 0}, {15, 0}}) == 15.0, "all pass: the fastest");
+    check::that(top({{5, 0}, {10, 1}, {15, 0}}) == 5.0, "a later pass was counted");
+    // Two throws at each speed: one failure at 15 m/s rules it out for both.
+    check::that(top({{10, 0}, {15, 0}, {10, 0}, {15, 2}}) == 10.0, "one throw's failure");
+    check::that(!top({{5, 1}, {10, 0}}).has_value(), "the slowest fails: none passed");
+    check::throws(
+        [&] {
+            const std::vector<hard_hits::Hit> hits = {{flat, {.name = "level"}, 5.0}};
+            hard_hits::top_speed_m_s(hits, {});
+        },
+        "every hit needs its result");
+}
+
+// vehicle_reported.toml: 1,700 kg, so 85,000 N/m and a bump stop of 510,000 N/m past
+// 0.14 m, capped at 40 kN.
+void the_reported_cars_springs_and_allowance_follow_its_mass(const std::string& repo) {
+    const energy::Springs springs = energy::springs_of(ninelives::parse_vehicle_config(
+        check::read(repo + "/configs/vehicle_reported.toml")));
+
+    check::near(energy::spring_energy_j(springs, 0.1), 0.5 * 85'000.0 * 0.01, 1e-3,
+                "energy before the bump stop (J)");
+    check::near(energy::spring_energy_j(springs, 0.16),
+                0.5 * 85'000.0 * 0.0256 + 0.5 * 510'000.0 * 0.0004, 1e-3,
+                "energy on the bump stop (J)");
+    // Past the cap, at (40,000 + 510,000 x 0.14) / 595,000 m, the force stays at 40 kN.
+    check::near(
+        energy::spring_energy_j(springs, 0.3) - energy::spring_energy_j(springs, 0.25),
+        40'000.0 * 0.05, 1e-6, "energy past the cap (J)");
+    check::near(hard_hits::energy_allowance_j(1700.0, 10'000.0),
+                0.5 * 1700.0 * 9.81 * 9.81 / 14'400.0 + 10.0, 1e-9, "energy allowance (J)");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -258,5 +406,14 @@ int main(int argc, char** argv) {
          {"a path through a thin solid is seen", a_path_through_a_thin_solid_is_seen},
          {"no rebound normal leans forward", no_rebound_normal_leans_forward},
          {"a speculative hit counts as touching", a_speculative_hit_counts_as_touching},
-         {"a solid with no volume is refused", a_solid_with_no_volume_is_refused}});
+         {"a solid with no volume is refused", a_solid_with_no_volume_is_refused},
+         {"the shape file is read and a left shape mirrors its attitudes",
+          the_shape_file_is_read_and_a_left_shape_mirrors_its_attitudes},
+         {"a bad shape file is refused with what is wrong",
+          a_bad_shape_file_is_refused_with_what_is_wrong},
+         {"the generator's ramp is the hand-built one", the_generators_ramp_is_the_hand_built_one},
+         {"the top speed is the last pass before the first failure",
+          the_top_speed_is_the_last_pass_before_the_first_failure},
+         {"the reported car's springs and allowance follow its mass",
+          the_reported_cars_springs_and_allowance_follow_its_mass}});
 }

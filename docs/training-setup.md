@@ -147,7 +147,7 @@ A report counts episodes and successes by obstacle and variation, and `obstacles
 
 **Take-offs.** The off-centre and spinning take-offs shorten the run-up before the first piece (their `run_up_m`), so the car reaches it before the driver has steered back to the line or the spin has died.
 
-**Top speeds are provisional.** Each is the last tested speed below the first failure for the nearest shape in [research/hard-hits.md](research/hard-hits.md), and no scenario starts or drives faster. Pairs, turns, spin and wind were not tested. Plates have no solids; theirs is the top of `scenarios.toml`'s `stage_f.speed_m_s`.
+**Top speeds.** Each is the last tested speed below the first failure when both cars are thrown at the generator's own shapes ([research/hard-hits.md](research/hard-hits.md#obstacle-top-speeds)), and no scenario starts or drives faster. Spin and wind were not tested. Plates have no solids; theirs is the top of `scenarios.toml`'s `stage_f.speed_m_s`.
 
 **Seeds.** Training uses 10000000 to 19999999 and validation 20000000 to 29999999. Higher seeds are kept for the exam and refused, as are lower ones. The trainer's 64-bit seeds are mapped into the training block. With stage G, `run.checkpoint.eval_seed` must put every eval seed of the run in the validation block, which `configs/train/scenarios.yaml` does.
 
@@ -196,6 +196,8 @@ The air model is not part of the file. `--air` (or a setup's `air.model`) choose
 
 Both are edits to `configs/obstacles.toml` alone: the generator, the setup names and the reports pick them up. A piece's `kind` is `ramp`, `kicker`, `flip_plate`, `kick_plate`, `halfpipe` or `table_top`, and a new kind of piece needs code. The file is checked when it is read. A test adds each example below and flies it (`python/tests/test_scenarios.py`).
 
+A change to an obstacle's sizes or pieces changes its shapes, so `cargo test -p nl-rules` fails until both cars have been thrown at them again ([the commands](research/hard-hits.md#obstacle-top-speeds)) and the top speeds match.
+
 A new variation of the ramp, two at the steepest tested angle:
 
 <!-- obstacles: add-variation -->
@@ -210,7 +212,7 @@ pieces = [
 ]
 ```
 
-A new obstacle needs its own table and at least one variation. `sizes` are `[easy, hard]`; take them and the top speed from something tested, and say where in `top_speed_source`:
+A new obstacle needs its own table and at least one variation. `sizes` are `[easy, hard]`; take them from something tested. Until its own shapes have been thrown at, mark the top speed provisional and say in `top_speed_source` where it came from:
 
 <!-- obstacles: add-obstacle -->
 ```toml
@@ -219,9 +221,9 @@ name = "Low wall"
 text = "A low wall with a ramp up to its top."
 enabled = true
 chance = 1.0
-top_speed_m_s = 25.0
+top_speed_m_s = 20.0
 top_speed_provisional = true
-top_speed_source = "docs/research/hard-hits.md: not thrown at itself; the nearest shape, the course ramp, passes at 25 m/s"
+top_speed_source = "docs/research/hard-hits.md: not thrown at itself; the nearest shape, the flat table top, passes at 20 m/s"
 card = "the card that adds it"
 run_out_m = 60.0
 sizes = { height_m = [0.8, 1.0] }

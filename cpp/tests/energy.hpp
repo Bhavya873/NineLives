@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "ninelives/config.hpp"
 #include "ninelives/error.hpp"
 #include "ninelives/simulator.hpp"
 
@@ -53,18 +54,34 @@ private:
     ninelives::DataPtr copy_;
 };
 
-// vehicle.toml: springs of 50 * 1800 N/m, a bump stop of 300 * 1800 N/m past 0.14 m, and
-// a 40 kN cap, reached at (40000 + 540000 * 0.14) / 630000 = 0.1835 m.
-inline double spring_energy_j(double compression_m) {
-    constexpr double kSpring = 90'000.0;
-    constexpr double kBump = 540'000.0;
-    constexpr double kBumpStartM = 0.14;
-    constexpr double kMaxForceN = 40'000.0;
-    constexpr double kCappedAtM = (kMaxForceN + kBump * kBumpStartM) / (kSpring + kBump);
-    const double q = std::clamp(compression_m, 0.0, kCappedAtM);
-    const double on_bump = std::max(q - kBumpStartM, 0.0);
-    return 0.5 * kSpring * q * q + 0.5 * kBump * on_bump * on_bump +
-           kMaxForceN * std::max(compression_m - kCappedAtM, 0.0);
+// The suspension springs of one vehicle config: rates per kg of the car's dry mass, a bump
+// stop past `bump_start_m`, and a force cap.
+struct Springs {
+    double stiffness_n_m;
+    double bump_stiffness_n_m;
+    double bump_start_m;
+    double max_force_n;
+};
+
+inline Springs springs_of(const ninelives::VehicleConfig& vehicle) {
+    const ninelives::WheelConfig& wheels = vehicle.wheels;
+    const double mass_kg = static_cast<double>(vehicle.dry_mass_kg);
+    return {static_cast<double>(wheels.suspension_stiffness_per_kg) * mass_kg,
+            static_cast<double>(wheels.bump_stop_rate_per_kg) * mass_kg,
+            static_cast<double>(wheels.bump_stop_start_m),
+            static_cast<double>(wheels.max_suspension_force_n)};
+}
+
+inline double spring_energy_j(const Springs& springs, double compression_m) {
+    // The compression at which the force reaches the cap, past the bump stop's start.
+    const double capped_at_m =
+        (springs.max_force_n + springs.bump_stiffness_n_m * springs.bump_start_m) /
+        (springs.stiffness_n_m + springs.bump_stiffness_n_m);
+    const double q = std::clamp(compression_m, 0.0, capped_at_m);
+    const double on_bump = std::max(q - springs.bump_start_m, 0.0);
+    return 0.5 * springs.stiffness_n_m * q * q +
+           0.5 * springs.bump_stiffness_n_m * on_bump * on_bump +
+           springs.max_force_n * std::max(compression_m - capped_at_m, 0.0);
 }
 
 inline double compression_m(const ninelives::Simulator& sim, std::size_t wheel) {
@@ -72,10 +89,10 @@ inline double compression_m(const ninelives::Simulator& sim, std::size_t wheel) 
 }
 
 // The energy of the four suspension springs.
-inline double springs_j(const ninelives::Simulator& sim) {
+inline double springs_j(const ninelives::Simulator& sim, const Springs& springs) {
     double total_j = 0.0;
     for (std::size_t wheel = 0; wheel < ninelives::kWheelCount; ++wheel) {
-        total_j += spring_energy_j(compression_m(sim, wheel));
+        total_j += spring_energy_j(springs, compression_m(sim, wheel));
     }
     return total_j;
 }

@@ -12,6 +12,11 @@ struct HitResult {
     int failed_offsets = 0;
 };
 
+// The fastest tested speed below the first one any hit fails at; none if that is the
+// slowest. `results[i]` is the result of `hits[i]`.
+std::optional<double> top_speed_m_s(std::span<const Hit> hits,
+                                    std::span<const HitResult> results);
+
 // `setup` gives the car, the contact settings and the steps per tick; it must have no air.
 // Its solids are replaced by the hit's obstacle.
 HitResult run_hit(const ninelives::SimulatorSetup& setup, const Hit& hit, Form form);

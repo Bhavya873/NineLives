@@ -1,19 +1,29 @@
 // Runs every hard hit under the settings from before and under each fix tried, then the
 // speeds in between and the course pieces under the shipped settings, and writes
-// results/hard_hits.json.
+// results/hard_hits.json. With --shapes it instead throws one car at the obstacle
+// generator's shapes and writes results/obstacle_hits_<car>.json, again after each
+// variation, marked complete after the last.
 // docs/research/hard-hits.md reads the results.
 //
 //   build/cpp/hard_hits <repo root>
+//   build/cpp/hard_hits <repo root> --shapes <file> --car current|reported
+#include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <span>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "ninelives/error.hpp"
+#include "ninelives/thread_pool.hpp"
 #include "run.hpp"
+#include "shapes.hpp"
 
 namespace {
 
@@ -41,16 +51,30 @@ std::string read(const std::filesystem::path& path) {
     return text.str();
 }
 
-// The repo's car in still, empty air, so nothing outside it pushes but gravity and solids.
-SimulatorSetup car_without_air(const std::filesystem::path& repo) {
-    SimulatorSetup setup{.urdf = read(repo / "assets/car/car.urdf"),
-                         .vehicle_toml = read(repo / "configs/vehicle.toml"),
-                         .modes_toml = read(repo / "configs/modes.toml"),
+struct Car {
+    const char* name;
+    const char* urdf;
+    const char* vehicle;
+    const char* modes;
+};
+
+// As python/ninelives/sim_config.py names them. No hit fires a thruster, so the reported
+// car's pressure air model is left out.
+constexpr std::array<Car, 2> kCars = {
+    {{"current", "assets/car/car.urdf", "configs/vehicle.toml", "configs/modes.toml"},
+     {"reported", "assets/car/car_reported.urdf", "configs/vehicle_reported.toml",
+      "configs/modes_reported.toml"}}};
+
+// A car in still, empty air, so nothing outside it pushes but gravity and solids.
+SimulatorSetup car_without_air(const std::filesystem::path& repo, const Car& car) {
+    SimulatorSetup setup{.urdf = read(repo / car.urdf),
+                         .vehicle_toml = read(repo / car.vehicle),
+                         .modes_toml = read(repo / car.modes),
                          .scenarios_toml = read(repo / "configs/scenarios.toml")};
     const std::string air = "air_density_kg_m3 = 1.2";
     const std::size_t at = setup.vehicle_toml.find(air);
     if (at == std::string::npos) {
-        throw Error("configs/vehicle.toml no longer holds: " + air);
+        throw Error(std::string(car.vehicle) + " no longer holds: " + air);
     }
     setup.vehicle_toml.replace(at, air.size(), "air_density_kg_m3 = 0.0");
     return setup;
@@ -173,9 +197,11 @@ std::string settings_json(const Variant& variant) {
            quoted(variant.form == Form::built ? "built" : "swapped") + "}";
 }
 
-std::string hit_json(const Hit& hit, const HitResult& result) {
+// `name_key` says what the obstacle's name is: a hand-built obstacle, or a generator shape.
+std::string hit_json(const Hit& hit, const HitResult& result,
+                     const std::string& name_key = "obstacle") {
     const hard_hits::Outcome& o = result.worst;
-    return "{\"obstacle\": " + quoted(hit.obstacle.name) +
+    return "{\"" + name_key + "\": " + quoted(hit.obstacle.name) +
            ", \"attitude\": " + quoted(hit.attitude.name) +
            ", \"speed_m_s\": " + number(hit.speed_m_s) +
            ", \"peak_force_n\": " + number(o.peak_force_n) +
@@ -223,7 +249,7 @@ void write(const std::filesystem::path& path, const std::string& text) {
 }
 
 void report(const std::filesystem::path& repo) {
-    const SimulatorSetup shipped = car_without_air(repo);
+    const SimulatorSetup shipped = car_without_air(repo, kCars[0]);
     const std::vector<Hit> hits = hard_hits::hits(hard_hits::kSpeedsMS);
     std::string runs;
     for (const Variant& variant : variants(shipped)) {
@@ -242,15 +268,141 @@ void report(const std::filesystem::path& repo) {
               ",\n \"course_pieces\":\n" + pieces + "\n}\n");
 }
 
+// Every hit's result, in the hits' order. Each is thrown on its own simulator, so the
+// threads share nothing and the results do not depend on how many there are.
+std::vector<HitResult> run_all(ninelives::ThreadPool& pool, const SimulatorSetup& setup,
+                               const std::vector<Hit>& hits) {
+    std::vector<HitResult> results(hits.size());
+    std::vector<std::string> failures(hits.size());
+    std::atomic<std::size_t> next{0};
+    auto work = [&]() noexcept {
+        for (std::size_t i = next++; i < hits.size(); i = next++) {
+            try {
+                results[i] = hard_hits::run_hit(setup, hits[i], Form::built);
+            } catch (const std::exception& error) {
+                failures[i] = error.what();
+            }
+        }
+    };
+    pool.run(
+        [](void* context, std::size_t) noexcept { (*static_cast<decltype(work)*>(context))(); },
+        &work);
+    for (std::size_t i = 0; i < hits.size(); ++i) {
+        if (!failures[i].empty()) {
+            throw Error(hits[i].obstacle.name + ", " + hits[i].attitude.name + " at " +
+                        number(hits[i].speed_m_s) + " m/s: " + failures[i]);
+        }
+    }
+    return results;
+}
+
+// One variation's hits, its top speed and what was left out of the measurement.
+std::string obstacle_variation_json(ninelives::ThreadPool& pool, const SimulatorSetup& setup,
+                                    const hard_hits::Variation& variation) {
+    const std::string names = "{\"obstacle\": " + quoted(variation.obstacle) +
+                              ", \"variation\": " + quoted(variation.name);
+    if (variation.shapes.empty()) {
+        std::printf("%s/%s: no solids\n", variation.obstacle.c_str(), variation.name.c_str());
+        return "  " + names + ", \"solids\": false}";
+    }
+    const std::vector<Hit> hits = hard_hits::variation_hits(variation);
+    const std::vector<HitResult> results = run_all(pool, setup, hits);
+    std::string rows;
+    for (std::size_t i = 0; i < hits.size(); ++i) {
+        rows += (rows.empty() ? "" : ",\n") + std::string("    ") +
+                hit_json(hits[i], results[i], "shape");
+    }
+    int dropped_normals = 0;
+    for (const hard_hits::Shape& shape : variation.shapes) {
+        dropped_normals += shape.dropped_normals;
+    }
+    const std::optional<double> top = hard_hits::top_speed_m_s(hits, results);
+    const std::string top_text = top ? number(*top) : "null";
+    std::printf("%s/%s: top speed %s m/s, %zu hits\n", variation.obstacle.c_str(),
+                variation.name.c_str(), top ? top_text.c_str() : "none", hits.size());
+    std::fflush(stdout);
+    return "  " + names + ", \"solids\": true, \"top_speed_m_s\": " + top_text +
+           ", \"dropped_normals\": " + std::to_string(dropped_normals) +
+           ",\n   \"hits\": [\n" + rows + "\n   ]}";
+}
+
+void obstacle_report(const std::filesystem::path& repo, const std::filesystem::path& file,
+                     const Car& car) {
+    const hard_hits::Shapes shapes = hard_hits::parse_shapes(read(file), file.string());
+    const SimulatorSetup setup = car_without_air(repo, car);
+    const std::filesystem::path out =
+        repo / ("results/obstacle_hits_" + std::string(car.name) + ".json");
+    std::string speeds;
+    for (const double speed : hard_hits::kPieceSpeedsMS) {
+        speeds += (speeds.empty() ? "" : ", ") + number(speed);
+    }
+    ninelives::ThreadPool pool(std::max(1U, std::thread::hardware_concurrency()));
+    std::string rows;
+    for (std::size_t i = 0; i < shapes.variations.size(); ++i) {
+        rows += (rows.empty() ? "" : ",\n") +
+                obstacle_variation_json(pool, setup, shapes.variations[i]);
+        const bool complete = i + 1 == shapes.variations.size();
+        write(out, "{\n \"mujoco\": " + quoted(mj_versionString()) +
+                       ",\n \"car\": " + quoted(car.name) +
+                       ",\n \"shapes_hash\": " + quoted(shapes.hash) +
+                       ",\n \"start_offsets\": " + std::to_string(hard_hits::kStartOffsets) +
+                       ",\n \"speeds_m_s\": [" + speeds + "]" +
+                       ",\n \"complete\": " + (complete ? "true" : "false") +
+                       ",\n \"variations\": [\n" + rows + "\n ]\n}\n");
+    }
+}
+
+const Car& car_named(const std::string& name) {
+    for (const Car& car : kCars) {
+        if (name == car.name) {
+            return car;
+        }
+    }
+    throw Error("--car must be current or reported, not \"" + name + "\"");
+}
+
+struct Options {
+    std::filesystem::path repo;
+    std::optional<std::filesystem::path> shapes;
+    std::string car;
+};
+
+// None if the command line is not one of the two forms.
+std::optional<Options> parse_options(std::span<char* const> arguments) {
+    if (arguments.size() != 2 && arguments.size() != 6) {
+        return std::nullopt;
+    }
+    Options options{.repo = arguments[1], .shapes = std::nullopt, .car = ""};
+    for (std::size_t i = 2; i + 1 < arguments.size(); i += 2) {
+        const std::string name = arguments[i];
+        if (name == "--shapes" && !options.shapes) {
+            options.shapes = arguments[i + 1];
+        } else if (name == "--car" && options.car.empty()) {
+            options.car = arguments[i + 1];
+        } else {
+            return std::nullopt;
+        }
+    }
+    return options;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 2) {
-        std::fprintf(stderr, "usage: %s <repo root>\n", argv[0]);
+    const std::optional<Options> options =
+        parse_options({argv, static_cast<std::size_t>(argc)});
+    if (!options) {
+        std::fprintf(stderr,
+                     "usage: %s <repo root> [--shapes <file> --car current|reported]\n",
+                     argv[0]);
         return 2;
     }
     try {
-        report(argv[1]);
+        if (options->shapes) {
+            obstacle_report(options->repo, *options->shapes, car_named(options->car));
+        } else {
+            report(options->repo);
+        }
     } catch (const std::exception& error) {
         std::fprintf(stderr, "hard_hits: %s\n", error.what());
         return 1;

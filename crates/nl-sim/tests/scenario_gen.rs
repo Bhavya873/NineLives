@@ -371,14 +371,8 @@ fn switching_a_condition_off_changes_only_what_it_set() {
 }
 
 #[test]
-fn no_scenario_is_faster_than_its_obstacles_provisional_top_speed() {
+fn no_scenario_is_faster_than_its_obstacles_top_speed() {
     let catalogue = Obstacles::from_toml_str(DEFAULT_OBSTACLES_TOML).unwrap();
-    assert!(
-        catalogue
-            .obstacles
-            .values()
-            .all(|o| o.top_speed_provisional)
-    );
 
     for scenario in many(&scenarios(), 2000) {
         let top = catalogue.obstacles[&scenario.obstacle].top_speed_m_s;
@@ -540,7 +534,7 @@ fn a_bad_catalogue_is_refused_with_the_place_to_fix() {
         ("conditions.wind", "strength = [", "force = [", "wind"),
         (
             "ramp",
-            "top_speed_m_s = 25.0",
+            "top_speed_m_s = 18.0",
             "top_speed_m_s = 0.0",
             "ramp.top_speed_m_s",
         ),
