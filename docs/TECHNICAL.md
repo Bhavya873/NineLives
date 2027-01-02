@@ -632,11 +632,13 @@ it on the endings of 8.1.
 | Heading error | up to 30°, on every stage; a run with no heading to judge passes | `scenarios.toml` `episode.max_landing_heading_error_deg` |
 | Body or roof | touched nothing on any step | no number |
 | Spin just before touchdown | up to 1.5 rad/s; a run with no flight passes | **proposed**: `vehicle.toml` `events.save_max_spin_rad_s` |
-| Settle time | up to 5.5 s, compared in whole physics steps; a run that never settled fails | **proposed**: `configs/clean_landing.toml` |
+| Settle time | up to 2.8 s from the landing (from the first contact in a run with no flight), compared in whole physics steps; a run that never settled fails | **proposed**: `configs/clean_landing.toml` |
 
 The two proposed limits are for the owner to choose. No limit for spin at touchdown existed;
-the borrowed one was made for a car at rest. The settle limit is the 95th percentile (nearest
-rank) of PD's settle times on the landings that keep the other four limits, rounded up to 0.1 s:
+the borrowed one was made for a car at rest. The owner chose on 2027-01-02 that the settle time
+counts from the landing (`settle_after_landing_s`, §8), so a driven car's start drop, drive and
+jump are not settling. The settle limit is the 95th percentile (nearest rank) of PD's settle
+times, counted that way, on the landings that keep the other four limits, rounded up to 0.1 s:
 the reported car, Limited air, Stages A and F pooled, seeds 28,740,000 to 28,740,999 (426
 landings on A and 40 on F). `python -m ninelives.measure_clean_landings --settle-limit` works it
 out again and writes `results/clean_landing_settle_limit.json`.
@@ -653,16 +655,15 @@ the gap "clearly lower" only if the whole interval is below 0. A report made bef
 
 | Stage, controller | Landings | Clean landings |
 |---|---|---|
-| A, PD | 831 | 410 |
-| A, Hybrid | 814 | 414 |
-| F, PD | 69 | 16 |
-| F, Hybrid | 100 | 26 |
+| A, PD | 831 | 398 |
+| A, Hybrid | 814 | 405 |
+| F, PD | 69 | 28 |
+| F, Hybrid | 100 | 45 |
 
 - On Stage A most rejected landings touched with the body or roof (PD: 400 of 831).
-- **The settle limit does not do on Stage F what it does on Stage A.** It rejects no landing on
-  A and 53 of PD's 69 on F. Settle time counts from the run's first contact (SPEC §9.5), which
-  for a driven car is the drop it starts with, so on Stage F it includes the drive to the plate
-  and the jump.
+- **The settle limit does not weigh the stages alike.** It rejects 21 of PD's 831 landings on A
+  and 35 of PD's 69 on F. One number serves both, and 426 of the 466 landings it comes from are
+  on Stage A.
 
 ## 9. Browser game
 
