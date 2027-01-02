@@ -132,7 +132,7 @@ def header(flyer: Flyer) -> dict[str, Any]:
     """What a result was made with. Read before flying: the files may change under a run."""
     return {
         **provenance(flyer.config_json, flyer.policy_json),
-        **mujoco_provenance(),
+        **mujoco_provenance(flyer.urdf),
         "stage": flyer.stage,
         "mode": flyer.mode,
     }
