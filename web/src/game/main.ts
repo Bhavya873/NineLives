@@ -1,5 +1,7 @@
 // Entry point for the web game. It wires the pieces together:
 // keyboard → wasm physics (Game) at 120 Hz → the scene draws blended poses each frame.
+import type { Material, Mesh } from 'three';
+
 import controllersToml from '../../../configs/controllers.toml?raw';
 import modesToml from '../../../configs/modes.toml?raw';
 import playgroundJson from '../../../courses/playground.json?raw';
@@ -232,6 +234,11 @@ function installDebugHook(
       },
       started: () => state.started,
       stuntRequestCount: () => state.stuntRequests,
+      // the material types of the car's painted body and glass cabin, its first two meshes
+      carMaterialTypes: () =>
+        world.view.carBody.children
+          .slice(0, 2)
+          .map((part) => ((part as Mesh).material as Material).type),
       // where the car mesh and the camera are drawn (not the sim pose)
       drawnCarPosition: () => plainPoint(world.view.carBody.position),
       cameraPosition: () => plainPoint(world.view.camera.position),

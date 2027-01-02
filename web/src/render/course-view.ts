@@ -1,25 +1,27 @@
 // Draws a course (SPEC §7.11, §11.4) from the shape list `Game.load_course` returns:
 // the same shapes the sim built its colliders from, so what you see is what you hit.
-// Plain, flat-shaded colours like a physics test arena; three.js objects only.
+// Plain, flat-shaded surfaces like a physics test arena, with paint on them
+// (course-paint.ts); three.js objects only.
 import {
   BoxGeometry,
   BufferGeometry,
+  Color,
   DoubleSide,
   Float32BufferAttribute,
   Group,
   Material,
-  Matrix4,
   Mesh,
   MeshStandardMaterial,
   type Object3D,
   PlaneGeometry,
-  Quaternion,
   type Scene,
   Vector3,
 } from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 
+import { buildMarkings, poseMatrix } from './course-paint.ts';
 import { groundMaterial, isGroundMaterial, mapByMetres } from './ground.ts';
+import { readLoft } from './ramp-loft.ts';
 import {
   type VehiclePlacement,
   buildVehicleMaterial,
@@ -32,7 +34,7 @@ type Surface =
   'floor' | 'ramp' | 'obstacle' | 'landing_pad' | 'kick_plate' | 'checkpoint' | 'finish';
 
 /** One shape as the wasm `Game.load_course` JSON gives it. */
-interface CourseShape {
+export interface CourseShape {
   /** Index of the course file's piece it belongs to; null for the floor. */
   piece: number | null;
   surface: Surface;
@@ -44,10 +46,16 @@ interface CourseShape {
   solid: boolean;
 }
 
-/** Plain colours by surface (SPEC §11.4); markings are see-through. */
-const SURFACE_LOOK: Record<Exclude<Surface, 'floor'>, { color: string; opacity: number }> = {
-  ramp: { color: '#c8b88e', opacity: 1 },
-  obstacle: { color: '#b4bcc6', opacity: 1 },
+/** A ramp is concrete: light on the face a car drives on, darker on its sides. */
+const RAMP_TOP_COLOUR = '#b9bab6';
+const RAMP_SIDE_COLOUR = '#6d7176';
+
+/** Plain colours of the other surfaces (SPEC §11.4); markings are see-through. */
+const SURFACE_LOOK: Record<
+  Exclude<Surface, 'floor' | 'ramp'>,
+  { color: string; opacity: number }
+> = {
+  obstacle: { color: '#485468', opacity: 1 },
   landing_pad: { color: '#7f8f4a', opacity: 0.85 },
   kick_plate: { color: '#e0542f', opacity: 0.8 },
   checkpoint: { color: '#ece3cd', opacity: 0.8 },
@@ -85,6 +93,10 @@ export function buildCourseView(shapesJson: string, courseJson?: string): Group 
   if (vehicles.length > 0) {
     group.add(...buildVehicleMeshes(vehicles, buildVehicleMaterial()));
   }
+  const markings = buildMarkings(shapes, courseJson);
+  if (markings) {
+    group.add(markings);
+  }
   return group;
 }
 
@@ -106,15 +118,9 @@ function vehicleOf(shape: CourseShape, pieceTypes: string[] | null): VehiclePlac
   if (!isCar) {
     return null;
   }
-  const [x = 0, y = 0, z = 0] = shape.pose.position_m;
-  const [qx = 0, qy = 0, qz = 0, qw = 1] = shape.pose.rotation_xyzw;
   return {
     heightM: 2 * (shape.geometry.box.half_extents_m[1] ?? 0),
-    matrix: new Matrix4().compose(
-      new Vector3(x, y, z),
-      new Quaternion(qx, qy, qz, qw),
-      new Vector3(1, 1, 1),
-    ),
+    matrix: poseMatrix(shape),
   };
 }
 
@@ -176,6 +182,9 @@ export function disposeCourseView(group: Group): void {
 /** One shape as a mesh at its pose. */
 function buildShapeMesh(shape: CourseShape, materials: Map<string, Material>): Mesh {
   const geometry = buildGeometry(shape);
+  if (shape.surface === 'ramp') {
+    colourRamp(geometry, shape);
+  }
   const [x = 0, y = 0, z = 0] = shape.pose.position_m;
   const [qx = 0, qy = 0, qz = 0, qw = 1] = shape.pose.rotation_xyzw;
   // Floor boxes are the same concrete as the endless ground; floors are never rotated.
@@ -218,8 +227,34 @@ function buildMeshGeometry(points: number[][], triangles: number[][]): BufferGeo
   return geometry;
 }
 
-/** A plain flat-shaded colour for every shape but a floor box. */
+/** Gives a ramp's unindexed geometry the concrete of its driven face and its sides. */
+function colourRamp(geometry: BufferGeometry, shape: CourseShape): void {
+  const piece = `course piece ${shape.piece}`;
+  if (!('mesh' in shape.geometry)) {
+    throw new Error(`course-view.ts: ${piece} is a ramp without a mesh`);
+  }
+  const { driven } = readLoft(shape.geometry.mesh, piece);
+  const top = new Color(RAMP_TOP_COLOUR);
+  const side = new Color(RAMP_SIDE_COLOUR);
+  const vertices = geometry.getAttribute('position').count;
+  const colours = new Float32BufferAttribute(new Float32Array(3 * vertices), 3);
+  for (let vertex = 0; vertex < vertices; vertex += 1) {
+    const triangle = Math.floor(vertex / 3);
+    const { r, g, b } = triangle >= driven.first && triangle < driven.end ? top : side;
+    colours.setXYZ(vertex, r, g, b);
+  }
+  geometry.setAttribute('color', colours);
+}
+
+/** A plain flat-shaded material for every shape but a floor box. */
 function buildMaterial(shape: CourseShape, materials: Map<string, Material>): Material {
+  if (shape.surface === 'ramp') {
+    return sharedMaterial(
+      materials,
+      'ramp',
+      () => new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 }),
+    );
+  }
   const surface = shape.surface === 'floor' ? 'obstacle' : shape.surface;
   const look = SURFACE_LOOK[surface];
   return sharedMaterial(

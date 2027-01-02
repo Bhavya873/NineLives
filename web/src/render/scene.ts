@@ -24,7 +24,7 @@ import {
   buildBackdropDome,
   skyFillColour,
 } from './backdrop.ts';
-import { buildCarBody, buildWheel } from './car-mesh.ts';
+import { buildCarBody, buildWheel, glossyGlass, glossyPaint } from './car-mesh.ts';
 import { groundMaterial, mapByMetres } from './ground.ts';
 import { blendPose, type BlendedPose, newBlendedPose } from './pose-blend.ts';
 
@@ -120,7 +120,7 @@ export function setCarVisible(view: GameScene, visible: boolean): void {
 /** Builds the scene and attaches its canvas to `container`. */
 export function createGameScene(container: HTMLElement, wheelCount: number): GameScene {
   const arena = createArena(container);
-  const carBody = buildCarBody();
+  const carBody = buildCarBody({ paint: glossyPaint, glass: glossyGlass });
   const wheels = Array.from({ length: wheelCount }, () => buildWheel());
   arena.scene.add(carBody, ...wheels);
   return { ...arena, carBody, wheels };
