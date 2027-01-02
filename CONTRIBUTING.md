@@ -21,7 +21,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 - `configs/` holds the TOML configs, `configs/train/*.yaml` training setups and `configs/parts/<part>/*.yaml` their presets (`docs/training-setup.md`).
 - `courses/` holds the course JSON.
 - `sql/` holds the queries over the tables of recorded runs.
-- `docs/` holds the decision log, experiment log and design notes.
+- `docs/` holds the decision log, experiment log, design notes and, in `docs/ideas/`, one record per idea.
 
 ## Golden rules
 
@@ -116,6 +116,8 @@ PYTHONPATH=build/cpp/python python -m ninelives.measure_run_tables   # results/r
 # likely causes of failed runs, and the check with planted faults (docs/run-analysis.md)
 PYTHONPATH=build/cpp/python python -m ninelives.measure_failure_causes  # results/failure_causes.json
 PYTHONPATH=build/cpp/python python -m ninelives.planted_faults          # results/planted_faults.json
+# one record per idea: prediction, rule, result and recordings (docs/ideas.md)
+python -m ninelives.ideas list
 # policies on the same seeds: runs fixed and broken, better or worse (docs/run-analysis.md)
 python -m ninelives.compare_policies --baseline <runs.parquet> --candidate <name> <runs.parquet>
 PYTHONPATH=build/cpp/python python -m ninelives.measure_mujoco_batch   # results/mujoco_batch_speed.json

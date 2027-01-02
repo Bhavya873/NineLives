@@ -1026,6 +1026,12 @@ What the verdict assumes beyond the limit's own assumptions: the car rolls onto 
 
 `python -m ninelives.scenario_count` counts rejected, savable, impossible and unknown per difficulty band with the full search (stage G's search window, 6 s, was not tuned). The counted sample is in "The generated scenarios and PD" below.
 
+## 2027-01-02 First idea record: PD against the shipped Hybrid on Stage F
+
+The first run of `python -m ninelives.ideas` ([ideas.md](ideas.md)): PD and the shipped Hybrid,
+reported car on MuJoCo, Stage F, seeds 28,500,000 to 28,500,999, every run recorded. Nothing was
+trained. The prediction, rule, commit, batches, result and recordings are in
+[the record](ideas/hybrid-over-pd-on-stage-f.yaml).
 
 ## 2027-01-02 The generated scenarios and PD
 
