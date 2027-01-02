@@ -14,6 +14,9 @@ measure_clean_landings.py  the proposed settle limit, and PD's and the Hybrid's 
 compare.py         paired comparison against the M7 bar
 compare_policies.py  policies on the same seeds: runs fixed and broken, and whether the
                    gap is more than luck (python -m ninelives.compare_policies)
+ideas.py           one record per idea, from prediction to decision (python -m ninelives.ideas)
+idea_record.py     the record's file and what git says of it
+idea_verdict.py    its checks, decision and recordings to watch
 measure_speed.py   training steps per second and memory (python -m ninelives.measure_speed)
 mirror.py          the left-right mirror of states, observations, nozzles, wind and cars
 measure_mirror.py  flies mirrored pairs on MuJoCo (python -m ninelives.measure_mirror)

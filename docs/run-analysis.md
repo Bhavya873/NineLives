@@ -333,7 +333,8 @@ python -m ninelives.run_space --delete tables/<batch> recordings/<folder>
 It counts and lists only `recordings/` and `tables/`, so record under `recordings/`.
 A name is a recording, a folder of recordings or `tables/<batch>`. A kept run is never
 offered, and it protects every batch whose `runs` table names its recording. A kept batch
-protects the recordings it names. One refused name stops the whole `--delete`. Deleting a
+protects the recordings it names. `ninelives.ideas finish` marks the recordings an idea's record
+links ([ideas.md](ideas.md)). One refused name stops the whole `--delete`. Deleting a
 recording leaves its batch's tables, whose `mcap_path` then points at nothing.
 
 ## Why every step in Parquet

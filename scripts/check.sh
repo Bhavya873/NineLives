@@ -75,6 +75,7 @@ targets_for_path() {
     deploy/*Dockerfile) echo "python mujoco docker" ;;
     deploy/*) echo "docker" ;;
     docs/reported-car.md | docs/plans/tracked-runs.md | docs/training-setup.md) echo "python mujoco" ;;
+    docs/ideas/*) echo "python mujoco" ;;
     docs/landing-examples.md | docs/images/landing-examples/*) echo "python mujoco" ;;
     docs/* | README.md | SPEC.md | CONTRIBUTING.md) echo "" ;;
     *) echo "$ALL_TARGETS" ;;

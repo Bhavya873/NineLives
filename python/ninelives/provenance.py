@@ -6,7 +6,9 @@ does not need torch to start.
 """
 
 import json
+import re
 import subprocess
+from pathlib import Path
 
 from ninelives.sim_config import CONFIGS_DIR, REPO_ROOT
 from ninelives_sim import physics_hash, text_hash
@@ -29,6 +31,22 @@ def git_sha() -> str:
         return "unknown"
     sha = head.stdout.strip() or "unknown"
     return f"{sha}-dirty" if changed.stdout.strip() else sha
+
+
+def contains_commit(git_sha: str, ancestor: str, repo: Path = REPO_ROOT) -> bool | None:
+    """Whether the commit `git_sha` is `ancestor` or is built on it; None if this checkout
+    cannot tell. A "-dirty" commit counts as its commit."""
+    commit = git_sha.removesuffix("-dirty")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return None
+    try:
+        found = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", ancestor, commit], cwd=repo, capture_output=True
+        )
+    except FileNotFoundError:  # no git on this machine
+        return None
+    # 0: an ancestor. 1: not one. Anything else: git does not know a commit.
+    return {0: True, 1: False}.get(found.returncode)
 
 
 def provenance(sim_config_json: str, policy_json: str | None) -> dict[str, str | None]:
