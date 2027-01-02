@@ -1024,5 +1024,64 @@ The reason is the margin. The strongest plate, `back_flip` at strength 3, pushes
 
 What the verdict assumes beyond the limit's own assumptions: the car rolls onto the plate with its thrusters locked, so it brings no more height, climb or spin than the interlock allows; its tank is full, because it refills while rolling; and a finish line counts up to 30 m in the air, so a car too fast-spinning to land is still not called impossible if it could fly to the finish. On 38 flown flip plates from validation seeds 20,000,000 to 20,000,599 there was one push, no valve opened before it, and the state after it was within these bounds.
 
-`python -m ninelives.scenario_count` counts rejected, savable, impossible and unknown per difficulty band with the full search (stage G's search window, 6 s, was not tuned). The counted sample is a later run, after the top speeds are measured.
+`python -m ninelives.scenario_count` counts rejected, savable, impossible and unknown per difficulty band with the full search (stage G's search window, 6 s, was not tuned). The counted sample is in "The generated scenarios and PD" below.
 
+
+## 2027-01-02 The generated scenarios and PD
+
+What the scenario generator makes, and how PD does on it: the reported car, Realistic, on MuJoCo. Nothing was trained. Numbers are in `results/generated_scenarios.json` (`python -m ninelives.scenario_report`) and the count it reads, `results/save_planner/scenario_count_realistic_reported_20600000.json` (`python -m ninelives.scenario_count --car reported --first-seed 20600000 --count 50`).
+
+A band is a value of `generator.difficulty`, and every band draws the same seeds. The count is 200 searches, 50 in each band, from seed 20,600,000. PD flies 10,000 seeds in each band, from 20,610,000; none was rejected.
+
+| Difficulty | Rejected | Savable | Impossible | Unknown | PD success (95% interval) |
+|---|---|---|---|---|---|
+| 0.25 | 0% | 100% | 0% | 0% | 99.3% (99.1 to 99.5) |
+| 0.5 | 0% | 100% | 0% | 0% | 96.9% (96.6 to 97.3) |
+| 0.75 | 0% | 100% | 0% | 0% | 94.7% (94.3 to 95.1) |
+| 1 | 0% | 100% | 0% | 0% | 93.0% (92.5 to 93.5) |
+
+- **Every counted scenario was landed,** by PD, the AI, the Hybrid or a search (a search alone for 0, 0, 1 and 2 of them), and the commands landed it again. So none is unknown, although the physical limit holds for only 3 of each band's 50 (the rest have wind, a stuck nozzle, more than one piece or another case it does not cover).
+- **Nothing is rejected,** as "Impossible stage G scenarios" above found: no plate spins the car past what it can shed.
+- **50 scenarios is a small sample.** 50 of 50 savable has a 95% interval of about 93% to 100%.
+- The search's 6 s window was not tuned for stage G.
+
+PD success by obstacle and variation, in %, with about 300 to 600 flights in each cell:
+
+| Obstacle, variation | 0.25 | 0.5 | 0.75 | 1 |
+|---|---|---|---|---|
+| **Ramp** | 100.0 | 100.0 | 100.0 | 99.6 |
+| Straight | 100.0 | 100.0 | 100.0 | 99.4 |
+| Turned | 100.0 | 100.0 | 100.0 | 99.8 |
+| Two in a row | 100.0 | 100.0 | 100.0 | 99.4 |
+| **Kicker** | 100.0 | 100.0 | 99.9 | 99.5 |
+| One side | 100.0 | 100.0 | 100.0 | 100.0 |
+| Zigzag | 100.0 | 100.0 | 100.0 | 99.7 |
+| Pair | 100.0 | 100.0 | 99.6 | 98.9 |
+| **Flip plate** | 95.7 | 81.4 | 68.3 | 60.0 |
+| Front flip | 97.2 | 98.4 | 95.6 | 86.2 |
+| Back flip | 94.8 | 92.0 | 76.1 | 64.5 |
+| Barrel roll left | 96.5 | 74.1 | 55.9 | 48.6 |
+| Barrel roll right | 95.1 | 72.9 | 55.0 | 45.5 |
+| Roof toss | 95.2 | 69.7 | 59.6 | 56.1 |
+| **Kick plate** | 100.0 | 100.0 | 99.9 | 99.6 |
+| Up | 100.0 | 100.0 | 100.0 | 99.6 |
+| Sideways | 100.0 | 100.0 | 99.8 | 99.8 |
+| Two | 100.0 | 100.0 | 99.8 | 99.3 |
+| **Half-pipe** | 100.0 | 99.7 | 99.3 | 98.4 |
+| Centred | 100.0 | 100.0 | 100.0 | 99.8 |
+| Off-centre | 100.0 | 99.1 | 97.9 | 96.0 |
+| Two, shifted | 100.0 | 100.0 | 100.0 | 99.1 |
+| **Table top** | 100.0 | 100.0 | 100.0 | 99.6 |
+| Flat | 100.0 | 100.0 | 100.0 | 99.5 |
+| Sloped | 100.0 | 100.0 | 100.0 | 99.6 |
+| Two levels | 100.0 | 100.0 | 100.0 | 99.8 |
+
+Flip plates are where PD fails: on the other five obstacles it lands at least 98% at every difficulty.
+
+**Variations that are off.** One: the flip plate's flat spin (`chance = 0`, because it lands the car facing sideways, which fails the heading rule). A plate has no solids, so neither car's hits measure it. Flown alone at difficulty 1 on 1,000 seeds, PD lands 14.0% (95% interval 12.0 to 16.3).
+
+The top speeds the scenarios are capped at are measured for ramps, kickers, half-pipes and table tops ([research/hard-hits.md](research/hard-hits.md#obstacle-top-speeds)). The plates' 28 m/s is the top of Stage F's speed range, not a hit measurement.
+
+One scenario of each obstacle at each difficulty, the car where it starts (`python -m ninelives.scenario_sheet`). Plates have no solids and are drawn as coloured rectangles.
+
+![24 scenarios, one row per obstacle and one column per difficulty](images/generated-scenarios.png)

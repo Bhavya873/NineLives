@@ -37,4 +37,4 @@ Rules frozen before the stunts/speed/viewer work. Code comments point at them.
 - `plans/tracked-runs.md`: six tracked training runs, never started. Replaced by MuJoCo training; do not run.
 
 ## Images (`images/`)
-Only images the README, SPEC or a chart script uses: `game.png`, `viewer.png`, `viewer-curve.svg`, `results-by-stage.svg`, `hover-hack.svg`.
+Only images the README, SPEC, a doc or a script uses: `game.png`, `viewer.png`, `viewer-curve.svg`, `results-by-stage.svg`, `hover-hack.svg`, and `generated-scenarios.png` (`python -m ninelives.scenario_sheet`, in `EXPERIMENTS.md`).
