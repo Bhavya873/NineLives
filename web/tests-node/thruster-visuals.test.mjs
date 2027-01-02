@@ -1,18 +1,15 @@
-// Unit tests for the thruster visuals (SPEC §11.4, §11.5): flames follow the throttles,
-// ports sit on the body, the nozzle map places dots by nozzle position, and the air
-// gauge text. Plain Node.
+// Unit tests for the thruster visuals (SPEC §11.4, §11.5): flames follow the throttles, the
+// nozzle map places dots by nozzle position, and the air gauge text. Where the ports sit is
+// tested with the car model (car-model.test.mjs). Plain Node.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Box3, Group, NormalBlending, Vector3 } from 'three';
+import { Group, NormalBlending } from 'three';
 
 import { airGaugeText, createAirGauge, updateAirGauge } from '../src/ui/air-gauge.ts';
 import { mapPercent } from '../src/ui/nozzle-map.ts';
 import { readNozzleLayout } from '../src/wasm-bridge/nozzle-layout.ts';
-import { buildCarBody } from '../src/render/car-mesh.ts';
 import { createFlames, updateFlames } from '../src/render/flames.ts';
-import { BODY_BEVEL_M, bodyTopM, flankBottomM } from '../src/render/car-shape.ts';
-import { SIDE_PORT_RADIUS_M, portPositionM, portSurface } from '../src/render/nozzle-ports.ts';
 import { Game, controllersToml, modesToml, vehicleToml } from './load-wasm.mjs';
 
 function nozzleLayout() {
@@ -58,45 +55,6 @@ test('a flame can be seen on a light sky: laid over it and mostly solid at half 
     // Added light vanishes against a bright background.
     assert.equal(flame.material.blending, NormalBlending);
     assert.ok(flame.material.opacity >= 0.7, `opacity ${flame.material.opacity}`);
-  }
-});
-
-test('every port sits on the body surface, a short way from its nozzle', () => {
-  const carBody = buildCarBody();
-  const bodyBox = new Box3().setFromObject(carBody.children[0]);
-  const deepInside = bodyBox.clone().expandByScalar(-0.03);
-  const nozzles = readNozzleLayout(nozzleLayout());
-
-  nozzles.forEach((place, index) => {
-    const port = new Vector3().fromArray(portPositionM(place));
-    const nozzle = new Vector3().fromArray(place.positionM);
-
-    assert.ok(bodyBox.distanceToPoint(port) < 0.03, `port ${index} touches the body`);
-    assert.ok(!deepInside.containsPoint(port), `port ${index} is on the surface`);
-    assert.ok(port.distanceTo(nozzle) < 0.45, `port ${index} is near its nozzle`);
-  });
-});
-
-test('every side port sits on the flat flank, clear of the rounded top edge and arch lip', () => {
-  const nozzles = readNozzleLayout(nozzleLayout());
-  const sidePorts = nozzles.filter((place) => portSurface(place) === 'side');
-
-  assert.equal(sidePorts.length, 4);
-  for (const place of sidePorts) {
-    const [forwardM, upM] = portPositionM(place);
-    // The bevel is measured square to the top edge, so it reaches further down where the
-    // edge slopes.
-    const slope = (bodyTopM(forwardM - 0.01) - bodyTopM(forwardM + 0.01)) / 0.02;
-    const flatTopM = bodyTopM(forwardM) - BODY_BEVEL_M * Math.hypot(1, slope);
-    const flatBottomM = flankBottomM(forwardM) + BODY_BEVEL_M;
-    assert.ok(
-      upM + SIDE_PORT_RADIUS_M <= flatTopM,
-      `port at x ${forwardM}: top ${upM + SIDE_PORT_RADIUS_M} m pokes above the flat at ${flatTopM} m`,
-    );
-    assert.ok(
-      upM - SIDE_PORT_RADIUS_M >= flatBottomM,
-      `port at x ${forwardM}: bottom ${upM - SIDE_PORT_RADIUS_M} m dips below the flat at ${flatBottomM} m`,
-    );
   }
 });
 

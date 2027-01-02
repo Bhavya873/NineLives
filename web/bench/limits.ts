@@ -9,6 +9,9 @@ export const LIMITS = {
   framesPerS: 59,
   /** The 95th percentile of the time spent on a frame's update and drawing, in ms. */
   frameWorkP95Ms: 16.7,
+  /** The same for a phone: 30 frames a second, with 1 allowed for counting. */
+  phoneFramesPerS: 29,
+  phoneFrameWorkP95Ms: 33.4,
   gzipBytes: WASM_GZIP_BUDGET_BYTES,
 } as const;
 
@@ -33,6 +36,16 @@ export function framesVerdict(
   return judge(
     [framesPerS, workP95Ms],
     () => framesPerS! >= LIMITS.framesPerS && workP95Ms! <= LIMITS.frameWorkP95Ms,
+  );
+}
+
+export function phoneFramesVerdict(
+  framesPerS: number | undefined,
+  workP95Ms: number | undefined,
+): Verdict {
+  return judge(
+    [framesPerS, workP95Ms],
+    () => framesPerS! >= LIMITS.phoneFramesPerS && workP95Ms! <= LIMITS.phoneFrameWorkP95Ms,
   );
 }
 

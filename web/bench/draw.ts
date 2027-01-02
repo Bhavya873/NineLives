@@ -6,7 +6,6 @@ import { createGameScene, type PhysicsFrames, placeCar } from '../src/render/sce
 import { summarizeTimes, type TimeSummary } from '../src/shared/frame-times.ts';
 import type { PoseMessage } from './protocol.ts';
 
-const WHEEL_COUNT = 4;
 /** Frames thrown away while shaders compile. */
 const WARM_UP_FRAMES = 30;
 
@@ -28,7 +27,7 @@ export interface FrameTest {
 
 /** The scene, made once, and the newest poses to draw in it. */
 export function createFrameTest(container: HTMLElement): FrameTest {
-  const view = createGameScene(container, WHEEL_COUNT);
+  const view = createGameScene(container);
   let poses: PoseMessage | null = null;
 
   const measure = (frames: number): Promise<FrameResult> => {

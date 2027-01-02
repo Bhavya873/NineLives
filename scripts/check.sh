@@ -64,7 +64,9 @@ targets_for_path() {
     configs/*) echo "rust python web cpp mujoco" ;;
     courses/* | models/*) echo "rust python web mujoco" ;;
     cpp/tests/data/*) echo "rust python cpp mujoco" ;;
-    cpp/* | assets/*) echo "python cpp mujoco" ;;
+    # The web pages read the car's size from its URDF, and the model's tests its original.
+    assets/*) echo "python web cpp mujoco" ;;
+    cpp/*) echo "python cpp mujoco" ;;
     python/* | sql/*) echo "python mujoco" ;;
     results/obstacle_hits_*) echo "rust python web mujoco" ;;
     results/*) echo "python web mujoco" ;;

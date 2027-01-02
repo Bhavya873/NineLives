@@ -9,7 +9,7 @@
 [wheel]
 # Tyre 11.5 kg (tire/Sedan_Pac02Tire.json) + rim 13.2 kg (wheel/Sedan_Wheel.json).
 mass_kg = 24.7
-# Tyre width and rim radius of the game's car (web/src/render/car-mesh.ts).
+# Tyre width and rim radius of the URDF's car (python/ninelives/car_urdf.py).
 width_m = 0.26
 rim_radius_m = 0.23
 

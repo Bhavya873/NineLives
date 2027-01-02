@@ -1,0 +1,736 @@
+{
+  "generated_by": "web/scripts/compare-frame-times.mjs",
+  "note": "Headed Chromium on this computer, before and after taking turns. game: the playground with ArrowUp held; game_phone and crowd_phone are phone-sized windows drawn by this computer, not a phone. viewer: every stage at once. physics_step_ms: one wasm tick in Node, the same code in both builds. spread: the lowest and highest run. change: \"same\" when the medians differ by no more than the wider spread. load_1m includes this script and its browser. Taken with nothing else running: when it started no build or test was running on this Mac and the 1-minute load was under 2; the desktop apps stayed open and idle. A unit test from another session started in the last 20 seconds, during the final 'after' run, when every 'before' run had finished.",
+  "date": "2027-01-02",
+  "commits": {
+    "before": "2d36fb9",
+    "after": "0b20fb8"
+  },
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "os": "darwin 27.0.0",
+    "browser": "156.0.8078.4"
+  },
+  "pairs": 5,
+  "limit": {
+    "frames_per_s": 59,
+    "work_p95_ms": 16.7,
+    "phone": {
+      "frames_per_s": 29,
+      "work_p95_ms": 33.4
+    }
+  },
+  "physics_step_ms": {
+    "median": 0.0163,
+    "runs": [
+      0.0131,
+      0.0147,
+      0.0163,
+      0.0165,
+      0.0193
+    ]
+  },
+  "download": {
+    "before": {
+      "game": {
+        "files": 13,
+        "bytes": 4533134,
+        "gzip_bytes": 1657352
+      },
+      "game_phone": {
+        "files": 13,
+        "bytes": 4533134,
+        "gzip_bytes": 1657352
+      },
+      "viewer": {
+        "files": 26,
+        "bytes": 5568391,
+        "gzip_bytes": 1944901
+      },
+      "crowd": {
+        "files": 14,
+        "bytes": 738440,
+        "gzip_bytes": 258184
+      }
+    },
+    "after": {
+      "game": {
+        "files": 14,
+        "bytes": 5025992,
+        "gzip_bytes": 1825233
+      },
+      "game_phone": {
+        "files": 15,
+        "bytes": 4674428,
+        "gzip_bytes": 1734179
+      },
+      "viewer": {
+        "files": 27,
+        "bytes": 5687697,
+        "gzip_bytes": 1999325
+      },
+      "crowd": {
+        "files": 15,
+        "bytes": 857530,
+        "gzip_bytes": 312569
+      }
+    }
+  },
+  "cases": {
+    "game": {
+      "frames_per_s": {
+        "before": {
+          "median": 117.1,
+          "spread": [
+            114.7,
+            119.3
+          ]
+        },
+        "after": {
+          "median": 117.1,
+          "spread": [
+            114.5,
+            120
+          ]
+        },
+        "change": "same"
+      },
+      "work_median_ms": {
+        "before": {
+          "median": 7.8,
+          "spread": [
+            7.6,
+            7.9
+          ]
+        },
+        "after": {
+          "median": 7.7,
+          "spread": [
+            7.7,
+            7.9
+          ]
+        },
+        "change": "same"
+      },
+      "work_p95_ms": {
+        "before": {
+          "median": 10.4,
+          "spread": [
+            9.5,
+            11.3
+          ]
+        },
+        "after": {
+          "median": 10.4,
+          "spread": [
+            8.7,
+            12.3
+          ]
+        },
+        "change": "same"
+      },
+      "limit": {
+        "before": {
+          "of_medians": "met",
+          "runs_missed": 0
+        },
+        "after": {
+          "of_medians": "met",
+          "runs_missed": 0
+        }
+      },
+      "runs": {
+        "before": [
+          {
+            "frames_per_s": 116.7,
+            "work_median_ms": 7.8,
+            "work_p95_ms": 10.4,
+            "load_1m": 3.5
+          },
+          {
+            "frames_per_s": 119.3,
+            "work_median_ms": 7.8,
+            "work_p95_ms": 9.5,
+            "load_1m": 2.7
+          },
+          {
+            "frames_per_s": 114.7,
+            "work_median_ms": 7.9,
+            "work_p95_ms": 11.3,
+            "load_1m": 3.4
+          },
+          {
+            "frames_per_s": 117.1,
+            "work_median_ms": 7.6,
+            "work_p95_ms": 11.1,
+            "load_1m": 2.9
+          },
+          {
+            "frames_per_s": 119,
+            "work_median_ms": 7.6,
+            "work_p95_ms": 10.2,
+            "load_1m": 3.6
+          }
+        ],
+        "after": [
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.9,
+            "work_p95_ms": 8.7,
+            "load_1m": 2.9
+          },
+          {
+            "frames_per_s": 116.3,
+            "work_median_ms": 7.7,
+            "work_p95_ms": 10.6,
+            "load_1m": 3.2
+          },
+          {
+            "frames_per_s": 118.5,
+            "work_median_ms": 7.8,
+            "work_p95_ms": 10.2,
+            "load_1m": 3.1
+          },
+          {
+            "frames_per_s": 117.1,
+            "work_median_ms": 7.7,
+            "work_p95_ms": 10.4,
+            "load_1m": 4.2
+          },
+          {
+            "frames_per_s": 114.5,
+            "work_median_ms": 7.7,
+            "work_p95_ms": 12.3,
+            "load_1m": 3.4
+          }
+        ]
+      }
+    },
+    "game_phone": {
+      "frames_per_s": {
+        "before": {
+          "median": 113.4,
+          "spread": [
+            111,
+            114.3
+          ]
+        },
+        "after": {
+          "median": 113.4,
+          "spread": [
+            112.5,
+            114.9
+          ]
+        },
+        "change": "same"
+      },
+      "work_median_ms": {
+        "before": {
+          "median": 8.2,
+          "spread": [
+            7.9,
+            8.4
+          ]
+        },
+        "after": {
+          "median": 8.2,
+          "spread": [
+            8,
+            8.3
+          ]
+        },
+        "change": "same"
+      },
+      "work_p95_ms": {
+        "before": {
+          "median": 9.8,
+          "spread": [
+            9.7,
+            10
+          ]
+        },
+        "after": {
+          "median": 9.8,
+          "spread": [
+            9.4,
+            10
+          ]
+        },
+        "change": "same"
+      },
+      "limit": {
+        "before": {
+          "of_medians": "met",
+          "runs_missed": 0
+        },
+        "after": {
+          "of_medians": "met",
+          "runs_missed": 0
+        }
+      },
+      "runs": {
+        "before": [
+          {
+            "frames_per_s": 114.3,
+            "work_median_ms": 7.9,
+            "work_p95_ms": 9.8,
+            "load_1m": 3.1
+          },
+          {
+            "frames_per_s": 113.4,
+            "work_median_ms": 8.2,
+            "work_p95_ms": 9.7,
+            "load_1m": 3.4
+          },
+          {
+            "frames_per_s": 111,
+            "work_median_ms": 8.4,
+            "work_p95_ms": 9.9,
+            "load_1m": 3.3
+          },
+          {
+            "frames_per_s": 113.9,
+            "work_median_ms": 8.2,
+            "work_p95_ms": 9.7,
+            "load_1m": 3.5
+          },
+          {
+            "frames_per_s": 111.6,
+            "work_median_ms": 8.4,
+            "work_p95_ms": 10,
+            "load_1m": 3.5
+          }
+        ],
+        "after": [
+          {
+            "frames_per_s": 113.8,
+            "work_median_ms": 8.2,
+            "work_p95_ms": 10,
+            "load_1m": 2.9
+          },
+          {
+            "frames_per_s": 113.4,
+            "work_median_ms": 8.2,
+            "work_p95_ms": 9.4,
+            "load_1m": 3.2
+          },
+          {
+            "frames_per_s": 112.5,
+            "work_median_ms": 8.3,
+            "work_p95_ms": 9.9,
+            "load_1m": 2.9
+          },
+          {
+            "frames_per_s": 112.6,
+            "work_median_ms": 8.3,
+            "work_p95_ms": 9.7,
+            "load_1m": 4
+          },
+          {
+            "frames_per_s": 114.9,
+            "work_median_ms": 8,
+            "work_p95_ms": 9.8,
+            "load_1m": 3.5
+          }
+        ]
+      }
+    },
+    "viewer": {
+      "frames_per_s": {
+        "before": {
+          "median": 107.8,
+          "spread": [
+            103.7,
+            109.8
+          ]
+        },
+        "after": {
+          "median": 114.3,
+          "spread": [
+            112.6,
+            114.7
+          ]
+        },
+        "change": "faster"
+      },
+      "work_median_ms": {
+        "before": {
+          "median": 8.8,
+          "spread": [
+            8.5,
+            8.9
+          ]
+        },
+        "after": {
+          "median": 8.1,
+          "spread": [
+            8,
+            8.3
+          ]
+        },
+        "change": "faster"
+      },
+      "work_p95_ms": {
+        "before": {
+          "median": 10.6,
+          "spread": [
+            10.4,
+            11.7
+          ]
+        },
+        "after": {
+          "median": 10.4,
+          "spread": [
+            10.1,
+            10.7
+          ]
+        },
+        "change": "same"
+      },
+      "limit": {
+        "before": {
+          "of_medians": "met",
+          "runs_missed": 0
+        },
+        "after": {
+          "of_medians": "met",
+          "runs_missed": 0
+        }
+      },
+      "runs": {
+        "before": [
+          {
+            "frames_per_s": 107.1,
+            "work_median_ms": 8.8,
+            "work_p95_ms": 10.6,
+            "load_1m": 2.8,
+            "pixel_ratio": 1.5
+          },
+          {
+            "frames_per_s": 109.8,
+            "work_median_ms": 8.5,
+            "work_p95_ms": 10.6,
+            "load_1m": 3.5,
+            "pixel_ratio": 1.5
+          },
+          {
+            "frames_per_s": 107.8,
+            "work_median_ms": 8.8,
+            "work_p95_ms": 10.6,
+            "load_1m": 3.4,
+            "pixel_ratio": 1.5
+          },
+          {
+            "frames_per_s": 103.7,
+            "work_median_ms": 8.9,
+            "work_p95_ms": 11.7,
+            "load_1m": 3.6,
+            "pixel_ratio": 1.5
+          },
+          {
+            "frames_per_s": 109.4,
+            "work_median_ms": 8.6,
+            "work_p95_ms": 10.4,
+            "load_1m": 3.3,
+            "pixel_ratio": 1.5
+          }
+        ],
+        "after": [
+          {
+            "frames_per_s": 114.7,
+            "work_median_ms": 8.1,
+            "work_p95_ms": 10.1,
+            "load_1m": 2.7,
+            "pixel_ratio": 1.5
+          },
+          {
+            "frames_per_s": 112.9,
+            "work_median_ms": 8.3,
+            "work_p95_ms": 10.7,
+            "load_1m": 3.9,
+            "pixel_ratio": 1.5
+          },
+          {
+            "frames_per_s": 114.3,
+            "work_median_ms": 8,
+            "work_p95_ms": 10.4,
+            "load_1m": 2.9,
+            "pixel_ratio": 1.5
+          },
+          {
+            "frames_per_s": 114.7,
+            "work_median_ms": 8.1,
+            "work_p95_ms": 10.2,
+            "load_1m": 4,
+            "pixel_ratio": 1.5
+          },
+          {
+            "frames_per_s": 112.6,
+            "work_median_ms": 8.3,
+            "work_p95_ms": 10.5,
+            "load_1m": 3.9,
+            "pixel_ratio": 1.5
+          }
+        ]
+      }
+    },
+    "crowd_phone": {
+      "frames_per_s": {
+        "before": {
+          "median": 120,
+          "spread": [
+            120,
+            120
+          ]
+        },
+        "after": {
+          "median": 119.9,
+          "spread": [
+            119.2,
+            120
+          ]
+        },
+        "change": "same"
+      },
+      "work_median_ms": {
+        "before": {
+          "median": 7.4,
+          "spread": [
+            7.1,
+            7.4
+          ]
+        },
+        "after": {
+          "median": 5.2,
+          "spread": [
+            4.9,
+            5.6
+          ]
+        },
+        "change": "faster"
+      },
+      "work_p95_ms": {
+        "before": {
+          "median": 8.3,
+          "spread": [
+            8.2,
+            8.4
+          ]
+        },
+        "after": {
+          "median": 7.4,
+          "spread": [
+            7,
+            7.8
+          ]
+        },
+        "change": "faster"
+      },
+      "limit": {
+        "before": {
+          "of_medians": "met",
+          "runs_missed": 0
+        },
+        "after": {
+          "of_medians": "met",
+          "runs_missed": 0
+        }
+      },
+      "runs": {
+        "before": [
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.4,
+            "work_p95_ms": 8.3,
+            "load_1m": 2.8
+          },
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.4,
+            "work_p95_ms": 8.3,
+            "load_1m": 3.6
+          },
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.4,
+            "work_p95_ms": 8.2,
+            "load_1m": 3.1
+          },
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.1,
+            "work_p95_ms": 8.4,
+            "load_1m": 3.8
+          },
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.3,
+            "work_p95_ms": 8.4,
+            "load_1m": 3.3
+          }
+        ],
+        "after": [
+          {
+            "frames_per_s": 119.2,
+            "work_median_ms": 4.9,
+            "work_p95_ms": 7.4,
+            "load_1m": 2.7
+          },
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 5.1,
+            "work_p95_ms": 7.5,
+            "load_1m": 3.9
+          },
+          {
+            "frames_per_s": 119.6,
+            "work_median_ms": 5.2,
+            "work_p95_ms": 7.8,
+            "load_1m": 3.1
+          },
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 5.5,
+            "work_p95_ms": 7.3,
+            "load_1m": 4
+          },
+          {
+            "frames_per_s": 119.9,
+            "work_median_ms": 5.6,
+            "work_p95_ms": 7,
+            "load_1m": 4.1
+          }
+        ]
+      }
+    },
+    "crowd_laptop": {
+      "frames_per_s": {
+        "before": {
+          "median": 120,
+          "spread": [
+            119.3,
+            120
+          ]
+        },
+        "after": {
+          "median": 120,
+          "spread": [
+            119.6,
+            120
+          ]
+        },
+        "change": "same"
+      },
+      "work_median_ms": {
+        "before": {
+          "median": 7.3,
+          "spread": [
+            7.2,
+            7.4
+          ]
+        },
+        "after": {
+          "median": 7.4,
+          "spread": [
+            7.2,
+            7.5
+          ]
+        },
+        "change": "same"
+      },
+      "work_p95_ms": {
+        "before": {
+          "median": 8.5,
+          "spread": [
+            8.3,
+            9
+          ]
+        },
+        "after": {
+          "median": 8.5,
+          "spread": [
+            8.4,
+            8.6
+          ]
+        },
+        "change": "same"
+      },
+      "limit": {
+        "before": {
+          "of_medians": "met",
+          "runs_missed": 0
+        },
+        "after": {
+          "of_medians": "met",
+          "runs_missed": 0
+        }
+      },
+      "runs": {
+        "before": [
+          {
+            "frames_per_s": 119.3,
+            "work_median_ms": 7.4,
+            "work_p95_ms": 9,
+            "load_1m": 2.8
+          },
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.4,
+            "work_p95_ms": 8.3,
+            "load_1m": 3.4
+          },
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.3,
+            "work_p95_ms": 8.5,
+            "load_1m": 3
+          },
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.2,
+            "work_p95_ms": 8.5,
+            "load_1m": 3.8
+          },
+          {
+            "frames_per_s": 119.6,
+            "work_median_ms": 7.3,
+            "work_p95_ms": 8.7,
+            "load_1m": 3.4
+          }
+        ],
+        "after": [
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.4,
+            "work_p95_ms": 8.5,
+            "load_1m": 2.7
+          },
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.3,
+            "work_p95_ms": 8.4,
+            "load_1m": 3.8
+          },
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.2,
+            "work_p95_ms": 8.6,
+            "load_1m": 2.9
+          },
+          {
+            "frames_per_s": 120,
+            "work_median_ms": 7.4,
+            "work_p95_ms": 8.5,
+            "load_1m": 3.8
+          },
+          {
+            "frames_per_s": 119.6,
+            "work_median_ms": 7.5,
+            "work_p95_ms": 8.4,
+            "load_1m": 4.1
+          }
+        ]
+      }
+    }
+  }
+}

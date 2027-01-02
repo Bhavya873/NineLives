@@ -86,6 +86,14 @@ dd {
 #progress:focus-visible {
   outline-offset: -3px;
 }
+#crowd-credit {
+  margin-top: 4px;
+  color: var(--sand-soft);
+  font-size: var(--text-xs);
+}
+#crowd-credit a {
+  color: inherit;
+}
 #crowd-tally {
   margin-top: 8px;
   font-family: var(--font-display);
@@ -164,6 +172,11 @@ dd {
   #progress-title {
     border-top: 0;
   }
+  #crowd-credit a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
   #progress-figures,
   #progress h3 {
     margin-top: 10px;
@@ -177,6 +190,11 @@ dd {
   }
   #crowd-tally {
     margin-top: 2px;
+  }
+  #crowd-credit a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
   #progress-title {
     padding-top: 6px;

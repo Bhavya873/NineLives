@@ -1,4 +1,4 @@
-// The parts of a URDF the 3D view draws: collision shapes, joints and frames.
+// The parts of a URDF the pages draw: collision shapes, joints, their travel and frames.
 
 /** What is read of an XML element; a browser's `Element` is one. */
 export interface XmlElement {
@@ -25,6 +25,8 @@ export interface Joint {
   child: string;
   origin: Origin;
   axis: Vector;
+  /** How far the joint moves, in rad or m; null if the URDF gives no limit. */
+  limit: { lower: number; upper: number } | null;
 }
 
 export interface Urdf {
@@ -81,6 +83,14 @@ function shape(collision: XmlElement): Shape {
   };
 }
 
+function limit(element: XmlElement): Joint['limit'] {
+  const [found] = childrenOf(element, 'limit');
+  if (!found) return null;
+  // URDF reads a bound that is left out as 0.
+  const bound = (name: string) => numbers(found.getAttribute(name) ?? '0', 1)[0]!;
+  return { lower: bound('lower'), upper: bound('upper') };
+}
+
 function joint(element: XmlElement): Joint {
   const type = attribute(element, 'type');
   if (!JOINT_TYPES.includes(type)) throw new Error(`The URDF has a ${type} joint`);
@@ -92,6 +102,7 @@ function joint(element: XmlElement): Joint {
     child: attribute(child(element, 'child'), 'link'),
     origin: origin(element),
     axis: vector(axis?.getAttribute('xyz') ?? '1 0 0'),
+    limit: limit(element),
   };
 }
 
@@ -104,4 +115,9 @@ export function readUrdf(robot: XmlElement): Urdf {
     ]),
   );
   return { links, joints: childrenOf(robot, 'joint').map(joint) };
+}
+
+/** Reads a URDF from its text, with the browser's XML parser. */
+export function parseUrdf(xml: string): Urdf {
+  return readUrdf(new DOMParser().parseFromString(xml, 'application/xml').documentElement);
 }

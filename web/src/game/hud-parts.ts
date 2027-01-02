@@ -7,6 +7,7 @@ import { newZoneHolds } from '../ui/hud-zones.ts';
 import { createNozzleMap } from '../ui/nozzle-map.ts';
 import { createToasts } from '../ui/toasts.ts';
 import { createFlames } from '../render/flames.ts';
+import { buildNozzleStruts } from '../render/nozzle-ports.ts';
 import { readNozzleLayout } from '../wasm-bridge/nozzle-layout.ts';
 import type { Game } from '../wasm/nl_wasm.js';
 import type { World } from './world.ts';
@@ -27,6 +28,11 @@ export interface HudParts {
 /** Finds the HUD elements by id and builds the nozzle map and the flames on the car. */
 export function createHudParts(game: Game, world: World): HudParts {
   const nozzles = readNozzleLayout(game.nozzle_layout());
+  void world.view.carModel.then((model) => {
+    if (model) {
+      world.view.carBody.add(...buildNozzleStruts(model.body, nozzles));
+    }
+  });
   return {
     hud: findHud(),
     toasts: createToasts(requireElement('hud-toast')),

@@ -3,12 +3,12 @@
 // every car at the arena centre): it falls, turns and lands on that spot, so sideways travel
 // is not drawn, and a label at the start of each row gives the checkpoint's training steps.
 // On the courses the cars are drawn where they really are. Crashed cars fade out.
-// Every mesh of the car (and of its wheels) is one InstancedMesh shared by the whole crowd, in a
-// flying and a crashed version, so the 64 cars cost a few dozen draw calls instead of over a
-// thousand. Poses are blended between the last two physics ticks so motion is smooth.
+// Every mesh of the car is one InstancedMesh shared by the whole crowd (and wheels of one
+// shape share theirs), in a flying and a crashed version, so the 64 cars cost a few dozen draw
+// calls instead of over a thousand. Poses are blended between the last two physics ticks so
+// motion is smooth.
 import {
   CanvasTexture,
-  type Group,
   type InstancedBufferAttribute,
   InstancedMesh,
   type Material,
@@ -22,8 +22,9 @@ import {
   Vector3,
 } from 'three';
 
-import { buildCarBody, buildWheel } from '../render/car-mesh.ts';
+import type { CarParts } from '../render/car-model.ts';
 import { blendPose, newBlendedPose } from '../render/pose-blend.ts';
+import { type Placement, placeParts } from './car-parts.ts';
 
 /** Metres between neighbouring cars along a row, and the least between rows. */
 export const GRID_SPACING_M = 5.3;
@@ -40,10 +41,11 @@ const LABEL_SCREEN_PX = 20;
 /** Label canvas size, in pixels. */
 const LABEL_CANVAS_PX: [number, number] = [128, 56];
 
-/** One mesh of a car or wheel, drawn for the whole crowd by two instanced meshes. */
+/** A see-through copy of each of the car's materials, shared by every slot that uses it. */
+type Looks = Map<Material, { flying: Material; crashed: Material }>;
+
+/** One part of the car, drawn for the whole crowd by two instanced meshes. */
 interface Slot {
-  /** The mesh's own transform inside its car body or wheel. */
-  local: Matrix4;
   flying: InstancedMesh;
   crashed: InstancedMesh;
   /** Instances written so far this frame. */
@@ -63,10 +65,13 @@ export interface CrowdView {
   cars: GhostCar[];
   carsPerRow: number;
   wheelCount: number;
-  bodySlots: Slot[];
-  wheelSlots: Slot[];
-  /** Every slot, wheels first: the order they are drawn in. */
-  allSlots: Slot[];
+  scene: Scene;
+  layer: number;
+  looks: Looks;
+  body: Placement<Slot>[];
+  /** One list of placements for each wheel of the car. */
+  wheels: Placement<Slot>[][];
+  slots: Slot[];
   /** True to draw each car on its grid spot; false to draw it where it is. */
   spreadOnGrid: boolean;
   /** One label per checkpoint row, at the start of the row (grid only). */
@@ -146,19 +151,17 @@ export function showRowLabels(
   }
 }
 
-/** Builds one row of `carsPerRow` cars per label in `rowLabels` and adds them to `scene`, on
- * three.js layer `layer` (a camera draws them only if it has that layer enabled). */
+/** Builds one row of `carsPerRow` cars per label in `rowLabels`, drawn as `car`, and adds them
+ * to `scene`, on three.js layer `layer` (a camera draws them only if it has that layer
+ * enabled). `wheelCount` is the number of wheel poses the sim gives for each car. */
 export function createCrowdView(
   scene: Scene,
   rowLabels: string[],
   carsPerRow: number,
   wheelCount: number,
+  car: CarParts,
   layer = 0,
 ): CrowdView {
-  const looks = new Map<Material, { flying: Material; crashed: Material }>();
-  const carCount = rowLabels.length * carsPerRow;
-  const bodySlots = slotsOf(buildCarBody(), carCount, looks, scene, layer);
-  const wheelSlots = slotsOf(buildWheel(), carCount * wheelCount, looks, scene, layer);
   const cars = rowLabels.flatMap((_, row) =>
     Array.from({ length: carsPerRow }, (__, column) => ({
       gridOffset: gridSpot(row, column, rowLabels.length, carsPerRow),
@@ -166,23 +169,51 @@ export function createCrowdView(
       crashed: false,
     })),
   );
-  const allSlots = [...wheelSlots, ...bodySlots];
-  setDrawOrder(wheelSlots, bodySlots);
-  return {
+  const view: CrowdView = {
     cars,
     carsPerRow,
     wheelCount,
-    bodySlots,
-    wheelSlots,
-    allSlots,
+    scene,
+    layer,
+    looks: new Map(),
+    body: [],
+    wheels: [],
+    slots: [],
     spreadOnGrid: true,
     rowLabels: createRowLabels(scene, rowLabels, carsPerRow, layer),
   };
+  setCrowdCar(view, car);
+  return view;
+}
+
+/** Draws the crowd as `car` from the next frame on, in place of what it was drawn as. */
+export function setCrowdCar(view: CrowdView, car: CarParts): void {
+  if (car.wheels.length !== view.wheelCount) {
+    throw new Error(`The car has ${car.wheels.length} wheels and the sim ${view.wheelCount}`);
+  }
+  for (const slot of view.slots) {
+    for (const mesh of [slot.flying, slot.crashed]) {
+      view.scene.remove(mesh);
+      mesh.dispose();
+    }
+  }
+  const [body = [], ...wheels] = placeParts([car.body, ...car.wheels], (mesh, copies) =>
+    createSlot(view, mesh, copies * view.cars.length),
+  );
+  view.body = body;
+  view.wheels = wheels;
+  view.slots = [...new Set([...wheels.flat(), ...body].map((placement) => placement.shared))];
+  setDrawOrder(wheels.flat(), body);
+}
+
+/** The roles (car-mesh.ts) of the parts the crowd's car is drawn with, each once. */
+export function crowdCarRoles(view: CrowdView): string[] {
+  return [...new Set(view.slots.map((slot) => slot.flying.name))];
 }
 
 /** Starts a frame: every instanced mesh will be refilled by `updateCrowdRow`. */
 export function beginCrowdFrame(view: CrowdView): void {
-  for (const slot of view.allSlots) {
+  for (const slot of view.slots) {
     slot.flyingCount = 0;
     slot.crashedCount = 0;
   }
@@ -190,7 +221,7 @@ export function beginCrowdFrame(view: CrowdView): void {
 
 /** Ends a frame: tells three.js how many instances each mesh draws and to upload them. */
 export function endCrowdFrame(view: CrowdView): void {
-  for (const slot of view.allSlots) {
+  for (const slot of view.slots) {
     commit(slot.flying, slot.flyingCount);
     commit(slot.crashed, slot.crashedCount);
   }
@@ -235,25 +266,25 @@ export function updateCrowdRow(view: CrowdView, row: number, poses: RowPoses, bl
     }
     car.at.copy(pose.position).add(offset);
     car.crashed = crashed;
-    placeSlots(view.bodySlots, pose, offset, crashed);
-    for (let wheel = 0; wheel < view.wheelCount; wheel += 1) {
+    place(view.body, pose, offset, crashed);
+    view.wheels.forEach((placements, wheel) => {
       const wheelIndex = index * view.wheelCount + wheel;
       blendPose(poses.previousWheels, poses.latestWheels, wheelIndex, blend, pose);
-      placeSlots(view.wheelSlots, pose, offset, crashed);
-    }
+      place(placements, pose, offset, crashed);
+    });
   }
 }
 
-/** Adds one instance of every slot at `at` (plus `offset`), to the crashed or flying mesh. */
-function placeSlots(
-  slots: Slot[],
+/** Adds one instance of every placement at `at` (plus `offset`), to the crashed or flying mesh. */
+function place(
+  placements: Placement<Slot>[],
   at: { position: Vector3; rotation: Quaternion },
   offset: Vector3,
   crashed: boolean,
 ): void {
   placed.compose(at.position.add(offset), at.rotation, UNIT_SCALE);
-  for (const slot of slots) {
-    instance.multiplyMatrices(placed, slot.local);
+  for (const { shared: slot, local } of placements) {
+    instance.multiplyMatrices(placed, local);
     if (crashed) {
       slot.crashed.setMatrixAt(slot.crashedCount, instance);
       slot.crashedCount += 1;
@@ -269,14 +300,14 @@ function placeSlots(
  * trim, then paint, then glass) when seen from above. Instanced meshes share one object
  * position, so that order is fixed here: wheels first, then lowest geometry centre first
  * (equal heights keep their build order). Crashed copies go under the flying ones. */
-function setDrawOrder(wheels: Slot[], body: Slot[]): void {
-  const height = (slot: Slot): number => {
+function setDrawOrder(wheels: Placement<Slot>[], body: Placement<Slot>[]): void {
+  const height = ({ shared: slot, local }: Placement<Slot>): number => {
     const geometry = slot.flying.geometry;
     geometry.computeBoundingSphere();
-    return geometry.boundingSphere?.center.clone().applyMatrix4(slot.local).y ?? 0;
+    return geometry.boundingSphere?.center.clone().applyMatrix4(local).y ?? 0;
   };
   const ordered = [...wheels, ...[...body].sort((a, b) => height(a) - height(b))];
-  ordered.forEach((slot, rank) => {
+  [...new Set(ordered.map((placement) => placement.shared))].forEach((slot, rank) => {
     slot.crashed.renderOrder = 2 * rank;
     slot.flying.renderOrder = 2 * rank + 1;
   });
@@ -304,50 +335,36 @@ function drawLabel(text: string): HTMLCanvasElement {
   return canvas;
 }
 
-/** Turns each mesh of `template` into a slot: a flying and a crashed instanced mesh with room
- * for `capacity` instances, both added to `scene`. Crowd cars cast no shadows: the arena's
- * shadow box covers only the middle of the grid. */
-function slotsOf(
-  template: Group,
-  capacity: number,
-  looks: Map<Material, { flying: Material; crashed: Material }>,
-  scene: Scene,
-  layer: number,
-): Slot[] {
-  const slots: Slot[] = [];
-  template.updateMatrixWorld(true);
-  template.traverse((object) => {
-    if (!(object instanceof Mesh)) {
-      return;
-    }
-    const original = object.material as Material;
-    let look = looks.get(original);
-    if (!look) {
-      look = {
-        flying: seeThrough(original, FLYING_OPACITY),
-        crashed: seeThrough(original, CRASHED_OPACITY),
-      };
-      looks.set(original, look);
-    }
-    const make = (material: Material) => {
-      const mesh = new InstancedMesh(object.geometry, material, capacity);
-      mesh.castShadow = false;
-      mesh.frustumCulled = false;
-      mesh.layers.set(layer);
-      mesh.count = 0;
-      mesh.visible = false;
-      scene.add(mesh);
-      return mesh;
+/** A flying and a crashed instanced mesh of `mesh` with room for `capacity` instances, both
+ * added to the view's scene. Crowd cars cast no shadows: the arena's shadow box covers only
+ * the middle of the grid. */
+function createSlot(view: CrowdView, mesh: Mesh, capacity: number): Slot {
+  const original = mesh.material as Material;
+  let look = view.looks.get(original);
+  if (!look) {
+    look = {
+      flying: seeThrough(original, FLYING_OPACITY),
+      crashed: seeThrough(original, CRASHED_OPACITY),
     };
-    slots.push({
-      local: object.matrix.clone(),
-      flying: make(look.flying),
-      crashed: make(look.crashed),
-      flyingCount: 0,
-      crashedCount: 0,
-    });
-  });
-  return slots;
+    view.looks.set(original, look);
+  }
+  const make = (material: Material) => {
+    const instances = new InstancedMesh(mesh.geometry, material, capacity);
+    instances.name = mesh.name;
+    instances.castShadow = false;
+    instances.frustumCulled = false;
+    instances.layers.set(view.layer);
+    instances.count = 0;
+    instances.visible = false;
+    view.scene.add(instances);
+    return instances;
+  };
+  return {
+    flying: make(look.flying),
+    crashed: make(look.crashed),
+    flyingCount: 0,
+    crashedCount: 0,
+  };
 }
 
 /** A see-through copy of `material`. */

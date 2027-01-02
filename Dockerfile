@@ -56,6 +56,7 @@ COPY --from=modules /app/web web
 
 FROM deps AS build
 COPY crates crates
+COPY assets assets
 COPY configs configs
 COPY courses courses
 COPY models models

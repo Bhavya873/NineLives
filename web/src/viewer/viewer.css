@@ -381,6 +381,14 @@ button.panel-title:hover .panel-heading {
   font-size: var(--text-xs);
 }
 
+#viewer-credit {
+  color: var(--sand-soft);
+  font-size: var(--text-xs);
+}
+#viewer-credit a {
+  color: inherit;
+}
+
 /* F3: the frame rate and the workers' stepping cost. */
 #hud-perf,
 #hud-perf-steps {
@@ -438,6 +446,11 @@ button.panel-title:hover .panel-heading {
   .source summary {
     display: flex;
     align-items: center;
+  }
+  #viewer-credit a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
   #viewer-status,
   #viewer-steps {
@@ -525,6 +538,11 @@ button.panel-title:hover .panel-heading {
   #camera-toggle {
     width: 100%;
     margin: 0;
+  }
+  #viewer-credit a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
   .panel-title {
     padding: 0 8px;

@@ -45,10 +45,10 @@ test('free driving opens in the playground, and ?world=flat in the empty arena',
   expect(await readCourse(page, 'meshes')).toBeLessThan(100);
   expect(await readCourse(page, 'checkpoints')).toBe(0);
   // The game's own car is the glossy one; the views with many cars are tested in tests-node.
-  expect(await readCarMaterialTypes(page)).toEqual([
-    'MeshPhysicalMaterial',
-    'MeshPhysicalMaterial',
-  ]);
+  // Its glass arrives with the model, which loads behind the game.
+  await expect
+    .poll(() => readCarMaterialTypes(page), { timeout: SLOW_MACHINE_TIMEOUT_MS })
+    .toEqual(['MeshPhysicalMaterial', 'MeshPhysicalMaterial']);
 
   await page.goto('/?play=1&world=flat');
   await expect.poll(() => readCourse(page, 'meshes'), { timeout: SLOW_MACHINE_TIMEOUT_MS }).toBe(0);

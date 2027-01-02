@@ -2,7 +2,7 @@
 
 A browser driving game where a car fires 10 cold-gas air nozzles to flip itself upright in mid-air and land on its wheels.
 
-> Inspired by the thruster-assisted Roadster demo of October 2026. This is a generic low-poly car and an independent project: no affiliation with Tesla or SpaceX, and no logos or names from either. The numbers are plausible, not official.
+> Inspired by the thruster-assisted Roadster demo of October 2026. The car is a generic 1980s wedge, and this is an independent project: no affiliation with Tesla or SpaceX, and no logos or names from either. The numbers are plausible, not official.
 
 ![The glass HUD during a drop test: lives and saves, speed and air, the nozzle map and g-meter](docs/images/game.png)
 ![The same game on a phone: one stick, two buttons, tap wind or air mode](docs/images/game-phone.png)
@@ -123,7 +123,7 @@ The work followed a milestone plan ([docs/BUILD-PLAN.md](docs/BUILD-PLAN.md)). E
 
 ## Limits
 
-- Frame rate on a real GPU has not been measured. The 60 fps figures come from software rendering in headless Chromium.
+- Frame rate has been measured on one computer only (Apple M1 Pro, Chromium). With no build or test running when the measurement started, all five runs held 60 fps with the game, the training viewer and the 256-car view in computer windows, and 30 fps with the game and the 256-car view in phone-sized ones (`results/car_model_frame_time.json`). No real phone has been measured.
 - The training viewer cannot show Stages C and E, because each seed builds its own course.
 - Stage A is the hard one: with PD in Limited air, 17.9% of drops still crash (`crash_rate` in `results/eval_pd_A_realistic.json`).
 - The hover-hack runs are small: one seed each, 200 drops.
@@ -131,5 +131,6 @@ The work followed a milestone plan ([docs/BUILD-PLAN.md](docs/BUILD-PLAN.md)). E
 ## Credits
 
 - Inspired by the thruster-assisted Roadster demo of 2026-10-15: [TechCrunch](https://techcrunch.com/2026/10/15/tesla-reveals-spacex-powered-roadster-that-flies-and-falls-with-style/), [Glitchwire](https://glitchwire.com/news/the-tesla-roadster-hovered-flipped-and-landed-the-air-tank-weighed-260-kilos/).
+- Car model: ["80s Wedge"](https://github.com/drcollect/collect-cars) by drcollect, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: resized, repainted, simplified, and its wheels moved to the simulator's axles ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 - Fonts: [Barlow and Barlow Condensed](https://github.com/jpt/barlow), SIL Open Font License 1.1.
 - Built with [Rapier](https://rapier.rs/) (the game's physics today), [MuJoCo](https://mujoco.org/) (the physics it is moving to), [three.js](https://threejs.org/) (graphics) and [Stable-Baselines3](https://stable-baselines3.readthedocs.io/) (PPO training).

@@ -31,7 +31,7 @@ import { moments, type Moment } from './events.ts';
 import { drawHead, drawRows, drawStarts, markPicked, type Labels, type Sort } from './list.ts';
 import { drawPlots, stepAt } from './plots.ts';
 import { createScene, type Scene, type ViewOptions } from './scene.ts';
-import { readUrdf } from './urdf.ts';
+import { parseUrdf } from '../shared/urdf.ts';
 
 const DATA = './runs';
 
@@ -51,6 +51,7 @@ const options: ViewOptions = {
   axes: false,
   path: true,
   follow: true,
+  model: false,
 };
 let index: DataIndex;
 let scene: Scene | null = null;
@@ -306,6 +307,14 @@ async function followAddress(): Promise<void> {
 
 // ---- controls ----
 
+/** The car model's switch: its button and its credit follow it. */
+function setModelOption(on: boolean): void {
+  options.model = on;
+  requireElement('model-option').ariaPressed = String(on);
+  requireElement('credit').hidden = !on;
+  render();
+}
+
 function neighbour(by: number): void {
   if (shown.length === 0) return;
   const at = shown.findIndex((pair) => pair.seed === picked);
@@ -363,6 +372,11 @@ function wire(): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-option]')) {
     button.addEventListener('click', () => {
       const name = button.dataset.option as keyof ViewOptions;
+      if (name === 'model') {
+        requireElement('model-problem').hidden = true;
+        setModelOption(!options.model);
+        return;
+      }
       options[name] = !options[name];
       button.ariaPressed = String(options[name]);
       render();
@@ -406,9 +420,10 @@ function wire(): void {
 
 async function startScene(): Promise<void> {
   const xml = await (await fetchFile(`${DATA}/${index.car}`)).text();
-  const robot = new DOMParser().parseFromString(xml, 'application/xml').documentElement;
-  const urdf = readUrdf(robot);
-  scene = createScene(sceneCanvas, urdf);
+  scene = createScene(sceneCanvas, parseUrdf(xml), () => {
+    setModelOption(false);
+    requireElement('model-problem').hidden = false;
+  });
 }
 
 async function start(): Promise<void> {
@@ -426,6 +441,7 @@ async function start(): Promise<void> {
     await startScene();
   } catch (error) {
     sceneProblem = `The 3D view could not start: ${(error as Error).message}. The plots still work.`;
+    (requireElement('model-option') as HTMLButtonElement).disabled = true;
   }
   wire();
   await followAddress();

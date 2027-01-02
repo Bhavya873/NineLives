@@ -147,7 +147,10 @@ test('the production build has the game and neither the bench page nor MuJoCo', 
       const barred = /^(runs\.html|assets\/runs-)/.test(file.fileName)
         ? /@mujoco|mujoco[\w-]*\.wasm|bench\//i
         : /mujoco|bench\//i;
-      assert.doesNotMatch(String(file.code ?? file.source), barred, file.fileName);
+      // The game reads the car's size from its URDF, which has one element of settings for
+      // MuJoCo: text the pages ignore, not the library. Anything else still fails.
+      const text = String(file.code ?? file.source).replace(/<mujoco>[\s\S]*?<\/mujoco>/g, '');
+      assert.doesNotMatch(text, barred, file.fileName);
     }
     for (const id of file.moduleIds ?? []) {
       assert.doesNotMatch(id, /@mujoco|\/web\/bench\//, file.fileName);

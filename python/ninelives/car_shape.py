@@ -1,7 +1,7 @@
 """The URDF car's look: our own low-poly body built from boxes, in the repo frame
-(+X forward, +Y up, +Z right) with the origin at the centre of mass. It follows the game
-car's outline and colours (web/src/render/car-shape.ts, car-mesh.ts) and stays inside
-the collision boxes. Visual only: it has no mass and touches nothing."""
+(+X forward, +Y up, +Z right) with the origin at the centre of mass. It stays inside the
+collision boxes. Visual only: it has no mass and touches nothing. The web pages draw a
+licensed model instead (web/src/render/car-model.ts)."""
 
 import math
 from dataclasses import dataclass

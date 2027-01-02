@@ -1,12 +1,12 @@
-// Thruster ports and their cold-gas flames (SPEC §11.4): a small flush port on the body
-// for each nozzle (nozzle-ports.ts) and a see-through blue-white cone from it whose length
+// Thruster ports and their cold-gas flames (SPEC §11.4): a small port at each nozzle
+// (nozzle-ports.ts) and a see-through blue-white cone from it whose length
 // and opacity follow the nozzle's effective throttle. Cold gas, so never fire colours.
 // They hang off the car body group, so they move and hide with the car. Rendering only:
 // the sim decides thrust.
 import { ConeGeometry, type Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 
 import type { NozzlePlace } from '../wasm-bridge/nozzle-layout.ts';
-import { SIDE_PORT_RADIUS_M, buildNozzlePort, portPositionM, portSurface } from './nozzle-ports.ts';
+import { SIDE_PORT_RADIUS_M, buildNozzlePort, isSideNozzle } from './nozzle-ports.ts';
 
 /** Flame length at full throttle. */
 const FLAME_MAX_LENGTH_M = 1.4;
@@ -42,10 +42,10 @@ export function createFlames(carBody: Group, nozzles: NozzlePlace[]): Flame[] {
   const flames: Flame[] = [];
   const exhaust = new Vector3();
   for (const place of nozzles) {
-    // The flame starts at the port's outer face and points along the exhaust.
-    const geometry = portSurface(place) === 'side' ? sideFlameGeometry : flameGeometry;
+    // The flame starts at the nozzle, the port's outer face, and points along the exhaust.
+    const geometry = isSideNozzle(place) ? sideFlameGeometry : flameGeometry;
     const flame = new Mesh(geometry, buildFlameMaterial());
-    flame.position.fromArray(portPositionM(place));
+    flame.position.fromArray(place.positionM);
     flame.quaternion.setFromUnitVectors(CONE_AXIS, exhaust.fromArray(place.exhaust));
     flame.visible = false;
     carBody.add(buildNozzlePort(place), flame);

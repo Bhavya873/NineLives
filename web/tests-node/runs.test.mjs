@@ -28,7 +28,10 @@ import { FORMAT, parseIndex, parseReport, parseRun } from '../src/runs/data.ts';
 import { momentAt, moments } from '../src/runs/events.ts';
 import { niceMax, stepAt } from '../src/runs/plots.ts';
 import { tiltDeg, valuesAt, wheelAngles } from '../src/runs/series.ts';
-import { readUrdf } from '../src/runs/urdf.ts';
+import { readUrdf } from '../src/shared/urdf.ts';
+import { fitCarModel, readCarSize } from '../src/render/car-model.ts';
+import { carScene } from './load-car.mjs';
+import { parseXml } from './parse-xml.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const json = (path) => JSON.parse(read(path));
@@ -226,28 +229,6 @@ test('a course hull is read, and one without corners is refused', () => {
   assert.throws(() => withHull({ shape: 'sphere' }), /unknown shape sphere/);
 });
 
-/** Enough XML for the generated URDF; the browser uses its own DOMParser. */
-function parseXml(source) {
-  const root = { children: [] };
-  const open = [root];
-  const tags = source.replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g, '');
-  for (const [, closing, tagName, attributes, empty] of tags.matchAll(
-    /<(\/?)([\w:]+)([^<>]*?)(\/?)>/g,
-  )) {
-    if (closing) {
-      open.pop();
-      continue;
-    }
-    const values = new Map(
-      [...attributes.matchAll(/(\w+)="([^"]*)"/g)].map(([, name, value]) => [name, value]),
-    );
-    const element = { tagName, children: [], getAttribute: (name) => values.get(name) ?? null };
-    open.at(-1).children.push(element);
-    if (!empty) open.push(element);
-  }
-  return root.children[0];
-}
-
 const material = new T.MeshBasicMaterial();
 const urdf = readUrdf(parseXml(read(`public/runs/${index.car}`)));
 
@@ -330,6 +311,30 @@ test("the car's wheels and plumes are where the recording puts them", () => {
   );
 });
 
+test('the car model is off until switched on, then stands in for the shapes', async () => {
+  const size = readCarSize(urdf);
+  const model = fitCarModel(await carScene('light'), size, 'light');
+  const car = buildCar(urdf, { skin: material, edge: material, plume: material });
+  const shape = car.group.getObjectByName('chassis').children[0];
+
+  const show = car.addModel(model);
+  assert.deepEqual([model.body.visible, shape.visible], [false, true]);
+  show(true);
+  assert.deepEqual([model.body.visible, shape.visible], [true, false]);
+
+  // On the car, each wheel turns with its link, and its hub cap still faces out.
+  car.group.updateMatrixWorld(true);
+  model.wheels.forEach((wheel, i) => {
+    const hub = wheel.getWorldPosition(new T.Vector3());
+    assert.ok(Math.abs(hub.x - size.wheels[i].xM) < 0.01, `wheel ${i} fore and aft`);
+    assert.ok(Math.abs(hub.z - size.wheels[i].zM) < 0.01, `wheel ${i} across`);
+    const cap = new T.Box3().setFromObject(wheel.getObjectByName('rim')).getCenter(new T.Vector3());
+    assert.equal(Math.sign(cap.z), Math.sign(size.wheels[i].zM), `wheel ${i} faces in`);
+  });
+  show(false);
+  assert.deepEqual([model.body.visible, shape.visible], [false, true]);
+});
+
 test('each force arrow starts at its contact and follows its force', () => {
   const { run, step } = busyMoment();
   const values = run.contacts[step - 1];
@@ -347,6 +352,20 @@ test('each force arrow starts at its contact and follows its force', () => {
     assert.ok(Math.abs(arrow.cone.position.y - force.length() * CONTACT_M_PER_N) < 1e-9);
   }
   assert.equal(contactArrows(run, run.steps, 0).children.length, 0);
+});
+
+test('a joint is read with how far it moves, and none without a limit', () => {
+  const read = (limit) =>
+    readUrdf(
+      parseXml(
+        `<robot><joint name="j" type="revolute"><parent link="a"/><child link="b"/>${limit}</joint></robot>`,
+      ),
+    ).joints[0].limit;
+
+  assert.deepEqual(read('<limit lower="-0.5" upper="0.4"/>'), { lower: -0.5, upper: 0.4 });
+  assert.deepEqual(read('<limit upper="0.2"/>'), { lower: 0, upper: 0.2 });
+  assert.equal(read(''), null);
+  assert.throws(() => read('<limit upper="far"/>'), /"far"/);
 });
 
 test('a URDF the page cannot draw is refused', () => {

@@ -460,6 +460,14 @@ a {
   font-size: var(--text-m);
   line-height: 1.35;
 }
+/* The car model's credit, as its licence asks. */
+.credit {
+  font-size: var(--text-xs);
+}
+.credit a {
+  color: var(--sand);
+  text-underline-offset: 3px;
+}
 #title-buttons {
   display: flex;
   flex-wrap: wrap;

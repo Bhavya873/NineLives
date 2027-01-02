@@ -142,7 +142,7 @@ def affected(*paths: str) -> tuple[str, str]:
         ("web/bench/car-scene.xml", "python web", "python web mujoco"),
         ("cpp/src/batch.cpp", "python cpp", "python mujoco"),
         ("cpp/tests/data/nlsim_actuators.csv", "rust python cpp", "rust python mujoco"),
-        ("assets/car/car.urdf", "python cpp", "python mujoco"),
+        ("assets/car/car.urdf", "python web cpp", "python web mujoco"),
         ("results/eval_pd_A_realistic.json", "python web", "python web mujoco"),
         ("results/obstacle_hits_current.json", "rust python web", "rust python web mujoco"),
         ("deploy/nginx.conf.template", "", "docker"),
