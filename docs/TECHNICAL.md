@@ -546,8 +546,9 @@ time counts from the first contact in both cases.
 Seeds are split into blocks:
 0–999 (the spent M7 tests), 1,000,000–2,999,999 for validation and tuning, 3,000,000–3,000,999
 for the one-time final test, 28,400,000–28,400,999 for the published scores of the reported car,
-28,740,000–28,740,999 for the proposed settle time limit (8.3), 28,610,000–28,610,999 for the mirror test and 28,630,000–28,630,099
-for `python -m ninelives.whole_chain`. Generated scenarios (stage G,
+28,500,000–28,500,999 for the first idea record ([ideas.md](ideas.md)), 28,740,000–28,740,999 for
+the proposed settle time limit (8.3), 28,610,000–28,610,999 for the mirror test and
+28,630,000–28,630,099 for `python -m ninelives.whole_chain`. Generated scenarios (stage G,
 [training-setup.md](training-setup.md#scenarios-stage-g)) train on 10,000,000–19,999,999 and
 validate on 20,000,000–29,999,999; higher seeds are kept for the exam. Controllers are compared
 on identical seeds.

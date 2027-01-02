@@ -8,6 +8,7 @@ Start with `../SPEC.md` (what to build) and `DECISIONS.md` (why it changed). Eve
 - `TECHNICAL.md`: how the system is built and where the code lives.
 - `control-link.md`: the messages between the simulator and a control program, byte by byte. A test reads its tables.
 - `reported-car.md`: the second car, from published figures: every value, its source and confidence, and which figures cannot all be true.
+- `ideas.md`: one record per idea, from prediction to decision, in five steps; the records are in `ideas/`.
 - `recording.md`: eval runs recorded as MCAP files: topics, commands, versioning and cost.
 - `run-analysis.md`: recorded runs as Parquet tables, the SQL over them, what each run is measured for, the rules that name likely causes of failure, and the space they take.
 - `landing-examples.md`: the clean landing limits and the 24 staged endings, each with its verdicts and a picture. Made by `python python/tests/landing_examples.py`.
