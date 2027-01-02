@@ -63,7 +63,7 @@ def test_the_columns_take_turns_among_the_variations_that_are_on():
     assert "flat_spin" not in plates
 
 
-def test_a_seed_block_without_a_wanted_variation_is_named(tiles):
+def test_a_seed_block_without_a_wanted_variation_is_named():
     last = scenario_sheet.PD_SEEDS.stop - 1
 
     with pytest.raises(ValueError, match=f"no seed from {last} to {last} draws"):

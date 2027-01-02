@@ -73,6 +73,7 @@ def read_counts(path: Path, inputs: SimInputs, mode: str) -> dict[str, Any]:
         counts = json.loads(path.read_text())
     except json.JSONDecodeError as error:
         raise ValueError(f"{path} is not a count file: {error}") from error
+    require(isinstance(counts, dict), f"{path} is not a count file: it holds no object")
     now = {"car": inputs.car, "mode": mode, "stage": SCENARIO_STAGE}
     now |= {key: simulator_header(inputs, mode)[key] for key in SAME_SIMULATOR_AS_COUNT}
     changed = [key for key, value in now.items() if counts.get(key) != value]
@@ -227,6 +228,14 @@ def off_rows(inputs: SimInputs, mode: str, first_seed: int, count: int) -> Itera
         }
 
 
+def shown_path(path: Path) -> str:
+    """`path` from the repo's root if it is inside it, so a results file names no machine."""
+    resolved = path.resolve()
+    if resolved.is_relative_to(REPO_ROOT):
+        return str(resolved.relative_to(REPO_ROOT))
+    return path.name
+
+
 def scenario_report(
     inputs: SimInputs,
     mode: str,
@@ -246,9 +255,7 @@ def scenario_report(
         "mode": mode,
         "controller": "pd",
         "count": {
-            "file": str(counts_path.resolve().relative_to(REPO_ROOT))
-            if counts_path.resolve().is_relative_to(REPO_ROOT)
-            else str(counts_path),
+            "file": shown_path(counts_path),
             "first_seed": counts["first_seed"],
             "seeds_per_band": counts["count_per_band"],
             "git_sha": counts["git_sha"],

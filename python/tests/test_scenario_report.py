@@ -164,7 +164,7 @@ def test_the_command_writes_the_report_and_clears_its_partial(tmp_path, counts):
     assert not out.with_name("report.json.partial").exists()
 
 
-@pytest.mark.parametrize("text", [None, "not json"])
+@pytest.mark.parametrize("text", [None, "not json", "[]"])
 def test_the_command_names_a_count_file_it_cannot_read(tmp_path, capsys, text):
     path = tmp_path / "counts.json"
     if text is not None:
