@@ -13,6 +13,7 @@ Tunable numbers live here, not in code (CONTRIBUTING.md, golden rule 6).
 | `scenarios.toml` | M4 | training stage spawn ranges (A–E), driver bot, domain randomization |
 | `pieces.json` | M7 | procedural course pieces and their safe ranges (Stage D) |
 | `obstacles.toml` | scenarios | stage G's obstacles, variations and conditions: sizes, chances and top speeds (`docs/training-setup.md`) |
+| `save_planner.toml` | run analysis | the save planner's search and samples, and the difficulty bands stage G scenarios are counted at (`docs/training-setup.md`) |
 | `reward.toml` | M5 | reward weights |
 | `approach.toml` | G2 | when an entry onto a piece counts as clean and when a body touch is a Scrape (`docs/contracts/traversal.md`, `crash-scrape.md`) |
 | `failure_rules.toml` | run analysis | the five rules that name the likely causes of a failed run, and their limits (`docs/run-analysis.md`) |

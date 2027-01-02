@@ -21,8 +21,9 @@ use nl_rules::obs::{OBS_DIM, Observation};
 use nl_rules::play_starts::PlayStarts;
 use nl_rules::randomization::EpisodeVariation;
 use nl_rules::reward::{RewardConfig, RewardTerms, StepSummary, reward_terms};
-use nl_rules::scenario::training_seed;
+use nl_rules::scenario::{next_training_seed, training_seed};
 use nl_rules::scenario_gen::generate_scenario;
+use nl_rules::scenario_verdict::{ScenarioVerdict, judge_scenario};
 use nl_rules::scenarios::{ScenariosConfig, Stage};
 use nl_rules::vehicle_config::VehicleConfig;
 
@@ -31,6 +32,9 @@ const STAGE_PICK_RNG_STREAM: u64 = 8;
 /// ChaCha8 stream that decides whether a training episode is randomized
 /// (`randomize_share`).
 const RANDOMIZE_PICK_RNG_STREAM: u64 = 11;
+/// The most impossible training seeds passed over before a reset gives up, so that a
+/// catalogue nothing can save is an error and not an endless search.
+const MAX_IMPOSSIBLE_IN_A_ROW: u32 = 100;
 
 /// One stage in the training mix (SPEC §9.9): how often it comes up and at which
 /// curriculum level.
@@ -136,6 +140,8 @@ pub struct TrainingEnv {
     /// How long nothing (wheels, body or roof) has touched anything, in s.
     flying_s: f32,
     control_steps: u32,
+    /// The impossible seeds passed over since `take_rejected_seeds`.
+    rejected_seeds: Vec<u64>,
 }
 
 impl TrainingEnv {
@@ -157,6 +163,7 @@ impl TrainingEnv {
             previous_throttles: [0.0; NOZZLE_COUNT],
             flying_s: 0.0,
             control_steps: 0,
+            rejected_seeds: Vec::new(),
         }
     }
 
@@ -206,21 +213,40 @@ impl TrainingEnv {
 
     /// Starts a new episode from `seed` and returns its first observation. On an
     /// error there is no running episode until the next successful `reset`. A stage G
-    /// seed must be in the training or validation block.
+    /// seed must be in the training or validation block and not impossible.
     pub fn reset(&mut self, seed: u64) -> Result<Observation, PlaceCarError> {
         let (stage, level) = self.pick_stage(seed);
         self.start(seed, stage, level)
     }
 
     /// `reset` for a seed drawn from any 64-bit generator, as training's are: a stage G
-    /// episode takes the training seed that the draw stands for.
+    /// episode takes the training seed that the draw stands for, or the next one that is
+    /// not impossible.
     pub fn reset_drawn(&mut self, drawn: u64) -> Result<Observation, PlaceCarError> {
         let (stage, level) = self.pick_stage(drawn);
-        let seed = match stage {
-            Stage::G => training_seed(drawn),
-            _ => drawn,
-        };
-        self.start(seed, stage, level)
+        if stage != Stage::G {
+            return self.start(drawn, stage, level);
+        }
+        let first = training_seed(drawn);
+        let mut seed = first;
+        for _ in 0..MAX_IMPOSSIBLE_IN_A_ROW {
+            match self.start(seed, stage, level) {
+                Err(PlaceCarError::ImpossibleScenario { .. }) => {
+                    self.rejected_seeds.push(seed);
+                    seed = next_training_seed(seed);
+                }
+                started => return started,
+            }
+        }
+        Err(PlaceCarError::Scenario(format!(
+            "obstacles.toml: the {MAX_IMPOSSIBLE_IN_A_ROW} training scenarios from seed {first} \
+             are all impossible; change the obstacles so that some can be saved"
+        )))
+    }
+
+    /// The impossible seeds `reset_drawn` has passed over since the last call.
+    pub fn take_rejected_seeds(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.rejected_seeds)
     }
 
     fn start(
@@ -416,6 +442,10 @@ impl TrainingEnv {
             EpisodeVariation::for_seed(randomization, &config.vehicle, config.mode, seed);
         if stage == Stage::G {
             let scenario = generate_scenario(&variation, &scenarios, seed)?;
+            let verdict = judge_scenario(&scenario, &config.vehicle, config.mode);
+            if verdict == ScenarioVerdict::Impossible {
+                return Err(PlaceCarError::ImpossibleScenario { seed });
+            }
             return Episode::from_scenario(&config.vehicle, config.mode, &scenarios, &scenario);
         }
         let mut episode = Episode::start(&variation, &scenarios, stage, seed)?;

@@ -9,7 +9,9 @@ With `--simulator mujoco --dr` the episodes draw the same cars and wind levels a
 but the gusts come from the C++ generator.
 
 `--stage G` flies the scenarios of configs/obstacles.toml, on MuJoCo only; without
-`--seed` from the first validation seed, 20000000. `--save-scenarios <folder>` writes
+`--seed` from the first validation seed, 20000000. A seed whose scenario is impossible
+(the physical limit, docs/training-setup.md) is not flown, nor recorded, and no other seed
+takes its place: the report lists it in `rejected_seeds`. `--save-scenarios <folder>` writes
 each one as a file, and `--scenarios <file or folder>` flies saved files instead of
 drawing from seeds; those files are named `..._scenarios.*`. A stage G report counts
 successes by obstacle and variation and carries `obstacles_hash`, the fingerprint of the
@@ -78,7 +80,7 @@ from ninelives.sim_config import (
     scenarios_text,
 )
 from ninelives.train_config import ALL_STAGE_NAMES, SCENARIO_STAGE, VALIDATION_SEEDS
-from ninelives_sim import run_eval, text_hash
+from ninelives_sim import run_eval, scenario_verdicts, text_hash
 
 log = logging.getLogger(__name__)
 
@@ -185,6 +187,8 @@ def evaluate(
         recording = None
         if record is not None:
             scenarios_toml = json.loads(config)["scenarios_toml"]
+            if stage == SCENARIO_STAGE and scenarios is None:
+                seeds = _recordable_seeds(config, seeds, record)
             recording = RunRecording(record, header, scenarios_toml, seeds, randomize_mode)
         threads = min(performance_cores(), episodes)
         text = run_mujoco_eval(
@@ -202,6 +206,22 @@ def evaluate(
     counts = {"obstacles": obstacle_counts(report["episodes"])} if stage == SCENARIO_STAGE else {}
     # A MuJoCo report also has `run_facts`.
     return {**header, "summary": report.pop("summary"), **counts, **report}
+
+
+def flyable_seeds(config_json: str, seeds: Sequence[int]) -> list[int]:
+    """The stage G seeds among `seeds` whose scenarios are not impossible."""
+    verdicts = scenario_verdicts(config_json, list(seeds))
+    return [seed for seed, verdict in zip(seeds, verdicts, strict=True) if verdict != "impossible"]
+
+
+def _recordable_seeds(config_json: str, seeds: Sequence[int], record: RecordRequest) -> list[int]:
+    """The seeds that fly and so can be recorded. Refuses to record a rejected one."""
+    flown = flyable_seeds(config_json, seeds)
+    if not isinstance(record.choice, str):
+        rejected = sorted(set(record.choice) & set(seeds) - set(flown))
+        if rejected:
+            raise ValueError(f"seeds {rejected} cannot be recorded: their scenarios are impossible")
+    return flown
 
 
 def _obstacles_header(

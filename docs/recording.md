@@ -37,6 +37,8 @@ refused, so nothing is overwritten. `changed` keeps the runs whose `success` or
 `crash_cause` differs from the baseline report's, which must be of the same simulator
 (MuJoCo), controller, stage, mode, car, `widened`, `randomized`, outside-force and (stage G) obstacle settings and seeds (a
 report does not say whether `--keep-mode` was given). The eval's report is the same with or without recording.
+A stage G seed whose scenario is impossible is not flown, so it has no file, and naming it
+is refused ([training-setup.md](training-setup.md#impossible-scenarios)).
 
 ## The Runs page
 

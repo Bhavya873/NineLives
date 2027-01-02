@@ -31,21 +31,23 @@ def take_off_step(flown: Flown, car: int) -> int:
 
 
 def fly_starts(flyer: Flyer, first_seed: int, count: int) -> list[Start]:
-    """Every controller on the `count` starts from `first_seed`."""
+    """Every controller on the `count` starts from `first_seed`, but for the impossible
+    stage G scenarios, which are not flown."""
     flights = {name: flyer.controller(name, first_seed, count) for name in CONTROLLERS}
     off = flyer.outcome("off", first_seed, count)
-    nothing = np.zeros((flyer.control_steps, NOZZLES), np.float32)
     starts = []
-    for car in range(count):
+    for car, episode in enumerate(off.episodes):
+        seed = episode["seed"]
+        steps = flyer.control_steps(seed)
+        nothing = np.zeros((steps, NOZZLES), np.float32)
         guesses = {"none": Guess("none", nothing, take_off_step(off, car))}
         landings = {}
         for name, (flown, tables) in flights.items():
-            table = tables[car].copy()
+            table = tables[car][:steps].copy()
             guesses[name] = Guess(name, table, take_off_step(flown, car))
             if flown.episodes[car]["success"]:
                 landings[name] = table
-        preset = off.episodes[car]["preset"]
-        starts.append(Start(first_seed + car, preset, landings, guesses))
+        starts.append(Start(seed, episode["preset"], landings, guesses))
     return starts
 
 
