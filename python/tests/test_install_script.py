@@ -171,7 +171,7 @@ PYTHON_3_12 = "Python 3.12 (the lock files do not install on 3.11)"
 PROTOBUF = "protobuf (protoc and its headers)"
 ZSTD = "zstd (its headers)"
 NODE = "Node 22.18 or newer, for the game"
-TOOLCHAIN = f"rustup toolchain install {RUST}"
+TOOLCHAIN = f"rustup toolchain install --no-self-update {RUST}"
 NODESOURCE = [
     "apt-get install -y ca-certificates curl gnupg",
     "curl -fsSL https://deb.nodesource.com/setup_22.x | bash -",
