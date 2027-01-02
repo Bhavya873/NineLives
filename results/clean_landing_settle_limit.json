@@ -1,0 +1,25 @@
+{
+  "what": "The proposed settle time limit of configs/clean_landing.toml.",
+  "git_sha": "8767ba5a948702ea6977a237f9cba9fb08d5df36",
+  "car": "reported",
+  "mode": "realistic",
+  "seeds": {
+    "first": 28740000,
+    "episodes": 1000
+  },
+  "simulator": "mujoco",
+  "mujoco_version": "4.2.0",
+  "physics_hash": "99bfdbd93512e0cf",
+  "car_model_hash": "6ba550ba43e8e41f",
+  "max_s": 5.5,
+  "stages": {
+    "A": {
+      "landings": 426,
+      "never_settled": 0
+    },
+    "F": {
+      "landings": 40,
+      "never_settled": 0
+    }
+  }
+}

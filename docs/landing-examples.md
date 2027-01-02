@@ -20,7 +20,9 @@ This page is made by `python python/tests/landing_examples.py`; do not edit it.
 | Heading error | up to 30°; none to judge passes | `scenarios.toml` `episode.max_landing_heading_error_deg` |
 | Body or roof | touches nothing | No number: any touch counts |
 | Spin at touchdown | up to 1.5 rad/s; no flight passes | `vehicle.toml` `events.save_max_spin_rad_s`. **Proposed.** No limit for spin at touchdown exists; this one was made for a car at rest. |
-| Settle time | up to 5.5 s; never settled fails | **Proposed.** The 95th percentile (nearest rank) of PD's settle times on the landings that keep the other limits: reported car, Limited air, Stages A and F pooled, seeds 28,740,000 to 28,740,999, rounded up to 0.1 s (python -m ninelives.measure_clean_landings). |
+| Settle time | up to 5.5 s; never settled fails | **Proposed.** The 95th percentile (nearest rank) of PD's settle times on the landings that keep the other limits: reported car, Limited air, Stages A and F pooled, seeds 28,740,000 to 28,740,999, rounded up to 0.1 s (python -m ninelives.measure_clean_landings --settle-limit). |
+
+The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 landings on Stage A and 53 of PD's 69 landings on Stage F ([results/clean_landings.json](../results/clean_landings.json)). Settle time counts from the first contact, which on Stage F is the drop the car starts with, so it includes the drive and the jump.
 
 ## Endings
 
@@ -131,8 +133,8 @@ This page is made by `python python/tests/landing_examples.py`; do not edit it.
 
 - Landing verdict: landed (`success`)
 - Clean landing: no
-- Why: it breaks: heading error, spin at touchdown
-- Measures: hard landings 0; heading error 31.00°; body or roof touched no; spin at touchdown 3.71 rad/s; settle time 1.00 s
+- Why: it breaks: heading error
+- Measures: hard landings 0; heading error 31.00°; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 1.00 s
 
 ### Rolled past 100° for 1.9 s, then parked
 
