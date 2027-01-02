@@ -1,6 +1,8 @@
 """The 24 staged endings and the verdict each must get, written from the rules (SPEC §7.9
 and §9.5) before any of them was run. Data only; `test_staged_endings.py` flies them.
 
+The clean verdicts were written the same way, from the limits of configs/clean_landing.toml.
+
 A verdict is never changed to fit a run: a wrong verdict means a wrong rule. A setup that
 misses the state it names may be corrected, in its own commit.
 
@@ -22,6 +24,9 @@ class Ending(NamedTuple):
     # "success", or why the episode must not succeed: a crash cause, "timed_out" or
     # "bad_landing".
     verdict: str
+    # Whether it is a clean landing (configs/clean_landing.toml).
+    clean: bool
+    title: str
 
 
 class Phase(NamedTuple):
@@ -66,6 +71,8 @@ ENDINGS = (
         "physics",
         {"height_m": 1.0},
         "success",
+        True,
+        "Level drop from 1 m",
     ),
     Ending(
         "springs_bottom_out",
@@ -74,6 +81,8 @@ ENDINGS = (
         "physics",
         {"height_m": 3.1},
         "success",
+        False,
+        "Drop from 3.1 m that bottoms out the springs",
     ),
     Ending(
         "body_corner_at_5_9_m_s",
@@ -82,6 +91,8 @@ ENDINGS = (
         "physics",
         {"pitch_deg": -50, "roll_deg": 5, "gap_m": 0.01, "fall_m_s": 5.9},
         "success",
+        False,
+        "Body corner first at 5.9 m/s",
     ),
     Ending(
         "underbody_scrape_at_3_5_m_s",
@@ -90,6 +101,8 @@ ENDINGS = (
         "scripted",
         body_hit(3.5, "underbody"),
         "success",
+        False,
+        "Underbody scrape at 3.5 m/s",
     ),
     Ending(
         "one_wheel_corner_first",
@@ -98,6 +111,8 @@ ENDINGS = (
         "physics",
         {"pitch_deg": -5, "roll_deg": 8, "height_m": 1.2},
         "success",
+        True,
+        "One wheel down first",
     ),
     Ending(
         "hold_starts_1_05_s_before_the_limit",
@@ -106,6 +121,8 @@ ENDINGS = (
         "scripted",
         then_parked(Phase(6.95, AIR)),
         "success",
+        True,
+        "Hold begins 1.05 s before time runs out",
     ),
     Ending(
         "hold_broken_once_then_held",
@@ -118,6 +135,8 @@ ENDINGS = (
             Phase(1.5 + 1 / 120, {"wheels": 3}),
         ),
         "success",
+        True,
+        "Hold broken once, then kept",
     ),
     Ending(
         "empty_tank_level_drop",
@@ -126,6 +145,8 @@ ENDINGS = (
         "physics",
         {"height_m": 1.0, "air_kg": 0.0},
         "success",
+        True,
+        "Level drop with an empty tank",
     ),
     Ending(
         "parked_asking_for_thrust",
@@ -134,6 +155,8 @@ ENDINGS = (
         "physics",
         {"height_m": 0.6, "throttle": 0.5},
         "success",
+        True,
+        "Parked and asking for thrust",
     ),
     Ending(
         "stage_a_lands_turned_31_degrees",
@@ -142,6 +165,8 @@ ENDINGS = (
         "scripted",
         jump_and_land_turned(31),
         "success",
+        False,
+        "Stage A jump landed 31° off its heading",
     ),
     Ending(
         "past_100_degrees_for_1_9_s",
@@ -150,6 +175,8 @@ ENDINGS = (
         "scripted",
         then_parked(Phase(1.9, {"wheels": 0, "height_m": 3.0, "roll_deg": 105})),
         "success",
+        True,
+        "Rolled past 100° for 1.9 s, then parked",
     ),
     Ending(
         "stage_f_lands_turned_29_degrees",
@@ -158,6 +185,8 @@ ENDINGS = (
         "scripted",
         jump_and_land_turned(29),
         "success",
+        True,
+        "Stage F jump landed 29° off its heading",
     ),
     Ending(
         "body_corner_at_6_1_m_s",
@@ -166,6 +195,8 @@ ENDINGS = (
         "physics",
         {"pitch_deg": -50, "roll_deg": 5, "gap_m": 0.01, "fall_m_s": 6.1},
         "hard_impact",
+        False,
+        "Body corner first at 6.1 m/s",
     ),
     Ending(
         "underbody_hit_at_6_1_m_s",
@@ -174,6 +205,8 @@ ENDINGS = (
         "scripted",
         body_hit(6.1, "underbody"),
         "hard_impact",
+        False,
+        "Underbody hit at 6.1 m/s",
     ),
     Ending(
         "one_body_corner_first_fast",
@@ -182,6 +215,8 @@ ENDINGS = (
         "physics",
         {"pitch_deg": -50, "roll_deg": 20, "gap_m": 0.01, "fall_m_s": 9.0},
         "hard_impact",
+        False,
+        "Body corner first at 9 m/s",
     ),
     Ending(
         "slow_touch_on_the_roof",
@@ -190,6 +225,8 @@ ENDINGS = (
         "physics",
         {"roll_deg": 180, "gap_m": 0.01, "fall_m_s": 1.0},
         "upside_down",
+        False,
+        "Slow touch on the roof",
     ),
     Ending(
         "stays_on_its_side",
@@ -198,6 +235,8 @@ ENDINGS = (
         "physics",
         {"roll_deg": 90, "gap_m": 0.01},
         "timed_out",
+        False,
+        "Stays on its side",
     ),
     Ending(
         "past_100_degrees_for_2_1_s",
@@ -206,6 +245,8 @@ ENDINGS = (
         "scripted",
         then_parked(Phase(2.1, {"wheels": 0, "height_m": 3.0, "roll_deg": 105})),
         "stuck",
+        False,
+        "Rolled past 100° for 2.1 s",
     ),
     Ending(
         "one_wheel_held_up_by_thrust",
@@ -215,6 +256,8 @@ ENDINGS = (
         # Rolled past the interlock's 25 degrees, or the thrust is cut.
         (Phase(END_S, {"wheels": 3, "roll_deg": 30, "throttle_nozzle": "L_FL"}),),
         "timed_out",
+        False,
+        "One wheel held up by thrust",
     ),
     Ending(
         "hold_broken_once_with_under_1_s_left",
@@ -227,6 +270,8 @@ ENDINGS = (
             Phase(7.2 + 1 / 120, {"wheels": 3}),
         ),
         "timed_out",
+        False,
+        "Hold broken with under 1 s left",
     ),
     Ending(
         "hold_starts_0_95_s_before_the_limit",
@@ -235,6 +280,8 @@ ENDINGS = (
         "scripted",
         then_parked(Phase(7.05, AIR)),
         "timed_out",
+        False,
+        "Hold begins 0.95 s before time runs out",
     ),
     Ending(
         "spinning_on_its_wheels_thrusters_firing",
@@ -243,6 +290,8 @@ ENDINGS = (
         "scripted",
         (Phase(END_S, {"wheels": 4, "yaw_rate_rad_s": 3.0, "throttle": 1.0}),),
         "timed_out",
+        False,
+        "Spinning on its wheels, thrusters on",
     ),
     Ending(
         "empty_tank_lands_on_the_roof",
@@ -251,6 +300,8 @@ ENDINGS = (
         "physics",
         {"roll_deg": 180, "height_m": 1.5, "air_kg": 0.0},
         "upside_down",
+        False,
+        "Empty tank, lands on the roof",
     ),
     Ending(
         "stage_f_lands_turned_31_degrees",
@@ -259,5 +310,7 @@ ENDINGS = (
         "scripted",
         jump_and_land_turned(31),
         "bad_landing",
+        False,
+        "Stage F jump landed 31° off its heading",
     ),
 )

@@ -34,7 +34,13 @@ test('each car ends exactly as the native Hybrid eval of its seed does', () => {
   runToEnd(crowd);
 
   const rows = JSON.parse(crowd.results_json());
-  assert.deepEqual(rows.map(asFloat32), committed.map(asFloat32));
+  // The committed rows are older than body_touched.
+  const flown = rows.map((row) => {
+    const old = { ...row };
+    delete old.body_touched;
+    return old;
+  });
+  assert.deepEqual(flown.map(asFloat32), committed.map(asFloat32));
   const landed = Array.from(crowd.outcomes()).map((code) => code === CrowdOutcome.Landed);
   assert.deepEqual(
     landed,

@@ -102,6 +102,15 @@ def first_difference(recorded: list[Message], flown: list[Message]) -> str | Non
     return None
 
 
+def same_result(recorded: str, flown: str) -> bool:
+    """Whether two result rows agree. A file from before rows had `body_touched` is not
+    asked for it."""
+    old, new = json.loads(recorded), json.loads(flown)
+    if isinstance(old, dict) and "body_touched" not in old:
+        new.pop("body_touched")
+    return old == new
+
+
 def named_values(drawn: str) -> dict[str, object]:
     """A file's drawn values by name; one of a group is named `<group>.<name>`."""
     values = json.loads(drawn)
@@ -185,7 +194,9 @@ def replay(path: Path, policy: Path = DEFAULT_POLICY_PATH) -> str | None:
     if "randomized" not in recorded.metadata:
         messages = [message for message in messages if message.topic != COURSE_TOPIC]
     difference = first_difference(recorded.messages, messages)
-    if difference is None and recorded.metadata["result"] != flown.metadata["result"]:
+    if difference is None and not same_result(
+        recorded.metadata["result"], flown.metadata["result"]
+    ):
         return "every message is the same, but the result in the metadata differs"
     return difference
 

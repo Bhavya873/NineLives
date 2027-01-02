@@ -34,6 +34,7 @@ SECONDS = {
     "test_training_setup.py": 5,
     # Not yet timed there: seconds on the development Mac (M1 Pro).
     "test_run_list.py": 62,
+    "test_landings_unchanged.py": 22,
     "test_failure_causes.py": 12,
     "test_planted_faults.py": 8,
     "test_situations.py": 6,

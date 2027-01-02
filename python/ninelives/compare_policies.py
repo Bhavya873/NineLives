@@ -1,6 +1,7 @@
 """Compares candidate policies with a baseline on the same seeds: the runs each one fixed and
 broke, their likely causes and recordings, and whether the gap in success is more than luck
-(docs/run-analysis.md).
+(docs/run-analysis.md). Beside them it gives each batch's landings and clean landings
+(`ninelives.clean_landing`) and the gap in clean landings, which does not change the verdict.
 
     python -m ninelives.compare_policies --baseline <root>/tables/runs/<batch>.parquet... \\
         --candidate <name> <runs.parquet>... [--candidate <name> <runs.parquet>...] \\
@@ -25,6 +26,14 @@ from typing import Any
 from scipy import stats
 
 from ninelives import fingerprint
+from ninelives.clean_landing import (
+    NOT_MEASURED,
+    Limits,
+    count_landings,
+    count_text,
+    is_clean,
+    load_limits,
+)
 from ninelives.compare import (
     SIGNIFICANCE,
     PairedCell,
@@ -91,6 +100,8 @@ NOTES = (
     "unclear.",
     "smallest_visible_gap is approximate: a true gap of that size would be called better or "
     "worse about 4 times in 5.",
+    "The clean landing gap is worked out as the success gap is, and its interval is not "
+    "adjusted for the number of candidates. It does not change the verdict.",
     "Causes are likely causes, not proof. Recordings are paths from the storage root, one per "
     "batch in its arm's order, null where that run was not recorded.",
 )
@@ -179,23 +190,39 @@ def welch_estimate(baseline: Sequence[float], candidate: Sequence[float]) -> Est
     return t_estimate(test, TRAINING_SEEDS, gap, math.sqrt(total), df)
 
 
-def successes(batch: Batch, seeds: Sequence[int]) -> dict[int, bool]:
-    return {seed: batch.runs[seed]["success"] for seed in seeds}
+# Whether a run passed, by whichever score is being compared.
+Passed = Callable[[Run], bool]
 
 
-def success_rates(arm: Sequence[Batch], seeds: Sequence[int]) -> list[float]:
-    """Each batch's success rate on `seeds`."""
-    return [sum(successes(batch, seeds).values()) / len(seeds) for batch in arm]
+def landed(run: Run) -> bool:
+    return run["success"]
+
+
+def successes(batch: Batch, seeds: Sequence[int], passed: Passed = landed) -> dict[int, bool]:
+    return {seed: passed(batch.runs[seed]) for seed in seeds}
+
+
+def success_rates(
+    arm: Sequence[Batch], seeds: Sequence[int], passed: Passed = landed
+) -> list[float]:
+    """Each batch's share of `seeds` that `passed`."""
+    return [sum(successes(batch, seeds, passed).values()) / len(seeds) for batch in arm]
 
 
 def estimate_gap(
-    baseline: Sequence[Batch], candidate: Sequence[Batch], seeds: Sequence[int]
+    baseline: Sequence[Batch],
+    candidate: Sequence[Batch],
+    seeds: Sequence[int],
+    passed: Passed = landed,
 ) -> Estimate:
     """The test that suits the two arms' numbers of batches."""
     if len(baseline) == len(candidate) == 1:
-        cell = pair_successes(successes(baseline[0], seeds), successes(candidate[0], seeds))
+        cell = pair_successes(
+            successes(baseline[0], seeds, passed), successes(candidate[0], seeds, passed)
+        )
         return paired_estimate(cell)
-    base, new = success_rates(baseline, seeds), success_rates(candidate, seeds)
+    base = success_rates(baseline, seeds, passed)
+    new = success_rates(candidate, seeds, passed)
     if len(base) == 1 or len(new) == 1:
         return one_sample_estimate([after - before for before in base for after in new])
     return welch_estimate(base, new)
@@ -380,7 +407,27 @@ def changed_runs(
     }
 
 
-def arm_summary(arm: Sequence[Batch], seeds: Sequence[int]) -> dict[str, Any]:
+def clean_gap(
+    baseline: Sequence[Batch],
+    candidate: Sequence[Batch],
+    seeds: Sequence[int],
+    limits: Limits,
+) -> dict[str, Any] | str:
+    """The candidate's clean landing rate minus the baseline's; "not measured" if any run
+    of either lacks a measure."""
+    runs = [batch.runs[seed] for batch in (*baseline, *candidate) for seed in seeds]
+    if any(is_clean(run, limits) is None for run in runs):
+        return NOT_MEASURED
+    estimate = estimate_gap(baseline, candidate, seeds, lambda run: is_clean(run, limits) is True)
+    return {
+        "gap": estimate.gap,
+        "interval_95": None if estimate.interval is None else list(estimate.interval),
+        "clearly_lower": estimate.interval is not None and estimate.interval[1] < 0,
+        "reason": estimate.reason,
+    }
+
+
+def arm_summary(arm: Sequence[Batch], seeds: Sequence[int], limits: Limits) -> dict[str, Any]:
     return {
         **{name: arm[0].header[name] for name in ARM_SETTINGS},
         "success_rate": fmean(success_rates(arm, seeds)),
@@ -390,6 +437,7 @@ def arm_summary(arm: Sequence[Batch], seeds: Sequence[int]) -> dict[str, Any]:
                 "policy_hash": batch.header["policy_hash"],
                 "git_sha": batch.header["git_sha"],
                 "successes": sum(successes(batch, seeds).values()),
+                **count_landings([batch.runs[seed] for seed in seeds], limits),
             }
             for batch in arm
         ],
@@ -426,13 +474,15 @@ def compare_policies(
         raise ValueError(f"no run is in the group {group!r}")
 
     limits = load_rules()
+    clean_limits = load_limits()
     estimates = {name: estimate_gap(base, arm, seeds) for name, arm in arms.items()}
     adjusted = holm([1.0 if found.p is None else found.p for found in estimates.values()])
     results = {}
     for (name, estimate), adjusted_p in zip(estimates.items(), adjusted, strict=True):
         arm = arms[name]
         results[name] = {
-            **arm_summary(arm, seeds),
+            **arm_summary(arm, seeds, clean_limits),
+            "clean_landing_gap": clean_gap(base, arm, seeds, clean_limits),
             "test": estimate.test,
             "scope": estimate.scope,
             "gap": estimate.gap,
@@ -455,7 +505,8 @@ def compare_policies(
         "runs": len(seeds),
         "failure_rules": limits,
         "failure_rules_hash": text_hash([RULES_PATH.read_text()]),
-        "baseline": arm_summary(base, seeds),
+        "clean_landing_limits": vars(clean_limits),
+        "baseline": arm_summary(base, seeds, clean_limits),
         "candidates": results,
     }
 
@@ -475,6 +526,35 @@ def verdict_line(name: str, result: Mapping[str, Any], baseline_rate: float) -> 
     if result["reason"] is not None:
         line += f" ({result['reason']})"
     return line
+
+
+def clean_gap_text(found: Mapping[str, Any] | str) -> str:
+    """`clean_gap` for a person to read; the gap is in percentage points."""
+    if isinstance(found, str):
+        return f"clean landing gap {found}"
+    text = f"clean landing gap {100 * found['gap']:+.1f} points"
+    if found["interval_95"] is not None:
+        low, high = found["interval_95"]
+        text += f" (95% interval {100 * low:+.1f} to {100 * high:+.1f})"
+    if found["clearly_lower"]:
+        text += ", clearly lower"
+    if found["reason"] is not None:
+        text += f" ({found['reason']})"
+    return text
+
+
+def score_lines(comparison: Mapping[str, Any]) -> list[str]:
+    """Every batch's landings and clean landings, then each candidate's clean gap."""
+    arms = {"baseline": comparison["baseline"], **comparison["candidates"]}
+    lines = [
+        f"{name} {batch['batch_id']}: {count_text(batch)}"
+        for name, arm in arms.items()
+        for batch in arm["batches"]
+    ]
+    return lines + [
+        f"{name}: {clean_gap_text(result['clean_landing_gap'])}"
+        for name, result in comparison["candidates"].items()
+    ]
 
 
 def named_candidates(values: Sequence[Sequence[str]]) -> dict[str, list[Path]]:
@@ -517,6 +597,7 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(str(error))
     for name, result in comparison["candidates"].items():
         log.info(verdict_line(name, result, comparison["baseline"]["success_rate"]))
+    log.info("\n".join(score_lines(comparison)))
     if args.out is None:
         print(json.dumps(comparison, indent=2))
     else:

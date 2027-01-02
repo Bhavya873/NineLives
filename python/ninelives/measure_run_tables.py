@@ -28,6 +28,7 @@ import pyarrow.parquet as pq
 from mcap.reader import make_reader
 from mcap_protobuf.decoder import DecoderFactory
 
+from ninelives.clean_landing import load_limits
 from ninelives.eval import evaluate, positive_int, write_report
 from ninelives.measure_speed import machine_details, run_in_fresh_process
 from ninelives.provenance import git_sha
@@ -98,6 +99,7 @@ def build_summaries(report_path: Path, recordings: Path, folder: Path) -> None:
     files = recording_files(recordings, report)
     rows = {row["seed"]: row for row in report["episodes"]}
     before_fix = landing_fix_mark(report["git_sha"])
+    limits = load_limits()
     runs, summaries, chosen = [], [], []
     for seed, path in files.items():
         run = checked_run(path, report, rows[seed])
@@ -106,7 +108,7 @@ def build_summaries(report_path: Path, recordings: Path, folder: Path) -> None:
         if not rows[seed]["success"]:
             chosen += samples
         recorded = {"before_landing_fix": before_fix, "mcap_path": str(path)}
-        runs.append(run_row("prototype", report, rows[seed], recorded))
+        runs.append(run_row("prototype", report, rows[seed], recorded, limits))
     folder.mkdir()
     pq.write_table(arrow_table("runs", runs), folder / "runs.parquet", compression="zstd")
     pq.write_table(pa.Table.from_pylist(summaries), folder / "summaries.parquet")
