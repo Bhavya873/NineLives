@@ -172,6 +172,11 @@ dd {
   #progress-title {
     border-top: 0;
   }
+  #crowd-credit a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
   #progress-figures,
   #progress h3 {
     margin-top: 10px;
@@ -185,6 +190,11 @@ dd {
   }
   #crowd-tally {
     margin-top: 2px;
+  }
+  #crowd-credit a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
   #progress-title {
     padding-top: 6px;

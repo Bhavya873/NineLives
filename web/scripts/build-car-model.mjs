@@ -4,7 +4,9 @@
 //   node scripts/build-car-model.mjs
 //
 // The parts are turned into the car's body frame (+X forward, +Y up, +Z right), merged by
-// material and simplified, each wheel about its own centre. Materials carry only a role
+// material and simplified. One wheel, about its own centre, serves all four corners:
+// the original's differ by a few cm, each is scaled to the config's tyre anyway, and a
+// shared shape lets the crowd view draw every wheel in one call a part. Materials carry only a role
 // name; the pages give each role its material (src/render/car-model.ts). Sizes stay the
 // model's own: the pages fit them to the car's config as they load it.
 import { Buffer } from 'node:buffer';
@@ -42,6 +44,11 @@ const ROLES = {
   Tyre_Rubber: 'tyre',
 };
 const WHEEL_ROLES = new Set(['rim', 'tyre']);
+const WHEEL_NAMES = ['front_left', 'front_right', 'rear_left', 'rear_right'].map(
+  (corner) => `wheel_${corner}`,
+);
+/** The wheel the four are copies of; it is on the right, so the left ones are turned. */
+const KEPT_WHEEL = 'wheel_front_right';
 const LAMP_ROLES = new Set(['headlight', 'taillight']);
 
 /**
@@ -72,10 +79,9 @@ export async function buildCarModel(detail) {
   const settings = DETAILS[detail];
   if (!settings) throw new Error(`No car detail "${detail}": use full or light`);
   await MeshoptSimplifier.ready;
+  const parts = await readParts(settings.normals);
   const scene = new Scene();
-  for (const [name, pieces] of await readParts(settings.normals)) {
-    scene.add(buildPart(name, pieces, settings));
-  }
+  scene.add(buildPart('body', parts.get('body'), settings), ...buildWheels(parts, settings));
   const glb = await new GLTFExporter().parseAsync(scene, { binary: true });
   return Buffer.from(glb);
 }
@@ -110,19 +116,36 @@ function wheelName(geometry) {
   return `wheel_${centre.x > 0 ? 'front' : 'rear'}_${centre.z < 0 ? 'left' : 'right'}`;
 }
 
-/** One node with a mesh per role. A wheel's node sits at its tyre's centre. */
+/** Four wheels sharing one shape, each at the tyre's centre of the original's wheel. */
+function buildWheels(parts, settings) {
+  const kept = parts.get(KEPT_WHEEL);
+  const toCentre = tyreCentre(kept).negate();
+  for (const { geometry } of kept) geometry.translate(...toCentre);
+  const shape = buildPart(KEPT_WHEEL, kept, settings);
+  return WHEEL_NAMES.map((name) => {
+    const wheel = shape.clone();
+    wheel.name = name;
+    wheel.position.copy(
+      name === KEPT_WHEEL ? toCentre.clone().negate() : tyreCentre(parts.get(name)),
+    );
+    wheel.rotation.y = name.endsWith('left') ? Math.PI : 0;
+    return wheel;
+  });
+}
+
+function tyreCentre(pieces) {
+  const tyre = new Box3();
+  for (const { role, geometry } of pieces) {
+    if (role === 'tyre')
+      tyre.union(new Box3().setFromBufferAttribute(geometry.attributes.position));
+  }
+  return tyre.getCenter(new Vector3());
+}
+
+/** One node with a mesh per role. */
 function buildPart(name, pieces, settings) {
   const part = new Group();
   part.name = name;
-  if (name !== 'body') {
-    const tyre = new Box3();
-    for (const { role, geometry } of pieces) {
-      if (role === 'tyre')
-        tyre.union(new Box3().setFromBufferAttribute(geometry.attributes.position));
-    }
-    tyre.getCenter(part.position);
-    for (const { geometry } of pieces) geometry.translate(...part.position.clone().negate());
-  }
   for (const role of new Set(Object.values(ROLES))) {
     const geometries = pieces.filter((piece) => piece.role === role).map((piece) => piece.geometry);
     if (geometries.length === 0) continue;

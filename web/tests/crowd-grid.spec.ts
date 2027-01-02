@@ -30,7 +30,7 @@ test('256 cars are drawn at 375 px', async ({ page }) => {
   }));
   expect(seen.count).toBe(256);
   expect(seen.tally.flying + seen.tally.landed + seen.tally.crashed).toBe(256);
-  // 5 body parts, 3 wheel parts, the pads, the floor and the sky.
+  // 5 body parts, the wheels' tyres and rims, the pads, the floor and the sky.
   expect(seen.drawCalls).toBeLessThanOrEqual(11);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   const head = await page.locator('#crowd-head').boundingBox();

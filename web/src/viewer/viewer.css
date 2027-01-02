@@ -447,6 +447,11 @@ button.panel-title:hover .panel-heading {
     display: flex;
     align-items: center;
   }
+  #viewer-credit a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
   #viewer-status,
   #viewer-steps {
     display: inline;
@@ -533,6 +538,11 @@ button.panel-title:hover .panel-heading {
   #camera-toggle {
     width: 100%;
     margin: 0;
+  }
+  #viewer-credit a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
   .panel-title {
     padding: 0 8px;

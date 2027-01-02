@@ -1,5 +1,5 @@
-// The crowd grid's meshes: one InstancedMesh per part of the car and of each wheel, so any
-// number of cars costs the same few draw calls, plus one floor pad per car that shows how
+// The crowd grid's meshes: one InstancedMesh per part of the car (wheels of one shape share
+// theirs), so any number of cars costs the same few draw calls, plus one floor pad per car that shows how
 // its drop ended.
 import {
   Color,
@@ -7,7 +7,6 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  type Object3D,
   PlaneGeometry,
   Quaternion,
   type Scene,
@@ -16,6 +15,7 @@ import {
 
 import type { CarParts } from '../render/car-model.ts';
 import { blendPose, newBlendedPose } from '../render/pose-blend.ts';
+import { type Placement, placeParts } from './car-parts.ts';
 import {
   type CrowdSample,
   type Drop,
@@ -39,19 +39,13 @@ export interface Tally {
   crashed: number;
 }
 
-/** One mesh of the car, drawn for every car (or every wheel). */
-interface Part {
-  local: Matrix4;
-  mesh: InstancedMesh;
-}
-
 /** Everything drawn for the grid. */
 export interface GridCars {
   count: number;
   scene: Scene;
-  body: Part[];
-  /** One list of parts for each wheel mount. */
-  wheels: Part[][];
+  body: Placement<InstancedMesh>[];
+  /** One list of placements for each wheel mount. */
+  wheels: Placement<InstancedMesh>[][];
   pads: InstancedMesh;
   /** Each drop's poses as floats, and the same shifted by one frame for blending. */
   tracks: { drop: Drop; now: Float32Array; next: Float32Array }[];
@@ -103,29 +97,29 @@ export function setGridCar(cars: GridCars, car: CarParts): void {
   if (car.wheels.length !== cars.mounts.length) {
     throw new Error(`The car has ${car.wheels.length} wheels and the drops ${cars.mounts.length}`);
   }
-  for (const { mesh } of [...cars.body, ...cars.wheels.flat()]) {
+  for (const mesh of meshesOf(cars)) {
     cars.scene.remove(mesh);
     mesh.dispose();
   }
-  cars.body = partsOf(cars.scene, car.body, cars.count);
-  cars.wheels = car.wheels.map((wheel) => partsOf(cars.scene, wheel, cars.count));
+  const [body = [], ...wheels] = placeParts([car.body, ...car.wheels], (mesh, copies) =>
+    createInstances(cars.scene, mesh, copies * cars.count),
+  );
+  cars.body = body;
+  cars.wheels = wheels;
 }
 
-/** One instanced mesh with room for `capacity` copies of each mesh in `template`. */
-function partsOf(scene: Scene, template: Object3D, capacity: number): Part[] {
-  const parts: Part[] = [];
-  template.updateMatrixWorld(true);
-  template.traverse((object) => {
-    if (!(object instanceof Mesh)) {
-      return;
-    }
-    const mesh = new InstancedMesh(object.geometry, object.material, capacity);
-    // The instances are spread far beyond the geometry's own bounds.
-    mesh.frustumCulled = false;
-    scene.add(mesh);
-    parts.push({ local: object.matrixWorld.clone(), mesh });
-  });
-  return parts;
+/** The instanced meshes the car is drawn with, each once. */
+function meshesOf(cars: GridCars): Set<InstancedMesh> {
+  return new Set([...cars.body, ...cars.wheels.flat()].map((placement) => placement.shared));
+}
+
+/** An instanced mesh of `mesh` with room for `capacity` copies, added to the scene. */
+function createInstances(scene: Scene, mesh: Mesh, capacity: number): InstancedMesh {
+  const instances = new InstancedMesh(mesh.geometry, mesh.material, capacity);
+  // The instances are spread far beyond the geometry's own bounds.
+  instances.frustumCulled = false;
+  scene.add(instances);
+  return instances;
 }
 
 /** Places every car at `timeS` on a grid of `columns` and returns the tally. Each car stays
@@ -161,8 +155,8 @@ export function updateGridCars(
     cars.pads.setMatrixAt(car, instance.makeTranslation(x, 0.02, z));
     cars.pads.setColorAt(car, crashed ? PAD_CRASHED : landed ? PAD_LANDED : PAD_FLYING);
   }
-  for (const part of [...cars.body, ...cars.wheels.flat()]) {
-    part.mesh.instanceMatrix.needsUpdate = true;
+  for (const mesh of meshesOf(cars)) {
+    mesh.instanceMatrix.needsUpdate = true;
   }
   cars.pads.instanceMatrix.needsUpdate = true;
   if (cars.pads.instanceColor) {
@@ -171,8 +165,8 @@ export function updateGridCars(
   return tally;
 }
 
-function place(parts: Part[], index: number, at: Matrix4): void {
-  for (const part of parts) {
-    part.mesh.setMatrixAt(index, instance.multiplyMatrices(at, part.local));
+function place(placements: Placement<InstancedMesh>[], car: number, at: Matrix4): void {
+  for (const { shared, local, copy, copies } of placements) {
+    shared.setMatrixAt(car * copies + copy, instance.multiplyMatrices(at, local));
   }
 }

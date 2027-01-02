@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { Box3, Group, Mesh, Quaternion, Vector3 } from 'three';
+import { Box3, Group, Matrix4, Mesh, Quaternion, Scene, Vector3 } from 'three';
 
 import { buildCarModel } from '../scripts/build-car-model.mjs';
 import { carMaterials } from '../src/render/car-mesh.ts';
@@ -15,6 +15,8 @@ import { createFlames } from '../src/render/flames.ts';
 import { buildNozzleStruts } from '../src/render/nozzle-ports.ts';
 import { blendPose, FLOATS_PER_POSE, newBlendedPose } from '../src/render/pose-blend.ts';
 import { nearestPoint, surfaceTriangles } from '../src/render/surface.ts';
+import { createGridCars, SPACING_M, updateGridCars } from '../src/viewer/grid-cars.ts';
+import { cellCentre } from '../src/viewer/grid-playback.ts';
 import { readNozzleLayout } from '../src/wasm-bridge/nozzle-layout.ts';
 import { carScene, carSize } from './load-car.mjs';
 import { newGame, tickMany } from './load-wasm.mjs';
@@ -103,6 +105,47 @@ test('each corner takes the model wheel of that corner, hub cap outward', async 
     const cap = centreOf(wheel.getObjectByName('rim'));
     assert.equal(Math.sign(cap.z), Math.sign(size.wheels[index].zM), `wheel ${index} faces in`);
   });
+});
+
+test('the four wheels are one shape, so the crowd view draws them together', async () => {
+  for (const detail of DETAILS) {
+    const { wheels } = await fitted(detail);
+    for (const part of ['tyre', 'rim']) {
+      const shapes = new Set(wheels.map((wheel) => wheel.getObjectByName(part).geometry));
+      assert.equal(shapes.size, 1, `${detail} ${part}`);
+    }
+  }
+});
+
+test('the crowd grid draws every wheel of every car on its mount, one mesh a part', async () => {
+  const car = await fitted('light');
+  const scene = new Scene();
+  const mounts = size.wheels.map(({ xM, zM }) => [xM, -0.25, zM, 0, 0, 0, 1]);
+  const level = [0, 1, 0, 0, 0, 0, 1];
+  const drops = [{ poses: level, outcome: 'landed' }];
+  const count = 3;
+
+  const grid = createGridCars(scene, { drops, wheel_mounts: mounts }, count, car);
+  updateGridCars(grid, 30, count, 0);
+
+  const meshes = scene.children.filter((child) => child !== grid.pads);
+  // One for each of the body's parts, then the tyres and the rims of all twelve wheels.
+  assert.equal(meshes.length, car.body.children[0].children.length + 2);
+  const tyres = meshes.find((mesh) => mesh.material === carMaterials('light').tyre);
+  assert.equal(tyres.count, count * mounts.length);
+  const at = new Matrix4();
+  const drawn = Array.from({ length: tyres.count }, (_, index) => {
+    tyres.getMatrixAt(index, at);
+    return new Vector3().setFromMatrixPosition(at);
+  });
+  for (let index = 0; index < count; index += 1) {
+    const [x, z] = cellCentre(index, count, count, SPACING_M);
+    for (const [mountX, mountY, mountZ] of mounts) {
+      const wanted = new Vector3(x + mountX, 1 + mountY, z + mountZ);
+      const gapM = Math.min(...drawn.map((tyre) => tyre.distanceTo(wanted)));
+      assert.ok(gapM < TOLERANCE_M, `car ${index}: no wheel within ${gapM} m of its mount`);
+    }
+  }
 });
 
 for (const urdf of ['car', 'car_reported']) {

@@ -57,5 +57,5 @@ test('the crowd view keeps the plain material', async () => {
 
   const cars = createGridCars(scene, sample, 1, await lightCar());
 
-  assertPlainCar(cars.body.map((part) => part.mesh.material));
+  assertPlainCar(cars.body.map((part) => part.shared.material));
 });
