@@ -350,7 +350,8 @@ void the_generators_ramp_is_the_hand_built_one(const std::string& repo) {
 }
 
 void the_top_speed_is_the_last_pass_before_the_first_failure(const std::string&) {
-    const hard_hits::Obstacle flat{.name = "flat"};
+    // Only a hit's speed and result count.
+    const hard_hits::Obstacle flat{"flat", {}, {}, {}, {}};
     const auto top = [&](const std::vector<std::pair<double, int>>& outcomes) {
         std::vector<hard_hits::Hit> hits;
         std::vector<hard_hits::HitResult> results;

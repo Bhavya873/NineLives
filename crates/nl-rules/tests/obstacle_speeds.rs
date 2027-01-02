@@ -1,5 +1,6 @@
 //! The shapes the hard hits throw the car at are the generator's own, at the ends of the
-//! catalogue's ranges (docs/research/hard-hits.md).
+//! catalogue's ranges, and each top speed in configs/obstacles.toml is the one both cars
+//! measured on them (docs/research/hard-hits.md).
 
 // Test helpers may panic on bad setup; that is a test failure, not a library bug.
 #![allow(clippy::unwrap_used)]
@@ -7,12 +8,29 @@
 #[path = "../examples/obstacle_throws/throws.rs"]
 mod throws;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use nl_rules::obstacles::Obstacles;
+use nl_rules::scenarios::{DEFAULT_SCENARIOS_TOML, ScenariosConfig};
+use serde_json::Value;
 use throws::{Export, Throw, export, to_toml};
 
 /// cpp/tests/test_hard_hits.cpp compares this file with its own hand-built ramp.
 const RAMP_FIXTURE: &str = include_str!("../../../cpp/tests/data/ramp_shapes.toml");
+const RESULTS: [(&str, &str); 2] = [
+    (
+        "current",
+        include_str!("../../../results/obstacle_hits_current.json"),
+    ),
+    (
+        "reported",
+        include_str!("../../../results/obstacle_hits_reported.json"),
+    ),
+];
+/// The speeds the hits are thrown at, as the course pieces' are.
+const SPEEDS_M_S: [f64; 8] = [5.0, 10.0, 15.0, 18.0, 20.0, 25.0, 30.0, 35.0];
+/// Attitudes of each shape.
+const ATTITUDES: usize = 3;
 
 fn of<'a>(export: &'a Export, obstacle: &str, variation: &str) -> Vec<&'a Throw> {
     export
@@ -130,4 +148,99 @@ fn a_table_tops_last_climb_is_the_rise_after_its_flat_top() {
         .map(|throw| throw.last_climb_m)
         .fold(f64::INFINITY, f64::min);
     assert!((first - (110.0 * (1.6_f64 / 110.0).sqrt() + 8.0)).abs() < 1e-3);
+}
+
+/// What one car measured of a variation.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Measured {
+    NoSolids,
+    /// None if a hit failed at the slowest speed.
+    TopSpeed(Option<f64>),
+}
+
+/// Works the top speed out again from every hit: the last speed before the first at which
+/// any hit failed.
+fn measured(variation: &Value, shapes: usize) -> Measured {
+    if variation["solids"] == false {
+        assert_eq!(shapes, 0, "{variation}");
+        return Measured::NoSolids;
+    }
+    let hits = variation["hits"].as_array().unwrap();
+    assert_eq!(hits.len(), shapes * ATTITUDES * SPEEDS_M_S.len());
+    let passes_at = |speed_m_s: f64| {
+        let mut at_speed = hits
+            .iter()
+            .filter(|hit| hit["speed_m_s"].as_f64() == Some(speed_m_s))
+            .peekable();
+        assert!(at_speed.peek().is_some(), "no hit at {speed_m_s} m/s");
+        at_speed.all(|hit| hit["pass"] == true)
+    };
+    let top = SPEEDS_M_S.into_iter().take_while(|s| passes_at(*s)).last();
+    assert_eq!(variation["top_speed_m_s"].as_f64(), top);
+    Measured::TopSpeed(top)
+}
+
+/// Every variation's measurement by one car, checked to be of today's shapes.
+fn measurements(car: &str, text: &str, export: &Export) -> BTreeMap<(String, String), Measured> {
+    let file: Value = serde_json::from_str(text).unwrap();
+    let shapes: toml::Table = to_toml(export).parse().unwrap();
+    assert_eq!(file["car"], car);
+    assert_eq!(file["complete"], true, "{car}: the run stopped part way");
+    assert_eq!(
+        file["shapes_hash"].as_str(),
+        shapes["shapes_hash"].as_str(),
+        "{car}: the shapes have changed since the hits: run hard_hits --shapes again"
+    );
+    file["variations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|variation| {
+            let name = |key: &str| variation[key].as_str().unwrap().to_string();
+            let (obstacle, name) = (name("obstacle"), name("variation"));
+            let count = of(export, &obstacle, &name).len();
+            ((obstacle, name), measured(variation, count))
+        })
+        .collect()
+}
+
+#[test]
+fn each_top_speed_is_the_lower_of_what_both_cars_measured() {
+    let catalogue = Obstacles::built_in().unwrap();
+    let export = export().unwrap();
+    let cars = RESULTS.map(|(car, text)| measurements(car, text, &export));
+    let plate_speed_m_s = ScenariosConfig::from_toml_str(DEFAULT_SCENARIOS_TOML)
+        .unwrap()
+        .stage_f
+        .speed_m_s[1];
+    assert!(cars.iter().all(|car| car.len() == export.variations.len()));
+
+    for (id, obstacle) in &catalogue.obstacles {
+        assert!(!obstacle.top_speed_provisional, "{id}");
+        let mut tops = Vec::new();
+        let mut plates = 0;
+        for (name, variation) in &obstacle.variations {
+            let key = (id.clone(), name.clone());
+            match (cars[0][&key], cars[1][&key]) {
+                (Measured::NoSolids, Measured::NoSolids) => plates += 1,
+                (Measured::TopSpeed(current), Measured::TopSpeed(reported)) => {
+                    let lower = current.zip(reported).map(|(a, b)| a.min(b));
+                    assert_eq!(
+                        variation.enabled,
+                        lower.is_some(),
+                        "{id}/{name}: on exactly when a speed passed"
+                    );
+                    tops.extend(lower);
+                }
+                other => panic!("{id}/{name}: the cars disagree on its shape: {other:?}"),
+            }
+        }
+        let expected = if plates == obstacle.variations.len() {
+            f64::from(plate_speed_m_s)
+        } else {
+            // With every variation off, the slowest speed tested.
+            tops.into_iter().reduce(f64::min).unwrap_or(SPEEDS_M_S[0])
+        };
+        assert_eq!(f64::from(obstacle.top_speed_m_s), expected, "{id}");
+    }
 }

@@ -106,6 +106,10 @@ python -m ninelives.compare_policies --baseline <runs.parquet> --candidate <name
 PYTHONPATH=build/cpp/python python -m ninelives.measure_mujoco_batch   # results/mujoco_batch_speed.json
 # throw the car at obstacles (docs/research/hard-hits.md)
 build/cpp/hard_hits .                                                   # results/hard_hits.json
+# throw both cars at the scenario generator's shapes, for the top speeds in obstacles.toml
+cargo run --release -p nl-rules --example obstacle_throws -- build/obstacle_throws.toml
+build/cpp/hard_hits . --shapes build/obstacle_throws.toml --car current   # results/obstacle_hits_current.json
+build/cpp/hard_hits . --shapes build/obstacle_throws.toml --car reported  # results/obstacle_hits_reported.json
 # drop the car, let PD land it, save the video (needs ninelives_sim and OpenGL)
 PYTHONPATH=build/cpp/python python -m ninelives.mujoco_drop --out build/drop.webp
 # after changing a rule both sims share
