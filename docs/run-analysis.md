@@ -61,6 +61,9 @@ exist.
 **`runs`** holds the report's settings and every column of a run's row under the report's own
 names: `success`, `crash_cause`, `touchdown_fall_m_s` (the landing speed), and so on. Also:
 
+- `body_touched` is the row's, and `clean_landing` says whether the run is a clean landing
+  ([TECHNICAL.md](TECHNICAL.md) §8.3); both are null for a report made before rows had
+  `body_touched`. The command prints the batch's landings and clean landings.
 - `car` is `current` unless the report names another ([reported-car.md](reported-car.md)).
 - `policy_hash` is null for PD and Off, so a join on it silently drops them.
 - `physics_fingerprint` is the hash of the report's fingerprint and
@@ -218,6 +221,11 @@ done
 python -m ninelives.compare_policies --baseline <pd runs.parquet> \
     --candidate hybrid <hybrid runs.parquet> --out <report.json>
 ```
+
+Beside the success gap it gives every batch's landings and clean landings
+([TECHNICAL.md](TECHNICAL.md) §8.3) and each candidate's gap in clean landings with its 95%
+interval. That gap is "clearly lower" only if the interval is wholly below 0, reads "not
+measured" if any batch lacks a measure, and does not change the verdict.
 
 An **arm** is the baseline or one candidate: one `runs` table per training seed, or one alone
 for a fixed controller such as PD. Repeat `--candidate <name> <tables>...` to judge several
