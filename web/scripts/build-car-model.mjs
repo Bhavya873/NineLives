@@ -6,9 +6,9 @@
 // The parts are turned into the car's body frame (+X forward, +Y up, +Z right), merged by
 // material and simplified. One wheel, about its own centre, serves all four corners:
 // the original's differ by a few cm, each is scaled to the config's tyre anyway, and a
-// shared shape lets the crowd view draw every wheel in one call a part. Materials carry only a role
-// name; the pages give each role its material (src/render/car-model.ts). Sizes stay the
-// model's own: the pages fit them to the car's config as they load it.
+// shared shape lets the crowd view draw every wheel in one call a part. Materials carry only
+// a role name; the pages give each role its material (src/render/car-model.ts). Sizes stay
+// the model's own: the pages fit them to the car's config as they load it.
 import { Buffer } from 'node:buffer';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

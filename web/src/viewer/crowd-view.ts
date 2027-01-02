@@ -3,9 +3,10 @@
 // every car at the arena centre): it falls, turns and lands on that spot, so sideways travel
 // is not drawn, and a label at the start of each row gives the checkpoint's training steps.
 // On the courses the cars are drawn where they really are. Crashed cars fade out.
-// Every mesh of the car is one InstancedMesh shared by the whole crowd (and wheels of one shape
-// share theirs), in a flying and a crashed version, so the 64 cars cost a few dozen draw calls
-// instead of over a thousand. Poses are blended between the last two physics ticks so motion is smooth.
+// Every mesh of the car is one InstancedMesh shared by the whole crowd (and wheels of one
+// shape share theirs), in a flying and a crashed version, so the 64 cars cost a few dozen draw
+// calls instead of over a thousand. Poses are blended between the last two physics ticks so
+// motion is smooth.
 import {
   CanvasTexture,
   type InstancedBufferAttribute,

@@ -123,7 +123,7 @@ The work followed a milestone plan ([docs/BUILD-PLAN.md](docs/BUILD-PLAN.md)). E
 
 ## Limits
 
-- Frame rate has been measured on one computer only (Apple M1 Pro, Chromium): the game, the training viewer and the 256-car view hold 60 fps in computer windows and 30 fps in phone-sized ones (`results/car_model_frame_time.json`). No real phone has been measured, and other work was running on the computer.
+- Frame rate has been measured on one computer only (Apple M1 Pro, Chromium), with other work running on it. By the medians of five runs, the game, the training viewer and the 256-car view hold 60 fps in computer windows, and the game and the 256-car view hold 30 fps in phone-sized ones; one of the viewer's five runs missed (`results/car_model_frame_time.json`). No real phone has been measured.
 - The training viewer cannot show Stages C and E, because each seed builds its own course.
 - Stage A is the hard one: with PD in Limited air, 17.9% of drops still crash (`crash_rate` in `results/eval_pd_A_realistic.json`).
 - The hover-hack runs are small: one seed each, 200 drops.
