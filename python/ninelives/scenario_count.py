@@ -41,6 +41,12 @@ MAX_SCENARIOS = 200
 COUNTED = ("rejected", *LABELS)
 
 
+def at_difficulty(inputs: SimInputs, difficulty: float) -> SimInputs:
+    """`inputs` with the generator at `difficulty`."""
+    text = set_toml_value(inputs.obstacles_toml, "generator.difficulty", difficulty)
+    return replace(inputs, obstacles_toml=text)
+
+
 def count_band(
     flyer: Flyer, config: PlannerConfig, difficulty: float, first_seed: int, count: int
 ) -> dict[str, Any]:
@@ -100,11 +106,10 @@ def count_scenarios(
         "bands": [],
     }
     for difficulty in bands:
-        text = set_toml_value(inputs.obstacles_toml, "generator.difficulty", difficulty)
-        banded = replace(inputs, obstacles_toml=text)
+        banded = at_difficulty(inputs, difficulty)
         flyer = Flyer(SCENARIO_STAGE, mode, policy_json, threads, banded)
         band = count_band(flyer, config, difficulty, first_seed, count)
-        report["bands"].append({"obstacles_hash": text_hash([text])} | band)
+        report["bands"].append({"obstacles_hash": text_hash([banded.obstacles_toml])} | band)
         report["seconds"] = round(time.monotonic() - begun)
         log.info(f"difficulty {difficulty}: {band['counts']}")
         if save is not None:

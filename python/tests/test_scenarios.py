@@ -50,6 +50,7 @@ from ninelives.mujoco_batch import (  # noqa: E402
 from ninelives.save_flights import Flyer  # noqa: E402
 from ninelives.save_planner import header  # noqa: E402
 from ninelives.scenario_count import count_path, count_scenarios  # noqa: E402
+from ninelives.scenario_report import catalogue  # noqa: E402
 
 INPUTS = SimInputs.read()
 VALIDATION_SEED = 20_000_000
@@ -74,9 +75,11 @@ def drawn(config: str, count: int, first_seed: int = VALIDATION_SEED) -> list[st
     return MujocoEval("off", config, count, first_seed, None).scenario_jsons()
 
 
-def flight_steps(flights: MujocoEval, cars: int, config: str, threads: int) -> list[str]:
+def flight_steps(
+    flights: MujocoEval, cars: int, config: str, threads: int, urdf: str | None = None
+) -> list[str]:
     """A fingerprint of every car's state after each physics step of the whole flight."""
-    batch = MujocoCars(cars, config, threads)
+    batch = MujocoCars(cars, config, threads, urdf)
     batch.place(flights)
     steps: list[str] = []
 
@@ -88,29 +91,39 @@ def flight_steps(flights: MujocoEval, cars: int, config: str, threads: int) -> l
     return steps
 
 
-def from_seeds(config: str, count: int, threads: int) -> tuple[list[str], str]:
+def from_seeds(
+    config: str, count: int, threads: int, urdf: str | None = None
+) -> tuple[list[str], str]:
     flights = MujocoEval("pd", config, count, VALIDATION_SEED, None)
-    return flight_steps(flights, len(flights.seeds()), config, threads), flights.report()
+    return flight_steps(flights, len(flights.seeds()), config, threads, urdf), flights.report()
 
 
-def from_files(config: str, texts: list[str], threads: int) -> tuple[list[str], str]:
+def from_files(
+    config: str, texts: list[str], threads: int, urdf: str | None = None
+) -> tuple[list[str], str]:
     named = [(f"file {index}", text) for index, text in enumerate(texts)]
     flights = MujocoEval.from_scenarios("pd", config, named)
-    return flight_steps(flights, len(texts), config, threads), flights.report()
+    return flight_steps(flights, len(texts), config, threads, urdf), flights.report()
 
 
 # One seed, one flight
 
 
-def test_seeds_fly_alike_on_1_and_8_threads_and_from_their_files():
-    config = stage_g()
+@pytest.mark.parametrize("car", tuple(CARS))
+def test_seeds_fly_alike_on_1_and_8_threads_and_from_their_files(car):
+    inputs = SimInputs.read(car)
+    # The scenarios below are capped at these speeds, so none may be a stand-in.
+    obstacles = catalogue(inputs.obstacles_toml).values()
+    assert not any(table["top_speed_provisional"] for table in obstacles)
+    config = stage_g(inputs)
     texts = drawn(config, 128)
-    catalogue = {(s["obstacle"], s["variation"]) for s in map(json.loads, texts)}
-    assert len(catalogue) == 20, "every variation with a chance must be among the seeds"
+    assert drawn(config, 128) == texts
+    seen = {(s["obstacle"], s["variation"]) for s in map(json.loads, texts)}
+    assert len(seen) == 20, "every variation with a chance must be among the seeds"
 
-    one = from_seeds(config, 128, threads=1)
-    eight = from_seeds(config, 128, threads=8)
-    saved = from_files(config, texts, threads=8)
+    one = from_seeds(config, 128, threads=1, urdf=inputs.urdf)
+    eight = from_seeds(config, 128, threads=8, urdf=inputs.urdf)
+    saved = from_files(config, texts, threads=8, urdf=inputs.urdf)
 
     assert len(one[0]) > 600
     assert eight == one
