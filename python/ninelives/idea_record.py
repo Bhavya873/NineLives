@@ -5,7 +5,6 @@ committed, which git is asked for here.
 
 import re
 import subprocess
-from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -212,7 +211,7 @@ def first_committed(repo: Path, path: Path) -> tuple[str, Record]:
         git(repo, "rev-parse", "--is-shallow-repository").strip() == "false",
         f"this clone is shallow, so the first commit of {relative} cannot be known",
     )
-    log: Sequence[str] = git(
+    added = git(
         repo,
         "log",
         "--full-history",
@@ -224,9 +223,9 @@ def first_committed(repo: Path, path: Path) -> tuple[str, Record]:
         relative,
     ).split()
     require(
-        bool(log),
+        bool(added),
         f"{relative} was never committed: commit it after start and before any scored run",
     )
-    first = log[-1]
+    first = added[-1]
     text = git(repo, "show", f"{first}:{relative}")
     return first, parse_record(text, f"{relative} at {first[:8]}")

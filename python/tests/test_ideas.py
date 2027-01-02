@@ -23,7 +23,8 @@ from ninelives.idea_record import (
 from ninelives.idea_verdict import judge_broken, judge_gap, pick_runs, recordings_note
 from ninelives.run_space import delete, removable
 from ninelives.run_storage import RunStorage
-from ninelives.sim_config import REPO_ROOT
+from ninelives.sim_config import REPO_ROOT, SimInputs
+from ninelives_sim import text_hash
 
 SEEDS = range(50)
 NAME = "made-up"
@@ -541,15 +542,32 @@ def test_batches_flown_otherwise_than_planned_are_refused(lab, columns, seeds, m
     refused(lab, tables, message)
 
 
-def test_stage_g_may_fly_fewer_seeds_than_planned(lab):
+def test_stage_g_must_fly_exactly_the_seeds_that_are_possible(lab, monkeypatch):
+    monkeypatch.setattr(ideas, "flyable_seeds", lambda config, seeds: list(seeds)[:-1])
     one_arm(lab, stage="G")
-    columns = {"stage": "G", "obstacles_hash": "obstacles"}
+    obstacles = text_hash([SimInputs.read("reported").obstacles_toml])
+    columns = {"stage": "G", "obstacles_hash": obstacles}
+
+    def flown(name: str, seeds: range) -> dict[str, list[Path]]:
+        return {
+            "pd": [lab.fly(f"pd-{name}", range(5), seeds, policy_hash=None, **columns)],
+            "a": [lab.fly(f"a-{name}", range(20), seeds, **columns)],
+        }
+
+    refused(lab, flown("short", range(48)), "flew 48 seeds")
+    refused(lab, flown("all", SEEDS), "flew 50 seeds")
+    assert lab.finish(flown("possible", range(49))).result["checks"][0]["runs"] == 49
+
+
+def test_stage_g_batches_of_other_obstacles_are_refused(lab):
+    one_arm(lab, stage="G")
+    columns = {"stage": "G", "obstacles_hash": "another catalogue"}
     tables = {
-        "pd": [lab.fly("pd", range(5), range(49), policy_hash=None, **columns)],
-        "a": [lab.fly("a", range(20), range(49), **columns)],
+        "pd": [lab.fly("pd", range(5), policy_hash=None, **columns)],
+        "a": [lab.fly("a", range(20), **columns)],
     }
 
-    assert lab.finish(tables).result["checks"][0]["runs"] == 49
+    refused(lab, tables, "obstacles.toml is not what the batches were flown with")
 
 
 def test_mlflow_runs_are_linked_and_must_have_the_planned_training_seed(lab):

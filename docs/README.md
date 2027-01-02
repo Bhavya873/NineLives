@@ -7,6 +7,7 @@ Start with `../SPEC.md` (what to build) and `DECISIONS.md` (why it changed). Eve
 - `EXPERIMENTS.md`: every training run and eval round, with the config, seed and result files in `../results/`.
 - `TECHNICAL.md`: how the system is built and where the code lives.
 - `reported-car.md`: the second car, from published figures: every value, its source and confidence, and which figures cannot all be true.
+- `ideas.md`: one record per idea, from prediction to decision, in five steps; the records are in `ideas/`.
 - `recording.md`: eval runs recorded as MCAP files: topics, commands, versioning and cost.
 - `run-analysis.md`: recorded runs as Parquet tables, the SQL over them, what each run is measured for, the rules that name likely causes of failure, and the space they take.
 - `training-setup.md`: one short file per training setup: parts, presets, `--set` and saved settings.

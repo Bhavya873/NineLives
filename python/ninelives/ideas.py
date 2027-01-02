@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from ninelives.compare_policies import Batch, read_batch, require_comparable, require_one_recipe
+from ninelives.eval import flyable_seeds
 from ninelives.idea_record import (
     IDEAS_DIR,
     MODES,
@@ -46,8 +47,9 @@ from ninelives.mlflow_store import DEFAULT_STORE_DIR, load_mlflow_module
 from ninelives.provenance import contains_commit
 from ninelives.run_space import keep
 from ninelives.run_storage import RunStorage, load_storage
-from ninelives.sim_config import CARS, DEFAULT_CAR, REPO_ROOT
+from ninelives.sim_config import CARS, DEFAULT_CAR, REPO_ROOT, SimInputs, load_sim_config
 from ninelives.train_config import ALL_STAGE_NAMES, SCENARIO_STAGE
+from ninelives_sim import text_hash
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +91,28 @@ def read_arms(plan: Plan, tables: Tables) -> dict[str, list[Batch]]:
     return arms
 
 
+def planned_seeds(plan: Plan, shared: Mapping[str, Any]) -> set[int]:
+    """The seeds the plan's evals fly: all of its seeds, but for stage G's impossible
+    ones. `shared` holds the batches' settings."""
+    seeds = range(plan.first_seed, plan.first_seed + plan.episodes)
+    if plan.stage != SCENARIO_STAGE:
+        return set(seeds)
+    inputs = SimInputs.read(plan.car)
+    if text_hash([inputs.obstacles_toml]) != shared["obstacles_hash"]:
+        raise ValueError(
+            "configs/obstacles.toml is not what the batches were flown with, so which seeds "
+            "are impossible cannot be told; fly them again"
+        )
+    config = load_sim_config(
+        plan.mode,
+        plan.stage,
+        plan.randomized,
+        randomize_mode=shared.get("randomize_mode", True),
+        inputs=inputs,
+    )
+    return set(flyable_seeds(config, seeds))
+
+
 def check_flown(plan: Plan, arms: Arms, start_commit: str, repo: Path) -> None:
     """Refuses batches flown with other settings or seeds than the plan's, or before it."""
     batches = [batch for arm in arms.values() for batch in arm]
@@ -100,10 +124,7 @@ def check_flown(plan: Plan, arms: Arms, start_commit: str, repo: Path) -> None:
                 f"{getattr(plan, name)!r}"
             )
     flown = set(batches[0].runs)
-    planned = set(range(plan.first_seed, plan.first_seed + plan.episodes))
-    # Stage G does not fly a seed whose scenario is impossible.
-    allowed = flown <= planned if plan.stage == SCENARIO_STAGE else flown == planned
-    if not allowed:
+    if flown != planned_seeds(plan, shared):
         raise ValueError(
             f"the batches flew {len(flown)} seeds from {min(flown)} to {max(flown)}, but the "
             f"plan says {plan.episodes} from {plan.first_seed}"
