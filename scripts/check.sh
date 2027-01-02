@@ -8,6 +8,7 @@ usage() {
   cat <<'EOF'
 Usage: scripts/check.sh                  run the parts a change since nightly can break
        scripts/check.sh --all            run every part
+       scripts/check.sh --device         the quick checks for the files changed since nightly
        scripts/check.sh daily            run the two checks that GitHub runs once a day
        scripts/check.sh --step NAME      run one step
        scripts/check.sh --steps          list the step names
@@ -160,16 +161,19 @@ print_affected() {
 
 # ---- What GitHub compares with ----------------------------------------------------------
 
-# The newest commit of nightly that passed CI and that this one builds on. Empty if none.
+# A commit that passed CI and that this one builds on: the newest of nightwatch/test, where a
+# commit is tested before nightly moves to it, else the newest of nightly. Empty if neither has one.
 last_green_commit() {
-  local commits commit
-  commits=$(gh run list --workflow ci.yml --branch nightly --event push --status success \
-    --limit 30 --json headSha --jq '.[].headSha') || return 0
-  for commit in $commits; do
-    if git merge-base --is-ancestor "$commit" HEAD 2>/dev/null; then
-      echo "$commit"
-      return 0
-    fi
+  local branch commits commit
+  for branch in nightwatch/test nightly; do
+    commits=$(gh run list --workflow ci.yml --branch "$branch" --event push --status success \
+      --limit 30 --json headSha --jq '.[].headSha') || continue
+    for commit in $commits; do
+      if git merge-base --is-ancestor "$commit" HEAD 2>/dev/null; then
+        echo "$commit"
+        return 0
+      fi
+    done
   done
 }
 
@@ -178,9 +182,9 @@ github_base() {
   case ${GITHUB_EVENT_NAME:-} in
     pull_request) git merge-base HEAD "origin/${GITHUB_BASE_REF:-}" 2>/dev/null || true ;;
     push)
-      if [ "${GITHUB_REF:-}" = refs/heads/nightly ]; then
-        last_green_commit
-      fi
+      case ${GITHUB_REF:-} in
+        refs/heads/nightly | refs/heads/nightwatch/test) last_green_commit ;;
+      esac
       ;;
   esac
 }
@@ -341,6 +345,10 @@ web-test-wasm
 web-build
 web-e2e
 web-wasm-size
+web-install
+web-types
+device-rust-test
+device-pytest
 EOF
 }
 
@@ -658,6 +666,90 @@ step_web_wasm_size() {
   (cd web && npm run wasm:release && npm run build && npm run size)
 }
 
+# ---- The steps that only --device runs ----------------------------------------------------
+
+# The files that differ from nightly, one per line, uncommitted and untracked ones included.
+# Without a nightly to compare with, every file.
+device_changes() {
+  local base
+  base=$(local_base)
+  if [ -z "$base" ]; then
+    git -c core.quotePath=false ls-files --cached --others --exclude-standard ||
+      die "git ls-files failed"
+    return 0
+  fi
+  git -c core.quotePath=false diff --name-only --no-renames "$base" || die "git diff failed"
+  git -c core.quotePath=false ls-files --others --exclude-standard || die "git ls-files failed"
+}
+
+# The crates with a changed file that are still there, one per line.
+device_crates() {
+  local changed path crate
+  # Bash drops `set -e` inside a command substitution, where this function runs.
+  changed=$(device_changes) || exit
+  while IFS= read -r path; do
+    case $path in
+      crates/*/*)
+        crate=${path#crates/}
+        crate=${crate%%/*}
+        if [ -f "crates/$crate/Cargo.toml" ]; then
+          echo "$crate"
+        fi
+        ;;
+    esac
+  done <<<"$changed" | sort -u
+}
+
+# The changed test files, and test_<module>.py of each changed module, one per line.
+device_test_files() {
+  local changed path file
+  changed=$(device_changes) || exit
+  while IFS= read -r path; do
+    case $path in
+      python/tests/test_*.py) file=$path ;;
+      python/ninelives/*.py) file=python/tests/test_${path##*/} ;;
+      *) continue ;;
+    esac
+    if [ -f "$file" ]; then
+      echo "$file"
+    fi
+  done <<<"$changed" | sort -u
+}
+
+step_web_install() {
+  local installed="web/node_modules/.package-lock.json"
+  if [ ! -f "$installed" ] || [ web/package-lock.json -nt "$installed" ]; then
+    (cd web && npm ci --no-audit --no-fund)
+  fi
+}
+
+# The type checks of `npm run build`, without the build.
+step_web_types() {
+  require_web
+  (cd web && npm exec --no -- tsc -p tsconfig.json && npm exec --no -- tsc -p tsconfig.node.json)
+}
+
+step_device_rust_test() {
+  local crates crate
+  crates=$(device_crates) || exit
+  for crate in $crates; do
+    cargo test -p "$crate" --locked
+  done
+}
+
+step_device_pytest() {
+  require_venv
+  local files
+  files=$(device_test_files) || exit
+  if [ -z "$files" ]; then
+    echo "No changed test file or module with tests."
+    return 0
+  fi
+  echo "$files"
+  # shellcheck disable=SC2086
+  NINELIVES_REQUIRE_MODULES=1 PYTHONPATH="$PYTHON_PATH" "$VENV/bin/pytest" $files
+}
+
 # Runs one step in a shell of its own, so that `set -e` holds inside it.
 run_step() {
   grep -qx -- "$1" <<<"$(step_names)" || die "unknown step '$1'; see $SELF --steps"
@@ -760,6 +852,10 @@ summary() {
     for step in $needed $name; do
       command="$command${command:+ && }$repeat $step"
     done
+    # `--step secrets` passes when nothing could be scanned, so it cannot repeat this failure.
+    if [ "$name" = secrets ] && [ -e "$LOG_DIR/secrets.unscanned" ]; then
+      command="${repeat%--step}--device"
+    fi
     printf 'FAILED %s\n  repeat: %s\n' "$name" "$command"
     log_tail "$LOG_DIR/$name.log" "$room"
     echo
@@ -789,6 +885,56 @@ run_parts() {
   fi
   summary "Left to GitHub: browser tests (web-e2e), wasm size (web-wasm-size), TSan (cpp-tsan),\
  flight check (flight-check), speed sweep (rust-speed-sweep) and the Docker images."
+}
+
+# The quick checks for this machine before a change goes to GitHub, chosen by the files changed
+# and run one after the other. The change becomes public when it is pushed, so here a secrets
+# scan that could not run is a failure.
+run_device() {
+  local changed path crates tests rust="" python="" web=""
+  start_logs
+  changed=$(device_changes) || exit
+  while IFS= read -r path; do
+    case $path in
+      crates/* | *.rs | Cargo.toml | Cargo.lock | clippy.toml | rust-toolchain.toml) rust=yes ;;
+      python/*) python=yes ;;
+      web/*) web=yes ;;
+    esac
+  done <<<"$changed"
+
+  logged_step secrets
+  if [ -e "$LOG_DIR/secrets.notrun" ]; then
+    mv "$LOG_DIR/secrets.notrun" "$LOG_DIR/secrets.log"
+    echo secrets >>"$LOG_DIR/failed"
+    touch "$LOG_DIR/secrets.unscanned"
+    echo "   secrets FAILED: nothing was scanned"
+  fi
+  if [ -n "$rust" ]; then
+    logged_step rust-format
+    logged_step rust-clippy
+    crates=$(device_crates) || exit
+    if [ -n "$crates" ]; then
+      logged_step device-rust-test
+    fi
+  fi
+  if [ -n "$python" ]; then
+    logged_step python-ruff
+    logged_step python-types
+    tests=$(device_test_files) || exit
+    if [ -n "$tests" ]; then
+      logged_step python-module
+      logged_step cpp-build
+      logged_step device-pytest --after "cpp-build python-module"
+    fi
+  fi
+  if [ -n "$web" ]; then
+    logged_step web-install
+    logged_step web-lint --after web-install
+    # The types of the wasm module are generated, and the sources import them.
+    logged_step web-wasm --after web-install
+    logged_step web-types --after web-wasm
+  fi
+  summary "Left to GitHub: every check that --device did not list above."
 }
 
 # The checks of .github/workflows/daily.yml, one after the other.
@@ -828,6 +974,7 @@ main() {
       run_parts "$parts"
       ;;
     --all) run_parts "$PARTS" ;;
+    --device) run_device ;;
     daily) run_daily ;;
     --step)
       [ $# -eq 2 ] || die "--step takes one step name"

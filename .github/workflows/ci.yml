@@ -16,20 +16,22 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, nightly]
+    branches: [main, nightly, nightwatch/test]
 
 # A newer commit on a pull request cancels the older run. On nightly the run in progress
 # finishes and only the newest commit waits. Every run on main has a group of its own, so
-# none of them is cancelled, not even one still waiting to start.
+# none of them is cancelled, not even one still waiting to start. Nightwatch force-pushes the
+# commits it wants tested to nightwatch/test: there each commit has its own group, so a later
+# push never cancels an earlier one's run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref == 'refs/heads/nightwatch/test' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
   # Pull requests only read the caches: each would add copies that no other branch can use, and
   # push useful ones out of the 10 GB.
-  SAVE_CACHES: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/nightly' }}
+  SAVE_CACHES: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/nightly' || github.ref == 'refs/heads/nightwatch/test' }}
 
 jobs:
   # Decides which groups a change can break. A job skips only if this one answered exactly
@@ -516,7 +518,7 @@ jobs:
       actions: read
     uses: ./.github/workflows/docker.yml
     with:
-      save: ${{ github.ref == 'refs/heads/main' }}
+      save: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/nightwatch/test' }}
 
   docker:
     # Only runs for main report the name that main's protection requires. A push to nightly can

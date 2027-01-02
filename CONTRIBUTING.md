@@ -217,6 +217,7 @@ Every MuJoCo eval flies it once per process and car. That added 0.089 s to a PD 
 ```bash
 scripts/check.sh                       # the parts a change since nightly can break
 scripts/check.sh --all                 # every part
+scripts/check.sh --device              # the quick checks for the files changed (see below)
 scripts/check.sh --step cpp-sanitize   # one step, with its output as it comes
 scripts/check.sh --affected web/bench  # which parts and jobs a file or folder can break
 scripts/check.sh daily                 # the holes and cpp-memory checks (see Daily below)
@@ -231,6 +232,15 @@ Every run first scans for secrets, even when no part is affected. The `python` p
 A change under `cpp/`, `configs/` or `assets/` also runs the C++ tests plain and sanitized, and again with GCC in Ubuntu (`cpp/linux.Dockerfile`), where GitHub's compiler reports errors Apple clang does not. That needs Docker (`colima start`); if Docker does not answer within 30 seconds, the script prints `NOT RUN` and goes on. On an Apple-silicon Mac the container is arm64 and GitHub's runner is x86-64, so it says nothing about floating-point results.
 
 `NINELIVES_SHARD=2/4` makes `mujoco-pytest` and `web-e2e` run one part of their tests, as GitHub's parallel jobs do. Unset, they run all of them.
+
+**Quick checks.** `--device` is what one machine runs before a change is pushed to be tested on GitHub. It runs one step at a time, and picks by the files changed since the merge base of `nightly` (every file without one):
+
+- Always the secrets scan. Here a scan that could not run is a failure, because pushed work is public.
+- Rust (`crates/`, `*.rs`, the workspace's `Cargo` files, `clippy.toml`, the toolchain): format, clippy, and `cargo test` for each changed crate.
+- Python (`python/`): ruff and types, then the changed test files and `test_<module>.py` of each changed `ninelives` module, after building the Rust and C++ modules they import.
+- Web (`web/`): `npm ci` if the packages are missing or old, lint, the wasm module (its types are imported), and type checks.
+
+Everything else, other tests included, is left to GitHub.
 
 Browser tests, wasm size, TSan, the flight check, the speed sweep and the Docker images are left to GitHub. Run one by its step name (`--steps` lists them) when your change is likely to break it.
 
@@ -306,9 +316,11 @@ The whole run took 258 (4.3 minutes), and the last job other than the images' en
 
 ## GitHub's tests
 
-`.github/workflows/ci.yml` runs on pull requests and on pushes to `main` and `nightly`. A newer commit cancels the older run of a pull request. On `nightly` the run in progress finishes and only the newest commit waits; on `main` every commit is run.
+`.github/workflows/ci.yml` runs on pull requests and on pushes to `main`, `nightly` and `nightwatch/test`. A newer commit cancels the older run of a pull request. On `nightly` the run in progress finishes and only the newest commit waits; on `main` and `nightwatch/test` every commit is run.
 
-The `secrets` job is never skipped. A first job, `changes`, reads the table in `scripts/check.sh`, and each group of jobs (`rust`, `python`, `mujoco`, `web`, `docker`) runs only if the change can break it. `main` runs every group. A pull request is compared with its merge base, and `nightly` with its last commit whose CI passed; without one, every group runs. A job skips only on an exact `false` from a `changes` job that passed.
+**The shared test branch.** Nightwatch, the runner that works on cards overnight, force-pushes the exact merge commit of a card to `nightwatch/test` and moves `nightly` to it only if CI passes that commit. Each commit there has its own concurrency group, so a later push does not cancel an earlier run.
+
+The `secrets` job is never skipped. A first job, `changes`, reads the table in `scripts/check.sh`, and each group of jobs (`rust`, `python`, `mujoco`, `web`, `docker`) runs only if the change can break it. `main` runs every group. A pull request is compared with its merge base. `nightly` and `nightwatch/test` are compared with the newest commit they build on whose CI passed, looked for on `nightwatch/test` first and then on `nightly`; without one, every group runs. So when `nightly` moves to a commit that passed on `nightwatch/test`, no group runs again, and a commit pushed straight to `nightly` is still tested. A job skips only on an exact `false` from a `changes` job that passed.
 
 **Groups.** Each group is split into jobs that run side by side ("Check times" lists them). The jobs with the groups' own names do no work: each waits for its group and fails unless every job of it passed, or `changes` said that the change cannot break it. The protection of `main` requires those five names, so keep them.
 
@@ -320,7 +332,7 @@ The `secrets` job is never skipped. A first job, `changes`, reads the table in `
 
 **Images.** The `docker` group (`docker.yml`) runs on `main`, on pull requests to `main`, when a file that shapes the images' build changed (Dockerfiles, `deploy/`, lock files, manifests, the toolchain, the web build's settings), and once a day (see Daily). Other pushes to `nightly` skip it, so a source change that breaks only the image can show up to a day later. For that reason the gathering job is called `docker` only on `main` and on pull requests to `main`, and `docker (not for main)` elsewhere: a push to `nightly` that skipped the images must not satisfy the protection of `main`, which looks at the commit.
 
-**Caches.** `.github/actions/` holds the set-up steps: Rust and its compiled dependencies, the whole venv, `node_modules` and Ubuntu packages, each keyed by its lock file or image. No action there calls another: GitHub loses the inputs of a step that saves a cache in an inner one. `cpp-test` saves the Rust and C++ modules, keyed by everything they are built from, the Python version and the Ubuntu release (`.github/actions/module-cache-keys`), and the `pytest` jobs build them only when that changed. Only `main` and `nightly` write caches, one job for each, because GitHub keeps 10 GB in all. For Docker only the stages up to `deps` are cached, written by `main` and Daily.
+**Caches.** `.github/actions/` holds the set-up steps: Rust and its compiled dependencies, the whole venv, `node_modules` and Ubuntu packages, each keyed by its lock file or image. No action there calls another: GitHub loses the inputs of a step that saves a cache in an inner one. `cpp-test` saves the Rust and C++ modules, keyed by everything they are built from, the Python version and the Ubuntu release (`.github/actions/module-cache-keys`), and the `pytest` jobs build them only when that changed. Only `main`, `nightly` and `nightwatch/test` write caches, one job for each, because GitHub keeps 10 GB in all. For Docker only the stages up to `deps` are cached, written by `main`, `nightwatch/test` and Daily.
 
 The `pytest` jobs run all of `python/tests` with `NINELIVES_REQUIRE_MODULES=1`: pytest then stops if `ninelives_mujoco`, `mcap_protobuf` or `mlflow` cannot be imported, where without it their tests skip.
 

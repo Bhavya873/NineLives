@@ -16,6 +16,8 @@ name=$(basename "$0")
 echo "$name $*" >>"$STUB_CALLS"
 case "$name $*" in
   "node --version") echo "${STUB_NODE:-v22.18.0}"; exit 0 ;;
+  "gh run list"*"--branch nightwatch/test "*)
+    printf '%s\\n' ${STUB_GREEN_SHARED:-}; exit "${STUB_GH_STATUS:-0}" ;;
   "gh run list"*) printf '%s\\n' ${STUB_GREEN:-}; exit "${STUB_GH_STATUS:-0}" ;;
   "docker info")
     if [ -n "${STUB_DOCKER_HANGS:-}" ]; then exec sleep 60; fi

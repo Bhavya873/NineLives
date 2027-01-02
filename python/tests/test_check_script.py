@@ -58,9 +58,22 @@ SIGNATURES = {
     "web-build": ["npm run build"],
     "web-e2e": ["test:e2e", "playwright test", "e2e-shard"],
     "web-wasm-size": ["wasm:release", "npm run size"],
+    "web-install": ["npm ci"],
+    "web-types": ["tsc -p"],
+    "device-rust-test": ["cargo test"],
+    "device-pytest": ["pytest"],
 }
 # GitHub runs rust-test in its two halves, and the tests of python-pytest in mujoco-pytest.
-LOCAL_ONLY_STEPS = {"cpp-linux", "rust-test", "python-pytest"}
+# The last four are how --device runs on one machine what the jobs of ci.yml do whole.
+LOCAL_ONLY_STEPS = {
+    "cpp-linux",
+    "rust-test",
+    "python-pytest",
+    "web-install",
+    "web-types",
+    "device-rust-test",
+    "device-pytest",
+}
 DAILY_STEPS = {"holes", "cpp-memory"}
 # The jobs of each group, which its gathering job (the key) waits for.
 GROUPS = {
@@ -404,6 +417,49 @@ def test_nightly_compares_with_its_last_green_commit(sandbox: Sandbox) -> None:
     assert jobs == {**all_jobs("false"), "web": "true"}
 
 
+def pushed(ref: str, **env: str) -> dict[str, str]:
+    return {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": f"refs/heads/{ref}", **env}
+
+
+def test_a_commit_green_on_the_shared_test_branch_skips_every_group_on_nightly(
+    sandbox: Sandbox,
+) -> None:
+    older = sandbox.git("rev-parse", "HEAD")
+    sandbox.write("python/module.py", "value = 2\n")
+    tested = sandbox.commit("python")
+
+    jobs = sandbox.github_jobs(**pushed("nightly", STUB_GREEN=older, STUB_GREEN_SHARED=tested))
+
+    assert jobs == all_jobs("false")
+
+
+def test_a_commit_not_green_on_the_shared_test_branch_is_tested_on_nightly(
+    sandbox: Sandbox,
+) -> None:
+    older = sandbox.git("rev-parse", "HEAD")
+    sandbox.git("checkout", "-q", "-b", "other")
+    elsewhere = sandbox.commit("another card")
+    sandbox.git("checkout", "-q", "work")
+    sandbox.write("web/src/a.ts", "")
+    sandbox.commit("pushed straight to nightly")
+
+    jobs = sandbox.github_jobs(**pushed("nightly", STUB_GREEN=older, STUB_GREEN_SHARED=elsewhere))
+
+    assert jobs == {**all_jobs("false"), "web": "true"}
+
+
+def test_the_shared_test_branch_compares_with_a_green_commit(sandbox: Sandbox) -> None:
+    green = sandbox.git("rev-parse", "HEAD")
+    sandbox.write("web/src/a.ts", "")
+    sandbox.commit("web only")
+
+    jobs = sandbox.github_jobs(**pushed("nightwatch/test", STUB_GREEN=green))
+
+    assert jobs == {**all_jobs("false"), "web": "true"}
+    branches = re.findall(r"gh run list .*?--branch (\S+)", sandbox.called())
+    assert branches == ["nightwatch/test", "nightly"]
+
+
 @pytest.mark.parametrize("case", ["no green run", "gh fails", "green commit not an ancestor"])
 def test_nightly_without_a_usable_green_commit_runs_every_job(sandbox: Sandbox, case: str) -> None:
     env = {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/nightly"}
@@ -716,9 +772,40 @@ def test_the_browser_tests_keep_the_debug_checks() -> None:
     assert not {"debug-assertions", "overflow-checks"} & set(profile)
 
 
-def test_only_the_main_branches_write_caches() -> None:
-    main_branches = "${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/nightly' }}"
-    assert WORKFLOW["env"]["SAVE_CACHES"] == main_branches
+def concurrency_group(ref: str, run_id: str, sha: str) -> str:
+    """The workflow's group for a run. Python's `and` and `or` return what GitHub's do."""
+    expression = re.findall(r"\$\{\{(.*?)\}\}", WORKFLOW["concurrency"]["group"])[1]
+    text = expression.strip().replace("&&", "and").replace("||", "or")
+    for name, value in {"ref": ref, "run_id": run_id, "sha": sha}.items():
+        text = text.replace(f"github.{name}", repr(value))
+    return eval(text)
+
+
+@pytest.mark.parametrize(
+    ("ref", "group"),
+    [
+        ("refs/heads/nightwatch/test", "a1"),
+        ("refs/heads/main", "7"),
+        ("refs/heads/nightly", "refs/heads/nightly"),
+        ("refs/pull/3/merge", "refs/pull/3/merge"),
+    ],
+)
+def test_only_the_shared_test_branch_has_a_group_for_each_commit(ref: str, group: str) -> None:
+    assert WORKFLOW["concurrency"]["group"].startswith("${{ github.workflow }}-${{ ")
+    assert concurrency_group(ref, run_id="7", sha="a1") == group
+
+
+def test_pushes_to_the_shared_test_branch_start_ci() -> None:
+    triggers = WORKFLOW[True]  # YAML reads the key `on` as true.
+
+    assert triggers["push"]["branches"] == ["main", "nightly", "nightwatch/test"]
+
+
+def test_only_the_main_and_shared_test_branches_write_caches() -> None:
+    main = "github.ref == 'refs/heads/main'"
+    nightly = "github.ref == 'refs/heads/nightly'"
+    shared = "github.ref == 'refs/heads/nightwatch/test'"
+    assert WORKFLOW["env"]["SAVE_CACHES"] == f"${{{{ {main} || {nightly} || {shared} }}}}"
     for name, job in WORKFLOW["jobs"].items():
         for step in job.get("steps", []):
             for key, value in step.get("with", {}).items():
@@ -728,9 +815,7 @@ def test_only_the_main_branches_write_caches() -> None:
                 assert "env.SAVE_CACHES == 'true'" in step["if"], name
             # These write whenever their job passes.
             assert not step.get("uses", "").startswith(("actions/cache@", "Swatinem/")), name
-    assert WORKFLOW["jobs"]["docker-images"]["with"] == {
-        "save": "${{ github.ref == 'refs/heads/main' }}"
-    }
+    assert WORKFLOW["jobs"]["docker-images"]["with"] == {"save": f"${{{{ {main} || {shared} }}}}"}
     assert DAILY["jobs"]["docker-images"]["with"] == {"save": True}
     for job in IMAGES["jobs"].values():
         assert job["env"]["SAVE_CACHES"] == "${{ inputs.save }}"
@@ -1111,3 +1196,118 @@ def test_the_secrets_job_is_never_skipped() -> None:
     assert not [step for step in job["steps"] if "if" in step]
     assert job["steps"][0]["with"]["fetch-depth"] == 0
     assert job["permissions"] == {"contents": "read", "actions": "read"}
+
+
+def device(sandbox: Sandbox, *paths: str, **env: str) -> subprocess.CompletedProcess[str]:
+    """Runs --device on a change of the given files."""
+    for path in paths:
+        sandbox.write(path, "changed = 1\n")
+    return sandbox.check("--device", **env)
+
+
+def steps_run(done: subprocess.CompletedProcess[str]) -> list[str]:
+    assert done.returncode == 0, done.stdout + done.stderr
+    return re.findall(r"^-- ([\w-]+)$", done.stdout, re.MULTILINE)
+
+
+def test_device_checks_a_changed_crate(sandbox: Sandbox) -> None:
+    sandbox.write("crates/nl-sim/Cargo.toml", "")
+
+    done = device(sandbox, "crates/nl-sim/src/lib.rs")
+
+    assert steps_run(done) == ["secrets", "rust-format", "rust-clippy", "device-rust-test"]
+    calls = sandbox.called()
+    assert "cargo fmt --all -- --check" in calls
+    assert "cargo clippy --workspace --all-targets --locked" in calls
+    assert re.findall(r"^cargo test .*$", calls, re.MULTILINE) == ["cargo test -p nl-sim --locked"]
+    assert "npm" not in calls and "pytest" not in calls
+
+
+def test_device_checks_only_format_and_lints_for_the_workspace_files(sandbox: Sandbox) -> None:
+    done = device(sandbox, "Cargo.lock")
+
+    assert steps_run(done) == ["secrets", "rust-format", "rust-clippy"]
+
+
+def test_device_checks_a_changed_module_and_test_after_building(sandbox: Sandbox) -> None:
+    sandbox.write("python/tests/test_env.py", "")
+    sandbox.write("python/tests/test_other.py", "")
+    sandbox.git("add", "-A")
+    sandbox.commit("tests")
+    sandbox.git("branch", "-f", "nightly")
+
+    done = device(sandbox, "python/ninelives/env.py", "python/tests/test_new.py")
+
+    assert steps_run(done) == [
+        "secrets",
+        "python-ruff",
+        "python-types",
+        "python-module",
+        "cpp-build",
+        "device-pytest",
+    ]
+    calls = sandbox.called()
+    assert re.findall(r"^pytest .*$", calls, re.MULTILINE) == [
+        "pytest python/tests/test_env.py python/tests/test_new.py"
+    ]
+    assert "cargo" not in calls and "npm" not in calls
+
+
+def test_device_builds_nothing_for_python_without_tests(sandbox: Sandbox) -> None:
+    done = device(sandbox, "python/ninelives/untested.py")
+
+    assert steps_run(done) == ["secrets", "python-ruff", "python-types"]
+
+
+def test_device_checks_the_web_lint_and_types(sandbox: Sandbox) -> None:
+    done = device(sandbox, "web/src/a.ts")
+
+    assert steps_run(done) == ["secrets", "web-install", "web-lint", "web-wasm", "web-types"]
+    calls = sandbox.called()
+    assert "npm run lint" in calls
+    assert "npm exec --no -- tsc -p tsconfig.json\n" in calls
+    assert "npm exec --no -- tsc -p tsconfig.node.json\n" in calls
+    assert "npm ci" not in calls and "cargo" not in calls and "pytest" not in calls
+
+
+def test_device_installs_the_web_packages_that_are_missing(sandbox: Sandbox) -> None:
+    (sandbox.root / "web" / "node_modules" / ".package-lock.json").unlink()
+
+    sandbox.write("web/src/a.ts", "")
+    sandbox.check("--device")
+
+    assert "npm ci --no-audit --no-fund" in sandbox.called()
+
+
+def test_device_only_scans_a_docs_change(sandbox: Sandbox) -> None:
+    done = device(sandbox, "docs/notes.md")
+
+    assert steps_run(done) == ["secrets"]
+
+
+def test_device_sees_a_committed_change(sandbox: Sandbox) -> None:
+    sandbox.write("web/src/a.ts", "")
+    sandbox.commit("web")
+
+    assert "web-lint" in steps_run(sandbox.check("--device"))
+
+
+def test_device_fails_when_the_secrets_scan_could_not_run(sandbox: Sandbox) -> None:
+    without_tool(sandbox, "gitleaks")
+
+    done = device(sandbox, "docs/notes.md", STUB_FAIL="^curl")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "FAILED secrets" in done.stdout
+    assert "could not download" in done.stdout
+    # `--step secrets` would exit 0 here, so the repeat line must not name it.
+    repeat = next(line for line in done.stdout.splitlines() if "repeat:" in line)
+    assert repeat.endswith("scripts/check.sh --device")
+    assert "--step" not in repeat
+
+
+def test_device_reports_a_failed_check(sandbox: Sandbox) -> None:
+    done = device(sandbox, "web/src/a.ts", STUB_FAIL="npm run lint")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "FAILED web-lint" in done.stdout
