@@ -252,16 +252,30 @@ impl Shape<'_> {
             PieceKind::Halfpipe => self.size("length_m"),
             PieceKind::TableTop => self.table_top().length_m(),
             PieceKind::FlipPlate | PieceKind::KickPlate => KICK_PLATE_LENGTH_M,
+            PieceKind::SlipperyPatch => self.size("length_m"),
+        }
+    }
+
+    /// How far right of where it would else be centred the piece lies: a patch with a
+    /// side keeps to that side, its inner edge on the line.
+    fn side_shift_m(&self) -> f32 {
+        match self.kind {
+            PieceKind::SlipperyPatch => self
+                .side
+                .map_or(0.0, |side| side * self.size("width_m") / 2.0),
+            _ => 0.0,
         }
     }
 
     /// The farthest from the piece's start a car at `speed_m_s` comes down, in m (0 for
-    /// a piece that does not throw it). `car_mass_kg` is the design mass of pieces.json.
-    fn landing_reach_m(&self, speed_m_s: f32, car_mass_kg: f32) -> f32 {
+    /// a half-pipe, which does not throw it). None for a patch, which is flat ground: the
+    /// next piece may follow it as closely as the catalogue says. `car_mass_kg` is the
+    /// design mass of pieces.json.
+    fn landing_reach_m(&self, speed_m_s: f32, car_mass_kg: f32) -> Option<f32> {
         let flight_over_lip = |length_m: f32, angle_deg: f32, height_m: f32| {
             length_m + flight_distance_m(speed_m_s, angle_deg, height_m)
         };
-        match self.kind {
+        let reach_m = match self.kind {
             PieceKind::Ramp | PieceKind::Kicker => {
                 let (length_m, angle_deg) = (self.ramp_length_m(), self.size("angle_deg"));
                 let lip_m = ramp_lip_height_m(length_m, angle_deg);
@@ -281,7 +295,9 @@ impl Shape<'_> {
                 KICK_PLATE_LENGTH_M + speed_m_s * airtime_s
             }
             PieceKind::Halfpipe => 0.0,
-        }
+            PieceKind::SlipperyPatch => return None,
+        };
+        Some(reach_m)
     }
 
     /// The course piece at `pos`, turned to `yaw_rad`.
@@ -319,6 +335,13 @@ impl Shape<'_> {
                 deck_m: self.sizes.get("deck_m").copied(),
                 end_height: self.sizes.get("end_height_m").copied(),
                 upper_height: self.sizes.get("upper_height_m").copied(),
+            },
+            PieceKind::SlipperyPatch => PieceSpec::SlipperyPatch {
+                pos,
+                yaw,
+                length: self.size("length_m"),
+                width: self.size("width_m"),
+                grip: self.size("grip"),
             },
             PieceKind::FlipPlate => {
                 let strength = self.size("strength");
@@ -360,7 +383,7 @@ struct Layout {
     latest_start: [f32; 2],
     latest_yaw_rad: f32,
     latest_length_m: f32,
-    latest_reach_m: f32,
+    latest_reach_m: Option<f32>,
     /// −1 or 1: the side of the latest piece that had one.
     latest_side: f32,
 }
@@ -375,14 +398,16 @@ impl Layout {
             latest_start: [0.0, 0.0],
             latest_yaw_rad: 0.0,
             latest_length_m: 0.0,
-            latest_reach_m: 0.0,
+            latest_reach_m: None,
             latest_side: 1.0,
         }
     }
 
     /// `gap_m`, or longer if the car could still be in the air there.
     fn clear_of_landing_m(&self, gap_m: f32, landing_margin_m: f32) -> f32 {
-        gap_m.max(self.latest_reach_m + landing_margin_m - self.latest_length_m)
+        self.latest_reach_m.map_or(gap_m, |reach_m| {
+            gap_m.max(reach_m + landing_margin_m - self.latest_length_m)
+        })
     }
 
     /// Lays `shape` as `entry` says, after a flat of `gap_m` unless it is beside the piece
@@ -392,7 +417,7 @@ impl Layout {
         entry: &PieceEntry,
         shape: &Shape,
         gap_m: f32,
-        reach_m: f32,
+        reach_m: Option<f32>,
         draws: &mut Draws,
     ) {
         if let Some(side) = shape.side {
@@ -406,10 +431,14 @@ impl Layout {
         });
         let length_m = shape.length_m();
         if entry.beside {
-            let pos = beside(self.latest_start, self.latest_yaw_rad, offset_m);
+            let across_m = offset_m + shape.side_shift_m();
+            let pos = beside(self.latest_start, self.latest_yaw_rad, across_m);
             self.pieces.push(shape.piece(pos, self.latest_yaw_rad));
             self.latest_length_m = self.latest_length_m.max(length_m);
-            self.latest_reach_m = self.latest_reach_m.max(reach_m);
+            self.latest_reach_m = match (self.latest_reach_m, reach_m) {
+                (Some(before), Some(own)) => Some(before.max(own)),
+                (before, own) => before.or(own),
+            };
             self.at = moved(
                 self.latest_start,
                 directions(self.latest_yaw_rad).0,
@@ -425,7 +454,7 @@ impl Layout {
         if entry.follow {
             start = moved(start, directions(self.yaw_rad).1, offset_m);
         }
-        let shift_m = if entry.follow { 0.0 } else { offset_m };
+        let shift_m = if entry.follow { 0.0 } else { offset_m } + shape.side_shift_m();
         self.pieces
             .push(shape.piece(beside(start, self.yaw_rad, shift_m), self.yaw_rad));
         self.at = moved(start, directions(self.yaw_rad).0, length_m);

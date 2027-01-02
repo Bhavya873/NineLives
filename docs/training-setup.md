@@ -147,7 +147,13 @@ A report counts episodes and successes by obstacle and variation, and `obstacles
 
 **Take-offs.** The off-centre and spinning take-offs shorten the run-up before the first piece (their `run_up_m`), so the car reaches it before the driver has steered back to the line or the spin has died.
 
-**Top speeds.** Each is the last tested speed below the first failure when both cars are thrown at the generator's own shapes ([research/hard-hits.md](research/hard-hits.md#obstacle-top-speeds)), and no scenario starts or drives faster. Spin and wind were not tested. Plates have no solids; theirs is the top of `scenarios.toml`'s `stage_f.speed_m_s`.
+**Top speeds.** Each is the last tested speed below the first failure when both cars are thrown at the generator's own shapes ([research/hard-hits.md](research/hard-hits.md#obstacle-top-speeds)), and no scenario starts or drives faster. Spin and wind were not tested. Plates and slippery patches have no solids; an obstacle made only of them takes the top of `scenarios.toml`'s `stage_f.speed_m_s`.
+
+**Slippery ground.** `slippery_patch` and `split_grip_road` lay `slippery_patch` pieces ([SPEC §7.11](../SPEC.md)), which lower the friction of the tyres over them to the patch's `grip`. The driver's line runs straight over them; no scenario asks for a way round or a Hop. The 43 observations say nothing of grip, and the physical limit says `unknown`. The grip and patch sizes are a choice (`(start)` in `obstacles.toml`), not a measurement. Samples ([images/slippery-scenarios.png](images/slippery-scenarios.png)):
+
+```bash
+python -m ninelives.scenario_sheet --obstacles slippery_patch split_grip_road --out docs/images/slippery-scenarios.png
+```
 
 **Seeds.** Training uses 10000000 to 19999999 and validation 20000000 to 29999999. Higher seeds are kept for the exam and refused, as are lower ones. The trainer's 64-bit seeds are mapped into the training block. With stage G, `run.checkpoint.eval_seed` must put every eval seed of the run in the validation block, which `configs/train/scenarios.yaml` does.
 
@@ -204,7 +210,7 @@ The air model is not part of the file. `--air` (or a setup's `air.model`) choose
 
 ### Adding a variation or an obstacle
 
-Both are edits to `configs/obstacles.toml` alone: the generator, the setup names and the reports pick them up. A piece's `kind` is `ramp`, `kicker`, `flip_plate`, `kick_plate`, `halfpipe` or `table_top`, and a new kind of piece needs code. The file is checked when it is read. A test adds each example below and flies it (`python/tests/test_scenarios.py`).
+Both are edits to `configs/obstacles.toml` alone: the generator, the setup names and the reports pick them up. A piece's `kind` is `ramp`, `kicker`, `flip_plate`, `kick_plate`, `halfpipe`, `table_top` or `slippery_patch` (`length_m`, `width_m` and `grip`, the tyres' friction coefficient on it; with a `side` it keeps to that side of the driver's line, and without one it is centred), and a new kind of piece needs code. The file is checked when it is read. A test adds each example below and flies it (`python/tests/test_scenarios.py`).
 
 A change to an obstacle's sizes or pieces changes its shapes, so `cargo test -p nl-rules` fails until both cars have been thrown at them again ([the commands](research/hard-hits.md#obstacle-top-speeds)) and the top speeds match.
 

@@ -80,14 +80,14 @@ Batch::Batch(const SimulatorSetup& setup, std::size_t cars, std::size_t threads)
 
 void Batch::place(std::size_t car, const Pose& pose, float air_kg,
                   const std::optional<DrawnCar>& drawn, std::span<const Solid> course,
-                  const WindSetting& wind) {
+                  const WindSetting& wind, std::span<const GripPatch> patches) {
     const std::lock_guard lock(mutex_);
     if (car >= cars_.size()) {
         throw Error("there is no car " + std::to_string(car));
     }
     try {
         cars_[car]->set_wind(wind);
-        cars_[car]->reset(pose, drawn, course);
+        cars_[car]->reset(pose, drawn, course, patches);
     } catch (const SimulationFault&) {
         // The car is placed and MuJoCo keeps its warning, so the next step reports it
         // with the other cars' faults.

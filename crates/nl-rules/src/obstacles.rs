@@ -134,6 +134,7 @@ pub enum PieceKind {
     KickPlate,
     Halfpipe,
     TableTop,
+    SlipperyPatch,
 }
 
 impl PieceKind {
@@ -145,6 +146,7 @@ impl PieceKind {
             PieceKind::KickPlate => &[],
             PieceKind::Halfpipe => &["length_m", "radius_m"],
             PieceKind::TableTop => &["height_m"],
+            PieceKind::SlipperyPatch => &["grip", "length_m", "width_m"],
         }
     }
 
@@ -206,7 +208,7 @@ pub struct PieceEntry {
 
 impl PieceEntry {
     /// The sizes of this piece: the obstacle's that its kind takes, then its own.
-    pub(crate) fn merged_sizes(&self, obstacle: &Sizes) -> Sizes {
+    pub fn merged_sizes(&self, obstacle: &Sizes) -> Sizes {
         obstacle
             .iter()
             .filter(|(name, _)| self.kind.takes(name))

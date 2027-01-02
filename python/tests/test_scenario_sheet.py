@@ -21,7 +21,16 @@ from ninelives import scenario_sheet  # noqa: E402
 
 INPUTS = SimInputs.read("reported")
 FIRST_SEED = scenario_sheet.PD_SEEDS.start
-NAMES = {"Ramp", "Kicker", "Flip plate", "Kick plate", "Half-pipe", "Table top"}
+NAMES = {
+    "Ramp",
+    "Kicker",
+    "Flip plate",
+    "Kick plate",
+    "Half-pipe",
+    "Table top",
+    "Slippery patch",
+    "Split-grip road",
+}
 
 
 @pytest.fixture(scope="module")
@@ -30,9 +39,9 @@ def tiles() -> list:
 
 
 def test_the_sheet_shows_every_obstacle_at_every_difficulty(tiles):
-    assert len(tiles) == 24
+    assert len(tiles) == 32
     assert {tile.obstacle_name for tile in tiles} == NAMES
-    assert Counter(tile.difficulty for tile in tiles) == {0.25: 6, 0.5: 6, 0.75: 6, 1.0: 6}
+    assert Counter(tile.difficulty for tile in tiles) == {0.25: 8, 0.5: 8, 0.75: 8, 1.0: 8}
     assert all(tile.seed in scenario_sheet.PD_SEEDS for tile in tiles)
     for tile in tiles:
         scenario = json.loads(tile.scenario)
@@ -70,22 +79,55 @@ def test_a_seed_block_without_a_wanted_variation_is_named():
         scenario_sheet.pick_tiles(INPUTS, "realistic", last)
 
 
-def test_each_plate_is_marked_and_nothing_else_is(tiles):
+def test_each_plate_and_patch_is_marked_and_nothing_else_is(tiles):
     for tile in tiles:
-        markers = scenario_sheet.plate_markers(json.loads(tile.scenario))
+        scenario = json.loads(tile.scenario)
+        markers = scenario_sheet.markers(scenario)
+        flat = [
+            p for p in scenario["course"]["pieces"] if p["type"] in ("kick_plate", "slippery_patch")
+        ]
+        assert len(markers) == len(flat)
         if tile.obstacle in ("flip_plate", "kick_plate"):
             assert markers
             assert {m["rgba"] for m in markers} == {scenario_sheet.PLATE_RGBA[tile.obstacle]}
+        elif tile.obstacle in ("slippery_patch", "split_grip_road"):
+            assert markers
+            assert {m["rgba"] for m in markers} == {scenario_sheet.PATCH_RGBA}
         else:
             assert markers == []
+
+
+def test_a_patch_marker_covers_the_patch():
+    piece = {"type": "slippery_patch", "pos": [10.0, 0.0, 3.0], "length": 8.0, "width": 2.0}
+
+    (marker,) = scenario_sheet.markers(
+        {"obstacle": "split_grip_road", "course": {"pieces": [piece]}}
+    )
+
+    assert marker["pos"] == pytest.approx([14.0, -3.0, 0.0])
+    assert marker["size"] == pytest.approx([4.0, 1.0, 0.02])
+
+
+def test_only_the_chosen_obstacles_are_drawn(tiles):
+    chosen = ["slippery_patch", "split_grip_road"]
+
+    picked = scenario_sheet.pick_tiles(INPUTS, "realistic", FIRST_SEED, chosen)
+
+    assert picked == [tile for tile in tiles if tile.obstacle in chosen]
+    assert {tile.variation for tile in picked} == {
+        "one",
+        "several",
+        "before_ramp",
+        "one_side",
+        "sides_swap",
+        "slippery_middle",
+    }
 
 
 def test_a_plate_marker_runs_along_the_plate_s_heading():
     piece = {"type": "kick_plate", "pos": [10.0, 0.0, 3.0], "yaw": 90.0}
 
-    (marker,) = scenario_sheet.plate_markers(
-        {"obstacle": "kick_plate", "course": {"pieces": [piece]}}
-    )
+    (marker,) = scenario_sheet.markers({"obstacle": "kick_plate", "course": {"pieces": [piece]}})
 
     # A yaw of 90 degrees heads the repo's -Z, which is MuJoCo's +Y.
     assert marker["pos"] == pytest.approx([10.0, -3.0 + 2.0, 0.0])
@@ -134,7 +176,7 @@ def test_the_sheet_lays_the_tiles_out_in_rows(tiles):
     sheet = scenario_sheet.contact_sheet(tiles, 4, view)
 
     assert drawn == tiles
-    assert sheet.size == (4 * scenario_sheet.TILE_WIDTH_PX, 6 * scenario_sheet.TILE_HEIGHT_PX)
+    assert sheet.size == (4 * scenario_sheet.TILE_WIDTH_PX, 8 * scenario_sheet.TILE_HEIGHT_PX)
 
 
 @pytest.mark.parametrize(
@@ -142,6 +184,8 @@ def test_the_sheet_lays_the_tiles_out_in_rows(tiles):
     [
         (["--out", "sheet.jpg"], "must be a .png file"),
         (["--first-seed", "30000000"], "20610000 to 20619999 only"),
+        (["--obstacles", "ramp"], "needs an --out other than the contact sheet"),
+        (["--obstacles", "ice", "--out", "ice.png"], "ice not switched on"),
     ],
 )
 def test_the_command_refuses_a_bad_argument(capsys, arguments, message):

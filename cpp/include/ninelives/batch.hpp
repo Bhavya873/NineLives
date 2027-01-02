@@ -108,11 +108,13 @@ public:
     std::size_t cars() const { return cars_.size(); }
     std::size_t threads() const { return pool_.blocks(); }
     // Resets one car at `pose` with `air_kg` in its tank, as `drawn` or, without one, as
-    // the configs' car, on flat ground with the solids of `course` if it has any, in
-    // `wind` (calm without one). A fault in the placed car is reported by the next step.
+    // the configs' car, on flat ground with the solids of `course` and the slippery
+    // `patches` if it has any, in `wind` (calm without one). A fault in the placed car is
+    // reported by the next step.
     void place(std::size_t car, const Pose& pose, float air_kg,
                const std::optional<DrawnCar>& drawn = std::nullopt,
-               std::span<const Solid> course = {}, const WindSetting& wind = {});
+               std::span<const Solid> course = {}, const WindSetting& wind = {},
+               std::span<const GripPatch> patches = {});
     // One physics step of the cars marked in `active`, with `commands` (cars x
     // kCommandLength).
     // Writes `rows` (cars x kRowLength); the others' rows are zero. If a car fails, the

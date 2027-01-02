@@ -1,7 +1,10 @@
 // Drive, brake, steering and tyre grip.
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <numbers>
 #include <string>
+#include <vector>
 
 #include "check.hpp"
 
@@ -9,9 +12,14 @@ namespace {
 
 using check::step_for;
 using ninelives::Controls;
+using ninelives::GripPatch;
 using ninelives::Simulator;
 
 constexpr double kGravity = 9.81;
+constexpr double kPatchGrip = 0.3;
+// The current car's friction_slip (configs/vehicle.toml).
+constexpr double kTyreGrip = 1.9;
+constexpr double kWheelRadius = 0.34;
 
 double speed_x(const Simulator& sim) { return sim.pose().linear_velocity_m_s[0]; }
 
@@ -99,6 +107,207 @@ void tyres_grip_up_to_friction_slip(const std::string& repo) {
     check::near(sideways, 0.5 * kGravity, 0.4, "sliding sideways");
 }
 
+// Long enough to brake on, reaching from z = near_z_m over 10 m towards +Z (the car's right).
+GripPatch slippery_strip(double near_z_m) {
+    return {.pos_m = {-10.0, 0.0, near_z_m + 5.0},
+            .length_m = 200.0,
+            .width_m = 10.0,
+            .grip = kPatchGrip};
+}
+
+// Settles the car, then sets it rolling at `speed_m_s` with `patches` on the ground.
+void roll_over(Simulator& sim, double speed_m_s, const std::vector<GripPatch>& patches) {
+    step_for(sim, 120);
+    sim.reset({.position_m = sim.pose().position_m,
+               .linear_velocity_m_s = {speed_m_s, 0.0, 0.0},
+               .wheel_spin_rad_s = speed_m_s / kWheelRadius},
+              std::nullopt, {}, patches);
+}
+
+double tyre_friction(const Simulator& sim, std::size_t wheel) {
+    return sim.model().mujoco().geom_friction[3 * sim.model().ids().wheels[wheel].tyre_geom];
+}
+
+struct TyreContact {
+    // The sliding friction MuJoCo gave the contact.
+    double friction;
+    double normal_n;
+    double sliding_n;
+};
+
+std::vector<TyreContact> tyre_contacts(const Simulator& sim, std::size_t wheel) {
+    const mjData& data = sim.mujoco_data();
+    const int tyre = sim.model().ids().wheels[wheel].tyre_geom;
+    std::vector<TyreContact> found;
+    for (int i = 0; i < data.ncon; ++i) {
+        const mjContact& contact = data.contact[i];
+        if (contact.geom[0] != tyre && contact.geom[1] != tyre) {
+            continue;
+        }
+        std::array<mjtNum, 6> force{};
+        mj_contactForce(&sim.model().mujoco(), &data, i, force.data());
+        found.push_back({contact.friction[0], force[0], std::hypot(force[1], force[2])});
+    }
+    return found;
+}
+
+// With every wheel locked on a patch the car slows at grip * g, whatever each wheel
+// carries: from 10 to 2 m/s that is (100 - 4) / (2 * 0.3 * 9.81) = 16.31 m. The ground
+// plane under the patch has a friction of 1 and adds nothing.
+void a_patch_gives_its_grip_and_no_more(const std::string& repo) {
+    Simulator sim(check::no_air(repo));
+    roll_over(sim, 12.0, {slippery_strip(-5.0)});
+    const Controls brake{.pedal = -1.0};
+    while (speed_x(sim) > 10.0) {
+        sim.step(brake);
+    }
+    const double from_m_s = speed_x(sim);
+    const double from_m = sim.pose().position_m[0];
+    while (speed_x(sim) > 2.0) {
+        sim.step(brake);
+        for (std::size_t wheel = 0; wheel < ninelives::kWheelCount; ++wheel) {
+            for (const TyreContact& contact : tyre_contacts(sim, wheel)) {
+                check::near(contact.friction, kPatchGrip, 0.0, "contact friction");
+            }
+        }
+    }
+    const double to_m_s = speed_x(sim);
+    const double expected_m =
+        (from_m_s * from_m_s - to_m_s * to_m_s) / (2.0 * kPatchGrip * kGravity);
+    check::near(sim.pose().position_m[0] - from_m, expected_m, 0.02 * expected_m,
+                "braking distance");
+    check::near(expected_m, 16.31, 0.5, "hand-worked distance");
+}
+
+// Braking with one side on a patch: that side's tyres push back no harder than the patch
+// lets them, the other side's do, and the car starts to turn towards the side with grip.
+// Positive yaw about +Y turns left, towards -Z. Only the first 1/6 s is judged: MuJoCo's
+// tyres have no slip angle, so the tyres still rolling soon hold the car straight.
+void each_side_of_a_split_road_grips_its_own(const std::string& repo) {
+    struct Side {
+        double near_z_m;
+        std::array<std::size_t, 2> slippery;
+        std::array<std::size_t, 2> grippy;
+        double turn;
+    };
+    // Wheels are fl, fr, rl, rr.
+    for (const Side& side : {Side{-10.0, {0, 2}, {1, 3}, -1.0}, Side{0.0, {1, 3}, {0, 2}, 1.0}}) {
+        Simulator sim(check::no_air(repo));
+        roll_over(sim, 20.0, {slippery_strip(side.near_z_m)});
+        double most_grippy_share = 0.0;
+        for (int step = 0; step < 20; ++step) {
+            sim.step({.pedal = -1.0});
+            for (const std::size_t wheel : side.slippery) {
+                for (const TyreContact& contact : tyre_contacts(sim, wheel)) {
+                    check::that(contact.sliding_n <= 1.001 * kPatchGrip * contact.normal_n,
+                                "a tyre on the patch pushed past its grip");
+                }
+            }
+            for (const std::size_t wheel : side.grippy) {
+                for (const TyreContact& contact : tyre_contacts(sim, wheel)) {
+                    check::near(contact.friction, kTyreGrip, 1e-6, "grip off the patch");
+                    if (contact.normal_n > 0.0) {
+                        most_grippy_share =
+                            std::max(most_grippy_share, contact.sliding_n / contact.normal_n);
+                    }
+                }
+            }
+        }
+        check::that(most_grippy_share > 2.0 * kPatchGrip,
+                    "the side off the patch used " + std::to_string(most_grippy_share));
+        const double yaw_rad_s = sim.car_state().angular_velocity_body_rad_s[1];
+        check::that(side.turn * yaw_rad_s > 0.05, "yaw rate " + std::to_string(yaw_rad_s));
+    }
+}
+
+// A patch under the whole car is a car with tyres of that grip, to the last bit.
+void a_patch_everywhere_drives_as_tyres_of_its_grip(const std::string& repo) {
+    auto slippery_tyres = check::repo_setup(repo);
+    slippery_tyres.vehicle_toml = check::replaced(
+        slippery_tyres.vehicle_toml, "friction_slip = 1.9", "friction_slip = 0.5");
+    Simulator on_patch(check::repo_setup(repo));
+    Simulator on_tyres(slippery_tyres);
+    GripPatch everywhere = slippery_strip(-5.0);
+    everywhere.grip = 0.5;
+    step_for(on_patch, 120);
+    const ninelives::Pose rolling{.position_m = on_patch.pose().position_m,
+                                  .linear_velocity_m_s = {20.0, 0.0, 0.0},
+                                  .wheel_spin_rad_s = 20.0 / kWheelRadius};
+    on_patch.reset(rolling, std::nullopt, {}, std::vector{everywhere});
+    on_tyres.reset(rolling);
+
+    for (const double pedal : {1.0, -1.0}) {
+        for (int step = 0; step < 60; ++step) {
+            on_patch.step({.pedal = pedal, .steer = 0.2});
+            on_tyres.step({.pedal = pedal, .steer = 0.2});
+        }
+        check::that(on_patch.qpos() == on_tyres.qpos(), "the two cars part");
+    }
+}
+
+// A patch turned 90 degrees runs towards -Z from its start, so one 1 m wide at x = 1.6
+// lies under the front wheels only.
+void a_turned_patch_lies_along_its_heading(const std::string& repo) {
+    Simulator sim(check::repo_setup(repo));
+    const GripPatch across{.pos_m = {1.6, 0.0, 5.0},
+                           .yaw_rad = std::numbers::pi / 2.0,
+                           .length_m = 10.0,
+                           .width_m = 1.0,
+                           .grip = kPatchGrip};
+    roll_over(sim, 0.0, {across});
+
+    for (std::size_t wheel = 0; wheel < ninelives::kWheelCount; ++wheel) {
+        const double expected = wheel < 2 ? kPatchGrip : kTyreGrip;
+        check::near(tyre_friction(sim, wheel), expected, 1e-6, "grip " + std::to_string(wheel));
+    }
+}
+
+// The engine pushes no harder than the patch lets the tyres.
+void the_engine_grips_no_more_than_the_patch(const std::string& repo) {
+    Simulator sim(check::no_air(repo));
+    roll_over(sim, 0.0, {slippery_strip(-5.0)});
+
+    step_for(sim, 240, {.pedal = 1.0});
+
+    // At most 0.3 g for 2 s; the engine alone would give far more.
+    check::that(speed_x(sim) <= 2.0 * kPatchGrip * kGravity + 0.05,
+                "speed " + std::to_string(speed_x(sim)));
+    check::that(speed_x(sim) > kPatchGrip * kGravity, "speed " + std::to_string(speed_x(sim)));
+}
+
+void a_car_placed_without_patches_has_its_own_grip_again(const std::string& repo) {
+    Simulator sim(check::repo_setup(repo));
+    roll_over(sim, 0.0, {slippery_strip(-5.0)});
+    check::near(tyre_friction(sim, 0), kPatchGrip, 0.0, "grip on the patch");
+    check::near(sim.current_car().friction_slip, kTyreGrip, 1e-6, "the car's own grip");
+    const ninelives::Pose rest = sim.pose();
+
+    // Back to the start keeps the patches; a new course does not.
+    sim.reset(rest);
+    check::near(tyre_friction(sim, 0), kPatchGrip, 0.0, "grip after going back");
+    sim.reset(rest, std::nullopt);
+
+    for (std::size_t wheel = 0; wheel < ninelives::kWheelCount; ++wheel) {
+        check::near(tyre_friction(sim, wheel), kTyreGrip, 1e-6, "grip " + std::to_string(wheel));
+    }
+}
+
+void a_patch_with_no_size_or_grip_is_refused(const std::string& repo) {
+    Simulator sim(check::repo_setup(repo));
+    const ninelives::Pose rest = sim.pose();
+    GripPatch no_grip = slippery_strip(-5.0);
+    no_grip.grip = 0.0;
+    GripPatch no_width = slippery_strip(-5.0);
+    no_width.width_m = 0.0;
+    GripPatch nowhere = slippery_strip(-5.0);
+    nowhere.pos_m[0] = std::numeric_limits<double>::quiet_NaN();
+
+    for (const GripPatch& bad : {no_grip, no_width, nowhere}) {
+        check::throws([&] { sim.reset(rest, std::nullopt, {}, std::vector{bad}); }, "patch_0");
+    }
+    check::near(tyre_friction(sim, 0), kTyreGrip, 1e-6, "grip after refusals");
+}
+
 void the_engine_does_nothing_in_the_air(const std::string& repo) {
     auto setup = check::repo_setup(repo);
     // Without air, so a falling car cannot drift.
@@ -153,5 +362,14 @@ int main(int argc, char** argv) {
          {"tyres grip up to friction_slip", tyres_grip_up_to_friction_slip},
          {"stays on its wheels in a full-lock turn", stays_on_its_wheels_in_a_full_lock_turn},
          {"the engine does nothing in the air", the_engine_does_nothing_in_the_air},
-         {"wheels do not count upside down", wheels_do_not_count_upside_down}});
+         {"wheels do not count upside down", wheels_do_not_count_upside_down},
+         {"a patch gives its grip and no more", a_patch_gives_its_grip_and_no_more},
+         {"each side of a split road grips its own", each_side_of_a_split_road_grips_its_own},
+         {"a patch everywhere drives as tyres of its grip",
+          a_patch_everywhere_drives_as_tyres_of_its_grip},
+         {"a turned patch lies along its heading", a_turned_patch_lies_along_its_heading},
+         {"the engine grips no more than the patch", the_engine_grips_no_more_than_the_patch},
+         {"a car placed without patches has its own grip again",
+          a_car_placed_without_patches_has_its_own_grip_again},
+         {"a patch with no size or grip is refused", a_patch_with_no_size_or_grip_is_refused}});
 }

@@ -48,30 +48,42 @@ constexpr py::ssize_t kPlacementLength = 15;
 // (crates/nl-py/src/mujoco_episodes.rs). Its seed comes in an array of its own.
 constexpr py::ssize_t kWindLength = 4;
 
-// One car's course solids: the car, its boxes (centre, half size, rotation x, y, z, w) and
-// the corners of each convex hull.
+// One car's course: the car, its boxes (centre, half size, rotation x, y, z, w), the
+// corners of each convex hull and its slippery patches (start, yaw in rad, length, width,
+// grip).
 using CarCourse = std::tuple<std::size_t, std::vector<std::array<double, 10>>,
-                             std::vector<std::vector<ninelives::Vec3>>>;
+                             std::vector<std::vector<ninelives::Vec3>>,
+                             std::vector<std::array<double, 7>>>;
 
-// Each car's solids, from the courses of those marked in `mask`.
-std::vector<std::vector<ninelives::Solid>> read_courses(const std::vector<CarCourse>& courses,
-                                                        const Table<bool>& mask) {
-    std::vector<std::vector<ninelives::Solid>> solids(static_cast<std::size_t>(mask.size()));
-    for (const auto& [car, boxes, hulls] : courses) {
-        if (car >= solids.size() || !mask.data()[car]) {
+// What one car's course puts in its world.
+struct Ground {
+    std::vector<ninelives::Solid> solids;
+    std::vector<ninelives::GripPatch> patches;
+};
+
+// Each car's ground, from the courses of those marked in `mask`.
+std::vector<Ground> read_courses(const std::vector<CarCourse>& courses,
+                                 const Table<bool>& mask) {
+    std::vector<Ground> grounds(static_cast<std::size_t>(mask.size()));
+    for (const auto& [car, boxes, hulls, patches] : courses) {
+        if (car >= grounds.size() || !mask.data()[car]) {
             throw ninelives::Error("a course is given for car " + std::to_string(car) +
                                    ", which is not being placed");
         }
         for (const std::array<double, 10>& box : boxes) {
-            solids[car].emplace_back(ninelives::Box{{box[0], box[1], box[2]},
-                                                    {box[3], box[4], box[5]},
-                                                    {box[6], box[7], box[8], box[9]}});
+            grounds[car].solids.emplace_back(ninelives::Box{{box[0], box[1], box[2]},
+                                                            {box[3], box[4], box[5]},
+                                                            {box[6], box[7], box[8], box[9]}});
         }
         for (const std::vector<ninelives::Vec3>& points : hulls) {
-            solids[car].emplace_back(ninelives::Hull{points});
+            grounds[car].solids.emplace_back(ninelives::Hull{points});
+        }
+        for (const std::array<double, 7>& patch : patches) {
+            grounds[car].patches.push_back(
+                {{patch[0], patch[1], patch[2]}, patch[3], patch[4], patch[5], patch[6]});
         }
     }
-    return solids;
+    return grounds;
 }
 
 // A car's row laid out as `kCarFields`.
@@ -137,7 +149,7 @@ void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
         require_shape(*winds, {cars, kWindLength}, "winds");
         require_shape(*wind_seeds, {cars}, "wind_seeds");
     }
-    const std::vector<std::vector<ninelives::Solid>> solids = read_courses(courses, mask);
+    const std::vector<Ground> grounds = read_courses(courses, mask);
     for (py::ssize_t car = 0; car < cars; ++car) {
         if (!mask.data()[car]) {
             continue;
@@ -158,7 +170,8 @@ void place_cars(ninelives::Batch& batch, const Table<bool>& mask,
             wind = {{w[0], w[1], w[2]}, w[3], wind_seeds->data()[car]};
         }
         const auto index = static_cast<std::size_t>(car);
-        batch.place(index, pose, v[13], drawn_car, solids[index], wind);
+        batch.place(index, pose, v[13], drawn_car, grounds[index].solids, wind,
+                    grounds[index].patches);
     }
 }
 
@@ -232,9 +245,9 @@ void add_batch(py::module_& module) {
              "courses"_a = std::vector<CarCourse>{}, "winds"_a.noconvert() = py::none(),
              "wind_seeds"_a.noconvert() = py::none(),
              "Resets the marked cars at their placements, those marked in `drawn` as their "
-             "row of `cars`, the others as the configs' car. `courses` lists the solids of "
-             "the cars that are not on flat ground. `winds` and `wind_seeds` are each car's "
-             "wind; without them the air is calm.")
+             "row of `cars`, the others as the configs' car. `courses` lists the solids and "
+             "slippery patches of the cars that have any. `winds` and `wind_seeds` are each "
+             "car's wind; without them the air is calm.")
         .def(
             "scene_xml",
             [](const Batch& self, std::size_t index) {

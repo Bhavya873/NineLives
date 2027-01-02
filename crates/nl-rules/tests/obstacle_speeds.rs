@@ -91,18 +91,28 @@ fn every_end_of_every_range_and_both_sides_are_thrown_at() {
 }
 
 #[test]
-fn plates_are_listed_with_no_shape() {
+fn plates_and_patches_are_listed_with_no_shape() {
     let export = export().unwrap();
 
     for (obstacle, variation) in &export.variations {
-        let plate = obstacle.ends_with("_plate");
+        let flat = obstacle.ends_with("_plate")
+            || obstacle == "split_grip_road"
+            || (obstacle == "slippery_patch" && variation != "before_ramp");
         assert_eq!(
             of(&export, obstacle, variation).is_empty(),
-            plate,
+            flat,
             "{obstacle}/{variation}"
         );
     }
-    assert_eq!(export.variations.len(), 21);
+    assert_eq!(export.variations.len(), 27);
+}
+
+#[test]
+fn the_ramp_past_a_patch_is_thrown_at_as_any_ramp_is() {
+    let export = export().unwrap();
+
+    // Radius, width and angle: the patch's length and grip are not the ramp's.
+    assert_eq!(of(&export, "slippery_patch", "before_ramp").len(), 8);
 }
 
 #[test]
@@ -218,11 +228,11 @@ fn each_top_speed_is_the_lower_of_what_both_cars_measured() {
     for (id, obstacle) in &catalogue.obstacles {
         assert!(!obstacle.top_speed_provisional, "{id}");
         let mut tops = Vec::new();
-        let mut plates = 0;
+        let mut flat = 0;
         for (name, variation) in &obstacle.variations {
             let key = (id.clone(), name.clone());
             match (cars[0][&key], cars[1][&key]) {
-                (Measured::NoSolids, Measured::NoSolids) => plates += 1,
+                (Measured::NoSolids, Measured::NoSolids) => flat += 1,
                 (Measured::TopSpeed(current), Measured::TopSpeed(reported)) => {
                     let lower = current.zip(reported).map(|(a, b)| a.min(b));
                     assert_eq!(
@@ -235,7 +245,7 @@ fn each_top_speed_is_the_lower_of_what_both_cars_measured() {
                 other => panic!("{id}/{name}: the cars disagree on its shape: {other:?}"),
             }
         }
-        let expected = if plates == obstacle.variations.len() {
+        let expected = if flat == obstacle.variations.len() {
             f64::from(plate_speed_m_s)
         } else {
             // With every variation off, the slowest speed tested.

@@ -72,8 +72,8 @@ contacts, suspension, wheel contact and accelerometer describe the **start** of 
 those arrays are one step shorter, and the page says they are not recorded at the last step.
 
 The page draws the ground and a course's solids (boxes and hulls). It does **not** draw
-what is not solid: kick plates (all of a Stage F course), flip plates, other floor markings
-and the course's bounds. They are in the recording (`/world/course`). With `--dr` the page
+what is not solid: kick plates (all of a Stage F course), flip plates, slippery patches, other
+floor markings and the course's bounds. They are in the recording (`/world/course`). With `--dr` the page
 draws the car of the URDF, not the mass, centre of mass or nozzle forces that run drew.
 
 The page adds up the wheels' spin rate to draw their angle, which is not recorded. It marks
@@ -99,7 +99,7 @@ publish times are the step's end in simulated time. No file holds a clock time.
 | `/car/controller` | `Controller` | Hybrid's AI/PD choice and envelope flag; PD's asked and predicted wrench |
 | `/car/events` | `Event` | The rules' events (take-off, save, hard landing, crash, ...) as JSON |
 | `/world/obstacles` | `Obstacles` | Once, at time 0: what this run's car can hit: the ground plane and its course's boxes and convex hulls (a hull's corners are in its own frame, `points_m`) |
-| `/world/course` | `Course` | Once, at time 0: the run's course as course-file JSON (SPEC §7.11), with start, bounds and every piece, such as Stage F's kick plate and its impulse. No message without a course (Stages A and B) |
+| `/world/course` | `Course` | Once, at time 0: the run's course as course-file JSON (SPEC §7.11), with start, bounds and every piece, such as Stage F's kick plate and its impulse, or a slippery patch and its grip. No message without a course (Stages A and B) |
 
 Vectors use the repo's axes (SPEC §4): world +Y up; car body +X forward, +Y up, +Z right.
 Nozzles are `L_FL L_FR L_RL L_RR S_FL S_RL S_FR S_RR B_L B_R`, wheels `FL FR RL RR`.

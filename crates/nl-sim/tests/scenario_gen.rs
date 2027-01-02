@@ -21,6 +21,7 @@ use nl_rules::scenario::{
     Scenario, ScenarioFile, TRAINING_SEEDS, VALIDATION_SEEDS, check_scenario_seed, training_seed,
 };
 use nl_rules::scenario_gen::generate_scenario;
+use nl_rules::scenario_verdict::{ScenarioVerdict, judge_scenario};
 use nl_rules::scenarios::{ScenariosConfig, Stage};
 use nl_rules::vehicle_config::VehicleConfig;
 use nl_sim::episode::Episode;
@@ -81,7 +82,7 @@ fn every_obstacle_variation_and_condition_appears() {
         })
         .collect();
     assert_eq!(variations(&drawn), expected);
-    assert_eq!(catalogue.obstacles.len(), 6);
+    assert_eq!(catalogue.obstacles.len(), 8);
 
     let conditions: BTreeSet<&str> = drawn
         .iter()
@@ -198,6 +199,13 @@ fn hardness(scenario: &Scenario) -> Vec<f32> {
             PieceSpec::Kicker { angle_deg, .. } => sizes.push(angle_deg),
             PieceSpec::Halfpipe { length, .. } => sizes.push(length),
             PieceSpec::Wall { height, .. } => sizes.push(height),
+            // Harder is longer, wider and gripping less.
+            PieceSpec::SlipperyPatch {
+                length,
+                width,
+                grip,
+                ..
+            } => sizes.extend([length, width, -grip]),
             PieceSpec::KickPlate {
                 impulse, angular, ..
             } => sizes.extend(impulse.into_iter().chain(angular).map(f32::abs)),
@@ -240,20 +248,26 @@ fn sizes_and_spins_grow_with_difficulty() {
 
 #[test]
 fn switching_an_obstacle_off_moves_no_draw_of_the_others() {
-    let off = edited(
-        DEFAULT_OBSTACLES_TOML,
-        "ramp",
-        "enabled = true",
-        "enabled = false",
-    );
-    let changed = with_catalogue(&off);
+    for id in ["ramp", "slippery_patch", "split_grip_road"] {
+        let off = edited(
+            DEFAULT_OBSTACLES_TOML,
+            id,
+            "enabled = true",
+            "enabled = false",
+        );
+        let changed = with_catalogue(&off);
+        let mut moved = 0;
 
-    for before in many(&scenarios(), 400) {
-        let after = generate(&changed, before.seed);
-        assert_ne!(after.obstacle, "ramp");
-        if before.obstacle != "ramp" {
-            assert_eq!(unsigned(after), unsigned(before));
+        for before in many(&scenarios(), 400) {
+            let after = generate(&changed, before.seed);
+            assert_ne!(after.obstacle, id);
+            if before.obstacle == id {
+                moved += 1;
+            } else {
+                assert_eq!(unsigned(after), unsigned(before));
+            }
         }
+        assert!(moved > 0, "{id}");
     }
 }
 
@@ -690,6 +704,152 @@ fn the_second_of_two_shifted_halfpipes_takes_the_line_with_it() {
         let shift = (line[3][1] - line[2][1]).abs();
         assert!((2.0..=5.0).contains(&shift), "{shift}");
         assert!(line[3][0] - line[2][0] >= 40.0 - 1e-3, "{line:?}");
+    }
+}
+
+/// A patch as the course holds it: where it starts, how far right of the line its middle
+/// is, and its sizes.
+struct Patch {
+    start_x_m: f32,
+    across_m: f32,
+    length_m: f32,
+    width_m: f32,
+    grip: f32,
+}
+
+fn patch(piece: &PieceSpec) -> Patch {
+    let PieceSpec::SlipperyPatch {
+        pos,
+        yaw,
+        length,
+        width,
+        grip,
+    } = *piece
+    else {
+        panic!("not a patch: {piece:?}");
+    };
+    // The driver's line of these courses runs along +X through z = 0.
+    assert_eq!((pos[1], yaw), (0.0, 0.0));
+    assert!((0.2..=0.5).contains(&grip), "grip {grip}");
+    Patch {
+        start_x_m: pos[0],
+        across_m: pos[2],
+        length_m: length,
+        width_m: width,
+        grip,
+    }
+}
+
+/// The patches of a scenario whose pieces are all patches, on a straight line.
+fn patches(scenario: &Scenario) -> Vec<Patch> {
+    assert!(scenario.driver.line_m.iter().all(|point| point[1] == 0.0));
+    placed(scenario).iter().map(patch).collect()
+}
+
+fn gap_m(first: &Patch, second: &Patch) -> f32 {
+    second.start_x_m - first.start_x_m - first.length_m
+}
+
+/// A patch of the split-grip road keeps wholly to one side, its inner edge on the line.
+fn side_of(patch: &Patch) -> f32 {
+    assert!(
+        (15.0..=30.0).contains(&patch.length_m),
+        "{}",
+        patch.length_m
+    );
+    assert!((3.0..=4.0).contains(&patch.width_m), "{}", patch.width_m);
+    assert!((patch.across_m.abs() - patch.width_m / 2.0).abs() < 1e-4);
+    patch.across_m.signum()
+}
+
+#[test]
+fn one_slippery_patch_lies_across_the_line_and_grows_slicker_and_longer() {
+    for scenario in only("slippery_patch", "one") {
+        let [only] = &patches(&scenario)[..] else {
+            panic!("one patch");
+        };
+        assert_eq!(only.across_m, 0.0);
+        assert!((only.start_x_m - scenario.driver.line_m[1][0]).abs() < 1e-3);
+        assert!((8.0..=20.0).contains(&only.length_m), "{}", only.length_m);
+        assert!((3.0..=4.0).contains(&only.width_m), "{}", only.width_m);
+        assert!((0.2..=0.5).contains(&only.grip));
+    }
+}
+
+#[test]
+fn several_slippery_patches_have_grip_between_them() {
+    for scenario in only("slippery_patch", "several") {
+        let drawn = patches(&scenario);
+        assert_eq!(drawn.len(), 3);
+        for pair in drawn.windows(2) {
+            let gap = gap_m(&pair[0], &pair[1]);
+            assert!((6.0 - 1e-3..=12.0 + 1e-3).contains(&gap), "gap {gap}");
+            assert_eq!(pair[1].across_m, 0.0);
+        }
+    }
+}
+
+// A patch throws no car, so no landing room may push the ramp away from it.
+#[test]
+fn a_ramp_follows_its_slippery_patch_closely() {
+    for scenario in only("slippery_patch", "before_ramp") {
+        let [first, PieceSpec::Ramp { pos, .. }] = placed(&scenario) else {
+            panic!("a patch, then a ramp: {:?}", scenario.course.pieces);
+        };
+        let first = patch(first);
+        let gap = pos[0] - first.start_x_m - first.length_m;
+        assert!((2.0 - 1e-3..=6.0 + 1e-3).contains(&gap), "gap {gap}");
+    }
+}
+
+#[test]
+fn a_split_grip_road_is_slippery_on_either_side() {
+    let mut left = 0;
+    let drawn = only("split_grip_road", "one_side");
+    for scenario in &drawn {
+        let [only] = &patches(scenario)[..] else {
+            panic!("one patch");
+        };
+        left += usize::from(side_of(only) < 0.0);
+    }
+    assert!(left > 0 && left < drawn.len());
+}
+
+#[test]
+fn the_slippery_side_swaps_after_a_stretch_of_grip() {
+    for scenario in only("split_grip_road", "sides_swap") {
+        let [first, second] = &patches(&scenario)[..] else {
+            panic!("two patches");
+        };
+        assert_eq!(side_of(first), -side_of(second));
+        let gap = gap_m(first, second);
+        assert!((4.0 - 1e-3..=8.0 + 1e-3).contains(&gap), "gap {gap}");
+    }
+}
+
+#[test]
+fn a_slippery_middle_holds_the_whole_car_with_little_to_spare() {
+    for scenario in only("split_grip_road", "slippery_middle") {
+        let [only] = &patches(&scenario)[..] else {
+            panic!("one patch");
+        };
+        assert_eq!(only.across_m, 0.0);
+        // The tyres are 1.96 m out to out.
+        assert!((2.0..=2.4).contains(&only.width_m), "{}", only.width_m);
+    }
+}
+
+// The planner's limit holds for one plate and a finish only.
+#[test]
+fn the_limit_says_nothing_of_a_slippery_scenario() {
+    for obstacle in ["slippery_patch", "split_grip_road"] {
+        let catalogue = Obstacles::from_toml_str(DEFAULT_OBSTACLES_TOML).unwrap();
+        for variation in catalogue.obstacles[obstacle].variations.keys() {
+            for scenario in only(obstacle, variation).iter().take(20) {
+                let verdict = judge_scenario(scenario, &vehicle(), realistic());
+                assert_eq!(verdict, ScenarioVerdict::Unknown, "{obstacle}/{variation}");
+            }
+        }
     }
 }
 

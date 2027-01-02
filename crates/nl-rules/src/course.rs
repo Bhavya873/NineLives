@@ -261,6 +261,22 @@ pub enum PieceSpec {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         upper_height: Option<f32>,
     },
+    /// A rectangle of slippery ground, `length` along the piece's +X and `width` across,
+    /// centred on it. A tyre over it grips no more than `grip`, its friction coefficient.
+    /// Only MuJoCo lowers the grip; the game draws it.
+    SlipperyPatch {
+        /// Start point on the ground, in m.
+        pos: [f32; 3],
+        /// Heading about +Y, in degrees (0 runs along +X).
+        #[serde(default)]
+        yaw: f32,
+        /// Length along the piece's +X, in m.
+        length: f32,
+        /// Width across the piece (local Z), in m.
+        width: f32,
+        /// The most friction a tyre on it gets.
+        grip: f32,
+    },
     /// A marked area to land on (drawn only; it is part of the floor).
     LandingPad {
         /// Start point on the ground, in m.
@@ -420,6 +436,7 @@ impl PieceSpec {
             PieceSpec::Bumps { .. } => "bumps",
             PieceSpec::KickPlate { .. } => "kick_plate",
             PieceSpec::Wall { .. } => "wall",
+            PieceSpec::SlipperyPatch { .. } => "slippery_patch",
             PieceSpec::LandingPad { .. } => "landing_pad",
             PieceSpec::Checkpoint { .. } => "checkpoint",
             PieceSpec::Finish { .. } => "finish",
@@ -439,6 +456,7 @@ impl PieceSpec {
             | PieceSpec::Bumps { pos, .. }
             | PieceSpec::KickPlate { pos, .. }
             | PieceSpec::Wall { pos, .. }
+            | PieceSpec::SlipperyPatch { pos, .. }
             | PieceSpec::LandingPad { pos, .. }
             | PieceSpec::Checkpoint { pos, .. }
             | PieceSpec::Finish { pos, .. } => *pos,
@@ -493,6 +511,7 @@ pub(crate) fn check_piece(
     check_slope_angles(piece).map_err(fail)?;
     check_table_top(piece).map_err(fail)?;
     check_fallback_fields(piece).map_err(fail)?;
+    check_grip(piece).map_err(fail)?;
     if !bounds.contains(piece.position()) {
         return Err(fail(format!(
             "`pos` {:?} is outside the course bounds",
@@ -576,6 +595,16 @@ fn check_fallback_fields(piece: &PieceSpec) -> Result<(), String> {
     }
 }
 
+/// Checks that a slippery patch leaves the tyres some grip.
+fn check_grip(piece: &PieceSpec) -> Result<(), String> {
+    match piece {
+        PieceSpec::SlipperyPatch { grip, .. } if *grip <= 0.0 => {
+            Err(format!("`grip` must be above zero, not {grip}"))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Every number in a piece, for the finite check.
 fn piece_numbers(piece: &PieceSpec) -> Vec<f32> {
     let mut numbers = piece.position().to_vec();
@@ -627,6 +656,7 @@ fn push_piece_specific_numbers(numbers: &mut Vec<f32>, piece: &PieceSpec) {
             entry_height,
             ..
         } => numbers.extend([*pit_depth, *entry_height]),
+        PieceSpec::SlipperyPatch { yaw, grip, .. } => numbers.extend([*yaw, *grip]),
     }
 }
 
@@ -635,7 +665,8 @@ fn piece_sizes(piece: &PieceSpec) -> Vec<(&'static str, f32)> {
     match piece {
         PieceSpec::Ramp { length, width, .. }
         | PieceSpec::Kicker { length, width, .. }
-        | PieceSpec::Corkscrew { length, width, .. } => {
+        | PieceSpec::Corkscrew { length, width, .. }
+        | PieceSpec::SlipperyPatch { length, width, .. } => {
             vec![("length", *length), ("width", *width)]
         }
         PieceSpec::Gap { length, .. } => vec![("length", *length)],

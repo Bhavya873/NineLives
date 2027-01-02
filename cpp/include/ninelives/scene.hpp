@@ -24,6 +24,18 @@ struct Hull {
 
 using Solid = std::variant<Box, Hull>;
 
+// A rectangle of slippery ground at height 0. It runs `length_m` from `pos_m` along its
+// heading and is `width_m` across. It is no geom: while a wheel's centre is over it, that
+// tyre's sliding friction is at most `grip`.
+struct GripPatch {
+    Vec3 pos_m{};
+    // About +Y: a positive yaw swings +X towards -Z.
+    double yaw_rad = 0.0;
+    double length_m = 0.0;
+    double width_m = 0.0;
+    double grip = 0.0;
+};
+
 // MuJoCo's solver reference and impedance (mjsGeom solref and solimp).
 struct ContactResponse {
     std::array<double, 2> solref{0.02, 1.0};

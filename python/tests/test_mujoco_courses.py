@@ -367,7 +367,7 @@ def test_a_seed_gives_the_same_stage_d_course_every_time():
 
     assert first == again
     assert first != other
-    assert any(hulls for _, _, hulls in first), "no course had a solid piece"
+    assert any(hulls for _, _, hulls, _ in first), "no course had a solid piece"
 
 
 def test_stage_d_draws_only_the_pieces_whose_hits_can_be_trusted():

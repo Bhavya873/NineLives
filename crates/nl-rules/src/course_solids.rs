@@ -1,6 +1,7 @@
-//! A course's solid shapes as the boxes and convex hulls another engine collides with
-//! (the MuJoCo batch in `cpp/`, ADR-004), in world coordinates. The floor is left out:
-//! that engine has a ground plane, so a course with holes in its floor is refused.
+//! What a course puts on the ground of another engine (the MuJoCo batch in `cpp/`,
+//! ADR-004), in world coordinates: its solid shapes as boxes and convex hulls, and its
+//! slippery patches. The floor is left out: that engine has a ground plane, so a course
+//! with holes in its floor is refused.
 
 use crate::math::Vector;
 
@@ -19,17 +20,32 @@ pub struct SolidBox {
     pub rotation_xyzw: [f32; 4],
 }
 
-/// Every solid of a course but its floor. Empty on flat ground with markings only.
+/// A rectangle of slippery ground, as `PieceSpec::SlipperyPatch`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GripPatch {
+    /// World position of the middle of its near end, in m.
+    pub pos_m: [f32; 3],
+    /// Heading about +Y, in rad.
+    pub yaw_rad: f32,
+    pub length_m: f32,
+    pub width_m: f32,
+    /// The most friction a tyre on it gets.
+    pub grip: f32,
+}
+
+/// Every solid of a course but its floor, and its slippery patches. Empty on flat ground
+/// with other markings only.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CourseSolids {
     pub boxes: Vec<SolidBox>,
     /// The corners of each convex hull, in m.
     pub hulls: Vec<Vec<[f32; 3]>>,
+    pub patches: Vec<GripPatch>,
 }
 
 impl CourseSolids {
     pub fn is_empty(&self) -> bool {
-        self.boxes.is_empty() && self.hulls.is_empty()
+        self.boxes.is_empty() && self.hulls.is_empty() && self.patches.is_empty()
     }
 }
 
@@ -42,20 +58,43 @@ pub struct UnsupportedPiece {
     pub kind: &'static str,
 }
 
-/// The solids of `course`, in the order of its pieces.
+/// The solids and patches of `course`, in the order of its pieces.
 pub fn course_solids(course: &CourseSpec) -> Result<CourseSolids, UnsupportedPiece> {
     for (index, piece) in course.pieces.iter().enumerate() {
         if let Some(kind) = unsupported_kind(piece) {
             return Err(UnsupportedPiece { index, kind });
         }
     }
-    let mut solids = CourseSolids::default();
+    let mut solids = CourseSolids {
+        patches: course.pieces.iter().filter_map(grip_patch).collect(),
+        ..CourseSolids::default()
+    };
     for shape in build_course_shapes(course) {
         if shape.solid && shape.surface != Surface::Floor {
             add_shape(&mut solids, &shape);
         }
     }
     Ok(solids)
+}
+
+fn grip_patch(piece: &PieceSpec) -> Option<GripPatch> {
+    let PieceSpec::SlipperyPatch {
+        pos,
+        yaw,
+        length,
+        width,
+        grip,
+    } = *piece
+    else {
+        return None;
+    };
+    Some(GripPatch {
+        pos_m: pos,
+        yaw_rad: yaw.to_radians(),
+        length_m: length,
+        width_m: width,
+        grip,
+    })
 }
 
 fn unsupported_kind(piece: &PieceSpec) -> Option<&'static str> {
@@ -120,6 +159,48 @@ mod tests {
             "angular": [0, 0, 0]}"#;
 
         assert!(course_solids(&course(plate)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_slippery_patch_is_given_as_a_patch_and_no_solid() {
+        let patch = r#"{"type": "slippery_patch", "pos": [20, 0, 3], "yaw": 90,
+            "length": 8, "width": 4, "grip": 0.3}"#;
+
+        let solids = course_solids(&course(patch)).unwrap();
+
+        assert!(solids.boxes.is_empty() && solids.hulls.is_empty() && !solids.is_empty());
+        assert_eq!(
+            solids.patches,
+            [GripPatch {
+                pos_m: [20.0, 0.0, 3.0],
+                yaw_rad: std::f32::consts::FRAC_PI_2,
+                length_m: 8.0,
+                width_m: 4.0,
+                grip: 0.3,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_patch_without_grip_or_width_is_refused_by_field() {
+        for (sizes, field) in [
+            (r#""width": 4, "grip": 0"#, "`grip`"),
+            (r#""width": 0, "grip": 0.3"#, "`width`"),
+        ] {
+            let text = format!(
+                r#"{{"version": 1, "name": "T", "start": {{"pos": [0, 0.7, 0]}},
+                    "bounds": {{"min": [-10, -20, -20], "max": [200, 50, 20]}},
+                    "pieces": [{{"type": "slippery_patch", "pos": [20, 0, 0], "length": 8,
+                        {sizes}}}]}}"#
+            );
+
+            let error = CourseSpec::from_json_str(&text).unwrap_err().to_string();
+
+            assert!(
+                error.contains("slippery_patch") && error.contains(field),
+                "{error}"
+            );
+        }
     }
 
     #[test]
