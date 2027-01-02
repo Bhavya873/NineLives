@@ -277,6 +277,9 @@ velocity in the body frame, height, wheel contacts, thrust scale, tank gate) and
 built from it. Runners call `act` when `World::is_control_step()` is true and pass the result to
 `World::set_controller_throttles`.
 
+For a control program that runs apart from the simulator, `link/` encodes `ControlCtx` as a state
+message and the throttles as a command message (`docs/control-link.md`). Nothing sends them yet.
+
 ### 6.1 PD
 
 PD (`pd.rs`, gains in `configs/controllers.toml`) builds a wanted body-frame wrench and lets the
