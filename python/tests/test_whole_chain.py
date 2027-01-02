@@ -8,6 +8,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 pytest.importorskip("ninelives_mujoco")
@@ -108,6 +110,21 @@ def test_the_scores_equal_the_two_eval_reports(flown: Flown, summary: dict) -> N
         report = json.loads(path.read_text())
         assert summary["scores"][controller] == report["summary"]
         assert [row["seed"] for row in report["episodes"]] == seeds
+
+
+def test_the_comparison_counts_equal_those_of_the_two_reports(flown: Flown, summary: dict) -> None:
+    passed = {}
+    for controller in ("pd", "ai"):
+        path = flown.out / "results" / f"eval_{controller}_A_realistic.json"
+        passed[controller] = [row["success"] for row in json.loads(path.read_text())["episodes"]]
+    pairs = list(zip(passed["pd"], passed["ai"], strict=True))
+
+    compared = summary["comparison"]
+
+    assert compared["fixed"] == sum(new and not old for old, new in pairs)
+    assert compared["broken"] == sum(old and not new for old, new in pairs)
+    assert compared["verdict"] in ("better", "worse", "unclear")
+    assert f"test policy against PD: {compared['verdict']}" in flown.printed
 
 
 def test_the_recording_flown_again_shows_no_difference(flown: Flown, summary: dict) -> None:
@@ -225,6 +242,23 @@ def test_a_page_folder_with_other_files_fails_step_7(flown: Flown, tmp_path: Pat
         run_step(chain, 7)
 
     assert (chain.page / "notes.txt").read_text() == "keep"
+
+
+def test_tables_of_another_mujoco_fail_step_8(
+    flown: Flown, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    chain = broken_copy(flown, tmp_path)
+    for path in (chain.out / "tables" / "runs").glob("*.parquet"):
+        table = pq.read_table(path)
+        if table["controller"][0].as_py() == "ai":
+            column = table.column_names.index("mujoco_version")
+            other = pa.array(["0.0.0"] * len(table))
+            pq.write_table(table.set_column(column, "mujoco_version", other), path)
+
+    with pytest.raises(SystemExit, match=r"^step 8 \(compare\) failed"):
+        run_step(chain, 8)
+
+    assert "mujoco_version differs" in capsys.readouterr().err
 
 
 def test_an_existing_output_folder_is_refused_and_keeps_its_files(
