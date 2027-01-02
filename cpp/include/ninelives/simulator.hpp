@@ -111,15 +111,17 @@ public:
     void reset();
     void reset(const Pose& pose);
     // `reset` as `car` from now on, or as the configs' car without one, with the solids of
-    // `course` (none: flat ground) fixed in its world. Throws, keeping the car it was, on a
-    // car that cannot be built.
+    // `course` (none: flat ground) fixed in its world and `patches` on its ground. Throws,
+    // keeping the car it was, on a car that cannot be built or a patch without a size or a
+    // grip.
     void reset(const Pose& pose, const std::optional<DrawnCar>& car,
-               std::span<const Solid> course = {});
+               std::span<const Solid> course = {}, std::span<const GripPatch> patches = {});
     // A one-off push, taken at once by the whole car as one rigid body: a change of
     // momentum at the centre of mass and of angular momentum about it (world frame).
     void push(const Vec3& impulse_n_s, const Vec3& angular_n_m_s);
-    // The car as the next step moves it: its mass properties and frictions read back from
-    // the MuJoCo model, the rest from what the step uses.
+    // The car as the next step moves it: its mass properties and ground friction read back
+    // from the MuJoCo model, the rest from what the step uses. The tyres' grip is the car's
+    // own, also while a patch gives them less.
     DrawnCar current_car() const;
     // One physics tick of 1/120 s. Throws if the simulation diverges. `after_mujoco_step`,
     // if given, sees the car after each of the tick's MuJoCo steps.
@@ -180,6 +182,9 @@ private:
     NozzleFlow air_flow() const;
     float altitude_m() const;
     void set_suspension(std::size_t wheel);
+    // Gives each tyre the car's grip, or the least of the patches under its wheel's centre
+    // if that is less. The tyres have priority, so the ground adds nothing to it.
+    void grip_tyres();
     void set_wheel_drive(std::size_t wheel, const WheelCommand& command, bool touching);
     void check_health() const;
 
@@ -217,6 +222,7 @@ private:
     Vec3 dry_com_m_{};
     bool drawn_ = false;
     bool on_course_ = false;
+    std::vector<GripPatch> patches_;
     // The whole car's, joints at zero: as of the latest reset without gas, and now; and
     // the Cholesky factor of the inertia now, for `push`.
     MassProperties dry_;

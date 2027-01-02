@@ -584,6 +584,22 @@ def test_a_stage_a_recording_has_no_course(tmp_path):
     assert "/world/course" not in by_topic(tmp_path / "seed_0.mcap")
 
 
+@pytest.mark.parametrize("obstacle", ["slippery_patch", "split_grip_road"])
+def test_a_recorded_slippery_run_keeps_its_grip_and_flies_again(tmp_path, obstacle):
+    config = load_sim_config(stage="G")
+    texts = MujocoEval("off", config, 100, 20_000_000, None).scenario_jsons()
+    scenario = next(s for s in map(json.loads, texts) if s["obstacle"] == obstacle)
+    seed = scenario["seed"]
+
+    record(tmp_path, stage="G", episodes=1, first_seed=seed)
+
+    path = tmp_path / f"seed_{seed}.mcap"
+    patches = [p for p in course_of(path)["pieces"] if p["type"] == "slippery_patch"]
+    assert patches and all(0.2 <= p["grip"] <= 0.5 for p in patches)
+    assert course_of(path) == scenario["course"]
+    assert replay(path) is None
+
+
 def rotated(quaternion: list[float], vector: list[float]) -> np.ndarray:
     xyz_part, w = np.array(quaternion[:3]), quaternion[3]
     cross = 2 * np.cross(xyz_part, vector)
@@ -602,7 +618,7 @@ def test_a_courses_boxes_and_hulls_are_recorded_where_the_car_hits_them(tmp_path
     flights = MujocoEval("off", config, 1, 0, course_json=course)
     cars = MujocoCars(1, config, threads=1)
     cars.place(flights)
-    ((_, boxes, hulls),) = flights.placements()[4]
+    ((_, boxes, hulls, _),) = flights.placements()[4]
     recorder = cars.module.Recorder(cars.batch, tmp_path, [(0, 0, course)])
     cars.fly(flights, recorder)
     recorder.finish({0: dict.fromkeys(NEEDED, "")})

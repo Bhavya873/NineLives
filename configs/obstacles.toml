@@ -306,3 +306,82 @@ enabled = true
 chance = 1.0
 # A second, higher top after the first, each deck_m long. (start)
 pieces = [{ kind = "table_top", sizes = { upper_height_m = [1.3, 1.8], deck_m = [8.0, 8.0] } }]
+
+# A patch lowers the grip of any tyre whose wheel centre is over it. grip is the tyre's
+# friction coefficient there, (start): the plain car's own is vehicle.toml friction_slip.
+# With a side, a patch's inner edge lies on the driver's line; without one it is centred.
+[slippery_patch]
+name = "Slippery patch"
+text = "Flat ground that grips less, under both sides of the car."
+enabled = true
+chance = 1.0
+top_speed_m_s = 18.0
+top_speed_provisional = false
+top_speed_source = "docs/research/hard-hits.md, obstacle top speeds: both cars pass the ramp of the before_ramp variation up to 18 m/s, on normal grip. A patch has no solids, so no hit measures it."
+card = "add-a-slippery-patch-and-a-split-grip-ro"
+run_out_m = 40.0
+# length_m and grip are (start). width_m is (start), wide enough for all four tyres.
+sizes = { length_m = [8.0, 20.0], width_m = [3.0, 4.0], grip = [0.5, 0.2] }
+
+[slippery_patch.variations.one]
+name = "One"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "slippery_patch" }]
+
+[slippery_patch.variations.several]
+name = "Several"
+enabled = true
+chance = 1.0
+# gap_m is (start).
+pieces = [
+    { kind = "slippery_patch" },
+    { kind = "slippery_patch", gap_m = [12.0, 6.0] },
+    { kind = "slippery_patch", gap_m = [12.0, 6.0] },
+]
+
+[slippery_patch.variations.before_ramp]
+name = "Just before a ramp"
+enabled = true
+chance = 1.0
+# gap_m is (start). The ramp's sizes are [ramp]'s.
+pieces = [
+    { kind = "slippery_patch" },
+    { kind = "ramp", gap_m = [6.0, 2.0], sizes = { radius_m = [110.0, 140.0], width_m = [10.0, 8.0], angle_deg = [6.0, 8.0] } },
+]
+
+[split_grip_road]
+name = "Split-grip road"
+text = "Slippery ground under one side of the car, or under the middle of the road."
+enabled = true
+chance = 1.0
+top_speed_m_s = 28.0
+top_speed_provisional = false
+top_speed_source = "docs/research/hard-hits.md, obstacle top speeds: a patch has no solids, so no hit measures it. 28 m/s is the top of scenarios.toml stage_f.speed_m_s, the Stage F range, not a hit result."
+card = "add-a-slippery-patch-and-a-split-grip-ro"
+run_out_m = 40.0
+# All (start).
+sizes = { length_m = [15.0, 30.0], width_m = [3.0, 4.0], grip = [0.5, 0.2] }
+
+[split_grip_road.variations.one_side]
+name = "One side"
+enabled = true
+chance = 1.0
+pieces = [{ kind = "slippery_patch", side = "either" }]
+
+[split_grip_road.variations.sides_swap]
+name = "Sides swap"
+enabled = true
+chance = 1.0
+# gap_m is (start).
+pieces = [
+    { kind = "slippery_patch", side = "either" },
+    { kind = "slippery_patch", side = "opposite", gap_m = [8.0, 4.0] },
+]
+
+[split_grip_road.variations.slippery_middle]
+name = "Slippery middle"
+enabled = true
+chance = 1.0
+# Just wider than the tyres, 1.96 m out to out, so a small drift puts one side on grip. (start)
+pieces = [{ kind = "slippery_patch", sizes = { width_m = [2.0, 2.4] } }]

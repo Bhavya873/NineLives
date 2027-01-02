@@ -223,7 +223,7 @@ def test_a_knock_changes_the_mujoco_cars_speed_and_spin_once_by_its_push():
 def test_touching_a_parked_car_fails_the_episode_and_touching_the_ground_does_not():
     # Only Arcade's higher hop clears a parked car, so only Arcade draws car rows.
     cars = Cars("C", list(range(32)), mode="arcade")
-    car, boxes, _ = cars.placements[4][0]
+    car, boxes, _, _ = cars.placements[4][0]
     parked = boxes[0]
     over, roof = parked[0], parked[1] + parked[4]
     pair = Cars("C", [car, car], mode="arcade")

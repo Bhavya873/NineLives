@@ -436,7 +436,7 @@ def test_a_car_row_the_simulator_cannot_build_is_refused_by_car():
     with pytest.raises(ValueError, match="no car"):
         cars.batch.scene_xml(2)
     with pytest.raises(ValueError, match="course is given for car 2"):
-        cars.batch.place(mask, placements, drawn, rows, [(2, [], [])])
+        cars.batch.place(mask, placements, drawn, rows, [(2, [], [], [])])
 
 
 def test_a_mujoco_report_carries_the_cars_physics_fingerprint():

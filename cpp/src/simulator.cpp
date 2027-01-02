@@ -82,6 +82,31 @@ void require_finite(const std::array<double, N>& values, const char* name) {
     }
 }
 
+void require_usable(std::span<const GripPatch> patches) {
+    const auto finite = [](double value) { return std::isfinite(value); };
+    const auto above_zero = [](double value) { return std::isfinite(value) && value > 0.0; };
+    for (std::size_t i = 0; i < patches.size(); ++i) {
+        const GripPatch& patch = patches[i];
+        if (!std::all_of(patch.pos_m.begin(), patch.pos_m.end(), finite) ||
+            !finite(patch.yaw_rad) || !above_zero(patch.length_m) ||
+            !above_zero(patch.width_m) || !above_zero(patch.grip)) {
+            throw Error("patch_" + std::to_string(i) +
+                        ": a patch needs a finite place and heading, and a length, width and "
+                        "grip above zero");
+        }
+    }
+}
+
+// Whether `point_m` (repo axes), seen from above, is on the patch.
+bool covers(const GripPatch& patch, const Vec3& point_m) {
+    const double x_m = point_m[0] - patch.pos_m[0];
+    const double z_m = point_m[2] - patch.pos_m[2];
+    const double along_m = x_m * std::cos(patch.yaw_rad) - z_m * std::sin(patch.yaw_rad);
+    const double across_m = x_m * std::sin(patch.yaw_rad) + z_m * std::cos(patch.yaw_rad);
+    return along_m >= 0.0 && along_m <= patch.length_m &&
+           std::abs(across_m) <= patch.width_m / 2.0;
+}
+
 // A wheel whose axle is within this of a surface's normal lies flat on it, with nothing left
 // along the surface to give a sideways direction. A solid's face can meet a tyre's flat
 // side squarely, so there it is about 6 degrees. The ground keeps the exact case only: a
@@ -157,11 +182,13 @@ void Simulator::reset() {
 }
 
 void Simulator::reset(const Pose& pose, const std::optional<DrawnCar>& car,
-                      std::span<const Solid> course) {
+                      std::span<const Solid> course, std::span<const GripPatch> patches) {
+    require_usable(patches);
     set_car(car);
     if (on_course_ || !course.empty()) {
         set_course(course, car);
     }
+    patches_.assign(patches.begin(), patches.end());
     reset(pose);
 }
 
@@ -222,8 +249,7 @@ DrawnCar Simulator::current_car() const {
                          static_cast<float>(dry_.inertia_kg_m2[4])};
     car.max_force_n = thrusters_.max_force_n;
     car.valve_time_constant_s = thrusters_.valve_time_constant_s;
-    car.friction_slip =
-        static_cast<float>(model.geom_friction[3 * ids.wheels[0].tyre_geom]);
+    car.friction_slip = friction_slip_;
     car.ground_friction = static_cast<float>(model.geom_friction[3 * ids.ground_geom]);
     car.thrust_scale = mode_.thrust_scale;
     car.unlimited_air = mode_.unlimited_air;
@@ -292,6 +318,7 @@ void Simulator::reset(const Pose& pose) {
         model.dof_frictionloss[ids.wheels[wheel].spin_dof] = 0.0;
         data_->qvel[ids.wheels[wheel].spin_dof] = pose.wheel_spin_rad_s;
     }
+    grip_tyres();
     // Fills the sensors and suspension forces the first step reads.
     mj_forward(&model, data_.get());
     check_health();
@@ -412,12 +439,31 @@ void Simulator::drive(double pedal, double steer, float dt_s) {
         model_.mujoco().eq_data[equality * mjNEQDATA] = static_cast<double>(steering_angle_rad_);
     }
 
+    grip_tyres();
     const WheelCommand command =
         engine_and_brake(vehicle_.drive, static_cast<float>(pedal), forward_speed_m_s);
     const std::array<bool, kWheelCount> touching = wheels_touching();
     for (std::size_t wheel = 0; wheel < kWheelCount; ++wheel) {
         set_suspension(wheel);
         set_wheel_drive(wheel, command, touching[wheel]);
+    }
+}
+
+void Simulator::grip_tyres() {
+    mjModel& model = model_.mujoco();
+    if (!patches_.empty()) {
+        // Where the wheels are for the contacts the coming step finds.
+        mj_kinematics(&model, data_.get());
+    }
+    for (const WheelIds& wheel : model_.ids().wheels) {
+        const Vec3 centre_m = to_repo(read3(data_->xpos + 3 * wheel.body));
+        double grip = static_cast<double>(friction_slip_);
+        for (const GripPatch& patch : patches_) {
+            if (covers(patch, centre_m)) {
+                grip = std::min(grip, patch.grip);
+            }
+        }
+        model.geom_friction[3 * wheel.tyre_geom] = grip;
     }
 }
 
@@ -457,7 +503,7 @@ void Simulator::set_wheel_drive(std::size_t wheel, const WheelCommand& command,
     double force_n = 0.0;
     if (touching) {
         const int output = model.actuator_outadr[ids.suspension_actuator];
-        const double grip_n = static_cast<double>(friction_slip_) *
+        const double grip_n = model.geom_friction[3 * ids.tyre_geom] *
                               -data_->actuator_force[output];
         force_n = std::clamp(static_cast<double>(command.engine_force_n), -grip_n, grip_n);
     }

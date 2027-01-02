@@ -94,6 +94,8 @@ pub enum Surface {
     LandingPad,
     /// Pushes the car once per pass (a marking).
     KickPlate,
+    /// Gives the tyres less grip (a marking).
+    SlipperyPatch,
     /// Moves the respawn point (a marking).
     Checkpoint,
     /// Ends the run (a marking).
@@ -218,6 +220,7 @@ fn piece_shapes(index: usize, piece: &PieceSpec) -> Vec<CourseShape> {
         | PieceSpec::Bumps { .. }
         | PieceSpec::Wall { .. } => obstacle_piece_shapes(index, piece),
         PieceSpec::KickPlate { .. }
+        | PieceSpec::SlipperyPatch { .. }
         | PieceSpec::LandingPad { .. }
         | PieceSpec::Checkpoint { .. }
         | PieceSpec::Finish { .. } => marking_piece_shapes(index, piece),
@@ -352,6 +355,15 @@ fn marking_piece_shapes(index: usize, piece: &PieceSpec) -> Vec<CourseShape> {
     match piece {
         PieceSpec::KickPlate { pos, yaw, .. } => {
             vec![at(*pos, *yaw).marking(Surface::KickPlate, KICK_PLATE_LENGTH_M, LANE_WIDTH_M)]
+        }
+        PieceSpec::SlipperyPatch {
+            pos,
+            yaw,
+            length,
+            width,
+            ..
+        } => {
+            vec![at(*pos, *yaw).marking(Surface::SlipperyPatch, *length, *width)]
         }
         PieceSpec::LandingPad { pos, yaw } => {
             vec![at(*pos, *yaw).marking(Surface::LandingPad, LANDING_PAD_LENGTH_M, LANE_WIDTH_M)]

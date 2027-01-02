@@ -4,11 +4,12 @@ configs/save_planner.toml, each tile captioned with its seed, difficulty, obstac
 variation.
 
     python -m ninelives.scenario_sheet
+    python -m ninelives.scenario_sheet --obstacles ramp kicker --out build/two.png
 
 A tile shows the first seed from `--first-seed` that draws its obstacle and variation at that
 difficulty, the variations taking turns across the columns. It draws the car where it starts,
-the course's solids and each plate, which has no solid, as a coloured rectangle. Needs
-OpenGL, so it is run by hand, not in CI.
+the course's solids and each plate and slippery patch, which have no solid, as a coloured
+rectangle. Needs OpenGL, so it is run by hand, not in CI.
 """
 
 import argparse
@@ -38,6 +39,7 @@ DRAWN_AT_ONCE, MOST_DRAWN = 200, 2000
 # A plate's size (crates/nl-rules/src/course_build.rs KICK_PLATE_LENGTH_M, LANE_WIDTH_M).
 PLATE_LENGTH_M, PLATE_WIDTH_M = 4.0, 16.0
 PLATE_RGBA = {"flip_plate": (0.16, 0.42, 0.85, 1.0), "kick_plate": (0.82, 0.16, 0.45, 1.0)}
+PATCH_RGBA = (0.35, 0.78, 0.9, 1.0)
 SOLID_RGBA = (0.92, 0.66, 0.24, 1.0)
 # Course geoms; `visual_only` hides group 0, the car's collision shapes.
 SCENE_GROUP = 2
@@ -93,15 +95,34 @@ def first_scenarios(
     raise ValueError(f"no seed from {first_seed} to {stop - 1} draws {missing}")
 
 
-def pick_tiles(inputs: SimInputs, mode: str, first_seed: int) -> list[Tile]:
-    """The sheet's tiles, row by row."""
+def require_drawable(obstacles_toml: str, chosen: list[str]) -> None:
+    """Refuses an obstacle the catalogue lacks or has switched off."""
+    on = {obstacle for obstacle, _ in wanted_variations(obstacles_toml, 0)}
+    unknown = sorted(set(chosen) - on)
+    require(
+        not unknown,
+        f"--obstacles: {', '.join(unknown)} not switched on in obstacles.toml; "
+        f"those that are: {', '.join(sorted(on))}",
+    )
+
+
+def pick_tiles(
+    inputs: SimInputs, mode: str, first_seed: int, chosen: list[str] | None = None
+) -> list[Tile]:
+    """The sheet's tiles, row by row: of every obstacle, or of those `chosen`."""
     require_pd_seeds(first_seed, 1)
+    if chosen is not None:
+        require_drawable(inputs.obstacles_toml, chosen)
     tables = catalogue(inputs.obstacles_toml)
     columns = []
     for column, difficulty in enumerate(load_planner_config().difficulty_bands):
         banded = at_difficulty(inputs, difficulty)
         config_json = load_sim_config(mode, SCENARIO_STAGE, inputs=banded)
-        wanted = wanted_variations(inputs.obstacles_toml, column)
+        wanted = [
+            (obstacle, variation)
+            for obstacle, variation in wanted_variations(inputs.obstacles_toml, column)
+            if chosen is None or obstacle in chosen
+        ]
         scenarios = first_scenarios(config_json, first_seed, wanted)
         columns.append(
             [
@@ -131,25 +152,31 @@ def to_mujoco_quat(xyzw: list[float]) -> list[float]:
     return [xyzw[3], *to_mujoco(xyzw[:3])]
 
 
-def plate_markers(scenario: dict[str, Any]) -> list[dict[str, Any]]:
-    """A flat box over each plate of a scenario, which starts at the plate's `pos` and runs
-    along its heading."""
-    markers = []
+def flat_marker(
+    piece: dict[str, Any], length_m: float, width_m: float, rgba: tuple[float, ...]
+) -> dict[str, Any]:
+    """A flat box that starts at the piece's `pos` and runs along its heading."""
+    yaw = math.radians(piece.get("yaw", 0.0))
+    x, y, z = piece["pos"]
+    ahead = length_m / 2
+    return {
+        "pos": to_mujoco([x + ahead * math.cos(yaw), y, z - ahead * math.sin(yaw)]),
+        "quat": [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)],
+        "size": [length_m / 2, width_m / 2, 0.02],
+        "rgba": rgba,
+    }
+
+
+def markers(scenario: dict[str, Any]) -> list[dict[str, Any]]:
+    """A flat box over each plate and slippery patch of a scenario."""
+    found = []
     for piece in scenario["course"]["pieces"]:
-        if piece["type"] != "kick_plate":
-            continue
-        yaw = math.radians(piece.get("yaw", 0.0))
-        x, y, z = piece["pos"]
-        ahead = PLATE_LENGTH_M / 2
-        markers.append(
-            {
-                "pos": to_mujoco([x + ahead * math.cos(yaw), y, z - ahead * math.sin(yaw)]),
-                "quat": [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)],
-                "size": [PLATE_LENGTH_M / 2, PLATE_WIDTH_M / 2, 0.02],
-                "rgba": PLATE_RGBA[scenario["obstacle"]],
-            }
-        )
-    return markers
+        if piece["type"] == "kick_plate":
+            rgba = PLATE_RGBA[scenario["obstacle"]]
+            found.append(flat_marker(piece, PLATE_LENGTH_M, PLATE_WIDTH_M, rgba))
+        elif piece["type"] == "slippery_patch":
+            found.append(flat_marker(piece, piece["length"], piece["width"], PATCH_RGBA))
+    return found
 
 
 def add_course(spec: mujoco.MjSpec, config_json: str, scenario: str) -> list[float]:
@@ -157,7 +184,7 @@ def add_course(spec: mujoco.MjSpec, config_json: str, scenario: str) -> list[flo
     the simulator places it."""
     flights = MujocoEval.from_scenarios("off", config_json, [("tile", scenario)])
     _, poses, _, _, courses, _, _ = flights.placements()
-    for _, boxes, hulls in courses:
+    for _, boxes, hulls, _ in courses:
         for box in boxes:
             spec.worldbody.add_geom(
                 type=mujoco.mjtGeom.mjGEOM_BOX,
@@ -219,7 +246,7 @@ def build_scene(inputs: SimInputs, mode: str, tile: Tile) -> mujoco.MjModel:
     spec = mujoco.MjSpec.from_string(inputs.urdf)
     add_sky_floor_and_lights(spec)
     start = add_course(spec, config_json, tile.scenario)
-    for marker in plate_markers(json.loads(tile.scenario)):
+    for marker in markers(json.loads(tile.scenario)):
         spec.worldbody.add_geom(type=mujoco.mjtGeom.mjGEOM_BOX, group=SCENE_GROUP, **marker)
     chassis = spec.body("chassis")
     chassis.pos = to_mujoco(start[:3])
@@ -277,12 +304,19 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--car", choices=tuple(CARS), default="reported")
     parser.add_argument("--mode", choices=MODES, default="realistic")
     parser.add_argument("--first-seed", type=int, default=PD_SEEDS.start)
+    parser.add_argument(
+        "--obstacles", nargs="+", help="draw only these, into an --out of their own"
+    )
     parser.add_argument("--out", type=Path, default=SHEET_PATH)
     args = parser.parse_args(argv)
     try:
         require(args.out.suffix == ".png", "--out must be a .png file")
+        require(
+            args.obstacles is None or args.out.resolve() != SHEET_PATH,
+            "--obstacles needs an --out other than the contact sheet",
+        )
         inputs = SimInputs.read(args.car)
-        tiles = pick_tiles(inputs, args.mode, args.first_seed)
+        tiles = pick_tiles(inputs, args.mode, args.first_seed, args.obstacles)
         columns = len(load_planner_config().difficulty_bands)
         sheet = contact_sheet(tiles, columns, lambda tile: render_view(inputs, args.mode, tile))
         args.out.parent.mkdir(parents=True, exist_ok=True)

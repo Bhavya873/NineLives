@@ -85,13 +85,14 @@ const WIND_LEN: usize = 4;
 /// `COMMAND_FIELDS`) and which cars to step (N).
 type Commands<'py> = (Bound<'py, PyArray2<f32>>, Bound<'py, PyArray1<bool>>);
 
-/// One car's course solids for `cpp/`: the car's index, its boxes (centre, half size,
-/// rotation x, y, z, w) and the corners of each convex hull.
-type CarCourse = (usize, Vec<[f32; 10]>, Vec<Vec<[f32; 3]>>);
+/// One car's course for `cpp/`: the car's index, its boxes (centre, half size,
+/// rotation x, y, z, w), the corners of each convex hull and its slippery patches (start,
+/// yaw in rad, length, width, grip).
+type CarCourse = (usize, Vec<[f32; 10]>, Vec<Vec<[f32; 3]>>, Vec<[f32; 7]>);
 
 /// What `placements` returns: which cars start afresh (N), where (N × `PLACEMENT_LEN`),
 /// which of them are not the plain car (N), what those are (N × `CAR_LEN`), the solids
-/// of the cars whose course has any (the other marked cars are on flat ground), each
+/// and patches of the cars whose course has any (the others are on plain flat ground), each
 /// car's wind (N × `WIND_LEN`) and the seed of its gusts (N).
 type Placements<'py> = (
     Bound<'py, PyArray1<bool>>,
@@ -103,8 +104,8 @@ type Placements<'py> = (
     Bound<'py, PyArray1<u64>>,
 );
 
-/// Where an episode's car starts, what it is unless it is the plain car, what solids its
-/// course has unless it has none, and its wind.
+/// Where an episode's car starts, what it is unless it is the plain car, what solids and
+/// patches its course has unless it has none, and its wind.
 struct Placement {
     pose: [f32; PLACEMENT_LEN],
     car: Option<[f32; CAR_LEN]>,
@@ -1379,7 +1380,23 @@ fn car_course(car: usize, solids: &CourseSolids) -> CarCourse {
             std::array::from_fn(|_| values.next().unwrap_or_default())
         })
         .collect();
-    (car, boxes, solids.hulls.clone())
+    let patches = solids
+        .patches
+        .iter()
+        .map(|patch| {
+            let [x, y, z] = patch.pos_m;
+            [
+                x,
+                y,
+                z,
+                patch.yaw_rad,
+                patch.length_m,
+                patch.width_m,
+                patch.grip,
+            ]
+        })
+        .collect();
+    (car, boxes, solids.hulls.clone(), patches)
 }
 
 fn commands_arrays<'py>(

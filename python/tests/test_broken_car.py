@@ -232,7 +232,15 @@ def test_a_saved_scenario_stage_fault_breaks_the_same_way_again(tmp_path, capsys
     catalogue = setup.inputs.obstacles_toml.replace(
         "strength = [1.0, 3.0]", "strength = [1e12, 1e12]"
     )
-    for obstacle in ("ramp", "kicker", "kick_plate", "halfpipe", "table_top"):
+    for obstacle in (
+        "ramp",
+        "kicker",
+        "kick_plate",
+        "halfpipe",
+        "table_top",
+        "slippery_patch",
+        "split_grip_road",
+    ):
         catalogue, count = re.subn(
             rf"(\[{obstacle}\]\n.*?enabled = )true", r"\g<1>false", catalogue, flags=re.S
         )

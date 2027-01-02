@@ -418,9 +418,11 @@ An eval can record its runs as MCAP files (`--record`, [recording.md](recording.
 
 **Courses.** An episode's course (`crates/nl-rules/src/course_solids.rs`) reaches that car's world
 when it is placed. For a course with solid pieces the car's model is compiled again with them;
-every other car copies the one compiled at the start. Each physics step takes one command row per car
-(`COMMAND_FIELDS`: the ten throttles, pedal, steer, and a push, from a flip plate, a knock or a
-shove, as an impulse and an angular impulse). Unsupported pieces are refused by name. Stage D's generated courses leave out the pieces whose hits cannot be trusted
+every other car copies the one compiled at the start. Slippery patches are no geoms and compile
+nothing: before each step the simulator gives each tyre the friction of the patch under its wheel
+([SPEC §7.11](../SPEC.md)). Each physics step takes one command row per car (`COMMAND_FIELDS`:
+the ten throttles, pedal, steer, and a push, from a flip plate, a knock or a shove, as an impulse
+and an angular impulse). Unsupported pieces are refused by name. Stage D's generated courses leave out the pieces whose hits cannot be trusted
 ([research/hard-hits.md](research/hard-hits.md#course-pieces)). What a reset costs and the speeds
 of Stages A, D and F are in `results/mujoco_stage_d_speed.json`
 (`python -m ninelives.measure_course_speed`).

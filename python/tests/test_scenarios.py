@@ -50,7 +50,7 @@ from ninelives.mujoco_batch import (  # noqa: E402
 from ninelives.save_flights import Flyer  # noqa: E402
 from ninelives.save_planner import header  # noqa: E402
 from ninelives.scenario_count import count_path, count_scenarios  # noqa: E402
-from ninelives.scenario_report import catalogue  # noqa: E402
+from ninelives.scenario_report import catalogue, only_variation  # noqa: E402
 
 INPUTS = SimInputs.read()
 VALIDATION_SEED = 20_000_000
@@ -116,18 +116,49 @@ def test_seeds_fly_alike_on_1_and_8_threads_and_from_their_files(car):
     obstacles = catalogue(inputs.obstacles_toml).values()
     assert not any(table["top_speed_provisional"] for table in obstacles)
     config = stage_g(inputs)
-    texts = drawn(config, 128)
-    assert drawn(config, 128) == texts
+    texts = drawn(config, 256)
+    assert drawn(config, 256) == texts
     seen = {(s["obstacle"], s["variation"]) for s in map(json.loads, texts)}
-    assert len(seen) == 20, "every variation with a chance must be among the seeds"
+    assert len(seen) == 26, "every variation with a chance must be among the seeds"
 
-    one = from_seeds(config, 128, threads=1, urdf=inputs.urdf)
-    eight = from_seeds(config, 128, threads=8, urdf=inputs.urdf)
+    one = from_seeds(config, 256, threads=1, urdf=inputs.urdf)
+    eight = from_seeds(config, 256, threads=8, urdf=inputs.urdf)
     saved = from_files(config, texts, threads=8, urdf=inputs.urdf)
 
     assert len(one[0]) > 600
     assert eight == one
     assert saved == one
+
+
+SLIPPERY_VARIATIONS = [
+    ("slippery_patch", "one"),
+    ("slippery_patch", "several"),
+    ("slippery_patch", "before_ramp"),
+    ("split_grip_road", "one_side"),
+    ("split_grip_road", "sides_swap"),
+    ("split_grip_road", "slippery_middle"),
+]
+
+
+@pytest.mark.parametrize("car", tuple(CARS))
+@pytest.mark.parametrize(("obstacle", "variation"), SLIPPERY_VARIATIONS)
+def test_a_slippery_variation_is_driven_to_its_finish_alike_from_seed_and_file(
+    car, obstacle, variation
+):
+    inputs = only_condition("none")
+    inputs = dataclasses.replace(SimInputs.read(car), obstacles_toml=inputs.obstacles_toml)
+    inputs = only_variation(inputs, obstacle, variation)
+    config = stage_g(inputs)
+    texts = drawn(config, 8)
+    assert {(s["obstacle"], s["variation"]) for s in map(json.loads, texts)} == {
+        (obstacle, variation)
+    }
+
+    from_seed = from_seeds(config, 8, threads=1, urdf=inputs.urdf)
+
+    assert from_files(config, texts, threads=8, urdf=inputs.urdf) == from_seed
+    episodes = json.loads(from_seed[1])["episodes"]
+    assert all(row["success"] for row in episodes), episodes
 
 
 def test_a_saved_file_flies_as_before_after_a_generator_range_changes():
@@ -676,7 +707,7 @@ def planted(condition: str = "none") -> SimInputs:
     """Ramps and flip plates as they are, and a kick plate nothing can save; `condition`
     is in every scenario and no other condition in any."""
     text = only_condition(condition).obstacles_toml
-    off = ["kicker", "halfpipe", "table_top"]
+    off = ["kicker", "halfpipe", "table_top", "slippery_patch", "split_grip_road"]
     off += [f"kick_plate.variations.{name}" for name in ("up", "sideways", "two")]
     for table in off:
         pattern = rf"(\[{re.escape(table)}\]\n.*?enabled = )true"

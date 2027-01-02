@@ -31,7 +31,14 @@ import {
 
 /** What a shape is for, as `nl_rules::course_build::Surface` names it. */
 type Surface =
-  'floor' | 'ramp' | 'obstacle' | 'landing_pad' | 'kick_plate' | 'checkpoint' | 'finish';
+  | 'floor'
+  | 'ramp'
+  | 'obstacle'
+  | 'landing_pad'
+  | 'kick_plate'
+  | 'slippery_patch'
+  | 'checkpoint'
+  | 'finish';
 
 /** One shape as the wasm `Game.load_course` JSON gives it. */
 export interface CourseShape {
@@ -58,6 +65,7 @@ const SURFACE_LOOK: Record<
   obstacle: { color: '#485468', opacity: 1 },
   landing_pad: { color: '#7f8f4a', opacity: 0.85 },
   kick_plate: { color: '#e0542f', opacity: 0.8 },
+  slippery_patch: { color: '#9fd3e6', opacity: 0.7 },
   checkpoint: { color: '#ece3cd', opacity: 0.8 },
   finish: { color: '#ffffff', opacity: 0.9 },
 };

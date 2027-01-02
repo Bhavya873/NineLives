@@ -63,7 +63,8 @@ pub struct Throw {
     pub dropped_normals: usize,
 }
 
-/// Every variation of the catalogue and every throw of it. Plates give no throws.
+/// Every variation of the catalogue and every throw of it. Plates and slippery patches give
+/// no throws.
 #[derive(Debug)]
 pub struct Export {
     /// (obstacle, variation).
@@ -169,9 +170,7 @@ impl Open {
 
 /// Gives the piece its own copy of the obstacle's sizes, and lists its open ranges.
 fn open_ranges(piece: &mut PieceEntry, obstacle: &Obstacle) -> Vec<Open> {
-    for (name, range) in &obstacle.sizes {
-        piece.sizes.entry(name.clone()).or_insert(*range);
-    }
+    piece.sizes = piece.merged_sizes(&obstacle.sizes);
     let open = |range: &[f32; 2]| range[0] != range[1];
     let mut found: Vec<Open> = piece
         .sizes

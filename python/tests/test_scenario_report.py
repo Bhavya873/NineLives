@@ -76,6 +76,18 @@ def test_the_report_scores_pd_on_every_band_and_every_variation_that_is_off(tmp_
     assert off["pd_alone"]["episodes"] == 30
     assert report["car"] == "reported"
     assert report["names"]["halfpipe"]["name"] == "Half-pipe"
+    assert report["names"]["slippery_patch"] == {
+        "name": "Slippery patch",
+        "variations": {"one": "One", "several": "Several", "before_ramp": "Just before a ramp"},
+    }
+    assert report["names"]["split_grip_road"] == {
+        "name": "Split-grip road",
+        "variations": {
+            "one_side": "One side",
+            "sides_swap": "Sides swap",
+            "slippery_middle": "Slippery middle",
+        },
+    }
 
 
 def test_a_variation_switched_off_is_listed_with_its_top_speed():
