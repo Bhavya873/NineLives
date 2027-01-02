@@ -273,6 +273,16 @@ def test_an_old_report_keeps_its_batch_id_and_reads_no_fingerprint(tmp_path):
     assert set(table["physics_fingerprint_platform"].to_pylist()) == {"no fingerprint"}
 
 
+def test_the_settings_a_comparison_needs_are_tabled_for_every_run(tmp_path):
+    named = {"scenarios_hash": "drawn", "randomize_mode": False, "obstacles_hash": "obstacles"}
+    report = altered(tmp_path, "pd", lambda report: report.update(named))
+
+    rows = pq.read_table(build_tables(report, None, storage_at(tmp_path))[0]).to_pylist()
+
+    columns = ("generator_config_hash", "randomize_mode", "obstacles_hash")
+    assert {tuple(row[name] for name in columns) for row in rows} == {("drawn", False, "obstacles")}
+
+
 def test_one_view_reads_tables_from_before_and_after_fingerprints(batches):
     storage, ids = batches
     old = storage.tables / "runs" / f"{ids['pd']}.parquet"

@@ -3,9 +3,10 @@ stops at the first step that fails.
 
     python -m ninelives.whole_chain [--config <yaml>] [--car current|reported] [--out <folder>]
 
-The steps are train, export (with ONNX parity), score, record, run tables, replay and the
-Runs page; each reads what the earlier ones wrote into the folder. `summary.json` then holds
-every step's time, both scores and the hashes. The policy only tests the tools: it flies
+The steps are train, export (with ONNX parity), score, record, run tables, replay, the Runs
+page and the comparison of the test policy with PD; each reads what the earlier ones wrote
+into the folder. `summary.json` then holds every step's time, both scores, the comparison's
+verdict and counts and the hashes. The policy only tests the tools: it flies
 badly and never reaches models/ or the model registry. Needs `ninelives_mujoco` and the dev
 extra.
 """
@@ -25,8 +26,9 @@ from typing import Any
 import onnxruntime
 import yaml
 
-from ninelives import build_run_triage, export, replay_recording, train
+from ninelives import build_run_triage, compare_policies, export, replay_recording, train
 from ninelives.eval import evaluate, run_name, write_report
+from ninelives.failure_causes import read_rows
 from ninelives.measure_speed import machine_details
 from ninelives.mlflow_store import DEFAULT_STORE_DIR
 from ninelives.onnx_parity import (
@@ -97,6 +99,10 @@ class Chain:
     @property
     def page(self) -> Path:
         return self.out / "runs_page"
+
+    @property
+    def comparison(self) -> Path:
+        return self.out / "comparison.json"
 
     @property
     def summary(self) -> Path:
@@ -211,6 +217,14 @@ def write_runs_page(chain: Chain) -> None:
     )
 
 
+def compare_with_pd(chain: Chain) -> None:
+    """Runs the compare command on the two run tables."""
+    folder = load_storage(root=chain.out).tables / "runs"
+    tables = {read_rows(path)[0]["controller"]: str(path) for path in folder.glob("*.parquet")}
+    argv = ["--baseline", tables["pd"], "--candidate", "ai", tables["ai"]]
+    compare_policies.main([*argv, "--out", str(chain.comparison)])
+
+
 STEPS = (
     Step(1, "train", train_policy),
     Step(2, "export and ONNX parity", export_and_compare),
@@ -219,6 +233,7 @@ STEPS = (
     Step(5, "run tables", tabulate),
     Step(6, "replay", replay_one),
     Step(7, "Runs page", write_runs_page),
+    Step(8, "compare", compare_with_pd),
 )
 
 
@@ -246,6 +261,7 @@ def summarize(chain: Chain, seconds: dict[str, float]) -> dict[str, Any]:
     settings = yaml.safe_load((chain.run_dir / SETTINGS_FILE).read_text())
     replayed = json.loads(chain.replayed.read_text())
     recording = replay_recording.read_run(Path(replayed["recording"]))
+    compared = json.loads(chain.comparison.read_text())["candidates"]["ai"]
     tested = reports["ai"]
     hashes = {
         key: tested[key]
@@ -271,6 +287,11 @@ def summarize(chain: Chain, seconds: dict[str, float]) -> dict[str, Any]:
         "total_seconds": sum(seconds.values()),
         "machine": machine_details(),
         "scores": {name: report["summary"] for name, report in reports.items()},
+        "comparison": {
+            "verdict": compared["verdict"],
+            "fixed": compared["fixed"]["count"],
+            "broken": compared["broken"]["count"],
+        },
         **json.loads(chain.parity.read_text()),
         "replay": replayed,
         "hashes": {
@@ -291,6 +312,11 @@ def printed_summary(summary: dict[str, Any]) -> str:
             f"{label}: {scores['success_rate']:.0%} landed, {scores['crash_rate']:.0%} "
             f"crashed, of {summary['scored_seeds']} seeds"
         )
+    compared = summary["comparison"]
+    lines.append(
+        f"test policy against PD: {compared['verdict']}, {compared['fixed']} runs fixed, "
+        f"{compared['broken']} broken"
+    )
     return "\n".join(lines)
 
 

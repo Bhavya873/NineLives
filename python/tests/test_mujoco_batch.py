@@ -11,7 +11,7 @@ import yaml
 
 from ninelives.env import NineLivesVecEnv, batched_sim
 from ninelives.eval import evaluate
-from ninelives.sim_config import CONFIGS_DIR, load_sim_config
+from ninelives.sim_config import CONFIGS_DIR, OutsideForces, load_sim_config
 from ninelives.train import train
 from ninelives.train_config import load_train_config
 from ninelives_sim import (
@@ -22,6 +22,7 @@ from ninelives_sim import (
     mujoco_command_fields,
     mujoco_row_fields,
     run_eval,
+    text_hash,
 )
 
 ninelives_mujoco = pytest.importorskip("ninelives_mujoco")
@@ -142,6 +143,25 @@ def test_an_eval_on_mujoco_names_the_simulator_and_repeats_exactly():
     assert first["simulator"] == "mujoco"
     assert [row["seed"] for row in first["episodes"]] == list(range(12))
     assert "simulator" not in evaluate("pd", "A", "realistic", 1, 0)
+
+
+def test_a_mujoco_report_names_the_scenarios_it_flew_and_its_draw_mode():
+    calm = evaluate("pd", "A", "realistic", 1, 0, simulator="mujoco")
+    blown = evaluate(
+        "pd",
+        "A",
+        "realistic",
+        1,
+        0,
+        randomize=True,
+        randomize_mode=False,
+        simulator="mujoco",
+        outside_forces=OutsideForces(0.5),
+    )
+
+    assert calm["scenarios_hash"] == text_hash([json.loads(load_sim_config())["scenarios_toml"]])
+    assert blown["scenarios_hash"] != calm["scenarios_hash"]
+    assert (calm["randomize_mode"], blown["randomize_mode"]) == (True, False)
 
 
 def test_a_drop_on_mujoco_reports_how_it_moved_just_before_its_first_contact():

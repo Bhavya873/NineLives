@@ -31,7 +31,9 @@ Writes `results/eval_<controller>_<stage>_<mode>.json` (summary plus one row per
 and a `.csv` of the rows; `--out <dir>` writes there instead. Every report also carries
 `physics_hash`, `controller_config_hash`, `policy_hash` (None without a policy) and
 `git_sha`, so a result can be matched to the settings it ran on. A MuJoCo report also carries
-`physics_fingerprint` (`ninelives.physics_fingerprint`), which sees the simulator's code.
+`physics_fingerprint` (`ninelives.physics_fingerprint`), which sees the simulator's code,
+`scenarios_hash`, the fingerprint of scenarios.toml as flown, and `randomize_mode` (false
+with `--keep-mode`).
 Its summary also counts the rare `situations` runs met, and `run_facts` says which each run
 met, when it landed and how fast it hit (docs/run-analysis.md).
 
@@ -112,8 +114,9 @@ def evaluate(
     file, e.g. for a checkpoint in training; `widened=False` runs the Stage A and F draws as
     they were before scenarios.toml's `[widening]`. Every row also has `preset`, `strength`
     and `spin_axis` (null where a stage has none). A `simulator="mujoco"` report also names
-    it, MuJoCo's version, the car model and the physics fingerprint of this car; its
-    randomized episodes' gusts differ from Rapier's.
+    it, MuJoCo's version, the car model, the physics fingerprint of this car, the hash of
+    the scenarios text it flew and `randomize_mode`; its randomized episodes' gusts differ
+    from Rapier's.
     `record` (MuJoCo only) writes the runs it chooses; the report is the same. A
     `car` other than the default (`sim_config.CARS`) is named in the report; it flies on
     MuJoCo only. `inputs` (a training setup's car and texts) is flown instead of `car`'s
@@ -213,9 +216,12 @@ def _obstacles_header(
 
 
 def _mujoco_header(config_json: str, urdf: str) -> dict[str, Any]:
-    """What a MuJoCo report says about its simulator."""
+    """What a MuJoCo report says about its simulator and the draws it flew."""
+    config = json.loads(config_json)
     return {
         **mujoco_provenance(urdf),
+        "scenarios_hash": text_hash([config["scenarios_toml"]]),
+        "randomize_mode": config["randomize_mode"],
         fingerprint.KEY: cached_physics_fingerprint(config_json, urdf).to_dict(),
     }
 
