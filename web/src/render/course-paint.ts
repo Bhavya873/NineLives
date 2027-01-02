@@ -353,13 +353,12 @@ function paintGeometry(painted: Painted[]): BufferGeometry {
   for (const { points, colour: hex } of painted) {
     // `Color` turns the hex value into the linear colour a vertex attribute holds.
     colour.set(hex);
-    const [first, ...rest] = points;
-    rest.slice(1).forEach((third, index) => {
-      for (const point of [first, rest[index], third]) {
-        positions.push(point?.x ?? 0, point?.y ?? 0, point?.z ?? 0);
+    for (let last = 2; last < points.length; last += 1) {
+      for (const point of [points[0], points[last - 1], points[last]] as Vector3[]) {
+        positions.push(point.x, point.y, point.z);
         colours.push(colour.r, colour.g, colour.b);
       }
-    });
+    }
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
