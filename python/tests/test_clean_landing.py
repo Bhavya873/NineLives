@@ -171,6 +171,7 @@ def test_only_a_proposed_limit_may_hold_a_number():
     ("text", "problem"),
     [
         ("[hard_landings]\n", "lacks"),
+        ("hard_landings = 0\nheading_error = 0\nspin = 0\nsettle_time = 0\n", "must be a table"),
         ('key = "events.no_such_key"', "does not exist"),
         ("max_s = -1.0", "at least 0"),
     ],
@@ -188,6 +189,22 @@ def test_a_broken_config_says_what_is_wrong(tmp_path: Path, text: str, problem: 
 
     with pytest.raises(ValueError, match=problem):
         load_limits(path)
+
+
+@pytest.mark.parametrize("stage", ["A", "F"])
+def test_the_results_file_scores_the_published_runs_with_these_limits(stage: str):
+    result = json.loads((REPO_ROOT / "results" / "clean_landings.json").read_text())
+    published = json.loads(
+        (REPO_ROOT / "results" / f"pd_vs_hybrid_reported_{stage}.json").read_text()
+    )
+    [pd] = published["baseline"]["batches"]
+    [hybrid] = published["candidates"]["hybrid"]["batches"]
+
+    assert result["limits"] == vars(LIMITS)
+    scored = result["stages"][stage]
+    assert scored["pd"]["landings"]["count"] == pd["successes"]
+    assert scored["hybrid"]["landings"]["count"] == hybrid["successes"]
+    assert scored["hybrid"]["policy_hash"] == hybrid["policy_hash"]
 
 
 def test_the_percentile_is_the_nearest_rank_rounded_up_to_a_tenth():

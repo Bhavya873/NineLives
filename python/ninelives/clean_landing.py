@@ -19,6 +19,13 @@ from ninelives_sim import physics_dt_s
 
 CLEAN_LANDING_PATH = CONFIGS_DIR / "clean_landing.toml"
 WHERE = "clean landing config"
+# The config's tables and the settings of each.
+TABLES = {
+    "hard_landings": {"source"},
+    "heading_error": {"source"},
+    "spin": {"source", "proposed"},
+    "settle_time": {"max_s", "proposed"},
+}
 # What the score reads as when a run lacks a measure it needs.
 NOT_MEASURED = "not measured"
 Row = Mapping[str, Any]
@@ -38,11 +45,10 @@ def load_limits(path: Path = CLEAN_LANDING_PATH) -> Limits:
     """The limits, the borrowed ones read from the files the config names."""
     with path.open("rb") as file:
         tables = tomllib.load(file)
-    check_keys(tables, {"hard_landings", "heading_error", "spin", "settle_time"}, "the file", WHERE)
-    check_keys(tables["hard_landings"], {"source"}, "[hard_landings]", WHERE)
-    check_keys(tables["heading_error"], {"source"}, "[heading_error]", WHERE)
-    check_keys(tables["spin"], {"source", "proposed"}, "[spin]", WHERE)
-    check_keys(tables["settle_time"], {"max_s", "proposed"}, "[settle_time]", WHERE)
+    check_keys(tables, set(TABLES), "the file", WHERE)
+    for name, settings in TABLES.items():
+        require(isinstance(tables[name], dict), f"{name} must be a table", WHERE)
+        check_keys(tables[name], settings, f"[{name}]", WHERE)
     return Limits(
         hard_landing_compression=_borrowed(tables["hard_landings"]["source"]),
         heading_error_deg=_borrowed(tables["heading_error"]["source"]),
@@ -51,9 +57,10 @@ def load_limits(path: Path = CLEAN_LANDING_PATH) -> Limits:
     )
 
 
-def _borrowed(source: Mapping[str, str]) -> float:
+def _borrowed(source: Any) -> float:  # noqa: ANN401
     """The number a `source = { file, key }` entry names."""
-    check_keys(dict(source), {"file", "key"}, "a source", WHERE)
+    require(isinstance(source, dict), f"a source must be a table, not {source!r}", WHERE)
+    check_keys(source, {"file", "key"}, "a source", WHERE)
     name = f"{source['file']} {source['key']}"
     value: Any = tomllib.loads((CONFIGS_DIR / source["file"]).read_text())
     for part in source["key"].split("."):

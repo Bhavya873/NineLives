@@ -11,6 +11,7 @@ import tomllib
 from dataclasses import dataclass
 from typing import Any
 
+import mujoco
 from PIL import Image, ImageDraw, ImageFont
 from staged_endings import ENDINGS, Ending
 from staged_flights import STEPS_PER_S, Flight, fly, time_limit_s, verdict
@@ -22,6 +23,7 @@ from ninelives.clean_landing import (
     is_clean,
     load_limits,
 )
+from ninelives.mujoco_drop import new_simulator, render
 from ninelives.sim_config import REPO_ROOT
 
 PAGE_PATH = REPO_ROOT / "docs" / "landing-examples.md"
@@ -187,10 +189,6 @@ def examples() -> list[Example]:
 
 def poses(flight: Flight, steps: list[int]) -> tuple[str, list[list[float]]]:
     """The MuJoCo scene and, for each step, the car's joint positions at it."""
-    import mujoco
-
-    from ninelives.mujoco_drop import new_simulator
-
     simulator = new_simulator()
     scene_xml = simulator.scene_xml()
     model = mujoco.MjModel.from_xml_string(scene_xml)
@@ -209,8 +207,6 @@ def poses(flight: Flight, steps: list[int]) -> tuple[str, list[list[float]]]:
 
 def picture(example: Example) -> Image.Image:
     """The start, touch and end side by side; a blank panel says why it has no touch."""
-    from ninelives.mujoco_drop import render
-
     flight = example.flight
     touch = touch_step(flight)
     steps = {"start": 0, "touch": touch, "end": len(flight.rows) - 1}

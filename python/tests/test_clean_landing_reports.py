@@ -9,7 +9,7 @@ import pyarrow.parquet as pq
 import pytest
 from test_compare_policies import GROUP_SEEDS, compare, judged, write_batch
 
-from ninelives import compare_policies, run_tables
+from ninelives import compare_policies, eval, run_tables
 from ninelives.clean_landing import NOT_MEASURED, count_landings, count_text, load_limits
 from ninelives.eval import evaluate, write_report
 from ninelives.run_storage import RunStorage
@@ -51,6 +51,18 @@ def test_eval_tables_and_compare_count_the_same_runs_alike(tmp_path, monkeypatch
     assert count_text(scores) in caplog.text
     assert count_text(batch) == count_text(scores)
     assert scores["landings"]["count"] > scores["clean_landings"]["count"]
+
+
+def test_the_eval_command_prints_both_scores(tmp_path, caplog):
+    pytest.importorskip("ninelives_mujoco")
+    caplog.set_level(logging.INFO)
+
+    eval.main(
+        ["--controller", "pd", "--simulator", "mujoco", "--episodes", "2", "--out", str(tmp_path)]
+    )
+
+    report = json.loads((tmp_path / "eval_pd_A_realistic.json").read_text())
+    assert count_text(report["landing_scores"]) in caplog.text
 
 
 def test_a_rapier_report_has_no_landing_scores():
