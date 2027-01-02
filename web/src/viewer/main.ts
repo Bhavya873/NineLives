@@ -11,6 +11,8 @@
 // are given.
 import type { Scene } from 'three';
 
+import { type CarParts, simpleCar } from '../render/car-model.ts';
+import { gameCarSize, loadCar } from '../render/car-source.ts';
 import { requireElement, setText } from '../shared/dom.ts';
 import {
   createPerfOverlay,
@@ -40,6 +42,7 @@ import {
   loadNewestRun,
   loadShowcase,
 } from './checkpoints.ts';
+import { setCrowdCar } from './crowd-view.ts';
 import type { CurveFile } from './curve.ts';
 import { PANEL_TITLE_PX, type Rect, layoutPanels } from './panel-layout.ts';
 import { withObstacles } from './results.ts';
@@ -120,7 +123,7 @@ interface FrameTiming {
 async function start(): Promise<void> {
   const data = await loadViewerData();
   const arena = createViewerArena();
-  const panels = createPanels(arena.scene, data);
+  const panels = createViewerPanels(arena.scene, data);
   const focus = arenaFromUrl(window.location.search);
   const state: ViewerState = {
     run: data.run,
@@ -188,8 +191,23 @@ function createViewerArena(): ReturnType<typeof createArena> {
   return arena;
 }
 
+/** The stage panels, drawn with the light car: its collision shape until the model loads. */
+function createViewerPanels(scene: Scene, data: ViewerData): StagePanel[] {
+  const size = gameCarSize();
+  let car: CarParts = simpleCar(size, 'light');
+  const panels = createPanels(scene, data, () => car);
+  void loadCar('light', size).then((model) => {
+    if (!model) return;
+    car = model;
+    for (const panel of panels) {
+      if (panel.view) setCrowdCar(panel.view, car);
+    }
+  });
+  return panels;
+}
+
 /** One stage panel (and its worker) per arena. */
-function createPanels(scene: Scene, data: ViewerData): StagePanel[] {
+function createPanels(scene: Scene, data: ViewerData, car: () => CarParts): StagePanel[] {
   const labels = rowLabels(data.run);
   return ARENAS.map((kind, index) =>
     createStagePanel(scene, {
@@ -198,6 +216,7 @@ function createPanels(scene: Scene, data: ViewerData): StagePanel[] {
       policies: data.policies,
       rowLabels: labels,
       carsPerCheckpoint: CARS_PER_CHECKPOINT,
+      car,
       firstSeed: showcaseSeed(data.showcase, kind, 0, CARS_PER_CHECKPOINT),
       pauseBetweenMs: PAUSE_BETWEEN_MS,
     }),

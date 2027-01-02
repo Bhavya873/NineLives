@@ -24,7 +24,8 @@ import {
   buildBackdropDome,
   skyFillColour,
 } from './backdrop.ts';
-import { buildCarBody, buildWheel, glossyGlass, glossyPaint } from './car-mesh.ts';
+import { type CarParts, simpleCar } from './car-model.ts';
+import { gameCarDetail, gameCarSize, loadCar } from './car-source.ts';
 import { groundMaterial, mapByMetres } from './ground.ts';
 import { blendPose, type BlendedPose, newBlendedPose } from './pose-blend.ts';
 
@@ -68,6 +69,8 @@ interface ArenaOptions {
 export interface GameScene extends Arena {
   carBody: Group;
   wheels: Group[];
+  /** Resolves once the car model is shown, or with null if it did not load. */
+  carModel: Promise<CarParts | null>;
 }
 
 /** The last two physics states, so each frame can blend between them (SPEC §11.2). */
@@ -117,13 +120,29 @@ export function setCarVisible(view: GameScene, visible: boolean): void {
   }
 }
 
-/** Builds the scene and attaches its canvas to `container`. */
-export function createGameScene(container: HTMLElement, wheelCount: number): GameScene {
+/** Builds the scene and attaches its canvas to `container`. The car shows as its collision
+ * shape until its model has loaded behind it. */
+export function createGameScene(container: HTMLElement): GameScene {
   const arena = createArena(container);
-  const carBody = buildCarBody({ paint: glossyPaint, glass: glossyGlass });
-  const wheels = Array.from({ length: wheelCount }, () => buildWheel());
+  const detail = gameCarDetail();
+  const size = gameCarSize();
+  const simple = simpleCar(size, detail);
+  // The body and each wheel hold what is drawn one level down, so that the model can take
+  // the simple shape's place while poses, visibility and the flames stay on the holder.
+  const shell = new Group().add(simple.body);
+  const carBody = new Group().add(shell);
+  const wheels = simple.wheels.map((wheel) => new Group().add(wheel));
   arena.scene.add(carBody, ...wheels);
-  return { ...arena, carBody, wheels };
+
+  const carModel = loadCar(detail, size).then((model) => {
+    if (model) {
+      shell.clear().add(model.body);
+      // A fitted model has a wheel for each of `size`'s, as the simple shape does.
+      wheels.forEach((wheel, index) => wheel.clear().add(model.wheels[index]!));
+    }
+    return model;
+  });
+  return { ...arena, carBody, wheels, carModel };
 }
 
 /** The test track without any car (SPEC §11.4): renderer, concrete floor fading into the

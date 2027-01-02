@@ -86,6 +86,14 @@ dd {
 #progress:focus-visible {
   outline-offset: -3px;
 }
+#crowd-credit {
+  margin-top: 4px;
+  color: var(--sand-soft);
+  font-size: var(--text-xs);
+}
+#crowd-credit a {
+  color: inherit;
+}
 #crowd-tally {
   margin-top: 8px;
   font-family: var(--font-display);

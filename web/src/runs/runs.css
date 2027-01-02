@@ -269,6 +269,18 @@ td {
   gap: 4px;
 }
 
+/* The car model's credit, or why it does not show: above the key at the bottom left. */
+#stage .credit {
+  position: absolute;
+  bottom: 32px;
+  left: 8px;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 2px 6px;
+  background: var(--stage);
+  color: var(--dim);
+}
+
 #message {
   position: absolute;
   inset: 0;

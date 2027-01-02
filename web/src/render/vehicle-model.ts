@@ -3,22 +3,21 @@
 // is what you see. The type follows the collider's height. Every roof is one flat slab
 // spanning the whole box top and there are no sloped hoods, so a car that comes down
 // anywhere on the box never looks like it floats. Paint is one of five muted colours,
-// matte; wheels sit inside open arches. Parts are boxes and the car's own tyres and rims
-// (car-mesh.ts) with vertex colours; all vehicles of one type in a course merge into one
+// matte; wheels sit inside open arches. Parts are boxes and cylinders with vertex colours;
+// all vehicles of one type in a course merge into one
 // mesh, so a car park costs four draw calls however many cars it holds. The collider is an
 // axis-aligned box, so vehicles are never turned at an angle of their own.
 import {
   type BufferGeometry,
   BoxGeometry,
   BufferAttribute,
+  CylinderGeometry,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   type Object3D,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-
-import { WHEEL_RADIUS_M, WHEEL_WIDTH_M, rimGeometry, tyreGeometry } from './car-mesh.ts';
 
 /** The collider box of one parked car (`nl_rules::course_build`), in m. */
 export const VEHICLE_LENGTH_M = 4.5;
@@ -30,6 +29,14 @@ export type VehicleType = 'hatchback' | 'pickup' | 'suv' | 'truck';
 const HATCHBACK_MAX_HEIGHT_M = 1.35;
 const PICKUP_MAX_HEIGHT_M = 1.65;
 const TRUCK_MIN_HEIGHT_M = 1.95;
+
+/** A parked car's wheel, before its type's scale. */
+const WHEEL_RADIUS_M = 0.34;
+const WHEEL_WIDTH_M = 0.26;
+/** The tyre's sidewall shows as a dark band around the rim. */
+const RIM_RADIUS_M = 0.23;
+const tyreGeometry = new CylinderGeometry(WHEEL_RADIUS_M, WHEEL_RADIUS_M, WHEEL_WIDTH_M, 14);
+const rimGeometry = new CylinderGeometry(RIM_RADIUS_M, RIM_RADIUS_M, WHEEL_WIDTH_M + 0.01, 14);
 
 const HALF_LENGTH_M = VEHICLE_LENGTH_M / 2;
 const HALF_WIDTH_M = VEHICLE_WIDTH_M / 2;
@@ -358,7 +365,7 @@ function wheelSet(axlesX: number[], scale: number): BufferGeometry[] {
   );
 }
 
-/** A copy of a car-mesh cylinder laid along Z, scaled, coloured and moved. */
+/** A copy of a wheel cylinder laid along Z, scaled, coloured and moved. */
 function wheelPart(
   source: BufferGeometry,
   color: string,

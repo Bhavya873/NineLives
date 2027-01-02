@@ -2,7 +2,7 @@
 
 A browser driving game where a car fires 10 cold-gas air nozzles to flip itself upright in mid-air and land on its wheels.
 
-> Inspired by the thruster-assisted Roadster demo of October 2026. This is a generic low-poly car and an independent project: no affiliation with Tesla or SpaceX, and no logos or names from either. The numbers are plausible, not official.
+> Inspired by the thruster-assisted Roadster demo of October 2026. The car is a generic 1980s wedge, and this is an independent project: no affiliation with Tesla or SpaceX, and no logos or names from either. The numbers are plausible, not official.
 
 ![The glass HUD during a drop test: lives and saves, speed and air, the nozzle map and g-meter](docs/images/game.png)
 ![The same game on a phone: one stick, two buttons, tap wind or air mode](docs/images/game-phone.png)
@@ -131,5 +131,6 @@ The work followed a milestone plan ([docs/BUILD-PLAN.md](docs/BUILD-PLAN.md)). E
 ## Credits
 
 - Inspired by the thruster-assisted Roadster demo of 2026-10-15: [TechCrunch](https://techcrunch.com/2026/10/15/tesla-reveals-spacex-powered-roadster-that-flies-and-falls-with-style/), [Glitchwire](https://glitchwire.com/news/the-tesla-roadster-hovered-flipped-and-landed-the-air-tank-weighed-260-kilos/).
+- Car model: ["80s Wedge"](https://github.com/drcollect/collect-cars) by drcollect, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: resized, repainted, simplified, and its wheels moved to the simulator's axles ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 - Fonts: [Barlow and Barlow Condensed](https://github.com/jpt/barlow), SIL Open Font License 1.1.
 - Built with [Rapier](https://rapier.rs/) (the game's physics today), [MuJoCo](https://mujoco.org/) (the physics it is moving to), [three.js](https://threejs.org/) (graphics) and [Stable-Baselines3](https://stable-baselines3.readthedocs.io/) (PPO training).

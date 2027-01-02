@@ -1,6 +1,6 @@
 // Entry point for the web game. It wires the pieces together:
 // keyboard → wasm physics (Game) at 120 Hz → the scene draws blended poses each frame.
-import type { Material, Mesh } from 'three';
+import type { Material, Mesh, Object3D } from 'three';
 
 import controllersToml from '../../../configs/controllers.toml?raw';
 import modesToml from '../../../configs/modes.toml?raw';
@@ -234,11 +234,9 @@ function installDebugHook(
       },
       started: () => state.started,
       stuntRequestCount: () => state.stuntRequests,
-      // the material types of the car's painted body and glass cabin, its first two meshes
+      // the material types of the car's paint and glass; no glass until the model has loaded
       carMaterialTypes: () =>
-        world.view.carBody.children
-          .slice(0, 2)
-          .map((part) => ((part as Mesh).material as Material).type),
+        ['paint', 'glass'].flatMap((role) => materialType(world.view.carBody, role)),
       // where the car mesh and the camera are drawn (not the sim pose)
       drawnCarPosition: () => plainPoint(world.view.carBody.position),
       cameraPosition: () => plainPoint(world.view.camera.position),
@@ -304,6 +302,12 @@ function startInputs(
     extra.onPlay();
   });
   return extra;
+}
+
+/** The material type of the mesh named `role` under `car`, or nothing if it has none. */
+function materialType(car: Object3D, role: string): string[] {
+  const mesh = car.getObjectByName(role) as Mesh | undefined;
+  return mesh ? [(mesh.material as Material).type] : [];
 }
 
 /** Copies a three.js vector into a plain `{x, y, z}` object (for the test hook). */

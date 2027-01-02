@@ -4,6 +4,7 @@
 import { Group, PerspectiveCamera, type Scene, Vector3 } from 'three';
 
 import { FLOATS_PER_POSE } from '../render/pose-blend.ts';
+import type { CarParts } from '../render/car-model.ts';
 import { buildCourseView, disposeCourseView } from '../render/course-view.ts';
 import { CrowdOutcome } from '../wasm/nl_wasm.js';
 import { type ArenaKind, followsCars, rowsShareSeeds, spreadsOnGrid } from './arena-choice.ts';
@@ -54,6 +55,8 @@ export interface StagePanel {
   clock: ReturnType<typeof newSnapshotClock>;
   rowLabels: string[];
   carsPerCheckpoint: number;
+  /** What the cars are drawn as now. */
+  car: () => CarParts;
   scene: Scene;
   view: CrowdView | null;
   course: Group | null;
@@ -91,6 +94,7 @@ interface StagePanelConfig {
   policies: string[];
   rowLabels: string[];
   carsPerCheckpoint: number;
+  car: () => CarParts;
   firstSeed: number;
   pauseBetweenMs: number;
 }
@@ -134,6 +138,7 @@ function newPanel(
     clock: newSnapshotClock(),
     rowLabels: config.rowLabels,
     carsPerCheckpoint: config.carsPerCheckpoint,
+    car: config.car,
     scene,
     view: null,
     course: null,
@@ -213,6 +218,7 @@ function onRound(panel: StagePanel, message: StageRound): void {
       panel.rowLabels,
       panel.carsPerCheckpoint,
       message.wheelsPerCar,
+      panel.car(),
       panel.layer,
     );
     panel.view.spreadOnGrid = spreadsOnGrid(panel.arena);

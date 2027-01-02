@@ -17,6 +17,7 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 - `cpp/` is the car in MuJoCo: a C++20 library, the `ninelives_mujoco` Python module and their tests (ADR-004).
 - `python/ninelives` holds the Gymnasium/SB3 env, train, eval, export and charts.
 - `assets/car/car.urdf` is the car for MuJoCo and other robot tools, and `car_reported.urdf` the second car (`docs/reported-car.md`). Both are generated from `configs/`; do not edit them by hand.
+- `assets/car/model/` is the licensed car model as its author made it (`THIRD_PARTY_NOTICES.md`); do not edit it. `web/public/car/` is what `web/scripts/build-car-model.mjs` makes of it.
 - `web/` is the Vite + TypeScript + three.js game.
 - `configs/` holds the TOML configs, `configs/train/*.yaml` training setups and `configs/parts/<part>/*.yaml` their presets (`docs/training-setup.md`).
 - `courses/` holds the course JSON.
@@ -138,6 +139,8 @@ cd web && npm install
 npm run wasm        # builds crates/nl-wasm into web/src/wasm (release: + wasm-opt)
 npm run test:wasm   # Node tests: wasm golden trace + Game API
 node scripts/measure-tick.mjs   # after npm run wasm:release: ms per tick
+node scripts/build-car-model.mjs   # web/public/car/, after changing the model or the script
+node scripts/measure-car-fit.mjs   # results/car_model_fit.json: drawn car against collision shape
 npm run dev         # local game
 npm run lint && npm run build
 npx playwright test

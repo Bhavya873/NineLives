@@ -3,7 +3,7 @@
 import { prefersReducedMotion, requireElement } from '../shared/dom.ts';
 import { snapCamera } from '../render/chase-camera.ts';
 import { createExplosion, stopExplosion } from '../render/explosion.ts';
-import { type BlendedPose, FLOATS_PER_POSE, newBlendedPose } from '../render/pose-blend.ts';
+import { type BlendedPose, newBlendedPose } from '../render/pose-blend.ts';
 import { createGameScene, type PhysicsFrames, placeCar } from '../render/scene.ts';
 import { createScreenEffects, resetScreenEffects } from '../render/screen-effects.ts';
 import type { Game } from '../wasm/nl_wasm.js';
@@ -29,8 +29,7 @@ export function createWorld(game: Game): World {
     previousWheels: game.wheel_poses(),
     latestWheels: game.wheel_poses(),
   };
-  const wheelCount = frames.latestWheels.length / FLOATS_PER_POSE;
-  const view = createGameScene(requireElement('game'), wheelCount);
+  const view = createGameScene(requireElement('game'));
   const explosion = createExplosion(view.scene, prefersReducedMotion());
   const carPose = newBlendedPose();
   const effects = createScreenEffects(view.scene);

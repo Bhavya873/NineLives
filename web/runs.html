@@ -65,7 +65,20 @@
             <button type="button" data-option="axes" aria-pressed="false">Body axes</button>
             <button type="button" data-option="path" aria-pressed="true">Path</button>
             <button type="button" data-option="follow" aria-pressed="true">Follow</button>
+            <button type="button" id="model-option" data-option="model" aria-pressed="false">
+              Car model
+            </button>
           </div>
+          <p id="credit" class="credit" hidden>
+            Car:
+            <a href="https://github.com/drcollect/collect-cars">"80s Wedge"</a>
+            by drcollect,
+            <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Changed: resized,
+            repainted, simplified, wheels moved.
+          </p>
+          <p id="model-problem" class="credit" role="status" hidden>
+            The car model did not load. Press again.
+          </p>
           <p id="message" role="status">Loading…</p>
         </div>
         <div id="controls">

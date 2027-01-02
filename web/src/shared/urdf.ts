@@ -1,4 +1,4 @@
-// The parts of a URDF the 3D view draws: collision shapes, joints and frames.
+// The parts of a URDF the pages draw: collision shapes, joints and frames.
 
 /** What is read of an XML element; a browser's `Element` is one. */
 export interface XmlElement {
@@ -104,4 +104,9 @@ export function readUrdf(robot: XmlElement): Urdf {
     ]),
   );
   return { links, joints: childrenOf(robot, 'joint').map(joint) };
+}
+
+/** Reads a URDF from its text, with the browser's XML parser. */
+export function parseUrdf(xml: string): Urdf {
+  return readUrdf(new DOMParser().parseFromString(xml, 'application/xml').documentElement);
 }

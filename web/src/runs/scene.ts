@@ -4,11 +4,13 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
+import { readCarSize } from '../render/car-model.ts';
+import { loadCar } from '../render/car-source.ts';
 import { buildCar, contactArrows, type Car } from './car.ts';
 import type { Obstacle, Run } from './data.ts';
 import { wheelAngles } from './series.ts';
 import { cssColour } from './theme.ts';
-import type { Urdf } from './urdf.ts';
+import type { Urdf } from '../shared/urdf.ts';
 
 export interface ViewOptions {
   ghost: boolean;
@@ -17,6 +19,8 @@ export interface ViewOptions {
   axes: boolean;
   path: boolean;
   follow: boolean;
+  /** Draws the run's car as the licensed model instead of its collision shapes. */
+  model: boolean;
 }
 
 export interface Scene {
@@ -140,8 +144,39 @@ function createMaterials() {
   };
 }
 
-/** Throws if the browser cannot start WebGL. */
-export function createScene(canvas: HTMLCanvasElement, urdf: Urdf): Scene {
+/** Loads the car model at the first call and calls `ready` with its show switch. */
+function modelLoader(car: Car, urdf: Urdf, ready: () => void, failed: () => void) {
+  let asked = false;
+  let show: ((on: boolean) => void) | null = null;
+  const giveUp = () => {
+    asked = false;
+    failed();
+  };
+  const load = async () => {
+    const model = await loadCar('full', readCarSize(urdf));
+    if (!model) {
+      giveUp();
+      return;
+    }
+    show = car.addModel(model);
+    ready();
+  };
+  return (on: boolean) => {
+    if (on && !asked) {
+      asked = true;
+      load().catch((error: unknown) => {
+        // readCarSize refused the recorded car; loadCar reports its own failures.
+        console.error('Runs: the car model does not fit this car.', error);
+        giveUp();
+      });
+    }
+    show?.(on);
+  };
+}
+
+/** Throws if the browser cannot start WebGL. `modelFailed` is told when the car model was
+ * asked for and did not load. */
+export function createScene(canvas: HTMLCanvasElement, urdf: Urdf, modelFailed: () => void): Scene {
   let shown: { step: number; options: ViewOptions } | null = null;
   const { world, camera, orbit, ask } = createViewport(canvas, () => {
     if (shown) canvas.dataset.step = String(shown.step);
@@ -152,6 +187,14 @@ export function createScene(canvas: HTMLCanvasElement, urdf: Urdf): Scene {
   const axes = new T.AxesHelper(2.5);
   car.group.add(axes);
   world.add(car.group, ghostCar.group);
+  const showModel = modelLoader(
+    car,
+    urdf,
+    () => {
+      if (shown) show(shown.step, shown.options);
+    },
+    modelFailed,
+  );
 
   let flights: { run: Flight | null; ghost: Flight | null } = { run: null, ghost: null };
   let obstacles: T.Object3D[] = [];
@@ -184,6 +227,7 @@ export function createScene(canvas: HTMLCanvasElement, urdf: Urdf): Scene {
       one.path.visible = options.path && model.group.visible;
       if (!options.plumes) for (const mesh of model.plumes) mesh.visible = false;
     }
+    showModel(options.model);
     axes.visible = options.axes;
     if (arrows) disposeArrows(arrows);
     arrows = null;

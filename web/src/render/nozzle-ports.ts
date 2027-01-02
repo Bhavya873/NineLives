@@ -1,103 +1,64 @@
-// Where each thruster shows on the car (SPEC §11.4): a small flush port on the body
-// surface nearest its physics position, so the thrusters are discreet instead of hanging
-// off the body on pylons. Side nozzles show on the flanks under the beltline, lift
-// nozzles under the body clear of the wheel arches, and rear nozzles in the tail like
-// exhaust tips. Rendering only: the sim's nozzle positions are never moved, and a port
-// is at most a few tenths of a metre from where its force acts.
-import { CylinderGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+// Where each thruster shows on the car (SPEC §11.4): a small dark port at the nozzle's own
+// place, from the car's config, with its outer face where the gas leaves. The config may put
+// a nozzle clear of the drawn body; such a port gets one plain strut to it. Rendering only.
+import { CylinderGeometry, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three';
 
 import type { NozzlePlace } from '../wasm-bridge/nozzle-layout.ts';
-import { BODY_BOTTOM_M, bodyHalfWidthM, solidUndersideXM } from './car-shape.ts';
-
-/**
- * Height of the side ports' centres: midway up the flat band of flank between the
- * bevelled wheel-arch lip (about 0.18 m at x ±1.4) and the bevelled top edge (about 0.235 m).
- */
-const SIDE_PORT_HEIGHT_M = 0.206;
-/** Lift ports sit this far beyond the end of a wheel arch, under solid body. */
-const LIFT_PORT_ARCH_CLEARANCE_M = 0.08;
-/** Lift ports stay this far in from the body's side, under the flat floor. */
-const LIFT_PORT_SIDE_INSET_M = 0.16;
-/** The rear face of the tail, where the rear ports sit. */
-const TAIL_X_M = -2.11;
-/** How far a port's rim stands proud of the paint, so it reads without sticking out. */
-const PORT_PROUD_M = 0.01;
+import { nearestPoint, surfaceTriangles } from './surface.ts';
 
 /** Rim radius of the lift and tail ports, in metres. */
 const PORT_RADIUS_M = 0.06;
-/** Rim radius of the side ports: smaller, to fit the narrow flank above the arches. */
+/** Rim radius of the side ports. */
 export const SIDE_PORT_RADIUS_M = 0.026;
-/** How deep every port sinks along its exhaust, in metres. */
+/** How deep every port reaches against its exhaust, in metres. */
 const PORT_DEPTH_M = 0.04;
+const STRUT_RADIUS_M = 0.015;
 
-/** Dark metal, so the ports read as openings in the paint. */
+/** Dark metal, so the ports read as openings. */
 const portMaterial = new MeshStandardMaterial({
   color: 0x30353c,
   flatShading: true,
   metalness: 0.5,
   roughness: 0.4,
 });
-const portGeometry = new CylinderGeometry(PORT_RADIUS_M, PORT_RADIUS_M, PORT_DEPTH_M, 10);
-const sidePortGeometry = new CylinderGeometry(
-  SIDE_PORT_RADIUS_M,
-  SIDE_PORT_RADIUS_M,
-  PORT_DEPTH_M,
-  10,
-);
 
-/** The way three.js cylinders point before they are turned toward the exhaust. */
+/** The way three.js cylinders point before they are turned. */
 const CYLINDER_AXIS = new Vector3(0, 1, 0);
 
-/** Which part of the body a port sits on: a flank, the underside, or the tail. */
-type PortSurface = 'side' | 'under' | 'tail';
-
-/** Picks a port's surface by the main axis of its nozzle's exhaust. */
-export function portSurface(place: NozzlePlace): PortSurface {
+/** True for a nozzle whose gas leaves across the car. */
+export function isSideNozzle(place: NozzlePlace): boolean {
   const [exhaustX, exhaustY, exhaustZ] = place.exhaust.map(Math.abs) as [number, number, number];
-  if (exhaustZ >= exhaustY && exhaustZ >= exhaustX) {
-    return 'side';
-  }
-  return exhaustY >= exhaustX ? 'under' : 'tail';
+  return exhaustZ >= exhaustY && exhaustZ >= exhaustX;
 }
 
-/**
- * Where a nozzle's port shows: the centre of the port's outer face, in the body frame,
- * in metres. Flames start there.
- */
-export function portPositionM(place: NozzlePlace): [number, number, number] {
-  const [forwardM, upM, rightM] = place.positionM;
-  const side = Math.sign(rightM) || 1;
-  switch (portSurface(place)) {
-    case 'side':
-      return [forwardM, SIDE_PORT_HEIGHT_M, side * (bodyHalfWidthM(forwardM) + PORT_PROUD_M)];
-    case 'under': {
-      const clearXM = liftPortXM(forwardM);
-      const insideZM = Math.min(Math.abs(rightM), bodyHalfWidthM(clearXM) - LIFT_PORT_SIDE_INSET_M);
-      return [clearXM, BODY_BOTTOM_M - PORT_PROUD_M, side * insideZM];
-    }
-    case 'tail':
-      return [TAIL_X_M - PORT_PROUD_M, upM, rightM];
-  }
+/** A cylinder of `radiusM` from `from` to `to`. */
+function rod(radiusM: number, from: Vector3, to: Vector3): Mesh {
+  const along = to.clone().sub(from);
+  const mesh = new Mesh(new CylinderGeometry(radiusM, radiusM, along.length(), 10), portMaterial);
+  mesh.position.copy(from).addScaledVector(along, 0.5);
+  mesh.quaternion.setFromUnitVectors(CYLINDER_AXIS, along.normalize());
+  return mesh;
 }
 
-/** Along the car, a lift port sits at its nozzle, or just past the wheel arch above it. */
-function liftPortXM(forwardM: number): number {
-  const solidXM = solidUndersideXM(forwardM);
-  if (solidXM === forwardM) {
-    return forwardM;
-  }
-  return solidXM + Math.sign(solidXM) * LIFT_PORT_ARCH_CLEARANCE_M;
-}
-
-/**
- * The port for one nozzle: a short dark cylinder along the exhaust, its outer face at
- * `portPositionM` and the rest sunk into the body.
- */
-export function buildNozzlePort(place: NozzlePlace): Mesh {
+/** The middle of a port's inner face. */
+function innerFace(place: NozzlePlace): Vector3 {
   const exhaust = new Vector3().fromArray(place.exhaust);
-  const geometry = portSurface(place) === 'side' ? sidePortGeometry : portGeometry;
-  const port = new Mesh(geometry, portMaterial);
-  port.position.fromArray(portPositionM(place)).addScaledVector(exhaust, -PORT_DEPTH_M / 2);
-  port.quaternion.setFromUnitVectors(CYLINDER_AXIS, exhaust);
-  return port;
+  return new Vector3().fromArray(place.positionM).addScaledVector(exhaust, -PORT_DEPTH_M);
+}
+
+/** The port of one nozzle. */
+export function buildNozzlePort(place: NozzlePlace): Mesh {
+  const radiusM = isSideNozzle(place) ? SIDE_PORT_RADIUS_M : PORT_RADIUS_M;
+  return rod(radiusM, innerFace(place), new Vector3().fromArray(place.positionM));
+}
+
+/** A strut from each port that stands further from `body` than its own depth to the nearest
+ * point of it. */
+export function buildNozzleStruts(body: Object3D, places: NozzlePlace[]): Mesh[] {
+  const surface = surfaceTriangles(body);
+  return places.flatMap((place) => {
+    const from = innerFace(place);
+    const to = nearestPoint(surface, from);
+    return from.distanceTo(to) > PORT_DEPTH_M ? [rod(STRUT_RADIUS_M, from, to)] : [];
+  });
 }

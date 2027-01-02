@@ -381,6 +381,14 @@ button.panel-title:hover .panel-heading {
   font-size: var(--text-xs);
 }
 
+#viewer-credit {
+  color: var(--sand-soft);
+  font-size: var(--text-xs);
+}
+#viewer-credit a {
+  color: inherit;
+}
+
 /* F3: the frame rate and the workers' stepping cost. */
 #hud-perf,
 #hud-perf-steps {

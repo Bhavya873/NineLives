@@ -2,9 +2,10 @@
 // use the repo's axes (+Y up, +Z right); the URDF inside the car is +Z up, +Y left.
 import * as T from 'three';
 
+import type { CarParts } from '../render/car-model.ts';
 import type { Run } from './data.ts';
 import { valuesAt } from './series.ts';
-import type { Origin, Shape, Urdf } from './urdf.ts';
+import type { Origin, Shape, Urdf } from '../shared/urdf.ts';
 
 /** The nozzles, in the order of a recording's `thrust_n`. */
 export const NOZZLES = [
@@ -36,6 +37,9 @@ export interface Car {
   plumes: T.Mesh[];
   /** Moves the car to `step`, holding its last pose once its recording has ended. */
   pose(run: Run, step: number, wheelAngles: number[]): void;
+  /** Puts `model` on the car, beside its collision shapes, and returns the switch between
+   * the two. The shapes show until the switch is turned on. */
+  addModel(model: CarParts): (on: boolean) => void;
 }
 
 function place(object: T.Object3D, { xyz, rpy }: Origin): void {
@@ -71,10 +75,13 @@ interface Mover {
 
 export function buildCar(urdf: Urdf, look: CarLook): Car {
   const links = new Map<string, T.Group>();
+  const shapeMeshes = new Map<string, T.Mesh[]>();
   for (const [name, shapes] of urdf.links) {
     const link = new T.Group();
     link.name = name;
-    for (const shape of shapes) link.add(shapeMesh(shape, look));
+    const meshes = shapes.map((shape) => shapeMesh(shape, look));
+    if (meshes.length > 0) link.add(...meshes);
+    shapeMeshes.set(name, meshes);
     links.set(name, link);
   }
   const movers = new Map<string, Mover>();
@@ -113,9 +120,29 @@ export function buildCar(urdf: Urdf, look: CarLook): Car {
   const group = new T.Group();
   group.add(body);
 
+  const addModel = (model: CarParts) => {
+    // The recording's frame is the drawn car's, so the body goes straight on the car.
+    group.add(model.body);
+    WHEELS.forEach((wheel, i) => {
+      // From the drawn car's frame (+Y up) to the URDF's (+Z up).
+      model.wheels[i]!.rotation.x = Math.PI / 2;
+      links.get(`wheel_${wheel}`)!.add(model.wheels[i]!);
+    });
+    const shapes = ['chassis', ...WHEELS.map((wheel) => `wheel_${wheel}`)].flatMap(
+      (name) => shapeMeshes.get(name) ?? [],
+    );
+    const show = (on: boolean) => {
+      for (const part of [model.body, ...model.wheels]) part.visible = on;
+      for (const shape of shapes) shape.visible = !on;
+    };
+    show(false);
+    return show;
+  };
+
   return {
     group,
     plumes,
+    addModel,
     pose(run, step, wheelAngles) {
       const at = Math.min(step, run.steps);
       group.position.fromArray(valuesAt(run, 'position_m', at)!);

@@ -3,6 +3,8 @@
 // #crowd box. Beside it, progress-panel.ts shows public/crowd/progress.json. `window.ninelivesCrowd` lets tests and scripts/measure-crowd-frame.mjs read it.
 import { type Fog, type PerspectiveCamera, Vector3 } from 'three';
 
+import { simpleCar } from '../render/car-model.ts';
+import { gameCarSize, loadCar } from '../render/car-source.ts';
 import { createArena } from '../render/scene.ts';
 import { requireElement, setText } from '../shared/dom.ts';
 import {
@@ -10,6 +12,7 @@ import {
   SPACING_M,
   type Tally,
   createGridCars,
+  setGridCar,
   updateGridCars,
 } from './grid-cars.ts';
 import { type CrowdSample } from './grid-playback.ts';
@@ -88,7 +91,12 @@ async function start(): Promise<void> {
   const arena = createArena(box);
   const { renderer, scene, camera, backdrop } = arena;
   renderer.shadowMap.enabled = false;
-  const cars: GridCars = createGridCars(scene, sample, CAR_COUNT);
+  // The light car, as its collision shape until the model has loaded.
+  const size = gameCarSize();
+  const cars: GridCars = createGridCars(scene, sample, CAR_COUNT, simpleCar(size, 'light'));
+  void loadCar('light', size).then((model) => {
+    if (model) setGridCar(cars, model);
+  });
 
   let columns = 1;
   const layOut = (): void => {

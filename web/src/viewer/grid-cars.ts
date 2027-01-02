@@ -1,20 +1,20 @@
-// The crowd grid's meshes: one InstancedMesh per part of the car and its wheels, so any
+// The crowd grid's meshes: one InstancedMesh per part of the car and of each wheel, so any
 // number of cars costs the same few draw calls, plus one floor pad per car that shows how
 // its drop ended.
 import {
   Color,
-  type Group,
   InstancedMesh,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  type Object3D,
   PlaneGeometry,
   Quaternion,
   type Scene,
   Vector3,
 } from 'three';
 
-import { buildCarBody, buildWheel } from '../render/car-mesh.ts';
+import type { CarParts } from '../render/car-model.ts';
 import { blendPose, newBlendedPose } from '../render/pose-blend.ts';
 import {
   type CrowdSample,
@@ -48,8 +48,10 @@ interface Part {
 /** Everything drawn for the grid. */
 export interface GridCars {
   count: number;
+  scene: Scene;
   body: Part[];
-  wheels: Part[];
+  /** One list of parts for each wheel mount. */
+  wheels: Part[][];
   pads: InstancedMesh;
   /** Each drop's poses as floats, and the same shifted by one frame for blending. */
   tracks: { drop: Drop; now: Float32Array; next: Float32Array }[];
@@ -62,8 +64,14 @@ const placed = new Matrix4();
 const wheelPlaced = new Matrix4();
 const instance = new Matrix4();
 
-/** Builds the instanced meshes for `count` cars replaying `sample`, and adds them to `scene`. */
-export function createGridCars(scene: Scene, sample: CrowdSample, count: number): GridCars {
+/** Builds the instanced meshes for `count` cars replaying `sample`, drawn as `car`, and adds
+ * them to `scene`. */
+export function createGridCars(
+  scene: Scene,
+  sample: CrowdSample,
+  count: number,
+  car: CarParts,
+): GridCars {
   const tracks = sample.drops.map((drop) => {
     const now = new Float32Array(drop.poses);
     const next = new Float32Array(now.length);
@@ -85,18 +93,26 @@ export function createGridCars(scene: Scene, sample: CrowdSample, count: number)
   );
   pads.frustumCulled = false;
   scene.add(pads);
-  return {
-    count,
-    body: partsOf(scene, buildCarBody(), count),
-    wheels: partsOf(scene, buildWheel(), count * mounts.length),
-    pads,
-    tracks,
-    mounts,
-  };
+  const cars: GridCars = { count, scene, body: [], wheels: [], pads, tracks, mounts };
+  setGridCar(cars, car);
+  return cars;
+}
+
+/** Draws the grid as `car` from the next update on, in place of what it was drawn as. */
+export function setGridCar(cars: GridCars, car: CarParts): void {
+  if (car.wheels.length !== cars.mounts.length) {
+    throw new Error(`The car has ${car.wheels.length} wheels and the drops ${cars.mounts.length}`);
+  }
+  for (const { mesh } of [...cars.body, ...cars.wheels.flat()]) {
+    cars.scene.remove(mesh);
+    mesh.dispose();
+  }
+  cars.body = partsOf(cars.scene, car.body, cars.count);
+  cars.wheels = car.wheels.map((wheel) => partsOf(cars.scene, wheel, cars.count));
 }
 
 /** One instanced mesh with room for `capacity` copies of each mesh in `template`. */
-function partsOf(scene: Scene, template: Group, capacity: number): Part[] {
+function partsOf(scene: Scene, template: Object3D, capacity: number): Part[] {
   const parts: Part[] = [];
   template.updateMatrixWorld(true);
   template.traverse((object) => {
@@ -136,7 +152,7 @@ export function updateGridCars(
     place(cars.body, car, placed);
     cars.mounts.forEach((mount, wheel) => {
       wheelPlaced.multiplyMatrices(placed, mount);
-      place(cars.wheels, car * cars.mounts.length + wheel, wheelPlaced);
+      place(cars.wheels[wheel] ?? [], car, wheelPlaced);
     });
 
     const crashed = at.ended && track.drop.outcome === 'crashed';
@@ -145,7 +161,7 @@ export function updateGridCars(
     cars.pads.setMatrixAt(car, instance.makeTranslation(x, 0.02, z));
     cars.pads.setColorAt(car, crashed ? PAD_CRASHED : landed ? PAD_LANDED : PAD_FLYING);
   }
-  for (const part of [...cars.body, ...cars.wheels]) {
+  for (const part of [...cars.body, ...cars.wheels.flat()]) {
     part.mesh.instanceMatrix.needsUpdate = true;
   }
   cars.pads.instanceMatrix.needsUpdate = true;

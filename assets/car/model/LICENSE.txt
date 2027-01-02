@@ -1,0 +1,7 @@
+"80s Wedge" 3D car model by drcollect, from Collect Cars
+Source: https://github.com/drcollect/collect-cars (models/full/wedge.glb, commit 9b8eb87431d86cc9c9b4a8c89c1d402d978e337c)
+Licence: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Credit the author, link the licence, and say what was changed.
+reference.jpg is images/wedge.jpg from the same repo, under the same licence.
+Unchanged original, SHA-256: 317b97bf981a1abb9ffde86e2847bf969cc41945dd6822c4d0872ce498d3e793

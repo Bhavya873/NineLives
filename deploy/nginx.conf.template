@@ -4,6 +4,7 @@
 types {
     application/wasm wasm;
     font/woff2 woff2;
+    model/gltf-binary glb;
 }
 
 include /etc/nginx/ninelives/http.conf;
@@ -17,7 +18,7 @@ server {
     gzip on;
     gzip_comp_level 6;
     gzip_min_length 1024;
-    gzip_types application/wasm application/javascript text/javascript text/css application/json image/svg+xml;
+    gzip_types application/wasm application/javascript text/javascript text/css application/json image/svg+xml model/gltf-binary;
 
     # Hashed build output never changes under the same name.
     location /assets/ {
