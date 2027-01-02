@@ -387,28 +387,33 @@ def test_a_recorded_run_flies_again_step_for_step(tmp_path):
     assert replay(tmp_path / "seed_3.mcap") is None
 
 
-def without_body_touched(source: Path, target: Path, **changed: object) -> None:
-    """A copy of a recording as it was before result rows had `body_touched`, with `changed`
-    in its row."""
+def without_fields(source: Path, target: Path, fields: tuple[str, ...], **changed: object) -> None:
+    """A copy of a recording as it was before result rows had `fields`, with `changed` in
+    its row."""
 
     def alter(metadata: dict) -> dict:
         result = json.loads(metadata["result"])
-        del result["body_touched"]
+        for name in fields:
+            del result[name]
         return {**metadata, "result": json.dumps({**result, **changed})}
 
     rewrite(source, target, metadata=alter)
 
 
-def test_a_recording_from_before_body_touched_flies_again(tmp_path):
+@pytest.mark.parametrize(
+    "fields", [("body_touched", "settle_after_landing_s"), ("settle_after_landing_s",)]
+)
+def test_a_recording_from_before_a_newer_result_field_flies_again(tmp_path, fields):
     record(tmp_path, choice=(1,))
-    without_body_touched(tmp_path / "seed_1.mcap", tmp_path / "older.mcap")
+    without_fields(tmp_path / "seed_1.mcap", tmp_path / "older.mcap", fields)
 
     assert replay(tmp_path / "older.mcap") is None
 
 
 def test_an_older_recordings_result_must_still_match(tmp_path):
     record(tmp_path, choice=(1,))
-    without_body_touched(tmp_path / "seed_1.mcap", tmp_path / "older.mcap", air_used_kg=-1.0)
+    source, older = tmp_path / "seed_1.mcap", tmp_path / "older.mcap"
+    without_fields(source, older, ("body_touched",), air_used_kg=-1.0)
 
     assert "the result in the metadata differs" in replay(tmp_path / "older.mcap")
 

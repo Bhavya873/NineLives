@@ -19,6 +19,7 @@ source = { file = "vehicle.toml", key = "events.save_max_spin_rad_s" }
 proposed = "No limit for spin at touchdown exists; this one was made for a car at rest."
 
 [settle_time]
-# Up to this. A car that never settled fails.
-max_s = 5.5
-proposed = "The 95th percentile (nearest rank) of PD's settle times on the landings that keep the other limits: reported car, Limited air, Stages A and F pooled, seeds 28,740,000 to 28,740,999, rounded up to 0.1 s (python -m ninelives.measure_clean_landings --settle-limit)."
+# Up to this, from the landing after the jump (from the first contact in a run with no
+# flight). A car that never settled fails.
+max_s = 2.8
+proposed = "The 95th percentile (nearest rank) of PD's settle times, counted from the landing (from the first contact in a run with no flight), on the landings that keep the other limits: reported car, Limited air, Stages A and F pooled, seeds 28,740,000 to 28,740,999, rounded up to 0.1 s (python -m ninelives.measure_clean_landings --settle-limit)."

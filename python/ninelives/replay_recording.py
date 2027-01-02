@@ -44,6 +44,8 @@ MUST_MATCH = (
 NEEDED = (*MUST_MATCH, "seed", "controller", "stage", "mode", "widened", "git_sha", "result")
 # A file written before drawn cars were recorded has no message on this topic.
 COURSE_TOPIC = "/world/course"
+# Result row fields newer than the first recordings.
+NEWER_RESULT_FIELDS = ("body_touched", "settle_after_landing_s")
 
 
 @dataclass(frozen=True)
@@ -103,11 +105,13 @@ def first_difference(recorded: list[Message], flown: list[Message]) -> str | Non
 
 
 def same_result(recorded: str, flown: str) -> bool:
-    """Whether two result rows agree. A file from before rows had `body_touched` is not
-    asked for it."""
+    """Whether two result rows agree. A file from before rows had one of
+    `NEWER_RESULT_FIELDS` is not asked for it."""
     old, new = json.loads(recorded), json.loads(flown)
-    if isinstance(old, dict) and "body_touched" not in old:
-        new.pop("body_touched")
+    if isinstance(old, dict):
+        for name in NEWER_RESULT_FIELDS:
+            if name not in old:
+                new.pop(name)
     return old == new
 
 

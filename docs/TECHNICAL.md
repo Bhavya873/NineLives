@@ -533,15 +533,16 @@ for other runtimes, with the normalization and both clips inside the graph.
 --episodes 1000 --seed 0` and `python -m ninelives.eval` run the same Rust episode code and give
 identical rows. Results go to `results/eval_<controller>_<stage>_<mode>.json`, one row per
 episode: success, saves, crash cause, air used, peak tilt, touchdown spin and fall speed, hard
-landings, whether the body or roof touched anything, heading error, speed kept, settle time and
-air left. Each file also carries
+landings, whether the body or roof touched anything, heading error, speed kept, settle time
+(from the first contact and from the landing) and air left. Each file also carries
 `physics_hash`, `controller_config_hash`, `policy_hash` and `git_sha` (`nl_rules::provenance`, FNV-1a),
 so a result can be matched to the settings it ran on; `--out <dir>` picks the folder.
 
 The row's touchdown spin and fall speed are those just before the landing. A car that starts in
 the air lands at its first contact; one that starts with a driver lands at the end of its first
-flight longer than `events.upset_airborne_s`, and reports null if it has none (SPEC §10). Settle
-time counts from the first contact in both cases.
+flight longer than `events.upset_airborne_s`, and reports null if it has none (SPEC §10).
+`settle_time_s` counts from the first contact in both cases. `settle_after_landing_s` counts from
+the landing, or from the first contact in a run with none, and is what 8.3 judges.
 
 Seeds are split into blocks:
 0–999 (the spent M7 tests), 1,000,000–2,999,999 for validation and tuning, 3,000,000–3,000,999
@@ -631,36 +632,38 @@ it on the endings of 8.1.
 | Heading error | up to 30°, on every stage; a run with no heading to judge passes | `scenarios.toml` `episode.max_landing_heading_error_deg` |
 | Body or roof | touched nothing on any step | no number |
 | Spin just before touchdown | up to 1.5 rad/s; a run with no flight passes | **proposed**: `vehicle.toml` `events.save_max_spin_rad_s` |
-| Settle time | up to 5.5 s, compared in whole physics steps; a run that never settled fails | **proposed**: `configs/clean_landing.toml` |
+| Settle time | up to 2.8 s from the landing (from the first contact in a run with no flight), compared in whole physics steps; a run that never settled fails | **proposed**: `configs/clean_landing.toml` |
 
 The two proposed limits are for the owner to choose. No limit for spin at touchdown existed;
-the borrowed one was made for a car at rest. The settle limit is the 95th percentile (nearest
-rank) of PD's settle times on the landings that keep the other four limits, rounded up to 0.1 s:
+the borrowed one was made for a car at rest. The owner chose on 2027-01-02 that the settle time
+counts from the landing (`settle_after_landing_s`, §8), so a driven car's start drop, drive and
+jump are not settling. The settle limit is the 95th percentile (nearest rank) of PD's settle
+times, counted that way, on the landings that keep the other four limits, rounded up to 0.1 s:
 the reported car, Limited air, Stages A and F pooled, seeds 28,740,000 to 28,740,999 (426
 landings on A and 40 on F). `python -m ninelives.measure_clean_landings --settle-limit` works it
 out again and writes `results/clean_landing_settle_limit.json`.
 
 `ninelives.clean_landing` is the one judge. A MuJoCo eval report gives `landing_scores`, the runs
-table has `body_touched` and `clean_landing`, and `compare_policies` gives each batch's counts
+table has `body_touched`, `settle_after_landing_s` and `clean_landing`, and `compare_policies`
+gives each batch's counts
 and the gap in clean landings with its 95% interval, worked out as the success gap is; it calls
 the gap "clearly lower" only if the whole interval is below 0. A report made before rows had
-`body_touched` reads "not measured".
+`body_touched` or `settle_after_landing_s` reads "not measured".
 
 `python -m ninelives.measure_clean_landings` writes `results/clean_landings.json`, on seeds
 28,400,000 to 28,400,999 with the reported car (no policy was trained on it):
 
 | Stage, controller | Landings | Clean landings |
 |---|---|---|
-| A, PD | 831 | 410 |
-| A, Hybrid | 814 | 414 |
-| F, PD | 69 | 16 |
-| F, Hybrid | 100 | 26 |
+| A, PD | 831 | 398 |
+| A, Hybrid | 814 | 405 |
+| F, PD | 69 | 28 |
+| F, Hybrid | 100 | 45 |
 
 - On Stage A most rejected landings touched with the body or roof (PD: 400 of 831).
-- **The settle limit does not do on Stage F what it does on Stage A.** It rejects no landing on
-  A and 53 of PD's 69 on F. Settle time counts from the run's first contact (SPEC §9.5), which
-  for a driven car is the drop it starts with, so on Stage F it includes the drive to the plate
-  and the jump.
+- **The settle limit does not weigh the stages alike.** It rejects 21 of PD's 831 landings on A
+  and 35 of PD's 69 on F. One number serves both, and 426 of the 466 landings it comes from are
+  on Stage A.
 
 ## 9. Browser game
 

@@ -20,9 +20,9 @@ This page is made by `python python/tests/landing_examples.py`; do not edit it.
 | Heading error | up to 30°; none to judge passes | `scenarios.toml` `episode.max_landing_heading_error_deg` |
 | Body or roof | touches nothing | No number: any touch counts |
 | Spin at touchdown | up to 1.5 rad/s; no flight passes | `vehicle.toml` `events.save_max_spin_rad_s`. **Proposed.** No limit for spin at touchdown exists; this one was made for a car at rest. |
-| Settle time | up to 5.5 s; never settled fails | **Proposed.** The 95th percentile (nearest rank) of PD's settle times on the landings that keep the other limits: reported car, Limited air, Stages A and F pooled, seeds 28,740,000 to 28,740,999, rounded up to 0.1 s (python -m ninelives.measure_clean_landings --settle-limit). |
+| Settle time | up to 2.8 s; never settled fails | **Proposed.** The 95th percentile (nearest rank) of PD's settle times, counted from the landing (from the first contact in a run with no flight), on the landings that keep the other limits: reported car, Limited air, Stages A and F pooled, seeds 28,740,000 to 28,740,999, rounded up to 0.1 s (python -m ninelives.measure_clean_landings --settle-limit). |
 
-The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 landings on Stage A and 53 of PD's 69 landings on Stage F ([results/clean_landings.json](../results/clean_landings.json)). Settle time counts from the first contact, which on Stage F is the drop the car starts with, so it includes the drive and the jump.
+Settle time here counts from the landing, or from the first contact in a run with no flight, so the drop a driven car starts with, its drive and its jump are left out. The limit rejects 21 of PD's 831 landings on Stage A and 35 of PD's 69 landings on Stage F ([results/clean_landings.json](../results/clean_landings.json)).
 
 ## Endings
 
@@ -35,7 +35,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: landed (`success`)
 - Clean landing: yes
 - Why: it landed and keeps every limit
-- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 0.00 s
+- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing 0.00 s
 
 ### Drop from 3.1 m that bottoms out the springs
 
@@ -46,7 +46,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: landed (`success`)
 - Clean landing: no
 - Why: it breaks: hard landing, body or roof touched
-- Measures: hard landings 1; heading error none; body or roof touched yes; spin at touchdown 0.01 rad/s; settle time 0.44 s
+- Measures: hard landings 1; heading error none; body or roof touched yes; spin at touchdown 0.01 rad/s; settle time from the landing 0.44 s
 
 ### Body corner first at 5.9 m/s
 
@@ -57,7 +57,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: landed (`success`)
 - Clean landing: no
 - Why: it breaks: body or roof touched
-- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time 0.62 s
+- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time from the landing 0.62 s
 
 ### Underbody scrape at 3.5 m/s
 
@@ -68,7 +68,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: landed (`success`)
 - Clean landing: no
 - Why: it breaks: body or roof touched
-- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time 0.01 s
+- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time from the landing 0.01 s
 
 ### One wheel down first
 
@@ -79,7 +79,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: landed (`success`)
 - Clean landing: yes
 - Why: it landed and keeps every limit
-- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 0.13 s
+- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing 0.13 s
 
 ### Hold begins 1.05 s before time runs out
 
@@ -90,7 +90,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: landed (`success`)
 - Clean landing: yes
 - Why: it landed and keeps every limit
-- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 0.00 s
+- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing 0.00 s
 
 ### Hold broken once, then kept
 
@@ -101,7 +101,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: landed (`success`)
 - Clean landing: yes
 - Why: it landed and keeps every limit
-- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 0.51 s
+- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing 0.51 s
 
 ### Level drop with an empty tank
 
@@ -112,7 +112,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: landed (`success`)
 - Clean landing: yes
 - Why: it landed and keeps every limit
-- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 0.00 s
+- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing 0.00 s
 
 ### Parked and asking for thrust
 
@@ -123,7 +123,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: landed (`success`)
 - Clean landing: yes
 - Why: it landed and keeps every limit
-- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 0.00 s
+- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing 0.00 s
 
 ### Stage A jump landed 31° off its heading
 
@@ -134,7 +134,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: landed (`success`)
 - Clean landing: no
 - Why: it breaks: heading error
-- Measures: hard landings 0; heading error 31.00°; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 1.00 s
+- Measures: hard landings 0; heading error 31.00°; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing 1.00 s
 
 ### Rolled past 100° for 1.9 s, then parked
 
@@ -145,7 +145,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: landed (`success`)
 - Clean landing: yes
 - Why: it landed and keeps every limit
-- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 0.00 s
+- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing 0.00 s
 
 ### Stage F jump landed 29° off its heading
 
@@ -156,7 +156,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: landed (`success`)
 - Clean landing: yes
 - Why: it landed and keeps every limit
-- Measures: hard landings 0; heading error 29.00°; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 1.00 s
+- Measures: hard landings 0; heading error 29.00°; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing 0.00 s
 
 ### Body corner first at 6.1 m/s
 
@@ -167,7 +167,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: not landed (`hard_impact`)
 - Clean landing: no
 - Why: it did not land: crashed, hitting too hard
-- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time never settled
+- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time from the landing never settled
 
 ### Underbody hit at 6.1 m/s
 
@@ -178,7 +178,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: not landed (`hard_impact`)
 - Clean landing: no
 - Why: it did not land: crashed, hitting too hard
-- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time never settled
+- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time from the landing never settled
 
 ### Body corner first at 9 m/s
 
@@ -189,7 +189,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: not landed (`hard_impact`)
 - Clean landing: no
 - Why: it did not land: crashed, hitting too hard
-- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time never settled
+- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time from the landing never settled
 
 ### Slow touch on the roof
 
@@ -200,7 +200,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: not landed (`upside_down`)
 - Clean landing: no
 - Why: it did not land: crashed, its roof touching while upside down
-- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time never settled
+- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time from the landing never settled
 
 ### Stays on its side
 
@@ -211,7 +211,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: not landed (`timed_out`)
 - Clean landing: no
 - Why: it did not land: the time ran out
-- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time never settled
+- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time from the landing never settled
 
 ### Rolled past 100° for 2.1 s
 
@@ -222,7 +222,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: not landed (`stuck`)
 - Clean landing: no
 - Why: it did not land: crashed, stuck tipped over for too long
-- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown no flight; settle time never settled
+- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown no flight; settle time from the landing never settled
 
 ### One wheel held up by thrust
 
@@ -233,7 +233,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: not landed (`timed_out`)
 - Clean landing: no
 - Why: it did not land: the time ran out
-- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time never settled
+- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing never settled
 
 ### Hold broken with under 1 s left
 
@@ -244,7 +244,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: not landed (`timed_out`)
 - Clean landing: no
 - Why: it did not land: the time ran out
-- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 0.71 s
+- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing 0.71 s
 
 ### Hold begins 0.95 s before time runs out
 
@@ -255,7 +255,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: not landed (`timed_out`)
 - Clean landing: no
 - Why: it did not land: the time ran out
-- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 0.00 s
+- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing 0.00 s
 
 ### Spinning on its wheels, thrusters on
 
@@ -266,7 +266,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: not landed (`timed_out`)
 - Clean landing: no
 - Why: it did not land: the time ran out
-- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time never settled
+- Measures: hard landings 0; heading error none; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing never settled
 
 ### Empty tank, lands on the roof
 
@@ -277,7 +277,7 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: not landed (`upside_down`)
 - Clean landing: no
 - Why: it did not land: crashed, its roof touching while upside down
-- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time never settled
+- Measures: hard landings 0; heading error none; body or roof touched yes; spin at touchdown 0.00 rad/s; settle time from the landing never settled
 
 ### Stage F jump landed 31° off its heading
 
@@ -288,4 +288,4 @@ The settle time limit does not weigh the stages alike: it rejects 0 of PD's 831 
 - Landing verdict: not landed (`bad_landing`)
 - Clean landing: no
 - Why: it did not land: landed too far off its heading
-- Measures: hard landings 0; heading error 31.00°; body or roof touched no; spin at touchdown 0.00 rad/s; settle time 1.00 s
+- Measures: hard landings 0; heading error 31.00°; body or roof touched no; spin at touchdown 0.00 rad/s; settle time from the landing 0.00 s
