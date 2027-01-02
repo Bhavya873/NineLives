@@ -10,6 +10,7 @@ Start with `../SPEC.md` (what to build) and `DECISIONS.md` (why it changed). Eve
 - `ideas.md`: one record per idea, from prediction to decision, in five steps; the records are in `ideas/`.
 - `recording.md`: eval runs recorded as MCAP files: topics, commands, versioning and cost.
 - `run-analysis.md`: recorded runs as Parquet tables, the SQL over them, what each run is measured for, the rules that name likely causes of failure, and the space they take.
+- `landing-examples.md`: the clean landing limits and the 24 staged endings, each with its verdicts and a picture. Made by `python python/tests/landing_examples.py`.
 - `training-setup.md`: one short file per training setup: parts, presets, `--set` and saved settings.
 - `TRAINING.md`: how to train, resume and inspect a policy on your own machine.
 - `AI-IN-PLAIN-WORDS.md`: the training pipeline explained without jargon.
@@ -38,4 +39,4 @@ Rules frozen before the stunts/speed/viewer work. Code comments point at them.
 - `plans/tracked-runs.md`: six tracked training runs, never started. Replaced by MuJoCo training; do not run.
 
 ## Images (`images/`)
-Only images the README, SPEC or a chart script uses: `game.png`, `viewer.png`, `viewer-curve.svg`, `results-by-stage.svg`, `hover-hack.svg`.
+Only images the README, SPEC or a chart script uses: `game.png`, `viewer.png`, `viewer-curve.svg`, `results-by-stage.svg`, `hover-hack.svg`, and `landing-examples/` for `landing-examples.md`.

@@ -530,7 +530,8 @@ for other runtimes, with the normalization and both clips inside the graph.
 --episodes 1000 --seed 0` and `python -m ninelives.eval` run the same Rust episode code and give
 identical rows. Results go to `results/eval_<controller>_<stage>_<mode>.json`, one row per
 episode: success, saves, crash cause, air used, peak tilt, touchdown spin and fall speed, hard
-landings, heading error, speed kept, settle time and air left. Each file also carries
+landings, whether the body or roof touched anything, heading error, speed kept, settle time and
+air left. Each file also carries
 `physics_hash`, `controller_config_hash`, `policy_hash` and `git_sha` (`nl_rules::provenance`, FNV-1a),
 so a result can be matched to the settings it ran on; `--out <dir>` picks the folder.
 
@@ -541,9 +542,10 @@ time counts from the first contact in both cases.
 
 Seeds are split into blocks:
 0–999 (the spent M7 tests), 1,000,000–2,999,999 for validation and tuning, 3,000,000–3,000,999
-for the one-time final test, 28,500,000–28,500,999 for the first idea record ([ideas.md](ideas.md)),
-28,610,000–28,610,999 for the mirror test and 28,630,000–28,630,099 for
-`python -m ninelives.whole_chain`. Generated scenarios (stage G,
+for the one-time final test, 28,400,000–28,400,999 for the published scores of the reported car,
+28,500,000–28,500,999 for the first idea record ([ideas.md](ideas.md)), 28,740,000–28,740,999 for
+the proposed settle time limit (8.3), 28,610,000–28,610,999 for the mirror test and
+28,630,000–28,630,099 for `python -m ninelives.whole_chain`. Generated scenarios (stage G,
 [training-setup.md](training-setup.md#scenarios-stage-g)) train on 10,000,000–19,999,999 and
 validate on 20,000,000–29,999,999; higher seeds are kept for the exam. Controllers are compared
 on identical seeds.
@@ -556,6 +558,9 @@ them on the MuJoCo path, or feeds the rules hand-made rows where physics cannot 
 (an exact underbody speed, a hold broken for one step, a wheel held up with three down), and
 checks that each run reached the state it names. All 24 verdicts came out as written, so no
 rule changed and no score moved.
+
+Each ending also has a clean landing verdict (8.3), written from the limits and committed before
+the endings were flown for it: 8 are clean and 16 are not, and all 24 came out as written.
 
 The wheel held up by thrust is rolled 30°: up to 25° of tilt (and under the interlock's other
 limits) the thrusters are cut on a parked car. Its firing nozzle also breaks the quiet-throttle
@@ -608,6 +613,51 @@ first touch, and states 0.029 m/s apart on that step. PD's own throttles differe
 were 0.17 m/s apart on that step. The cause is not established. A replay from the state just
 before the touch showed MuJoCo listing the mirrored car's contacts in reverse order, which is a
 lead, not a proof.
+
+### 8.3 Clean landings
+
+Success says a run landed, not how well. A **clean landing** is a run that succeeded and also
+kept every limit below, so a soft, straight landing is told from one that only just counts. The
+score is the share of all runs. The success rule (SPEC §9.5), the reward, training, the keep
+rule and the compare verdict do not read it. [landing-examples.md](landing-examples.md) shows
+it on the endings of 8.1.
+
+| Limit | A clean landing has | Where the number comes from |
+|---|---|---|
+| Hard landing | none | `vehicle.toml` `events.hard_landing_compression` |
+| Heading error | up to 30°, on every stage; a run with no heading to judge passes | `scenarios.toml` `episode.max_landing_heading_error_deg` |
+| Body or roof | touched nothing on any step | no number |
+| Spin just before touchdown | up to 1.5 rad/s; a run with no flight passes | **proposed**: `vehicle.toml` `events.save_max_spin_rad_s` |
+| Settle time | up to 5.5 s, compared in whole physics steps; a run that never settled fails | **proposed**: `configs/clean_landing.toml` |
+
+The two proposed limits are for the owner to choose. No limit for spin at touchdown existed;
+the borrowed one was made for a car at rest. The settle limit is the 95th percentile (nearest
+rank) of PD's settle times on the landings that keep the other four limits, rounded up to 0.1 s:
+the reported car, Limited air, Stages A and F pooled, seeds 28,740,000 to 28,740,999 (426
+landings on A and 40 on F). `python -m ninelives.measure_clean_landings --settle-limit` works it
+out again and writes `results/clean_landing_settle_limit.json`.
+
+`ninelives.clean_landing` is the one judge. A MuJoCo eval report gives `landing_scores`, the runs
+table has `body_touched` and `clean_landing`, and `compare_policies` gives each batch's counts
+and the gap in clean landings with its 95% interval, worked out as the success gap is; it calls
+the gap "clearly lower" only if the whole interval is below 0. A report made before rows had
+`body_touched` reads "not measured".
+
+`python -m ninelives.measure_clean_landings` writes `results/clean_landings.json`, on seeds
+28,400,000 to 28,400,999 with the reported car (no policy was trained on it):
+
+| Stage, controller | Landings | Clean landings |
+|---|---|---|
+| A, PD | 831 | 410 |
+| A, Hybrid | 814 | 414 |
+| F, PD | 69 | 16 |
+| F, Hybrid | 100 | 26 |
+
+- On Stage A most rejected landings touched with the body or roof (PD: 400 of 831).
+- **The settle limit does not do on Stage F what it does on Stage A.** It rejects no landing on
+  A and 53 of PD's 69 on F. Settle time counts from the run's first contact (SPEC §9.5), which
+  for a driven car is the drop it starts with, so on Stage F it includes the drive to the plate
+  and the jump.
 
 ## 9. Browser game
 

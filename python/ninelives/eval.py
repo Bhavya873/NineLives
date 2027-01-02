@@ -37,7 +37,9 @@ and a `.csv` of the rows; `--out <dir>` writes there instead. Every report also 
 `scenarios_hash`, the fingerprint of scenarios.toml as flown, and `randomize_mode` (false
 with `--keep-mode`).
 Its summary also counts the rare `situations` runs met, and `run_facts` says which each run
-met, when it landed and how fast it hit (docs/run-analysis.md).
+met, when it landed and how fast it hit (docs/run-analysis.md). It also has
+`landing_scores`: landings and clean landings, each with a 95% interval
+(`ninelives.clean_landing`).
 
 On MuJoCo, `--record all|failed|changed|<seeds>` also writes each chosen run as an MCAP
 file (docs/recording.md) in `--record-dir`; "changed" needs `--baseline <report.json>`.
@@ -53,6 +55,7 @@ from pathlib import Path
 from typing import Any
 
 from ninelives import fingerprint
+from ninelives.clean_landing import count_landings, count_text, load_limits
 from ninelives.env import performance_cores
 from ninelives.mujoco_batch import mujoco_provenance, run_mujoco_eval
 from ninelives.physics_fingerprint import cached_physics_fingerprint
@@ -117,8 +120,8 @@ def evaluate(
     they were before scenarios.toml's `[widening]`. Every row also has `preset`, `strength`
     and `spin_axis` (null where a stage has none). A `simulator="mujoco"` report also names
     it, MuJoCo's version, the car model, the physics fingerprint of this car, the hash of
-    the scenarios text it flew and `randomize_mode`; its randomized episodes' gusts differ
-    from Rapier's.
+    the scenarios text it flew and `randomize_mode`, and has `landing_scores`
+    (`clean_landing.count_landings`); its randomized episodes' gusts differ from Rapier's.
     `record` (MuJoCo only) writes the runs it chooses; the report is the same. A
     `car` other than the default (`sim_config.CARS`) is named in the report; it flies on
     MuJoCo only. `inputs` (a training setup's car and texts) is flown instead of `car`'s
@@ -204,6 +207,8 @@ def evaluate(
         text = run_eval(*args)
     report = json.loads(text)
     counts = {"obstacles": obstacle_counts(report["episodes"])} if stage == SCENARIO_STAGE else {}
+    if simulator == "mujoco":
+        counts["landing_scores"] = count_landings(report["episodes"], load_limits())
     # A MuJoCo report also has `run_facts`.
     return {**header, "summary": report.pop("summary"), **counts, **report}
 
@@ -477,6 +482,8 @@ def main(argv: list[str] | None = None) -> None:
     # the result goes to stdout
     counts = {"obstacles": report["obstacles"]} if "obstacles" in report else {}
     print(json.dumps({**report["summary"], **counts}, indent=2))
+    if "landing_scores" in report:
+        log.info(count_text(report["landing_scores"]))
     log.info(f"wrote {write_report(report, args.out or default_out)}")
 
 

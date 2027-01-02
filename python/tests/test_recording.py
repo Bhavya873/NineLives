@@ -387,6 +387,45 @@ def test_a_recorded_run_flies_again_step_for_step(tmp_path):
     assert replay(tmp_path / "seed_3.mcap") is None
 
 
+def without_body_touched(source: Path, target: Path, **changed: object) -> None:
+    """A copy of a recording as it was before result rows had `body_touched`, with `changed`
+    in its row."""
+
+    def alter(metadata: dict) -> dict:
+        result = json.loads(metadata["result"])
+        del result["body_touched"]
+        return {**metadata, "result": json.dumps({**result, **changed})}
+
+    rewrite(source, target, metadata=alter)
+
+
+def test_a_recording_from_before_body_touched_flies_again(tmp_path):
+    record(tmp_path, choice=(1,))
+    without_body_touched(tmp_path / "seed_1.mcap", tmp_path / "older.mcap")
+
+    assert replay(tmp_path / "older.mcap") is None
+
+
+def test_an_older_recordings_result_must_still_match(tmp_path):
+    record(tmp_path, choice=(1,))
+    without_body_touched(tmp_path / "seed_1.mcap", tmp_path / "older.mcap", air_used_kg=-1.0)
+
+    assert "the result in the metadata differs" in replay(tmp_path / "older.mcap")
+
+
+def test_a_recordings_body_touched_is_compared_when_it_holds_one(tmp_path):
+    record(tmp_path, choice=(1,))
+
+    def alter(metadata: dict) -> dict:
+        result = json.loads(metadata["result"])
+        result["body_touched"] = not result["body_touched"]
+        return {**metadata, "result": json.dumps(result)}
+
+    rewrite(tmp_path / "seed_1.mcap", tmp_path / "altered.mcap", metadata=alter)
+
+    assert "the result in the metadata differs" in replay(tmp_path / "altered.mcap")
+
+
 def test_a_changed_value_is_reported_with_its_step_and_topic(tmp_path):
     record(tmp_path, choice=(1,))
 

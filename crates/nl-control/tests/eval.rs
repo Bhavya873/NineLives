@@ -94,6 +94,7 @@ fn the_summary_counts_rates_and_air_per_save() {
         touchdown_fall_m_s: Some(2.0),
         duration_s: 1.0,
         hard_landings: u32::from(!success),
+        body_touched: false,
         landing_heading_error_deg: Some(10.0),
         speed_kept: None,
         settle_time_s: success.then_some(0.8),
