@@ -1,0 +1,29 @@
+plan:
+  idea: On Stage F, flying the shipped Hybrid instead of PD lands the reported car more often without
+    giving up the landings PD already makes.
+  prediction: 'On seeds 28,400,000 to 28,400,999 the Hybrid gained 3.1 points but broke 26 of PD''s 69
+    landings, so expect the gain to pass and the landings check to fail: dropped. The 10% limit on lost
+    landings is our choice.'
+  started_utc: '2027-01-02T05:48:01+00:00'
+  stage: F
+  mode: realistic
+  car: reported
+  randomized: false
+  first_seed: 28500000
+  episodes: 1000
+  arms:
+    pd: []
+    hybrid: []
+  checks:
+  - name: wins
+    measure: gap
+    arm: hybrid
+    against: pd
+    limit: 0.0
+  - name: keeps PD's landings
+    measure: broken
+    arm: hybrid
+    against: pd
+    limit: 10.0
+note: ''
+result: null
