@@ -979,3 +979,31 @@ A failed run can match several rules, so a column adds up to more than its failu
 - **Turned car, Stage F:** named in 857 of 1,000 (PD) and 848 (Hybrid), none misnamed. PD: 72 never landed, so were not turned, 70 landed within 30° of the take-off heading because the car's own turn offset the planted one, and 1 had no take-off from the wheels. Hybrid: 51 and 101.
 - **Wrong heading without a planted turn** is claimed of 427 (PD) and 537 (Hybrid) Stage F runs, all of them failed, and of no Stage A run. The kick plate turns the car, so these are not known to be false.
 - **Not all the counted situations are rare:** a nozzle is at its limit in flight in 91% to 98% of runs. No run of these evals had a shove or a stuck nozzle, so those two read "too few to say".
+
+## PD against the Hybrid, run by run
+
+2027-01-01. `python -m ninelives.compare_policies` with PD as the baseline and the shipped Hybrid as the candidate, reported car on MuJoCo, seeds 28,400,000 to 28,400,999, every run recorded. **No policy was trained on this car.** One batch each, so this is about these two controllers, not the training recipe. Full rows in `results/pd_vs_hybrid_reported_A.json` and `_F.json`.
+
+| | Stage A | Stage F |
+|---|---|---|
+| Success, PD / Hybrid | 83.1% / 81.4% | 6.9% / 10.0% |
+| Gap in points (95% interval) | −1.7 (−3.3 to −0.1) | +3.1 (+1.3 to +4.9) |
+| McNemar p | 0.046 | 0.0009 |
+| Verdict for the Hybrid | worse | better |
+| Runs fixed / broken | 24 / 41 | 57 / 26 |
+| Smallest gap it could see, points | 2.3 | 2.5 |
+
+Causes of the changed runs (a run can match several rules; the cause is that of the side that failed):
+
+| | Fixed, A | Broken, A | Fixed, F | Broken, F |
+|---|---|---|---|---|
+| Wrong heading | 0 | 0 | 13 | 24 |
+| Out of air | 0 | 0 | 2 | 0 |
+| Thruster at limit | 8 | 4 | 2 | 0 |
+| Late braking | 22 | 35 | 1 | 0 |
+| Hard hit | 24 | 41 | 2 | 0 |
+| Unknown | 0 | 0 | 41 | 2 |
+
+- **Stage A is a close call.** The Hybrid is judged worse, but the gap (1.7 points) is under the 2.3 that 1,000 seeds can be relied on to show, and p is just under 0.05. Every changed run is a hard hit on the side that failed.
+- **On Stage F the Hybrid wins more runs than it loses,** and both succeed rarely. Most of the runs it fixes (41 of 57) are PD failures no rule explains; most of those it breaks (24 of 26) end with the wrong heading.
+- The net counts, fixed minus broken, are −17 on A and +31 on F, which agrees with the failure counts of the section above (169 against 186, and 931 against 900).

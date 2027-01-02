@@ -313,6 +313,7 @@ scikit-learn==1.10.0
 scipy==1.18.1
     # via
     #   mlflow
+    #   ninelives (python/pyproject.toml)
     #   scikit-learn
     #   skops
 setuptools==84.1.0

@@ -135,14 +135,20 @@ def likely_causes(runs: Sequence[Run], limits: Mapping[str, float]) -> dict[str,
     }
 
 
-def read_runs(path: Path) -> list[dict[str, Any]]:
-    """The rows of one batch's `runs` table, refusing a batch that was not recorded."""
+def read_rows(path: Path) -> list[dict[str, Any]]:
+    """The rows of one batch's `runs` table."""
     try:
         runs = pq.read_table(path).to_pylist()
     except pa.ArrowException as error:
         raise ValueError(f"{path} is not a Parquet table: {error}") from error
     if not runs or "success" not in runs[0]:
         raise ValueError(f"{path} is not a `runs` table")
+    return runs
+
+
+def read_runs(path: Path) -> list[dict[str, Any]]:
+    """The rows of one batch's `runs` table, refusing a batch that was not recorded."""
+    runs = read_rows(path)
     if all(run.get("mcap_path") is None for run in runs):
         raise ValueError(f"{path} has no recorded runs to measure")
     return runs

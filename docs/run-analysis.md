@@ -67,8 +67,13 @@ names: `success`, `crash_cause`, `touchdown_fall_m_s` (the landing speed), and s
   `physics_fingerprint_platform` the platform it was flown on; both are `no fingerprint` for a
   report made without one. Compare hashes of the same platform and `mujoco_version` only.
   `broken_or_fixed.sql` does not look at them.
-- `generator_config_hash`, `mcap_path` (from the root) and `mcap_sha256` come from the
-  recording, so they are null for a run that has none.
+- `generator_config_hash` is the report's `scenarios_hash`, the fingerprint of
+  `scenarios.toml` as flown. For an older report without one it comes from the recording, so
+  it is null for a run that has none.
+- `randomize_mode` is false for an eval with `--keep-mode`, and `obstacles_hash` is stage G's.
+  Both are null for a report that does not give them.
+- `mcap_path` (from the root) and `mcap_sha256` come from the recording, so they are null for
+  a run that has none.
 - `touchdown_fall_m_s` is null, not 0, for a run that never landed.
 - `landing_step`, `closing_speed_m_s` and the `situation_` columns come from the report's
   `run_facts`, so every run of the report has them; the measures below need its recording.
@@ -197,6 +202,76 @@ eval's `run_facts` says which each run met; null where one cannot apply to it.
 | `shove_before_landing` | An outside force shoved it within 0.5 s of the landing | No landing |
 | `take_off_before_landing` | It left the ground from its wheels, then landed | |
 
+## Comparing two policies
+
+`ninelives.compare_policies` answers two questions about a change: which runs did it fix or
+break, and is it really better, or only luck? It reads `runs` tables, so record the evals,
+table them and then compare:
+
+```bash
+for c in pd hybrid; do
+  python -m ninelives.eval --controller $c --stage A --simulator mujoco --car reported \
+      --seed 28400000 --record all --record-dir <root>/recordings/<name>/${c}_A --out <folder>
+  python -m ninelives.run_tables <folder>/eval_${c}_A_realistic_reported.json \
+      --recordings <root>/recordings/<name>/${c}_A     # prints the runs table it wrote
+done
+python -m ninelives.compare_policies --baseline <pd runs.parquet> \
+    --candidate hybrid <hybrid runs.parquet> --out <report.json>
+```
+
+An **arm** is the baseline or one candidate: one `runs` table per training seed, or one alone
+for a fixed controller such as PD. Repeat `--candidate <name> <tables>...` to judge several
+candidates at once. Without `--out` the report is printed.
+
+**Refused,** with the setting and both values named: other scoring seeds, or a seed that
+drew another `preset`, `strength` or `spin_axis`; another stage, mode, widening, random-car
+setting, `--keep-mode` (for random cars), car, car model, physics, MuJoCo version,
+scenarios, stage G obstacles, physics fingerprint or fingerprint platform; a setting that is
+unknown (two unknowns are not taken to be equal, so rerun an old eval); within one arm, two
+controllers, two controller configs or the same policy twice; and seeds of 30,000,000 and
+up, which are kept for the exam. Arms may differ in controller, controller config, policy
+and commit. The function takes `allow_exam_seeds=True` for the exam command; the command
+line cannot.
+
+Saved stage G scenario files are told apart by seed and obstacle settings only, which the
+files state themselves: **a hand edit to a file's obstacles is not detected.**
+
+**The gap** is candidate minus baseline success rate, and the test follows the arms:
+
+| Arms | Interval of the gap | p-value |
+|---|---|---|
+| One batch each | Paired (Wald), run by run | Exact McNemar |
+| Several training seeds each | Welch t on the per-seed success rates | The same test |
+| Several against one | One-sample t on the per-seed gaps to the one | The same test |
+
+- The **verdict** is `better` or `worse` if the p-value, adjusted for the number of candidates
+  by Holm's method, is under 0.05, and `unclear` otherwise. The 95% interval shown is not
+  adjusted, so with several candidates it can leave out 0 while the verdict is `unclear`.
+  With one batch each that can also happen with one candidate, because the interval and the
+  p-value are worked out differently: 5 runs fixed and none broken of 50 give p = 0.0625
+  (`unclear`) and an interval of +1.7 to +18.3 points.
+- If every training seed of each arm passed equally many runs, there is no spread to judge by:
+  `unclear`, with the reason and no interval. So is a pair of batches that passed exactly
+  the same runs.
+- `smallest_visible_gap` is the true gap that would be called better or worse about 4 times
+  in 5: (t at 1 − 0.025 / candidates + t at 0.8) × standard error, normal for one batch each.
+  It is approximate, and null without a spread.
+- With one batch each, the result is about those two policies, **not** about the training
+  recipe. With one batch on one side, that one controller or policy is taken as fixed.
+
+**Fixed** runs are seeds every baseline batch failed and every candidate batch passed;
+**broken** runs the reverse. Each lists the causes of the failing side (the rules above) and
+both arms' recordings, as paths from the storage root, null where a run was not recorded.
+A failed run without a recording is "not recorded": most rules cannot judge it.
+
+`--group` keeps one group of seeds, such as hard cases: `preset=<name>`,
+`spin_axis=<name>` or `"strength>=<x>"`. These are drawn before the flight, so they are the
+same in both arms. Choosing runs by what happened in flight, or by who failed, would bias
+the gap, so there is no such group.
+
+Later tools can call `compare_policies(baseline, candidates, group)` and read the same data
+the command writes.
+
 ## Queries
 
 | File | Question |
@@ -206,10 +281,10 @@ eval's `run_facts` says which each run met; null where one cannot apply to it.
 | `sql/landing_speed_by_result.sql` | Landings, mean and highest landing speed by result, without undated or old results |
 
 `broken_or_fixed.sql` calls a seed `not comparable` when stage, mode, draw settings, physics,
-car, MuJoCo version or `scenarios.toml` differ. The last is known only from recordings
-(`generator_config_hash`, null for an unrecorded run). The query takes it from any recorded run
-of the batch; **against a batch with no recordings, a changed `scenarios.toml` cannot be
-detected** and shows as broken or fixed runs.
+car, MuJoCo version or `scenarios.toml` differ. The last is `generator_config_hash`, which an
+older report has only for its recorded runs. The query takes it from any run of the batch
+that has one; **against an older batch with no recordings, a changed `scenarios.toml` cannot
+be detected** and shows as broken or fixed runs.
 
 ```python
 import duckdb

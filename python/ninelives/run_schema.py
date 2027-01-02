@@ -68,6 +68,13 @@ HEADER_COLUMNS = (
     ),
 )
 
+# Settings of the header that older reports, or stages without them, do not give.
+OPTIONAL_HEADER_COLUMNS = (
+    *columns("boolean", "randomize_mode"),
+    # Stage G's obstacle settings.
+    *columns("string", "obstacles_hash"),
+)
+
 # What a report's `run_facts` say of each run; null for a report made without them. The
 # `situation_` columns are `ninelives_sim.situation_names()`, null where one cannot apply.
 FACT_COLUMNS = (
@@ -110,8 +117,10 @@ RUN_COLUMNS = (
     *columns("string", "batch_id"),
     *columns("bigint", "seed"),
     *HEADER_COLUMNS,
+    *OPTIONAL_HEADER_COLUMNS,
     *FINGERPRINT_COLUMNS,
-    # From a recording's metadata, so null for a run that was not recorded.
+    # The report's `scenarios_hash`; without one, from a recording's metadata, so null for a
+    # run that was not recorded.
     *columns("string", "generator_config_hash"),
     *RESULT_COLUMNS,
     *FACT_COLUMNS,

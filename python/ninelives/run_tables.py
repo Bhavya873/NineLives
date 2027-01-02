@@ -30,7 +30,12 @@ from ninelives.recording import EARLIER_DEFAULTS, SCHEMA_VERSION, fingerprint_te
 from ninelives.replay_recording import Run, read_run
 from ninelives.run_measures import car_facts, flown_inputs, measure_run
 from ninelives.run_samples import sample_rows
-from ninelives.run_schema import HEADER_COLUMNS, RESULT_COLUMNS, arrow_schema
+from ninelives.run_schema import (
+    HEADER_COLUMNS,
+    OPTIONAL_HEADER_COLUMNS,
+    RESULT_COLUMNS,
+    arrow_schema,
+)
 from ninelives.run_storage import RunStorage, load_storage
 from ninelives.sim_config import DEFAULT_CAR, REPO_ROOT
 
@@ -124,6 +129,10 @@ def checked_run(path: Path, report: dict[str, Any], row: dict[str, Any]) -> Run:
             )
         },
     }
+    if "scenarios_hash" in report:
+        expected["generator_config_hash"] = report["scenarios_hash"]
+    if "randomize_mode" in report:
+        expected["randomize_mode"] = json.dumps(report["randomize_mode"])
     metadata = {**EARLIER_DEFAULTS, **run.metadata}
     differing = [key for key, value in expected.items() if metadata[key] != value]
     if json.loads(metadata["outside_forces"])["strength"] != 0:
@@ -173,12 +182,13 @@ def run_row(
         "batch_id": batch_id,
         "seed": row["seed"],
         **{name: report[name] for name, _ in HEADER_COLUMNS},
+        **{name: report.get(name) for name, _ in OPTIONAL_HEADER_COLUMNS},
         "physics_fingerprint": fingerprint.NO_FINGERPRINT if flown is None else flown.hash,
         "physics_fingerprint_platform": (
             fingerprint.NO_FINGERPRINT if flown is None else flown.platform
         ),
         **{name: row[name] for name, _ in RESULT_COLUMNS},
-        "generator_config_hash": None,
+        "generator_config_hash": report.get("scenarios_hash"),
         "mcap_path": None,
         "mcap_sha256": None,
         **recorded,

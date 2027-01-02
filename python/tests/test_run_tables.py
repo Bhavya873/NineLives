@@ -158,17 +158,30 @@ def test_a_run_row_names_its_recording_only_if_it_has_one(evaluated, tmp_path):
             flown["hash"],
             flown["platform"],
         )
+        assert row["generator_config_hash"] == report["scenarios_hash"]
+        assert (row["randomize_mode"], row["obstacles_hash"]) == (True, None)
         if row["seed"] not in RECORDED:
-            assert (row["mcap_path"], row["mcap_sha256"], row["generator_config_hash"]) == (
-                None,
-                None,
-                None,
-            )
+            assert (row["mcap_path"], row["mcap_sha256"]) == (None, None)
             continue
         assert row["mcap_path"] == f"recordings/some/seed_{row['seed']}.mcap"
         data = (tmp_path / row["mcap_path"]).read_bytes()
         assert row["mcap_sha256"] == hashlib.sha256(data).hexdigest()
-        assert len(row["generator_config_hash"]) == len(row["physics_hash"])
+
+
+def test_an_older_report_takes_the_scenarios_hash_from_each_recording(evaluated, tmp_path):
+    content = json.loads(evaluated[0].read_text())
+    flown = content.pop("scenarios_hash")
+    del content["randomize_mode"]
+    report = tmp_path / "earlier.json"
+    report.write_text(json.dumps(content))
+    folder = tmp_path.resolve() / "recordings"
+    shutil.copytree(evaluated[1], folder)
+
+    runs_path, _ = build_tables(report, folder, RunStorage(tmp_path.resolve(), limit_bytes=1))
+
+    for row in pq.read_table(runs_path).to_pylist():
+        assert row["generator_config_hash"] == (flown if row["seed"] in RECORDED else None)
+        assert row["randomize_mode"] is None
 
 
 def test_facts_are_listed_for_every_run_and_measures_only_for_recorded_ones(evaluated, tmp_path):
@@ -274,6 +287,18 @@ def forced(report: Path, recordings: Path) -> None:
     report.write_text(json.dumps(content))
 
 
+def other_scenarios(report: Path, recordings: Path) -> None:
+    content = json.loads(report.read_text())
+    content["scenarios_hash"] = "0" * 16
+    report.write_text(json.dumps(content))
+
+
+def other_draw_mode(report: Path, recordings: Path) -> None:
+    content = json.loads(report.read_text())
+    content["randomize_mode"] = False
+    report.write_text(json.dumps(content))
+
+
 def facts_out_of_order(report: Path, recordings: Path) -> None:
     content = json.loads(report.read_text())
     content["run_facts"].reverse()
@@ -298,6 +323,8 @@ def randomized(report: Path, recordings: Path) -> None:
         (other_result, "differs from the report in result"),
         (other_commit, "differs from the report in git_sha"),
         (randomized, "differs from the report in randomized"),
+        (other_scenarios, "differs from the report in generator_config_hash"),
+        (other_draw_mode, "differs from the report in randomize_mode"),
         (boosted, "held Boost"),
         (forced, "flew outside forces"),
         (broken_car, "has runs MuJoCo broke"),
