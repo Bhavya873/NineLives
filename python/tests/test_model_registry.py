@@ -10,6 +10,7 @@ from mlflow import MlflowClient
 from policy_helpers import random_policy
 from test_run_tracking import only_run, tiny_config, tracked
 
+from ninelives.callbacks import RunCheckpointCallback
 from ninelives.export import main as export_main
 from ninelives.model_registry import MODEL_NAME
 from ninelives.run_files import save_checkpoint
@@ -45,6 +46,18 @@ def assert_tags_describe_the_stored_policy(tmp_path: Path, version) -> None:
     }
 
 
+def score_evals(monkeypatch: pytest.MonkeyPatch, success: float) -> None:
+    """Makes every best-checkpoint eval score `success`: what a tiny run really scores
+    differs between processors, and a tie keeps the earlier best/."""
+    monkeypatch.setattr(RunCheckpointCallback, "evaluate", lambda *_: success)
+
+
+def stored_files(tmp_path: Path, version) -> dict[str, bytes]:
+    """Every file in the version's own folder, by name."""
+    folder = tmp_path / "store" / "models" / version.tags["policy_hash"]
+    return {path.name: path.read_bytes() for path in folder.iterdir()}
+
+
 def saved_run(tmp_path: Path) -> Path:
     """An untracked run folder with a latest/ checkpoint of a made-up policy."""
     model, normalizer = random_policy()
@@ -73,16 +86,19 @@ def test_a_tracked_train_registers_its_policy_linked_to_the_run(tmp_path):
     assert_tags_describe_the_stored_policy(tmp_path, version)
 
 
-def test_a_resume_adds_a_version_and_leaves_the_first_ones_files(tmp_path):
+def test_a_resume_adds_a_version_and_leaves_the_first_ones_files(tmp_path, monkeypatch):
+    score_evals(monkeypatch, 0.25)
     tracked(tmp_path, tiny_config(tmp_path, 1024))
     [first] = versions(tmp_path)
-    first_text = stored_policy(tmp_path, first)
+    assert_tags_describe_the_stored_policy(tmp_path, first)
+    first_files = stored_files(tmp_path, first)
 
+    score_evals(monkeypatch, 0.5)  # Higher, so the resumed policy becomes best/.
     tracked(tmp_path, tiny_config(tmp_path, 2048), "--resume", "--total-steps", "2048")
 
     _, second = versions(tmp_path)
     assert second.tags["policy_hash"] != first.tags["policy_hash"]
-    assert stored_policy(tmp_path, first) == first_text
+    assert stored_files(tmp_path, first) == first_files
     assert_tags_describe_the_stored_policy(tmp_path, second)
 
 
