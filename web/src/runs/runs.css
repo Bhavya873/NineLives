@@ -81,6 +81,11 @@ button:hover {
   border-color: var(--dim);
 }
 
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 button[aria-pressed='true'],
 button[aria-current='true'] {
   border-color: var(--new);

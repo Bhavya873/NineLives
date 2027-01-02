@@ -1,7 +1,6 @@
 // Times frames of the built game, training viewer and crowd view in a shown Chromium window,
 // and counts what each page downloads, for the measuring scripts. Uses the machine's GPU on
-// macOS. The window is shown: headless
-// Chromium spaces animation frames unevenly on some Macs.
+// macOS. The window is shown: headless Chromium spaces animation frames unevenly on some Macs.
 /* global window, document, performance -- the page callbacks run in the browser */
 import { cpus, platform, release } from 'node:os';
 

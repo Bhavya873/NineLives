@@ -187,6 +187,7 @@ test('without WebGL the plots still work', async ({ page }) => {
   });
   await page.goto('/runs.html');
   await expect(page.locator('#message')).toContainText('The plots still work');
+  await expect(page.getByRole('button', { name: 'Car model' })).toBeDisabled();
   await expect(page.locator('#plot')).toHaveAttribute('data-step', /\d+/);
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#plot')).toHaveAttribute('data-step', String(await clockStep(page)));

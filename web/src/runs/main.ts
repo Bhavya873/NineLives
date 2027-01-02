@@ -441,6 +441,7 @@ async function start(): Promise<void> {
     await startScene();
   } catch (error) {
     sceneProblem = `The 3D view could not start: ${(error as Error).message}. The plots still work.`;
+    (requireElement('model-option') as HTMLButtonElement).disabled = true;
   }
   wire();
   await followAddress();

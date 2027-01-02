@@ -1,6 +1,6 @@
 // The crowd grid's meshes: one InstancedMesh per part of the car (wheels of one shape share
-// theirs), so any number of cars costs the same few draw calls, plus one floor pad per car that shows how
-// its drop ended.
+// theirs), so any number of cars costs the same few draw calls, plus one floor pad per car that
+// shows how its drop ended.
 import {
   Color,
   InstancedMesh,
