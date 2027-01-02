@@ -2,7 +2,8 @@
 //! and `policy_actions` for evaluation and export checks, `read_play_moments` and
 //! `fly_play_moments` for shared play moments, `take_rows` for the update's minibatches,
 //! `PdController` to fly a car from another simulator, `MujocoEpisodes` and `MujocoEval` to
-//! run the rules on a batch of MuJoCo cars, plus the observation layout and its
+//! run the rules on a batch of MuJoCo cars, `scenario_verdicts` and `SaveLimit` for the
+//! physical limit, plus the observation layout and its
 //! schema hash, so Python never re-declares them (CONTRIBUTING.md golden rules 1, 4).
 
 mod batched_sim;
@@ -14,6 +15,7 @@ mod mujoco_episodes;
 mod pd;
 mod play;
 mod rows;
+mod save_limit;
 mod situations;
 
 use nl_rules::conventions;
@@ -26,12 +28,13 @@ use pyo3::types::PyDict;
 use crate::batched_sim::BatchedSim;
 use crate::eval::{driving_air_kg, policy_actions, run_eval};
 use crate::mujoco_episodes::{
-    MujocoEpisodes, MujocoEval, mujoco_car_fields, mujoco_command_fields, mujoco_control_fields,
-    mujoco_row_fields,
+    MujocoEpisodes, MujocoEval, check_scenario, mujoco_car_fields, mujoco_command_fields,
+    mujoco_control_fields, mujoco_row_fields, scenario_verdicts,
 };
 use crate::pd::PdController;
 use crate::play::{fly_play_moments, read_play_moments};
 use crate::rows::take_rows;
+use crate::save_limit::SaveLimit;
 use crate::situations::{SITUATION_NAMES, THROTTLE_AT_LIMIT};
 
 /// The nozzle names in their fixed index order.
@@ -135,6 +138,9 @@ fn ninelives_sim(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PdController>()?;
     module.add_class::<MujocoEpisodes>()?;
     module.add_class::<MujocoEval>()?;
+    module.add_class::<SaveLimit>()?;
+    module.add_function(wrap_pyfunction!(scenario_verdicts, module)?)?;
+    module.add_function(wrap_pyfunction!(check_scenario, module)?)?;
     module.add_function(wrap_pyfunction!(mujoco_car_fields, module)?)?;
     module.add_function(wrap_pyfunction!(mujoco_command_fields, module)?)?;
     module.add_function(wrap_pyfunction!(mujoco_row_fields, module)?)?;

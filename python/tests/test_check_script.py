@@ -66,7 +66,14 @@ DAILY_STEPS = {"holes", "cpp-memory"}
 GROUPS = {
     "rust": ["rust-checks", "rust-control"],
     "python": ["python-checks", "pytest"],
-    "mujoco": ["cpp-test", "cpp-sanitize", "cpp-tsan", "pytest"],
+    "mujoco": [
+        "cpp-test",
+        "cpp-sanitize",
+        "cpp-tsan",
+        "pytest",
+        "install-linux",
+        "install-macos",
+    ],
     "web": ["web-checks", "web-e2e", "web-size"],
     "docker": ["docker-images"],
 }
@@ -90,6 +97,9 @@ JOB_STEPS = {
     "web-e2e": {"web-wasm-e2e", "web-build", "web-e2e"},
     "web-size": {"web-wasm-size"},
     "docker-images": set(),
+    # They run scripts/install.sh, not a step of check.sh (test_install_script.py).
+    "install-linux": set(),
+    "install-macos": set(),
     **{group: set() for group in GROUPS},
 }
 # The most jobs GitHub runs at once for this account.

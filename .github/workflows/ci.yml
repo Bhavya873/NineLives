@@ -5,7 +5,7 @@
 #
 # The work is split so that, with full caches, a job takes at most about 4.5 minutes, and so that
 # at most 20 jobs, the most GitHub runs at once for this account, are at work: 18, and the 2 that
-# build the images.
+# build the images. The two install jobs build from nothing and are not held to the 4.5 minutes.
 # Short jobs therefore wait for another short one (`needs`), whatever its result, and take its
 # place. The day's first push to nightly also starts daily.yml, which takes one more place.
 # CONTRIBUTING.md ("GitHub's tests") has the groups and the measured times. The jobs named rust,
@@ -324,8 +324,65 @@ jobs:
           sudo sysctl vm.mmap_rnd_bits=28
           scripts/check.sh --step cpp-tsan
 
+  # Whether scripts/install.sh is enough on a new machine: the job runs only it and the tool lines
+  # it prints (CONTRIBUTING.md, "GitHub's tests").
+  install-linux:
+    # Starts after `cpp-test` and takes its place among the 20 jobs at once.
+    needs: [changes, cpp-test]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.mujoco != 'false') }}
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    timeout-minutes: 30
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # This first run may fail, but only because tools are missing.
+      - name: Run the script, then the lines it prints
+        run: |
+          scripts/install.sh 2>&1 | tee first.log || grep -q 'missing; nothing was changed' first.log
+          sed -n 's/^  run: //p' first.log > tools.sh
+          bash -euxo pipefail tools.sh
+      - name: Install
+        run: scripts/install.sh
+      - name: Score 20 seeds on MuJoCo, recording every run
+        run: |
+          .venv/bin/python -m ninelives.eval --controller pd --simulator mujoco --episodes 20 \
+            --record all --record-dir runs/install/recordings --out runs/install
+      - name: Replay one recording
+        run: .venv/bin/python -m ninelives.replay_recording runs/install/recordings/seed_0.mcap
+
+  install-macos:
+    # Starts after `web-size` and takes its place among the 20 jobs at once.
+    needs: [changes, web-size]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.mujoco != 'false') }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # This first run may fail, but only because tools are missing.
+      - name: Run the script, then the lines it prints
+        run: |
+          scripts/install.sh 2>&1 | tee first.log || grep -q 'missing; nothing was changed' first.log
+          sed -n 's/^  run: //p' first.log > tools.sh
+          bash -euxo pipefail tools.sh
+      - name: Install
+        run: scripts/install.sh
+      - name: Score 20 seeds on MuJoCo, recording every run
+        run: |
+          .venv/bin/python -m ninelives.eval --controller pd --simulator mujoco --episodes 20 \
+            --record all --record-dir runs/install/recordings --out runs/install
+      - name: Replay one recording
+        run: .venv/bin/python -m ninelives.replay_recording runs/install/recordings/seed_0.mcap
+
   mujoco:
-    needs: [changes, cpp-test, cpp-sanitize, cpp-tsan, pytest]
+    needs: [changes, cpp-test, cpp-sanitize, cpp-tsan, pytest, install-linux, install-macos]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -334,7 +391,7 @@ jobs:
         env:
           PASSED: >-
             ${{ (needs.changes.result == 'success' && needs.changes.outputs.mujoco == 'false')
-            || (needs.cpp-test.result == 'success' && needs.cpp-sanitize.result == 'success' && needs.cpp-tsan.result == 'success' && needs.pytest.result == 'success') }}
+            || (needs.cpp-test.result == 'success' && needs.cpp-sanitize.result == 'success' && needs.cpp-tsan.result == 'success' && needs.pytest.result == 'success' && needs.install-linux.result == 'success' && needs.install-macos.result == 'success') }}
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS"

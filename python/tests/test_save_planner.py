@@ -1,6 +1,6 @@
-"""The save planner: its config is checked, the physical limit is worked by hand, the labels
-follow from what landed a start, and every landing found lands again. The tests that fly
-need the C++ build; the last ones check the committed results."""
+"""The save planner: its config is checked, the labels follow from what landed a start, and
+every landing found lands again. The physical limit is worked by hand in nl-rules. The
+tests that fly need the C++ build; the last ones check the committed results."""
 
 import dataclasses
 import json
@@ -14,114 +14,45 @@ import pytest
 from ninelives import save_planner, save_search, save_study
 from ninelives.charts import save_tries_svg
 from ninelives.save_config import CONFIG_PATH, Sample, load_planner_config
-from ninelives.save_flights import ROW, Flyer, Probe, Tracker, rotate_to_body
-from ninelives.save_limit import AirState, CarLimits, car_limits, is_impossible, time_to_ground_s
+from ninelives.save_flights import (
+    ROW,
+    AirState,
+    Flyer,
+    Probe,
+    Tracker,
+    finish_ahead_m,
+    rotate_to_body,
+)
 from ninelives.save_search import Found, Guess, SearchResult, Shape
 from ninelives.save_starts import Start, starts_from
-from ninelives.sim_config import CONFIGS_DIR, REPO_ROOT
+from ninelives.sim_config import CONFIGS_DIR, REPO_ROOT, load_sim_config
 from ninelives.train_config import STAGE_NAMES
+from ninelives_sim import SaveLimit, scenario_verdicts
 
 POLICY = REPO_ROOT / "models" / "policy.json"
 
-# A made-up car with round numbers: allowed momentum 2000 x 5 = 10,000, the air's angular
-# impulse 2 m x 500 m/s = 1,000 per kg, and the thrusters' torque 10,000 per second. Drag
-# is left out here and added by the tests of it.
-CAR = CarLimits(
-    mass_kg=1000.0,
-    inertia_kg_m2=(1000.0, 2000.0, 2000.0),
-    max_thruster_torque_n_m=10_000.0,
-    max_drag_torque_n_m=0.0,
-    max_lever_m=2.0,
-    exhaust_speed_m_s=500.0,
-    unlimited_air=False,
-    landing_spin_rad_s=5.0,
-    touch_height_m=0.45,
-    drag_per_m=1e-9,
-)
-# Spinning at 20 rad/s in roll: 20,000 N m s, so 10,000 must go. It is 100 m up.
+# A state the fake flyer probes; the limit itself is tested in nl-rules.
 SPINNING = AirState((20.0, 0.0, 0.0), 100.0, 0.0, air_kg=20.0, time_left_s=10.0)
 
 
-@pytest.mark.parametrize(
-    ("change", "impossible"),
-    [
-        # The air gives 1,000 per kg: 9.9 kg is 100 short of the 10,000, 10.1 kg is not.
-        ({"air_kg": 9.9}, True),
-        ({"air_kg": 10.1}, False),
-        # The torque gives 10,000 per second of the time left.
-        ({"time_left_s": 0.99}, True),
-        ({"time_left_s": 1.01}, False),
-    ],
-)
-def test_a_start_just_either_side_of_the_limit(change, impossible):
-    assert is_impossible(CAR, dataclasses.replace(SPINNING, **change)) is impossible
+def test_the_limit_of_the_planners_car_rules_out_only_what_cannot_be_saved():
+    limit = SaveLimit(load_sim_config("realistic", "F"))
+    # 850,000 N m s of roll with a hundredth of a second left and no air.
+    hopeless = AirState((1000.0, 0.0, 0.0), 1.0, 0.0, air_kg=0.0, time_left_s=0.01)
+
+    assert limit.rules_out(**dataclasses.asdict(hopeless))
+    assert not limit.rules_out(**dataclasses.asdict(SPINNING))
+    # A finish half a metre ahead is crossed before the car comes down.
+    in_reach = dataclasses.replace(hopeless, finish_ahead_m=0.5)
+    assert not limit.rules_out(**dataclasses.asdict(in_reach))
 
 
-@pytest.mark.parametrize(
-    ("change", "impossible"),
-    [
-        # In 4 s drag takes 500 x 4 = 2,000, so the air need only give 8,000: 8 kg.
-        ({"air_kg": 7.9, "time_left_s": 4.0}, True),
-        ({"air_kg": 8.1, "time_left_s": 4.0}, False),
-        # While the torque binds, both add: 10,500 per second.
-        ({"time_left_s": 0.95}, True),
-        ({"time_left_s": 0.96}, False),
-    ],
-)
-def test_drag_takes_spin_out_besides_the_air(change, impossible):
-    car = dataclasses.replace(CAR, max_drag_torque_n_m=500.0)
+@pytest.mark.parametrize("change", [{"air_kg": -1.0}, {"height_m": math.nan}])
+def test_the_limit_refuses_a_state_that_cannot_be(change):
+    limit = SaveLimit(load_sim_config("realistic", "F"))
 
-    assert is_impossible(car, dataclasses.replace(SPINNING, **change)) is impossible
-
-
-def test_drag_alone_can_save_a_car_with_an_empty_tank():
-    empty = dataclasses.replace(SPINNING, air_kg=0.0, time_left_s=4.0)
-
-    # 3,000 x 4 = 12,000, more than the 10,000 that must go.
-    assert not is_impossible(dataclasses.replace(CAR, max_drag_torque_n_m=3000.0), empty)
-    assert is_impossible(CAR, empty)
-
-
-def test_with_unlimited_air_only_the_time_can_rule_a_start_out():
-    car = dataclasses.replace(CAR, unlimited_air=True)
-
-    assert not is_impossible(car, dataclasses.replace(SPINNING, air_kg=0.0))
-    assert is_impossible(car, dataclasses.replace(SPINNING, air_kg=0.0, time_left_s=0.99))
-
-
-def test_the_time_to_the_ground_worked_by_hand():
-    # 19.62 m above the touch height with no air: a plain fall of sqrt(2 x 19.62 / 9.81) = 2 s.
-    state = AirState((0.0, 0.0, 0.0), 20.07, 0.0, air_kg=0.0, time_left_s=10.0)
-    assert time_to_ground_s(CAR, state) == pytest.approx(2.0, rel=1e-4)
-    # 19.62 kg of air is 500 x 19.62 / 1000 = 9.81 m/s upwards at once: 1 s up, 4.905 m
-    # higher, then sqrt(2 x 24.525 / 9.81) = sqrt(5) s down.
-    state = dataclasses.replace(state, air_kg=19.62)
-    assert time_to_ground_s(CAR, state) == pytest.approx(1.0 + math.sqrt(5.0), rel=1e-4)
-    # Never more than the time left.
-    assert time_to_ground_s(CAR, dataclasses.replace(state, time_left_s=1.5)) == 1.5
-
-
-def test_drag_lengthens_the_fall():
-    state = AirState((0.0, 0.0, 0.0), 100.0, 0.0, air_kg=0.0, time_left_s=30.0)
-
-    dragged = time_to_ground_s(dataclasses.replace(CAR, drag_per_m=0.01), state)
-
-    assert dragged > time_to_ground_s(CAR, state)
-
-
-def test_the_repo_cars_limits_come_from_its_configs():
-    vehicle = tomllib.loads((CONFIGS_DIR / "vehicle.toml").read_text())
-    modes = tomllib.loads((CONFIGS_DIR / "modes.toml").read_text())
-
-    car = car_limits(vehicle, modes["realistic"])
-
-    # At least the two left lift nozzles: 2 x 12 kN x 0.85 m.
-    assert car.max_thruster_torque_n_m > 20_400
-    # 0.5 x 1.2 x 8 m2 x 110² m/s, 0.316 m from the centre of mass.
-    assert car.max_drag_torque_n_m == pytest.approx(18_367, abs=1)
-    # 6 m/s of body impact over the 0.45 m half height.
-    assert car.landing_spin_rad_s == pytest.approx(13.333, abs=1e-3)
-    assert car_limits(vehicle, modes["arcade"]).unlimited_air
+    with pytest.raises(ValueError, match="save limit"):
+        limit.rules_out(**dataclasses.asdict(dataclasses.replace(SPINNING, **change)))
 
 
 @pytest.mark.parametrize(
@@ -135,6 +66,11 @@ def test_the_repo_cars_limits_come_from_its_configs():
         ("smooth_points = 8", "smooth_points = 11", "6 to 10"),
         ("smooth_points = 8", "smooth_points = 8\nwind = 1", "unknown"),
         ("E = 6.0\n", "", "exactly the stages"),
+        ("G = 6.0\n", "", "exactly the stages"),
+        ("[0.25, 0.5, 0.75, 1.0]", "[]", "difficulty_bands"),
+        ("[0.25, 0.5, 0.75, 1.0]", "[0.5, 0.25]", "difficulty_bands"),
+        ("[0.25, 0.5, 0.75, 1.0]", "[0.5, 1.5]", "difficulty_bands"),
+        ("[0.25, 0.5, 0.75, 1.0]", "0.5", "difficulty_bands"),
         ("keep_margin = 0.2", "keep_margin = 0.0", "keep_margin"),
         ('stage = "F"', 'stage = "G"', "study.stage"),
         ("cma_step_s = 0.1", "cma_step_s = 0.008", "cma_step_s"),
@@ -201,10 +137,12 @@ def test_the_window_begins_at_the_flight_but_not_before_the_thrusters_unlock():
 class FakeFlyer:
     """A start whose controllers' tables land again unless `replays` says otherwise."""
 
-    limits = None
-
-    def __init__(self, replays: bool = True) -> None:
+    def __init__(self, replays: bool = True, ruled_out: bool = False) -> None:
         self.replays = replays
+        self.ruled_out = ruled_out
+
+    def rules_out(self, state):
+        return self.ruled_out
 
     def probe(self, seed):
         return Probe(release_step=0, state=SPINNING)
@@ -225,7 +163,6 @@ def fake_start(landings: dict) -> Start:
 )
 def test_the_label_follows_from_what_landed_the_start(monkeypatch, landed, ruled_out, label):
     searched = []
-    monkeypatch.setattr(save_planner, "is_impossible", lambda *_: ruled_out)
     monkeypatch.setattr(
         save_planner,
         "search_start",
@@ -233,22 +170,21 @@ def test_the_label_follows_from_what_landed_the_start(monkeypatch, landed, ruled
     )
     landings = {"ai": np.zeros((600, 10))} if landed else {}
 
-    row = save_planner.label_start(FakeFlyer(), load_planner_config().search, fake_start(landings))
+    flyer = FakeFlyer(ruled_out=ruled_out)
+    row = save_planner.label_start(flyer, load_planner_config().search, fake_start(landings))
 
     assert row["label"] == label
     assert bool(searched) is (label == "unknown")
 
 
-def test_a_landed_start_the_limit_rules_out_is_an_error(monkeypatch):
-    monkeypatch.setattr(save_planner, "is_impossible", lambda *_: True)
+def test_a_landed_start_the_limit_rules_out_is_an_error():
     start = fake_start({"pd": np.zeros((600, 10))})
 
     with pytest.raises(RuntimeError, match="physical limit"):
-        save_planner.label_start(FakeFlyer(), load_planner_config().search, start)
+        save_planner.label_start(FakeFlyer(ruled_out=True), load_planner_config().search, start)
 
 
 def test_a_landing_that_does_not_replay_does_not_count(monkeypatch):
-    monkeypatch.setattr(save_planner, "is_impossible", lambda *_: False)
     monkeypatch.setattr(save_planner, "search_start", lambda *_: SearchResult(None, 990, 0))
     start = fake_start({"pd": np.zeros((600, 10))})
 
@@ -445,6 +381,67 @@ def test_the_air_state_of_a_stage_f_start_is_the_car_after_its_plate(mujoco):
     assert probe.release_step > 0
     assert np.linalg.norm(probe.state.spin_body_rad_s) > 3.0
     assert probe.state.vertical_speed_m_s > 5.0
+
+
+@pytest.mark.parametrize(("yaw_deg", "ahead_m"), [(0.0, 90.0), (90.0, 5.0)])
+def test_the_finish_is_measured_along_its_heading(yaw_deg, ahead_m):
+    finish = {"type": "finish", "pos": [100.0, 0.0, -10.0], "yaw": yaw_deg}
+    scenario = {"course": {"pieces": [finish]}}
+
+    # Heading 90 degrees runs along -Z, so 10 m of -Z from z = -5 is 5 m ahead.
+    position = np.array([10.0, 1.0, -5.0])
+
+    assert finish_ahead_m(scenario, position) == pytest.approx(ahead_m)
+
+
+# The obstacle and verdict of a flip plate the limit holds for.
+HELD_PLATE = ("flip_plate", "not_ruled_out")
+
+
+def stage_g_seed(flyer: Flyer, obstacle: str, verdict: str) -> int:
+    """The first validation seed with this obstacle and verdict."""
+    seeds = range(20_000_000, 20_000_200)
+    verdicts = scenario_verdicts(flyer.config_json, list(seeds))
+    return next(
+        seed
+        for seed, said in zip(seeds, verdicts, strict=True)
+        if said == verdict and flyer.scenario(seed)["obstacle"] == obstacle
+    )
+
+
+def test_the_air_state_of_a_stage_g_plate_is_the_car_after_its_push(mujoco):
+    flyer = mujoco("G")
+    seed = stage_g_seed(flyer, *HELD_PLATE)
+
+    probe = flyer.probe(seed)
+
+    assert probe.release_step > 0
+    assert probe.state.vertical_speed_m_s > 2.0
+    assert probe.state.finish_ahead_m > 20.0
+    left_s = flyer.time_limit_s(seed) - probe.release_step / 120
+    assert probe.state.time_left_s == pytest.approx(left_s)
+    assert not flyer.rules_out(probe.state)
+
+
+def test_a_stage_g_start_the_limit_does_not_hold_for_has_no_air_state(mujoco):
+    flyer = mujoco("G")
+
+    assert flyer.probe(stage_g_seed(flyer, "ramp", "unknown")).state is None
+
+
+def test_stage_g_is_searched_within_each_scenarios_time_limit(mujoco):
+    flyer = mujoco("G")
+    settings = dataclasses.replace(load_planner_config().search, population=2)
+    start = next(starts_from(flyer, stage_g_seed(flyer, *HELD_PLATE), 1))
+    guesses = [start.guesses[name] for name in settings.guesses]
+    release = flyer.probe(start.seed).release_step
+
+    result = save_search.search_start(
+        flyer, settings, settings.method, start.seed, guesses, release, 6
+    )
+
+    assert all(len(g.table) == flyer.control_steps(start.seed) for g in guesses)
+    assert result.tries == 6 or isinstance(result.found, Found)
 
 
 def test_a_sample_is_labelled_and_its_label_file_replays(mujoco):

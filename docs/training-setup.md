@@ -151,6 +151,24 @@ A report counts episodes and successes by obstacle and variation, and `obstacles
 
 **Seeds.** Training uses 10000000 to 19999999 and validation 20000000 to 29999999. Higher seeds are kept for the exam and refused, as are lower ones. The trainer's 64-bit seeds are mapped into the training block. With stage G, `run.checkpoint.eval_seed` must put every eval seed of the run in the validation block, which `configs/train/scenarios.yaml` does.
 
+### Impossible scenarios
+
+Some scenarios no controller can save. Training, evals (checkpoint evals included) and `--record` leave out the ones the physical limit shows impossible: the plate gives more spin than the car can shed before it comes down, and the finish is too far to cross in the air (`nl_rules::scenario_verdict`; the limit is in [EXPERIMENTS.md](EXPERIMENTS.md), "Which bad starts can be saved"). The choice depends only on the seed and the settings, not on threads.
+
+- **Training** flies the next training seed instead, wrapping inside the block, and logs the seeds it passed over. After 100 impossible seeds in a row it stops and names `obstacles.toml`.
+- **An eval** flies no car for an impossible seed and draws no other, so it stays inside its seed range. The report lists them in `rejected_seeds`, and the summary is over the seeds flown. `--record` cannot name one.
+- **A saved file** flies as written.
+
+The limit holds only where a car rolls onto one flip or kick plate, is thrown up faster than the thruster interlock's `max_vertical_speed_m_s`, and then meets the finish: no wind, shoves, stuck nozzle or spinning take-off, and not the pressure air model. Every other scenario is `unknown` to it and is flown. **With the obstacles as committed it rejects none**: the strongest plate spins the car less than a touchdown is allowed to keep ([EXPERIMENTS.md](EXPERIMENTS.md), "Impossible stage G scenarios").
+
+To count, per difficulty band, the share rejected and the save planner's label (savable, impossible or unknown, after its full search) for the rest:
+
+```bash
+python -m ninelives.scenario_count --first-seed <seed> --count <seeds per band>
+```
+
+The bands are `[count] difficulty_bands` of `configs/save_planner.toml`, each a value of `generator.difficulty`, and every band draws the same seeds. One run takes at most 200 scenarios over all bands. It writes `results/save_planner/scenario_count_<mode>_<first seed>.json`, and `.partial` beside it while it runs. Here `impossible` is ruled out from the state the car flew to, after the plate, which is tighter than the bounds used before flying.
+
 ### The scenario file
 
 A saved scenario is one JSON file that flies again without the generator and after `obstacles.toml` changes. `--scenarios` takes one file or a folder; the files of a folder share a car and a mode, and each has its own seed. A file can be written by hand (`python/tests/data/scenario_by_hand.json`); a bad field is refused by name. The course needs a `finish`, `start.position_m` must be inside `course.bounds`, and `start.air_kg` may be at most `car_values.tank_capacity_kg`.

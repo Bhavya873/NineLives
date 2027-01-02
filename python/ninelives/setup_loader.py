@@ -58,7 +58,7 @@ from ninelives.train_config import (
     read_train_config,
     train_values,
 )
-from ninelives_sim import MujocoEval
+from ninelives_sim import MujocoEval, check_scenario
 
 BASE_PATH = CONFIGS_DIR / "train" / "base.yaml"
 PARTS_DIR = CONFIGS_DIR / "parts"
@@ -200,7 +200,11 @@ def check_simulator_texts(path: Path, config: TrainConfig, changed: dict[str, st
                 reward_overrides=config.reward_overrides,
                 inputs=config.inputs,
             )
-            MujocoEval("pd", sim_config, 1, config.eval_seed, None)
+            if stage == SCENARIO_STAGE:
+                # Not an eval: that has nothing to fly when this one seed is impossible.
+                check_scenario(sim_config, config.eval_seed)
+            else:
+                MujocoEval("pd", sim_config, 1, config.eval_seed, None)
     except ValueError as error:
         raise ValueError(f"{path}: {error} (changed here: {', '.join(changed)})") from error
 

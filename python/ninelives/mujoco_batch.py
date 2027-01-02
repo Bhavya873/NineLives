@@ -9,11 +9,14 @@ A car MuJoCo breaks does not stop the others. In training its episode ends with 
 simulator fault (`run_mujoco_eval`).
 
 `ninelives_mujoco` is imported when a MuJoCo simulation is made, so nothing else needs
-the C++ build.
+the C++ build. PYTHONPATH and the installed packages are searched first, then this
+checkout's `build/cpp/python`.
 """
 
+import importlib
 import json
 import logging
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,7 +27,7 @@ import numpy as np
 
 from ninelives.recording import RunRecording
 from ninelives.saved_scenarios import SavedScenario, write_scenarios
-from ninelives.sim_config import DEFAULT_CAR, car_files
+from ninelives.sim_config import DEFAULT_CAR, REPO_ROOT, car_files
 from ninelives_sim import (
     MujocoEpisodes,
     MujocoEval,
@@ -38,10 +41,9 @@ from ninelives_sim import (
 
 log = logging.getLogger(__name__)
 
-BUILD_HINT = (
-    'simulator "mujoco" needs the C++ module: build it (CONTRIBUTING.md, `cmake --build '
-    "build/cpp`) and put build/cpp/python on PYTHONPATH"
-)
+BUILD_HINT = 'simulator "mujoco" needs the C++ module: build it with scripts/install.sh'
+# Where scripts/install.sh and scripts/check.sh build it.
+BUILT_MODULE_DIR = REPO_ROOT / "build" / "cpp" / "python"
 
 
 @dataclass(frozen=True)
@@ -61,10 +63,23 @@ class EpisodeFault:
     actions: np.ndarray
 
 
+def _import_mujoco_module() -> ModuleType:
+    try:
+        return importlib.import_module("ninelives_mujoco")
+    except ModuleNotFoundError as error:
+        # A module that was found and then failed to import something else is broken.
+        if error.name != "ninelives_mujoco":
+            raise
+    # Appended, so that a module on PYTHONPATH wins.
+    if str(BUILT_MODULE_DIR) not in sys.path:
+        sys.path.append(str(BUILT_MODULE_DIR))
+    return importlib.import_module("ninelives_mujoco")
+
+
 def load_mujoco_module() -> ModuleType:
     """`ninelives_mujoco`, checked against the Rust rules' row layouts."""
     try:
-        import ninelives_mujoco
+        ninelives_mujoco = _import_mujoco_module()
     except ImportError as error:
         raise ImportError(f"{BUILD_HINT} ({error})") from error
     for name, theirs, ours in (
@@ -158,6 +173,8 @@ class MujocoBatchedSim:
         self.episodes = MujocoEpisodes(n_envs, config_json, seed, threads)
         self.cars = MujocoCars(n_envs, config_json, threads, urdf)
         self.num_envs = n_envs
+        # How many impossible stage G scenarios the training seeds have passed over.
+        self.rejected_scenarios = 0
 
     def action_size(self) -> int:
         """One action per nozzle."""
@@ -166,6 +183,7 @@ class MujocoBatchedSim:
     def reset(self, seeds: np.ndarray | None = None) -> np.ndarray:
         """A new episode in every env; the first observations."""
         observations = self.episodes.reset(seeds)
+        self._log_rejected()
         self.cars.place(self.episodes)
         return observations
 
@@ -195,8 +213,16 @@ class MujocoBatchedSim:
         self.cars.fly(self.episodes, on_fault=end_episodes)
         observations, rewards, terminated, truncated, info = self.episodes.finish_step()
         info["faults"] = faults
+        self._log_rejected()
         self.cars.place(self.episodes)
         return observations, rewards, terminated, truncated, info
+
+    def _log_rejected(self) -> None:
+        seeds = self.episodes.take_rejected_seeds()
+        if not seeds:
+            return
+        self.rejected_scenarios += len(seeds)
+        log.info(f"passed over impossible scenario seeds {seeds}, {self.rejected_scenarios} in all")
 
     def hold_buttons(self, held: list[tuple[bool, bool]]) -> None:
         """Sets the (Hop, Boost) buttons each car holds down from the next step on."""
@@ -240,8 +266,9 @@ def run_mujoco_eval(
     be of the car `config_json` was built for (without it, the default car). With `boost`,
     every car holds Boost for its whole episode. `watcher` makes a `watch` for
     `MujocoCars.fly` from the eval's cars, e.g. to interfere with them in flight.
-    With `scenarios` (stage G), one car flies each saved file and `episodes` and
-    `first_seed` are not used. `save_scenarios` is the folder each flown scenario is
+    A stage G seed whose scenario is impossible flies no car (the report's
+    `rejected_seeds`). With `scenarios` (stage G), one car flies each saved file and
+    `episodes` and `first_seed` are not used. `save_scenarios` is the folder each flown scenario is
     written to."""
     if scenarios is None:
         flights = MujocoEval(
@@ -252,18 +279,16 @@ def run_mujoco_eval(
         flights = MujocoEval.from_scenarios(
             controller, config_json, texts, policy_json, boost=boost
         )
-        episodes = len(texts)
+    seeds = flights.seeds()
     if save_scenarios is not None:
         write_scenarios(save_scenarios, flights.scenario_jsons())
-    cars = MujocoCars(episodes, config_json, threads, urdf)
+    cars = MujocoCars(len(seeds), config_json, min(threads, len(seeds)), urdf)
     cars.place(flights)
     recorder = None if recording is None else recording.open(cars.module, cars.batch, flights)
 
     def end_flights(found: list[Any]) -> None:
         for fault in found:
-            # Saved files need not have consecutive seeds.
-            seed = first_seed + fault.car if scenarios is None else scenarios[fault.car].seed
-            log.warning(f"episode seed {seed}: {fault.message}")
+            log.warning(f"episode seed {seeds[fault.car]}: {fault.message}")
         flights.end_faulted([fault.car for fault in found])
 
     watch = None if watcher is None else watcher(cars)

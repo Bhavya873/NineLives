@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, TypeVar, cast
 
 from ninelives.save_flights import CONTROL_STEPS_PER_S
 from ninelives.sim_config import CONFIGS_DIR
-from ninelives.train_config import STAGE_NAMES
+from ninelives.train_config import ALL_STAGE_NAMES, STAGE_NAMES
 from ninelives_sim import nozzle_names
 
 if TYPE_CHECKING:
@@ -74,6 +74,8 @@ class PlannerConfig:
     search: SearchSettings
     study: Study
     samples: dict[str, Sample]
+    # The difficulties `scenario_count` counts stage G scenarios at.
+    difficulty_bands: tuple[float, ...]
 
 
 def require(passed: bool, problem: str) -> None:
@@ -135,8 +137,8 @@ def check_search(search: SearchSettings) -> None:
     )
     require(whole(search.random_seed, 0), "search.random_seed must be 0 or more")
     require(
-        isinstance(search.window_s, dict) and set(search.window_s) == set(STAGE_NAMES),
-        f"search.window_s needs exactly the stages {STAGE_NAMES}",
+        isinstance(search.window_s, dict) and set(search.window_s) == set(ALL_STAGE_NAMES),
+        f"search.window_s needs exactly the stages {ALL_STAGE_NAMES}",
     )
     require(all(map(positive, search.window_s.values())), "search.window_s must be above 0")
     hold_steps = round(search.cma_step_s * CONTROL_STEPS_PER_S)
@@ -159,11 +161,31 @@ def check_starts(starts: Study | Sample, where: str) -> None:
     require(whole(starts.first_seed, 0), f"{where}.first_seed must be 0 or more")
 
 
+def difficulty_bands(table: object) -> tuple[float, ...]:
+    """The bands of the `[count]` table."""
+    require(
+        isinstance(table, dict) and set(table) == {"difficulty_bands"},
+        "[count] holds difficulty_bands",
+    )
+    bands = cast(dict[str, object], table)["difficulty_bands"]
+    require(
+        isinstance(bands, list)
+        and bool(bands)
+        and all(type(band) in (int, float) and 0 <= band <= 1 for band in bands)
+        and bands == sorted(set(bands)),
+        "count.difficulty_bands must be different difficulties from 0 to 1, rising",
+    )
+    return tuple(float(band) for band in cast(list[float], bands))
+
+
 def load_planner_config(path: Path = CONFIG_PATH) -> PlannerConfig:
     """The planner's settings; an error names what is wrong."""
     with path.open("rb") as file:
         table = tomllib.load(file)
-    require(set(table) == {"search", "study", "samples"}, "needs [search], [study] and [samples]")
+    require(
+        set(table) == {"search", "study", "samples", "count"},
+        "needs [search], [study], [samples] and [count]",
+    )
     search = build(SearchSettings, table["search"], "search")
     require(isinstance(search.nozzle_groups, list), "search.nozzle_groups must be a list")
     search = SearchSettings(
@@ -197,4 +219,4 @@ def load_planner_config(path: Path = CONFIG_PATH) -> PlannerConfig:
             f"samples.{name}.expected must be at least 1",
         )
         samples[name] = sample
-    return PlannerConfig(search, study, samples)
+    return PlannerConfig(search, study, samples, difficulty_bands(table["count"]))

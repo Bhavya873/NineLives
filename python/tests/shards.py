@@ -39,6 +39,7 @@ SECONDS = {
     "test_situations.py": 6,
     "test_backup.py": 17,
     "test_broken_car.py": 7,
+    "test_install_script.py": 22,
 }
 
 

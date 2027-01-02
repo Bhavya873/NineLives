@@ -28,6 +28,7 @@ use nl_rules::input::InputFrame;
 use nl_rules::randomization::{CarChange, CarValues, EpisodeVariation};
 use nl_rules::scenario::{Scenario, ScenarioFile};
 use nl_rules::scenario_gen::generate_scenario;
+use nl_rules::scenario_verdict::{ScenarioVerdict, judge_scenario};
 use nl_rules::scenarios::{ScenariosConfig, Stage};
 use nl_rules::vehicle_config::VehicleConfig;
 use nl_sim::control::ctx_for_episode;
@@ -407,6 +408,14 @@ impl MujocoEpisodes {
         Ok(())
     }
 
+    /// The impossible training seeds passed over since the last call, car by car.
+    fn take_rejected_seeds(&mut self) -> Vec<u64> {
+        self.cars
+            .iter_mut()
+            .flat_map(|car| car.slot.env_mut().take_rejected_seeds())
+            .collect()
+    }
+
     /// As `BatchedSim.set_stage_mix`.
     fn set_stage_mix(&mut self, mix: Vec<(String, f32, u32)>) -> PyResult<()> {
         let choices = mix
@@ -521,6 +530,8 @@ struct MujocoSummary {
 pub struct MujocoEval {
     flights: Vec<Flight>,
     plain: EpisodeVariation,
+    /// Stage G: the impossible seeds that fly no car; None on other stages.
+    rejected_seeds: Option<Vec<u64>>,
     /// What a saved scenario states.
     car: String,
     mode_name: String,
@@ -528,7 +539,8 @@ pub struct MujocoEval {
 
 #[pymethods]
 impl MujocoEval {
-    /// As `run_eval`. With `course_json` (SPEC §7.11), every episode runs on that course
+    /// As `run_eval`, but a stage G seed that is impossible flies no car and is listed in
+    /// the report's `rejected_seeds`. With `course_json` (SPEC §7.11), every episode runs on that course
     /// instead of its stage's own. With `boost`, every car holds Boost all the way. With
     /// `starts` (episodes × `START_LEN`), each car starts there instead of at its stage's
     /// draw; only for stages on flat ground, or on `course_json` without a driver.
@@ -573,6 +585,13 @@ impl MujocoEval {
             (seed, Pilot::Controller(controller))
         });
         let mut eval = MujocoEval::flying(&config, course.as_ref(), boost, pilots)?;
+        if eval.flights.is_empty() {
+            return Err(refuse(&format!(
+                "every seed from {first_seed} to {} is impossible, so there is nothing to \
+                 fly (obstacles.toml)",
+                first_seed + (episodes - 1)
+            )));
+        }
         if let Some(starts) = starts {
             place_starts(&mut eval.flights, &starts, course.is_some())?;
         }
@@ -582,7 +601,7 @@ impl MujocoEval {
     /// One car per entry of `seeds` (a seed may repeat), each flying its own table of
     /// `throttles` (cars × control steps × 10, each 0..1) instead of a controller. Past
     /// the table's last row the throttles are 0. The episodes and their rules are those
-    /// of a controller's eval.
+    /// of a controller's eval, and an impossible seed is refused.
     #[staticmethod]
     fn from_plans(
         config_json: &str,
@@ -616,7 +635,13 @@ impl MujocoEval {
                     .collect();
                 (seed, Pilot::Plan(rows.into_iter()))
             });
-        MujocoEval::flying(&config, None, false, pilots)
+        let eval = MujocoEval::flying(&config, None, false, pilots)?;
+        if let Some(&seed) = eval.rejected_seeds.iter().flatten().next() {
+            return Err(refuse(
+                &PlaceCarError::ImpossibleScenario { seed }.to_string(),
+            ));
+        }
+        Ok(eval)
     }
 
     /// One car per (name, scenario file text), each flying its saved scenario with
@@ -671,9 +696,19 @@ impl MujocoEval {
         Ok(MujocoEval {
             flights,
             plain,
+            // A saved scenario flies as it is written.
+            rejected_seeds: Some(Vec::new()),
             car: config.car,
             mode_name: config.mode_name,
         })
+    }
+
+    /// The seed of each car, in car order.
+    fn seeds(&self) -> Vec<u64> {
+        self.flights
+            .iter()
+            .map(|flight| flight.episode.seed())
+            .collect()
     }
 
     /// Each stage G car's scenario as its saved file's text; empty for other stages.
@@ -887,17 +922,21 @@ impl MujocoEval {
                 simulator_fault: flight.faulted,
             })
             .collect();
-        let report = serde_json::json!({
+        let mut report = serde_json::json!({
             "summary": summary,
             "episodes": episodes,
             "run_facts": run_facts,
         });
+        if let Some(rejected_seeds) = &self.rejected_seeds {
+            report["rejected_seeds"] = serde_json::json!(rejected_seeds);
+        }
         Ok(report.to_string())
     }
 }
 
 impl MujocoEval {
-    /// A started episode for each (seed, pilot), on `course` if given.
+    /// A started episode for each (seed, pilot), on `course` if given; a stage G seed that
+    /// is impossible gets none.
     fn flying(
         config: &SimConfig,
         course: Option<&CourseSpec>,
@@ -915,17 +954,22 @@ impl MujocoEval {
                  their own: set obstacles.conditions.stuck_nozzle instead",
             ));
         }
+        let mut rejected_seeds = Vec::new();
         let flights = pilots
             .map(|(seed, pilot)| {
+                if stage == Stage::G {
+                    let scenario = eval_scenario(config, seed)?;
+                    if verdict_of(config, &scenario) == ScenarioVerdict::Impossible {
+                        rejected_seeds.push(seed);
+                        return Ok(None);
+                    }
+                    return scenario_flight(config, scenario, pilot, boost)
+                        .map(Some)
+                        .map_err(|problem| refuse(&format!("episode seed {seed}: {problem}")));
+                }
                 let variation = eval_variation(config, seed)?;
                 let failed =
                     |error: PlaceCarError| refuse(&format!("episode seed {seed}: {error}"));
-                if stage == Stage::G {
-                    let scenario =
-                        generate_scenario(&variation, scenarios, seed).map_err(failed)?;
-                    return scenario_flight(config, scenario, pilot, boost)
-                        .map_err(|problem| refuse(&format!("episode seed {seed}: {problem}")));
-                }
                 let mut episode = match course {
                     Some(course) => {
                         Episode::start_on_course(&variation, scenarios, stage, course, seed)
@@ -935,24 +979,65 @@ impl MujocoEval {
                 .map_err(failed)?;
                 episode.add_outside_forces(scenarios);
                 episode.hold_buttons(HeldButtons { hop: false, boost });
-                Ok(Flight {
+                Ok(Some(Flight {
                     episode,
                     scenario: None,
                     pilot,
                     throttles: [0.0; NOZZLE_COUNT],
                     faulted: false,
                     watch: FlightWatch::new(plain_nozzles(&training.vehicle)),
-                })
+                }))
             })
+            .filter_map(PyResult::transpose)
             .collect::<PyResult<Vec<_>>>()?;
         let plain = EpisodeVariation::none(&training.vehicle, training.mode);
         Ok(MujocoEval {
             flights,
             plain,
+            rejected_seeds: (stage == Stage::G).then_some(rejected_seeds),
             car: config.car.clone(),
             mode_name: config.mode_name.clone(),
         })
     }
+}
+
+/// What the physical limit says of each of `seeds`' stage G scenarios as an eval flies
+/// them: "impossible", "unknown" or "not_ruled_out" (`nl_rules::scenario_verdict`).
+#[pyfunction]
+pub fn scenario_verdicts(config_json: &str, seeds: Vec<u64>) -> PyResult<Vec<&'static str>> {
+    let config = trusted_config(config_json)?;
+    seeds
+        .into_iter()
+        .map(|seed| Ok(verdict_of(&config, &eval_scenario(&config, seed)?).name()))
+        .collect()
+}
+
+/// Draws and builds `seed`'s stage G scenario, impossible or not, to refuse settings that
+/// cannot fly.
+#[pyfunction]
+pub fn check_scenario(config_json: &str, seed: u64) -> PyResult<()> {
+    let config = trusted_config(config_json)?;
+    let scenario = eval_scenario(&config, seed)?;
+    scenario_flight(&config, scenario, Pilot::Caller, false)
+        .map(|_| ())
+        .map_err(|problem| refuse(&format!("episode seed {seed}: {problem}")))
+}
+
+fn trusted_config(config_json: &str) -> PyResult<SimConfig> {
+    let mut config = parse_sim_config(config_json).map_err(PyValueError::new_err)?;
+    keep_trusted_pieces(&mut config)?;
+    Ok(config)
+}
+
+/// The stage G scenario an eval flies for `seed`.
+fn eval_scenario(config: &SimConfig, seed: u64) -> PyResult<Scenario> {
+    let variation = eval_variation(config, seed)?;
+    generate_scenario(&variation, &config.training.scenarios, seed)
+        .map_err(|error| refuse(&format!("episode seed {seed}: {error}")))
+}
+
+fn verdict_of(config: &SimConfig, scenario: &Scenario) -> ScenarioVerdict {
+    judge_scenario(scenario, &config.training.vehicle, config.training.mode)
 }
 
 /// Everything an episode drew, by the names a recording keeps it under.

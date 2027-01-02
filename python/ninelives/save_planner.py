@@ -9,8 +9,9 @@ land the car within nozzle, valve and air limits, on MuJoCo.
     python -m ninelives.save_planner replay results/save_planner/roll_flip.json
 
 Every start is labelled "savable" (PD, the AI, the Hybrid or a search landed it, and the
-same commands land it again), "impossible" (the physical limit of `save_limit` rules it
-out) or "unknown" (neither: no landing found proves nothing).
+same commands land it again), "impossible" (the physical limit of
+`nl_rules::save_limit` rules it out) or "unknown" (neither: no landing found proves
+nothing).
 
 `configs/save_planner.toml` holds the settings and the named samples. `tries` and `compare`
 are how the search was chosen. Trains nothing.
@@ -45,7 +46,6 @@ from ninelives.save_config import (
     require,
 )
 from ninelives.save_flights import NOZZLES, Flyer
-from ninelives.save_limit import is_impossible
 from ninelives.save_search import Shape, search_start
 from ninelives.save_starts import Start, starts_from
 from ninelives.save_study import run_compare, run_tries
@@ -70,7 +70,7 @@ SAME_SIMULATOR = (
 def label_start(flyer: Flyer, search: SearchSettings, start: Start) -> dict[str, Any]:
     """One start's row: its label and what landed it."""
     probe = flyer.probe(start.seed)
-    ruled_out = probe.state is not None and is_impossible(flyer.limits, probe.state)
+    ruled_out = probe.state is not None and flyer.rules_out(probe.state)
     landed, failures = [], 0
     for name, table in start.landings.items():
         if flyer.lands_again(start.seed, table):
@@ -114,7 +114,7 @@ def found_table(
 ) -> np.ndarray:
     """The throttle table of a landing a search found, rebuilt from its row."""
     if found["guess"] == "none":
-        guess = np.zeros((flyer.control_steps, NOZZLES), np.float32)
+        guess = np.zeros((flyer.control_steps(seed), NOZZLES), np.float32)
     else:
         _, tables = flyer.controller(found["guess"], seed, 1)
         guess = tables[0]
