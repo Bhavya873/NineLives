@@ -147,7 +147,8 @@ target_link_libraries(ninelives_recorder
 
 # The hard hits (docs/research/hard-hits.md): the list, the rules and the measurement,
 # used by the report and by its test.
-add_library(ninelives_hard_hits STATIC hard_hits/hits.cpp hard_hits/run.cpp)
+add_library(ninelives_hard_hits STATIC
+  hard_hits/hits.cpp hard_hits/run.cpp hard_hits/shapes.cpp)
 target_include_directories(ninelives_hard_hits PUBLIC hard_hits tests)
 target_link_libraries(ninelives_hard_hits PUBLIC ninelives_core)
 add_executable(hard_hits hard_hits/main.cpp)

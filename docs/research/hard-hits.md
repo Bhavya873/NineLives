@@ -172,6 +172,27 @@ The hits that ruled a piece out. Every failure broke "not thrown back", "not flu
 
 **These rules are strict on gentle shapes.** The arrival speed into a shallow surface is small, so the allowance is small, and a car on springs can bounce by more than that without anything being wrong: level over the bumps at 15 m/s it leaves upward at 1.4 m/s against a limit of 1.3. The bumps' largest miss, 8.0 against 2.9, is not that small. As above, a failed hit is untrusted, not proven wrong. No measurement here tells a suspension's bounce from a fault in the contacts, so the pieces stay out. The 18° `ramp_18` in the table above has a larger allowance, because the car arrives into a steeper surface.
 
+## Obstacle top speeds
+
+How fast may a scenario of each obstacle in `configs/obstacles.toml` go? Both cars are thrown at the scenario generator's own shapes under the shipped settings and the [pass rules](#pass-rules) above.
+
+```
+cargo run --release -p nl-rules --example obstacle_throws -- build/obstacle_throws.toml
+cmake --build build/cpp -j
+build/cpp/hard_hits . --shapes build/obstacle_throws.toml --car current    # results/obstacle_hits_current.json
+build/cpp/hard_hits . --shapes build/obstacle_throws.toml --car reported   # results/obstacle_hits_reported.json
+```
+
+This method was committed before the first of these hits was run.
+
+- **Shapes.** Each variation is drawn by the generator with no condition, at 5 m/s so that no gap is lengthened, with gaps at their short end and the sizes, turn and offset of one piece (or of pieces side by side) at an end of their ranges, in every combination: 322 shapes. Each is cut out of its course and moved so that the car arrives along +X, as the driver's line does, so a turned, zigzag or shifted piece is met at its angle. Sideways, 0 is the piece's centre line, or the foot of the halfpipe wall thrown at.
+- **Attitudes.** Ramps and table tops: as the slopes above. Kickers and halfpipe walls: as the kicker above, mirrored for one on the left.
+- **Speeds.** Those of the course pieces: 5, 10, 15, 18, 20, 25, 30 and 35 m/s, each from 5 starts, watched for 0.5 s after the first touch. A table top's hit is watched for longer by the time to reach the start of its last climb, so the second rise of `two_levels` is met.
+- **Cars.** Current and reported, in still, empty air. The energy rule takes the springs from the car's `vehicle.toml` and the one-tick allowance from its mass.
+- **Faces.** The speed rules are measured along the faces the car can climb on to. A face leaning along +X is left out, as for the bumps (the way down a table top, and a halfpipe wall the car is moving away from); each result counts them. Of a halfpipe, only the wall thrown at counts.
+- **Top speed.** A variation's is the last tested speed below the first one at which any start of any shape and attitude fails, the lower of the two cars. An obstacle's is the lowest of its variations that have one. A variation that fails at 5 m/s on either car is switched off.
+- **Plates** have no solids, so they have no hit. The results list them without a top speed.
+
 ## Not covered
 
 - A car that arrives spinning, thrusting, or in wind.

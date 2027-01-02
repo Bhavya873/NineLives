@@ -231,7 +231,11 @@ void energy_never_grows(const std::string& repo, const Release& release) {
     Simulator sim(no_air(repo));
     sim.reset(release.pose);
     Probe probe(sim);
-    const auto total_j = [&] { return probe.measure().energy_j + energy::springs_j(sim); };
+    const energy::Springs springs =
+        energy::springs_of(ninelives::parse_vehicle_config(no_air(repo).vehicle_toml));
+    const auto total_j = [&] {
+        return probe.measure().energy_j + energy::springs_j(sim, springs);
+    };
     const double start_j = total_j();
     Climb total(start_j);
     // The total less the correction's work: what the car would hold without that help.
