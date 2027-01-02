@@ -4,19 +4,14 @@ How to train, resume and inspect the Nine Lives policy on your own machine (ADR-
 
 **Which engine:** training runs on Rapier unless the config says `simulator: mujoco`. MuJoCo will take over ([ADR-004](adr/004-mujoco-simulator-in-cpp.md)). It flies stages A to F and takes `randomize: true`, wind included. Today it refuses residual control, `controller: hybrid` and `play_moments`. To build it, see the MuJoCo commands in [CONTRIBUTING.md](../CONTRIBUTING.md#commands). The training speeds and car-count results in this guide came from Rapier.
 
-## One-time setup (macOS, Linux)
+## One-time setup
 
 ```bash
-# Python 3.11 or 3.12 (for example: pyenv install 3.12.11)
-python3.12 -m venv .venv
-.venv/bin/pip install -e "python[dev]"
-VIRTUAL_ENV=$PWD/.venv .venv/bin/maturin develop --release -m crates/nl-py/Cargo.toml
-.venv/bin/pytest python/tests        # about 10 s; includes a 20k-step smoke train
+scripts/install.sh
+.venv/bin/pytest python/tests
 ```
 
-On Linux you can install the exact CI versions instead: `.venv/bin/pip install -r python/requirements-dev.lock` (CPU-only torch), then `pip install -e python`.
-
-Rebuild the Rust module (the `maturin develop` line) after any change under `crates/`.
+The [README](../README.md#set-up) names the supported systems and the tools the script needs. Run it again after any change under `crates/` or `cpp/`.
 
 **macOS with an iCloud-synced Desktop or Documents folder:** macOS marks `.pth` files there as hidden, and Python 3.12 skips hidden `.pth` files, so `import ninelives` fails outside pytest. Either run commands with `PYTHONPATH=python` (as below) or clear the flag with `chflags nohidden .venv/lib/python3.12/site-packages/*.pth`.
 

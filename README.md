@@ -34,6 +34,26 @@ The "compare test runs" link opens the Runs page (`runs.html`). It shows PD and 
 
 You have nine lives. The "watch the AI train" link opens the training viewer, and its "back to game" button returns you to the game with the lives you had lost kept as they were. A new tab starts with nine.
 
+## Set up
+
+One script sets up a clone for training and evals:
+
+```bash
+scripts/install.sh
+```
+
+**Supported:** macOS arm64 with Homebrew, and Ubuntu 24.04 x86_64. Windows is untested; the script refuses any other system.
+
+It needs Rust (the version in `rust-toolchain.toml`), Python 3.12 (not 3.11: the locked NumPy and SciPy need 3.12), CMake 3.25 or newer, a C++ compiler and make, protobuf, zstd, and Node 22.18 or newer for the game. It installs none of them. It names each one that is missing, with the lines that install it; run those and run the script again. It then makes `.venv` from the lock file and builds the two compiled modules. Running it again is safe, and picks up changes under `crates/` and `cpp/`.
+
+Then score 20 drops on MuJoCo:
+
+```bash
+.venv/bin/python -m ninelives.eval --controller pd --simulator mujoco --episodes 20 --out runs/install
+```
+
+The game is not built by the script. It also needs `wasm-bindgen` at the version `Cargo.lock` names (`cargo install wasm-bindgen-cli --version <x>`), then `cd web && npm ci && npm run wasm && npm run dev`. With Homebrew's rustup, first put `$(brew --prefix rustup)/bin` on your `PATH`.
+
 ## Deploy
 
 Railway builds the root `Dockerfile` from this repo: a Rust and Node stage builds the wasm and `web/dist`, and nginx serves it. The settings live in the Railway dashboard, not in the repo: Dockerfile path `Dockerfile` (found on its own), health check path `/healthz`, restart policy On Failure. A service that was set up while the repo still had `railway.json` needs those entered first ([the steps](docs/DEPLOY-MOMENTS.md#first-move-the-game-service-off-railwayjson)). nginx listens on the `PORT` variable, which Railway sets (the image defaults to 8080). The game needs no server or database.
@@ -76,10 +96,10 @@ Full tables and runs: [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md). File index: [r
 
 ## Use the policy elsewhere (ONNX)
 
-The shipped policy converts to ONNX (after the setup in [docs/TRAINING.md](docs/TRAINING.md)):
+The shipped policy converts to ONNX (after [setting up](#set-up)):
 
 ```bash
-PYTHONPATH=python .venv/bin/python -m ninelives.export --onnx runs/policy.onnx
+.venv/bin/python -m ninelives.export --onnx runs/policy.onnx
 ```
 
 - **Input** `observations`: float32 `[batch, 43]`, raw values in the order of `ObsSpec` (`crates/nl-rules/src/obs.rs`). Normalization and clipping are inside the model.
