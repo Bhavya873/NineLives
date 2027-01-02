@@ -16,7 +16,7 @@ export const GAME_FRAMES = 600;
 export const CROWD_FRAMES = 300;
 /** Viewer frames thrown away once every stage has cars. */
 const VIEWER_WARM_UP_FRAMES = 60;
-const VIEWER_FRAMES = 600;
+const VIEWER_FRAMES = 300;
 export const GAME_SCREEN = { width: 1280, height: 800, deviceScaleFactor: 2 };
 /** A phone held sideways: touch, so the game draws what it draws for a phone. */
 export const PHONE_GAME_SCREEN = {
