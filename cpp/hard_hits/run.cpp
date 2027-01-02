@@ -27,7 +27,9 @@ constexpr double kClearanceM = 0.02;
 // Where the search for the first touch begins, and how close counts as touching.
 constexpr double kSearchFromM = -30.0;
 constexpr double kTouchingM = 1e-4;
-constexpr int kSearchSteps = 1000;
+// Each step moves by the clearance left, so a car gliding 1 mm over a face that does not
+// rise along its path takes thousands of them to reach the next face.
+constexpr int kSearchSteps = 100'000;
 // Deeper than any car geom is thick.
 constexpr double kDistanceReachM = 50.0;
 

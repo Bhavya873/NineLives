@@ -193,6 +193,8 @@ This method was committed before the first of these hits was run.
 - **Top speed.** A variation's is the last tested speed below the first one at which any start of any shape and attitude fails, the lower of the two cars. An obstacle's is the lowest of its variations that have one. A variation that fails at 5 m/s on either car is switched off.
 - **Plates** have no solids, so they have no hit. The results list them without a top speed.
 
+**Changed after the first run.** Both cars' runs stopped at the third kicker variation: the search for the first touch gave up after 1,000 steps. A kicker's triangles take turns rising along the car's path and lying level with it, and each step moves only by the clearance left, so a car gliding 1 mm over a level one needs thousands. The limit is now 100,000. A search that had already found its touch is unchanged, and the shapes, attitudes, speeds and rules are as above. The halfpipe results had been seen by then.
+
 ## Not covered
 
 - A car that arrives spinning, thrusting, or in wind.
