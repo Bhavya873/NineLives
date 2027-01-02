@@ -1,9 +1,6 @@
-"""Where `ninelives_mujoco` is found: PYTHONPATH first, then this checkout's build. And the two
-lock files, which must hold the same packages.
-"""
+"""Where `ninelives_mujoco` is found: PYTHONPATH first, then this checkout's build."""
 
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +18,19 @@ from ninelives import mujoco_batch
 mujoco_batch.BUILT_MODULE_DIR = Path(sys.argv[1])
 print(mujoco_batch._import_mujoco_module().ORIGIN)
 """
+# Loads it twice where there is none, then counts the folder's entries on sys.path.
+LOAD_TWICE = """
+import sys
+from pathlib import Path
+from ninelives import mujoco_batch
+mujoco_batch.BUILT_MODULE_DIR = Path(sys.argv[1])
+for _ in range(2):
+    try:
+        mujoco_batch.load_mujoco_module()
+    except ImportError as error:
+        print(error)
+print(sys.path.count(sys.argv[1]))
+"""
 
 
 def module_in(folder: Path, source: str) -> Path:
@@ -29,11 +39,11 @@ def module_in(folder: Path, source: str) -> Path:
     return folder
 
 
-def load(built: Path, *on_path: Path) -> subprocess.CompletedProcess[str]:
+def load(built: Path, *on_path: Path, code: str = IMPORT) -> subprocess.CompletedProcess[str]:
     rules = Path(ninelives_sim.__file__).resolve().parents[1]
     path = [*on_path, REPO / "python", rules]
     return subprocess.run(
-        [sys.executable, "-c", IMPORT, str(built)],
+        [sys.executable, "-c", code, str(built)],
         cwd=built.parent,
         env={**os.environ, "PYTHONPATH": os.pathsep.join(map(str, path))},
         capture_output=True,
@@ -74,16 +84,11 @@ def test_a_broken_module_is_not_replaced_by_the_checkouts(tmp_path: Path, broken
     assert "wrong ABI" in done.stderr or "a_module_that_is_not_there" in done.stderr
 
 
-def pins(lock: str) -> dict[str, str]:
-    text = (REPO / "python" / lock).read_text()
-    return dict(re.findall(r"^([A-Za-z0-9_.-]+)==(\S+)$", text, re.MULTILINE))
+def test_a_module_that_is_nowhere_is_reported_with_how_to_build_it(tmp_path: Path) -> None:
+    done = load(tmp_path / "never_built", code=LOAD_TWICE)
 
-
-def test_the_two_lock_files_differ_only_as_contributing_says() -> None:
-    """A new difference goes into CONTRIBUTING.md's table, with its reason."""
-    linux = pins("requirements-dev.lock")
-    macos = pins("requirements-dev-macos.lock")
-
-    assert linux.keys() == macos.keys()
-    differing = {name: (macos[name], linux[name]) for name in linux if linux[name] != macos[name]}
-    assert differing == {"torch": (macos["torch"], f"{macos['torch']}+cpu")}
+    first, second, entries = done.stdout.splitlines()
+    assert "build it with scripts/install.sh" in first
+    assert "No module named 'ninelives_mujoco'" in first
+    assert second == first
+    assert entries == "1"

@@ -27,13 +27,20 @@ case "${{0##*/}} $*" in
   "id -u") echo "${{STUB_UID:-0}}" ;;
   "brew --prefix") echo "$STUB_BREW" ;;
   "rustup toolchain list") echo "${{STUB_TOOLCHAINS:-{RUST}-a-host (active)}}" ;;
+  "rustup which --toolchain {RUST} rustc")
+    [ -z "${{STUB_NO_RUSTC:-}}" ] && echo "$STUB_TOOLCHAIN/rustc" ;;
   "rustc --version") echo "rustc ${{STUB_RUSTC:-{RUST}}} (0000000 2026-01-01)" ;;
+  "cargo --version") echo "cargo ${{STUB_CARGO:-{RUST}}} (0000000 2026-01-01)" ;;
   "cmake --version") echo "cmake version ${{STUB_CMAKE:-3.28.3}}"; echo "CMake suite" ;;
   "node --version") echo "${{STUB_NODE:-v22.18.0}}" ;;
   "c++ "*" -E "*)
     read -r include
     [ -z "${{STUB_NO_HEADER:-}}" ] || [[ $include != *"$STUB_NO_HEADER"* ]] ;;
 esac
+"""
+# The pinned toolchain's own rustc and cargo, whatever the ones on PATH say.
+PINNED = f"""#!/bin/bash
+echo "${{0##*/}} {RUST} (0000000 2026-01-01)"
 """
 # Python, before and after it has made a venv: a copy of itself stands in .venv/bin.
 PYTHON = """#!/bin/bash
@@ -60,6 +67,7 @@ esac
 """
 CHECK = """#!/bin/bash
 echo "check.sh $2 $NINELIVES_VENV $NINELIVES_BUILD_DIR $RUSTUP_TOOLCHAIN" >>"$STUB_CALLS"
+echo "$(command -v cargo) $(command -v rustc) ${CARGO:-} ${RUSTC:-}" >>"$STUB_CALLS.rust"
 if [ "$2" = python-module ]; then
   mkdir -p target/pymod/mod/ninelives_sim target/pymod/wheels
   echo "${STUB_MODULE:-one}" >target/pymod/mod/ninelives_sim/module.so
@@ -83,6 +91,7 @@ class Machine:
         self.path = self.root / "bin"
         self.brew = self.root / "brew"
         self.calls = self.root / "calls"
+        self.toolchain = self.root / "toolchain"
         (self.repo / "scripts").mkdir(parents=True)
         self.path.mkdir()
         shutil.copy(REPO / "scripts" / "install.sh", self.repo / "scripts")
@@ -94,6 +103,8 @@ class Machine:
         for name in TOOLS + (["brew"] if self.system == "macos" else []):
             self.program(self.path / name, TOOL)
         self.program(self.path / "python3.12", PYTHON)
+        for name in ["cargo", "rustc"]:
+            self.program(self.toolchain / name, PINNED)
         release = self.root / "os-release"
         release.write_text('ID=ubuntu\nVERSION_ID="24.04"\n')
         self.env = {
@@ -101,6 +112,7 @@ class Machine:
             "PATH": str(self.path),
             "STUB_BREW": str(self.brew),
             "STUB_CALLS": str(self.calls),
+            "STUB_TOOLCHAIN": str(self.toolchain),
             "NINELIVES_OS_RELEASE": str(release),
         }
 
@@ -125,6 +137,11 @@ class Machine:
 
     def called(self) -> list[str]:
         return self.calls.read_text().splitlines() if self.calls.exists() else []
+
+    def assert_built_with_the_pinned_rust(self) -> None:
+        """Both builds found the toolchain's cargo and rustc, and no CARGO or RUSTC."""
+        pinned = f"{self.toolchain / 'cargo'} {self.toolchain / 'rustc'}  "
+        assert Path(f"{self.calls}.rust").read_text().splitlines() == [pinned, pinned]
 
 
 @pytest.fixture
@@ -287,18 +304,42 @@ def test_a_node_too_old_for_the_game_is_named(macos: Machine, version: str) -> N
 
     assert_stopped(macos, done)
     assert NODE in missing_tools(done.stderr)
+    assert "integer expression" not in done.stderr
 
 
-def test_a_rust_without_rustup_must_have_the_pinned_version(ubuntu: Machine) -> None:
+@pytest.mark.parametrize("other", ["STUB_RUSTC", "STUB_CARGO"])
+def test_a_rust_without_rustup_must_have_the_pinned_version(ubuntu: Machine, other: str) -> None:
     ubuntu.hide("rustup")
 
     assert ubuntu.install().returncode == 0
 
     shutil.rmtree(ubuntu.repo / ".venv")
     ubuntu.calls.unlink()
-    done = ubuntu.install(STUB_RUSTC="1.98.1")
+    done = ubuntu.install(**{other: "1.98.1"})
     assert_stopped(ubuntu, done)
     assert f"Rust {RUST}" in missing_tools(done.stderr)
+
+
+@pytest.mark.parametrize("system", SYSTEMS)
+def test_another_rust_ahead_of_rustups_is_not_what_builds(tmp_path: Path, system: str) -> None:
+    """As with Homebrew's `rust`, or any cargo before ~/.cargo/bin on PATH."""
+    machine = Machine(tmp_path, system)
+
+    done = machine.install(
+        STUB_RUSTC="1.98.1", STUB_CARGO="1.98.1", RUSTC="/other/rustc", CARGO="/other/cargo"
+    )
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    machine.assert_built_with_the_pinned_rust()
+
+
+def test_a_toolchain_that_rustup_cannot_run_stops_the_script(ubuntu: Machine) -> None:
+    done = ubuntu.install(STUB_NO_RUSTC="1")
+
+    assert done.returncode == 1
+    assert f"rustup cannot find the rustc of Rust {RUST}" in done.stderr
+    assert not (ubuntu.repo / ".venv").exists()
+    assert ubuntu.called() == []
 
 
 def test_every_missing_tool_is_named_at_once(ubuntu: Machine) -> None:
@@ -341,14 +382,16 @@ def test_homebrews_python_is_found_when_the_one_on_path_does_not_run(macos: Mach
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-def test_homebrews_keg_only_rustup_is_found(macos: Machine) -> None:
-    macos.hide("cargo")
-    macos.program(macos.brew / "opt/rustup/bin/cargo", TOOL)
-    macos.hide("rustup")
+@pytest.mark.parametrize("homebrews_rust", [False, True])
+def test_homebrews_keg_only_rustup_is_found(macos: Machine, homebrews_rust: bool) -> None:
+    """Also when Homebrew's own `rust` is on PATH, where the rustup lines alone change nothing."""
+    macos.hide("rustup", *([] if homebrews_rust else ["cargo", "rustc"]))
+    macos.program(macos.brew / "opt/rustup/bin/rustup", TOOL)
 
-    done = macos.install()
+    done = macos.install(STUB_RUSTC="1.98.1", STUB_CARGO="1.98.1")
 
     assert done.returncode == 0, done.stdout + done.stderr
+    macos.assert_built_with_the_pinned_rust()
 
 
 @pytest.mark.parametrize(
@@ -495,3 +538,22 @@ def test_the_install_job_reads_the_lines_the_script_prints(ubuntu: Machine, job:
     ).stdout.splitlines()
 
     assert read == ["apt-get update", "apt-get install -y make", *NODESOURCE]
+
+
+def pins(lock: str) -> dict[str, str]:
+    text = (REPO / "python" / lock).read_text()
+    return dict(re.findall(r"^([A-Za-z0-9_.-]+)==(\S+)$", text, re.MULTILINE))
+
+
+def test_contributing_lists_every_difference_between_the_two_lock_files() -> None:
+    linux = pins("requirements-dev.lock")
+    macos = pins("requirements-dev-macos.lock")
+    section = (REPO / "CONTRIBUTING.md").read_text().split("**Two lock files**")[1]
+    # Table rows of a package, its macOS and Linux versions and the reason.
+    rows = re.findall(
+        r"^\| (\S+) \| (\d\S*) \| (\d\S*) \| [^|]+ \|$", section.split("\n## ")[0], re.MULTILINE
+    )
+
+    assert linux.keys() == macos.keys()
+    differing = {name: (macos[name], linux[name]) for name in linux if linux[name] != macos[name]}
+    assert {name: (on_macos, on_linux) for name, on_macos, on_linux in rows} == differing

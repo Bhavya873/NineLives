@@ -2,7 +2,7 @@
 
 How to train, resume and inspect the Nine Lives policy on your own machine (ADR-003, BUILD-PLAN §5.3). Training runs on the CPU; checkpoints stay in `runs/` (gitignored) on that machine.
 
-**Which engine:** training runs on Rapier unless the config says `simulator: mujoco`. MuJoCo will take over ([ADR-004](adr/004-mujoco-simulator-in-cpp.md)). It flies stages A to F and takes `randomize: true`, wind included. Today it refuses residual control, `controller: hybrid` and `play_moments`. To build it, see the MuJoCo commands in [CONTRIBUTING.md](../CONTRIBUTING.md#commands). The training speeds and car-count results in this guide came from Rapier.
+**Which engine:** training runs on Rapier unless the config says `simulator: mujoco`. MuJoCo will take over ([ADR-004](adr/004-mujoco-simulator-in-cpp.md)). It flies stages A to F and takes `randomize: true`, wind included. Today it refuses residual control, `controller: hybrid` and `play_moments`. `scripts/install.sh` builds its module; [CONTRIBUTING.md](../CONTRIBUTING.md#commands) has the MuJoCo commands. The training speeds and car-count results in this guide came from Rapier.
 
 ## One-time setup
 
@@ -58,7 +58,7 @@ runs/<run-id>/
 
 ## Long runs
 
-These commands train on MuJoCo, so they need the C++ module ([CONTRIBUTING.md](../CONTRIBUTING.md#commands)) on the path: `PYTHONPATH=python:build/cpp/python`.
+These commands train on MuJoCo, so they need the C++ module. [`scripts/install.sh`](#one-time-setup) builds it, and they find it in `build/cpp/python` without it being on `PYTHONPATH`.
 
 ### Train a list of runs
 
@@ -75,7 +75,7 @@ runs:
 ```
 
 ```bash
-PYTHONPATH=python:build/cpp/python .venv/bin/python -m ninelives.run_list --list night.yaml --max-minutes 480
+PYTHONPATH=python .venv/bin/python -m ninelives.run_list --list night.yaml --max-minutes 480
 ```
 
 The runs train one after another, each to its `total_steps`, tracked in MLflow. `--max-minutes` is the training time for the whole list; each run's last eval, export and MLflow reports come on top.
@@ -95,7 +95,7 @@ MuJoCo can lose one car's state (a bad position, velocity, acceleration or contr
 Each fault is saved in `runs/<id>/faults/<steps>-<car>.json`: the episode's seed, stage, level and actions, MuJoCo's warning, and the hashes of the settings (saved beside it), physics, controller and car model. This flies it again, and exits with 0 if the car breaks the same way on the same step:
 
 ```bash
-PYTHONPATH=python:build/cpp/python .venv/bin/python -m ninelives.replay_fault runs/<id>/faults/<steps>-<car>.json
+PYTHONPATH=python .venv/bin/python -m ninelives.replay_fault runs/<id>/faults/<steps>-<car>.json
 ```
 
 Training stops once more than `max_fault_share` of the ended episodes broke (`configs/train/base.yaml`, `run.max_fault_share` in a setup; 0.001 is 1 in 1,000, our choice). A single fault never stops a run, however few episodes have ended. `latest/` stays as last saved. In a run list the run is marked `failed`, and a retry resumes it from there. A retry starts from the same checkpoint with the same seed, so it will probably stop again if the limit was passed before the next checkpoint: replay the saved faults first.

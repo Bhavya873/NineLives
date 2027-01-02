@@ -22,6 +22,8 @@ VENV="$REPO/.venv"
 OS_RELEASE=${NINELIVES_OS_RELEASE:-/etc/os-release}
 # pip would count a package on PYTHONPATH as installed and leave it out of .venv.
 unset PYTHONPATH PYTHONHOME
+# Either would build with another Rust than the pinned one.
+unset RUSTC CARGO
 
 die() {
   echo "install.sh: $*" >&2
@@ -64,7 +66,7 @@ find_homebrew() {
   fi
   BREW_PREFIX=$(brew --prefix)
   KEG_PYTHON="$BREW_PREFIX/opt/python@3.12/bin/python3.12"
-  if ! command -v cargo >/dev/null && [ -d "$BREW_PREFIX/opt/rustup/bin" ]; then
+  if ! command -v rustup >/dev/null && [ -d "$BREW_PREFIX/opt/rustup/bin" ]; then
     PATH="$BREW_PREFIX/opt/rustup/bin:$PATH"
   fi
 }
@@ -104,9 +106,9 @@ install_line() {
 
 # Whether VERSION (x.y.z) is MAJOR.MINOR or newer: at_least VERSION MAJOR MINOR.
 at_least() {
-  local major=${1%%.*} rest=${1#*.}
-  local minor=${rest%%.*}
-  [ -n "$1" ] && { [ "$major" -gt "$2" ] || { [ "$major" -eq "$2" ] && [ "$minor" -ge "$3" ]; }; }
+  [[ $1 =~ ^([0-9]+)\.([0-9]+) ]] || return 1
+  local major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]}
+  [ "$major" -gt "$2" ] || { [ "$major" -eq "$2" ] && [ "$minor" -ge "$3" ]; }
 }
 
 # Whether the compiler finds a header. Without a compiler nothing counts as found.
@@ -126,15 +128,28 @@ check_compiler() {
     missing "make" "$(install_line "xcode-select --install" make)"
 }
 
+# Whether `rustc` or `cargo`, as found on PATH, is of the pinned version: is_pinned NAME.
+is_pinned() {
+  [ "$("$1" --version 2>/dev/null | cut -d ' ' -f 2)" = "$RUST_VERSION" ]
+}
+
+# The build runs the first cargo and rustc on PATH, and another Rust's (Homebrew's, say) ignore
+# rustup. So the pinned toolchain's own folder goes first, and then the two are asked.
 check_rust() {
   RUST_VERSION=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
   [ -n "$RUST_VERSION" ] || die "rust-toolchain.toml names no channel"
-  local toolchain="rustup toolchain install $RUST_VERSION"
+  local toolchain="rustup toolchain install $RUST_VERSION" rustc
   if command -v rustup >/dev/null; then
-    grep -q "^$RUST_VERSION-" <<<"$(rustup toolchain list)" ||
+    # Asked first: rustup may install a toolchain that it is only asked to run.
+    if ! grep -q "^$RUST_VERSION-" <<<"$(rustup toolchain list)"; then
       missing "Rust $RUST_VERSION" "$toolchain"
-  elif ! command -v cargo >/dev/null ||
-    [ "$(rustc --version 2>/dev/null | cut -d ' ' -f 2)" != "$RUST_VERSION" ]; then
+      return 0
+    fi
+    rustc=$(rustup which --toolchain "$RUST_VERSION" rustc) ||
+      die "rustup cannot find the rustc of Rust $RUST_VERSION; see above"
+    PATH="${rustc%/*}:$PATH"
+  fi
+  if ! is_pinned rustc || ! is_pinned cargo; then
     missing "Rust $RUST_VERSION" \
       "$(install_line "brew install rustup" "ca-certificates rustup")" "$toolchain"
   fi

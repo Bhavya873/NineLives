@@ -71,7 +71,8 @@ def _import_mujoco_module() -> ModuleType:
         if error.name != "ninelives_mujoco":
             raise
     # Appended, so that a module on PYTHONPATH wins.
-    sys.path.append(str(BUILT_MODULE_DIR))
+    if str(BUILT_MODULE_DIR) not in sys.path:
+        sys.path.append(str(BUILT_MODULE_DIR))
     return importlib.import_module("ninelives_mujoco")
 
 
