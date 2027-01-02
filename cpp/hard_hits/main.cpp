@@ -197,9 +197,11 @@ std::string settings_json(const Variant& variant) {
            quoted(variant.form == Form::built ? "built" : "swapped") + "}";
 }
 
-std::string hit_json(const Hit& hit, const HitResult& result) {
+// `name_key` says what the obstacle's name is: a hand-built obstacle, or a generator shape.
+std::string hit_json(const Hit& hit, const HitResult& result,
+                     const std::string& name_key = "obstacle") {
     const hard_hits::Outcome& o = result.worst;
-    return "{\"obstacle\": " + quoted(hit.obstacle.name) +
+    return "{\"" + name_key + "\": " + quoted(hit.obstacle.name) +
            ", \"attitude\": " + quoted(hit.attitude.name) +
            ", \"speed_m_s\": " + number(hit.speed_m_s) +
            ", \"peak_force_n\": " + number(o.peak_force_n) +
@@ -308,7 +310,7 @@ std::string obstacle_variation_json(ninelives::ThreadPool& pool, const Simulator
     std::string rows;
     for (std::size_t i = 0; i < hits.size(); ++i) {
         rows += (rows.empty() ? "" : ",\n") + std::string("    ") +
-                hit_json(hits[i], results[i]);
+                hit_json(hits[i], results[i], "shape");
     }
     int dropped_normals = 0;
     for (const hard_hits::Shape& shape : variation.shapes) {

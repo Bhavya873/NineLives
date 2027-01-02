@@ -248,7 +248,7 @@ void a_solid_with_no_volume_is_refused(const std::string& repo) {
     check::throws([&] { const Simulator refused(setup); }, "MuJoCo could not build");
 }
 
-// A shapes file of one variation holding one throw, a box-shaped step 1 m on.
+// A shapes file of one variation holding one throw, a small solid 1 m on.
 std::string shapes_text() {
     return R"(version = 1
 shapes_hash = "abc"
