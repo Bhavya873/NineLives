@@ -202,6 +202,13 @@ Obstacle pit_exit() {
     return {"piece_ramp_gap", solids, solids, profile_normals(exit), {}};
 }
 
+}  // namespace
+
+double energy_allowance_j(double mass_kg, double start_kinetic_j) {
+    const double free_fall_step_j = 0.5 * mass_kg * 9.81 * 9.81 / (120.0 * 120.0);
+    return free_fall_step_j + kEnergyShare * start_kinetic_j;
+}
+
 std::vector<Attitude> slope_attitudes() {
     return {{.name = "level"},
             {.name = "nose_down_10", .pitch_deg = -10.0},
@@ -224,12 +231,6 @@ std::vector<Hit> at_every_speed(const Obstacle& obstacle,
         }
     }
     return list;
-}
-
-}  // namespace
-
-double energy_allowance_j(double start_kinetic_j) {
-    return kFreeFallStepJ + kEnergyShare * start_kinetic_j;
 }
 
 Profile curved_profile(double length_m, double lip_angle_deg) {

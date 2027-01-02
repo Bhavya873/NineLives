@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -26,7 +27,9 @@ constexpr double kClearanceM = 0.02;
 // Where the search for the first touch begins, and how close counts as touching.
 constexpr double kSearchFromM = -30.0;
 constexpr double kTouchingM = 1e-4;
-constexpr int kSearchSteps = 1000;
+// Each step moves by the clearance left, so a car gliding 1 mm over a face that does not
+// rise along its path takes thousands of them to reach the next face.
+constexpr int kSearchSteps = 100'000;
 // Deeper than any car geom is thick.
 constexpr double kDistanceReachM = 50.0;
 
@@ -181,17 +184,23 @@ double obstacle_force_n(const Simulator& sim) {
 class Watch {
 public:
     Watch(Simulator& sim, const Geoms& geoms, const Obstacle& obstacle,
-          const std::vector<Vec3>& normals, const Pose& start)
-        : sim_(sim), geoms_(geoms), obstacle_(obstacle), normals_(normals), probe_(sim) {
+          const std::vector<Vec3>& normals, const energy::Springs& springs, const Pose& start)
+        : sim_(sim),
+          geoms_(geoms),
+          obstacle_(obstacle),
+          normals_(normals),
+          springs_(springs),
+          probe_(sim) {
         sim_.reset(start);
         const energy::State state = probe_.measure();
-        start_energy_j_ = state.energy_j + energy::springs_j(sim_);
+        start_energy_j_ = state.energy_j + energy::springs_j(sim_, springs_);
         const double speed = std::sqrt(dot(start.linear_velocity_m_s, start.linear_velocity_m_s));
         const mjModel& model = sim_.model().mujoco();
         mass_kg_ = model.body_subtreemass[sim_.model().ids().chassis_body];
         momentum_n_s_ = state.momentum_n_s;
         spin_rad_s_ = start.angular_velocity_rad_s;
-        outcome_.energy_allowance_j = energy_allowance_j(0.5 * mass_kg_ * speed * speed);
+        outcome_.energy_allowance_j =
+            energy_allowance_j(mass_kg_, 0.5 * mass_kg_ * speed * speed);
         for (const Vec3& normal : normals_) {
             outcome_.approach_m_s =
                 std::max(outcome_.approach_m_s, -dot(start.linear_velocity_m_s, normal));
@@ -219,7 +228,7 @@ private:
         outcome_.correction_work_j +=
             energy::correction_work_j(sim_, spin_rad_s_, model.opt.timestep);
         spin_rad_s_ = sim_.pose().angular_velocity_rad_s;
-        const double energy_j = state.energy_j + energy::springs_j(sim_);
+        const double energy_j = state.energy_j + energy::springs_j(sim_, springs_);
         outcome_.energy_gain_j = std::max(
             outcome_.energy_gain_j, energy_j - outcome_.correction_work_j - start_energy_j_);
         outcome_.peak_force_n = std::max(outcome_.peak_force_n, obstacle_force_n(sim_));
@@ -281,6 +290,7 @@ private:
     const Geoms& geoms_;
     const Obstacle& obstacle_;
     const std::vector<Vec3>& normals_;
+    const energy::Springs& springs_;
     energy::Probe probe_;
     Outcome outcome_;
     double start_energy_j_ = 0.0;
@@ -308,6 +318,26 @@ void keep_worst(Outcome& worst, const Outcome& next) {
 
 }  // namespace
 
+std::optional<double> top_speed_m_s(std::span<const Hit> hits,
+                                    std::span<const HitResult> results) {
+    if (hits.size() != results.size()) {
+        throw Error("every hit needs its result");
+    }
+    double first_failure_m_s = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < hits.size(); ++i) {
+        if (results[i].failed_offsets != 0) {
+            first_failure_m_s = std::min(first_failure_m_s, hits[i].speed_m_s);
+        }
+    }
+    std::optional<double> top;
+    for (const Hit& hit : hits) {
+        if (hit.speed_m_s < first_failure_m_s) {
+            top = std::max(top.value_or(0.0), hit.speed_m_s);
+        }
+    }
+    return top;
+}
+
 bool enters(const mjModel& model, const mjData& data, int geom, const mjtNum* from,
             const mjtNum* to) {
     const std::array<mjtNum, 3> path = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
@@ -326,6 +356,8 @@ HitResult run_hit(const ninelives::SimulatorSetup& setup, const Hit& hit, Form f
     thrown.scene.solids = hit.obstacle.solids(form);
     Simulator sim(thrown);
     const Geoms geoms = collision_geoms(sim);
+    const energy::Springs springs =
+        energy::springs_of(ninelives::parse_vehicle_config(setup.vehicle_toml));
 
     Pose pose{.rotation_xyzw = rotation(hit.attitude),
               .linear_velocity_m_s = {hit.speed_m_s, 0.0, 0.0}};
@@ -342,8 +374,9 @@ HitResult run_hit(const ninelives::SimulatorSetup& setup, const Hit& hit, Form f
         const double gap_m =
             kStartGapM + hit.speed_m_s * kTickS * offset / kStartOffsets;
         pose.position_m[0] = touch.x_m - gap_m;
-        Watch watch(sim, geoms, hit.obstacle, normals, pose);
-        const Outcome outcome = watch.run(gap_m / hit.speed_m_s + kWatchS);
+        Watch watch(sim, geoms, hit.obstacle, normals, springs, pose);
+        const Outcome outcome =
+            watch.run((gap_m + hit.obstacle.last_climb_m) / hit.speed_m_s + kWatchS);
         keep_worst(result.worst, outcome);
         result.failed_offsets += outcome.passes() ? 0 : 1;
     }

@@ -20,14 +20,13 @@ using ninelives::Vec3;
 // ---------------------------------------------------------------------------------------
 // Pass rules.
 
-// What a step of free fall changes the energy by: m g^2 dt^2 / 2.
-inline constexpr double kFreeFallStepJ = 0.5 * 1800.0 * 9.81 * 9.81 / (120.0 * 120.0);
 // A gain under this share of the arriving kinetic energy changes a speed by under 0.05%.
 inline constexpr double kEnergyShare = 1e-3;
 // What gravity changes a speed by in one tick.
 inline constexpr double kSpeedToleranceMS = 9.81 / 120.0;
 
-double energy_allowance_j(double start_kinetic_j);
+// One step of free fall for a car of `mass_kg` (m g^2 dt^2 / 2), plus kEnergyShare.
+double energy_allowance_j(double mass_kg, double start_kinetic_j);
 
 // What one hit did. Every number is the largest seen.
 struct Outcome {
@@ -77,6 +76,9 @@ struct Obstacle {
     std::vector<Vec3> slope_normals;
     // A wall's far face: no part of the car may get beyond this x.
     std::optional<double> far_face_x_m;
+    // Where the last climb starts. A hit is watched for the time to get there on top of
+    // its 0.5 s, so a climb after a flat top is still reached.
+    double last_climb_m = 0.0;
 
     const std::vector<Solid>& solids(Form form) const {
         return form == Form::built ? built : swapped;
@@ -131,6 +133,15 @@ inline constexpr std::array<double, 14> kBetweenSpeedsMS = {
 // Each hit starts from this many places within one tick's travel, because where the steps
 // land decides how deep a fast car first goes.
 inline constexpr int kStartOffsets = 5;
+
+// The attitudes the course pieces' slopes and kickers are thrown at.
+std::vector<Attitude> slope_attitudes();
+std::vector<Attitude> kicker_attitudes();
+
+// One obstacle at each attitude and speed.
+std::vector<Hit> at_every_speed(const Obstacle& obstacle,
+                                const std::vector<Attitude>& attitudes,
+                                std::span<const double> speeds_m_s);
 
 // Every obstacle and attitude at each of `speeds_m_s`.
 std::vector<Hit> hits(std::span<const double> speeds_m_s);

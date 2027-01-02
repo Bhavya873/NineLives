@@ -1,6 +1,6 @@
 # Hard hits on obstacles
 
-Does the MuJoCo car bounce off a ramp or wall like a real one, or get flung into the sky? Mostly it bounces, now that MuJoCo's speculative contacts are on. Before, a fast car sank up to 1.14 m into a wall and could go through it. Some hits still cannot be trusted: the two tables under [what can be trusted](#what-can-be-trusted) and [course pieces](#course-pieces) say which.
+Does the MuJoCo car bounce off a ramp or wall like a real one, or get flung into the sky? Mostly it bounces, now that MuJoCo's speculative contacts are on. Before, a fast car sank up to 1.14 m into a wall and could go through it. Some hits still cannot be trusted: the tables under [what can be trusted](#what-can-be-trusted), [course pieces](#course-pieces) and [obstacle top speeds](#obstacle-top-speeds) say which.
 
 ```
 cmake --build build/cpp -j && build/cpp/hard_hits .     # rewrites results/hard_hits.json
@@ -172,7 +172,91 @@ The hits that ruled a piece out. Every failure broke "not thrown back", "not flu
 
 **These rules are strict on gentle shapes.** The arrival speed into a shallow surface is small, so the allowance is small, and a car on springs can bounce by more than that without anything being wrong: level over the bumps at 15 m/s it leaves upward at 1.4 m/s against a limit of 1.3. The bumps' largest miss, 8.0 against 2.9, is not that small. As above, a failed hit is untrusted, not proven wrong. No measurement here tells a suspension's bounce from a fault in the contacts, so the pieces stay out. The 18° `ramp_18` in the table above has a larger allowance, because the car arrives into a steeper surface.
 
+## Obstacle top speeds
+
+How fast may a scenario of each obstacle in `configs/obstacles.toml` go? Both cars are thrown at the scenario generator's own shapes under the shipped settings and the [pass rules](#pass-rules) above.
+
+```
+cargo run --release -p nl-rules --example obstacle_throws -- build/obstacle_throws.toml
+cmake --build build/cpp -j
+build/cpp/hard_hits . --shapes build/obstacle_throws.toml --car current    # results/obstacle_hits_current.json
+build/cpp/hard_hits . --shapes build/obstacle_throws.toml --car reported   # results/obstacle_hits_reported.json
+```
+
+This method was committed before the first of these hits was run.
+
+- **Shapes.** Each variation is drawn by the generator with no condition, at 5 m/s so that no gap is lengthened, with gaps at their short end and the sizes, turn and offset of one piece (or of pieces side by side) at an end of their ranges, in every combination: 322 shapes. Each is cut out of its course and moved so that the car arrives along +X, as the driver's line does, so a turned, zigzag or shifted piece is met at its angle. Sideways, 0 is the piece's centre line, or the foot of the halfpipe wall thrown at.
+- **Attitudes.** Ramps and table tops: as the slopes above. Kickers and halfpipe walls: as the kicker above, mirrored for one on the left.
+- **Speeds.** Those of the course pieces: 5, 10, 15, 18, 20, 25, 30 and 35 m/s, each from 5 starts, watched for 0.5 s after the first touch. A table top's hit is watched for longer by the time to reach the start of its last climb, so the second rise of `two_levels` is met.
+- **Cars.** Current and reported, in still, empty air. The energy rule takes the springs from the car's `vehicle.toml` and the one-tick allowance from its mass.
+- **Faces.** The speed rules are measured along the faces the car can climb on to. A face leaning along +X is left out, as for the bumps (the way down a table top, and a halfpipe wall the car is moving away from); each result counts them. Of a halfpipe, only the wall thrown at counts.
+- **Top speed.** A variation's is the last tested speed below the first one at which any start of any shape and attitude fails, the lower of the two cars. An obstacle's is the lowest of its variations that have one. A variation that fails at 5 m/s on either car is switched off.
+- **Plates** have no solids, so they have no hit. The results list them without a top speed.
+
+**Changed after the first run.** Both cars' runs stopped at the third kicker variation: the search for the first touch gave up after 1,000 steps. A kicker's triangles take turns rising along the car's path and lying level with it, and each step moves only by the clearance left, so a car gliding 1 mm over a level one needs thousands. The limit is now 100,000. A search that had already found its touch is unchanged, and the shapes, attitudes, speeds and rules are as above. The halfpipe results had been seen by then.
+
+### Results
+
+The lower car's speed of each obstacle's lowest variation:
+
+| Obstacle | Top speed (m/s) | Before, provisional |
+|---|---:|---:|
+| `halfpipe` | 35 | 35 |
+| `kicker` | 25 | 35 |
+| `table_top` | 20 | 25 |
+| `ramp` | 18 | 25 |
+| `flip_plate`, `kick_plate` | 28, not measured | 28 |
+
+No variation failed at 5 m/s, so none is switched off. The plates' 28 m/s is the top of `scenarios.toml`'s `stage_f.speed_m_s`, not a hit result.
+
+Each variation and car, with the first speed that failed and the worst hit there (speeds in m/s; "back" and "up" are the rebound and lift over the limit, the arrival speed plus 0.08):
+
+| Obstacle | Variation | Car | Top speed | First failure | Attitudes that failed there | Worst hit |
+|---|---|---|---:|---:|---|---|
+| `halfpipe` | `centred` | current | 35 | none | | |
+| `halfpipe` | `centred` | reported | 35 | none | | |
+| `halfpipe` | `off_centre` | current | 35 | none | | |
+| `halfpipe` | `off_centre` | reported | 35 | none | | |
+| `halfpipe` | `two_shifted` | current | 35 | none | | |
+| `halfpipe` | `two_shifted` | reported | 35 | none | | |
+| `kicker` | `one_side` | current | 25 | 30 | straddling rolled 10° | back 6.3, up 5.9 (limit 4.0) |
+| `kicker` | `one_side` | reported | 30 | 35 | fully on, straddling rolled 10° | back 7.7, up 7.0 (limit 4.7) |
+| `kicker` | `pair` | current | 25 | 30 | straddling rolled 10° | back 6.2, up 5.8 (limit 4.0) |
+| `kicker` | `pair` | reported | 25 | 30 | straddling rolled 10° | back 5.1, up 4.6 (limit 4.0) |
+| `kicker` | `zigzag` | current | 25 | 30 | fully on, straddling rolled 10° | back 7.0, up 6.3 (limit 4.2) |
+| `kicker` | `zigzag` | reported | 25 | 30 | straddling rolled 10° | back 5.9, up 5.7 (limit 4.6) |
+| `ramp` | `straight` | current | 18 | 20 | nose down 10° | up 2.4 (limit 2.2) |
+| `ramp` | `straight` | reported | 18 | 20 | nose down 10° | back 2.3, up 2.6 (limit 2.2) |
+| `ramp` | `turned` | current | 18 | 20 | nose down 10° | up 2.4 (limit 2.2) |
+| `ramp` | `turned` | reported | 18 | 20 | nose down 10° | up 2.3 (limit 2.2) |
+| `ramp` | `two` | current | 18 | 20 | nose down 10° | up 2.4 (limit 2.2) |
+| `ramp` | `two` | reported | 18 | 20 | nose down 10° | back 2.3, up 2.6 (limit 2.2) |
+| `table_top` | `flat` | current | 20 | 25 | nose down 10° | back 4.3, up 4.3 (limit 3.1) |
+| `table_top` | `flat` | reported | 20 | 25 | nose down 10° | back 3.7, up 3.7 (limit 3.4) |
+| `table_top` | `sloped` | current | 20 | 25 | nose down 10° | back 3.9, up 4.3 (limit 3.1) |
+| `table_top` | `sloped` | reported | 20 | 25 | nose down 10° | back 3.7, up 3.7 (limit 3.4) |
+| `table_top` | `two_levels` | current | 20 | 25 | level, nose down 10° | back 5.4, up 5.4 (limit 3.1) |
+| `table_top` | `two_levels` | reported | 20 | 25 | level, nose down 10° | back 3.6, up 3.6 (limit 3.1) |
+
+Of 7,728 hits for each car, 7,377 (current) and 7,432 (reported) pass. None passed through, gained energy or stopped MuJoCo; every failure is "not thrown back", "not flung up" or both. The halfpipe and one-side kicker hits, also run on a single thread, came out the same as on eight.
+
+### How far to trust these
+
+- **The kicker's 25 m/s rests on rare bounces.** At 30 m/s only one or two starts in five fail, and in one such hit (current car, 8°, 3.5 m wide, rolled 10°) moving the shape up by 0.01 mm turned a rebound of 6.3 m/s into 1.2 (a one-off probe, not in the repo). The hand-built course kicker above is the same shape and passes 30 and 35. A failed hit is untrusted, so the rule stands; equally, a pass means these shapes and starts passed, not every one near them.
+- **The ramp fails gently and at its shallow end.** The failing hits at 20 m/s are all nose down 10° on to the 6° ramp, which the car arrives into more slowly than the 8° one, so the allowance is smaller.
+
+### What these hits do not cover
+
+- Sizes, turns and offsets between the ends of their ranges, and longer gaps.
+- A car that arrives spinning, thrusting or in wind.
+- The take-off conditions, whose shorter run-up makes the line reach a zigzag's first kicker at a sharper angle than any tried.
+- Each piece is thrown at on its own, from level flight at ground height: a landing from one piece on to the next is not tried, nor what follows the watch time.
+- The halfpipe hits meet the walls' ends and feet, as above.
+- Plates, and the landing after them.
+
 ## Not covered
+
+By the first two lists of hits (the obstacle top speeds have [their own](#what-these-hits-do-not-cover)):
 
 - A car that arrives spinning, thrusting, or in wind.
 - Two obstacles at once, and moving obstacles.
