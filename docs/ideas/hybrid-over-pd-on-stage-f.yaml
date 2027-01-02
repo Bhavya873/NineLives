@@ -26,4 +26,90 @@ plan:
     against: pd
     limit: 10.0
 note: ''
-result: null
+result:
+  decision: dropped
+  reason: 'wins unclear: hybrid against pd, gap +1.7 points, 95% interval +0.0 to +3.4, compare says unclear;
+    limit 0 points. keeps PD''s landings failed: hybrid lost 28 of pd''s 81 landings (34.6%); limit 10%.'
+  start_commit: 5e0a3ae071f8cd10332ca32999c533b1a09e194a
+  arms:
+    pd:
+      controller: pd
+      batches:
+      - training_seed: null
+        batch_id: 27d0b3a136341887
+        git_sha: 5e0a3ae071f8cd10332ca32999c533b1a09e194a
+        policy_hash: null
+        mlflow_run_id: null
+    hybrid:
+      controller: hybrid
+      batches:
+      - training_seed: null
+        batch_id: e6fb11a647051387
+        git_sha: 5e0a3ae071f8cd10332ca32999c533b1a09e194a
+        policy_hash: 5c325d425e7b3f90
+        mlflow_run_id: null
+  checks:
+  - name: wins
+    outcome: unclear
+    test: paired McNemar
+    gap: 0.017
+    interval_95:
+    - 0.0002869339258172019
+    - 0.0337130660741828
+    p: 0.060370037339928545
+    verdict: unclear
+    reason: null
+    success_rate: 0.098
+    against_success_rate: 0.081
+    runs: 1000
+    fixed: 45
+    broken: 28
+  - name: keeps PD's landings
+    outcome: failed
+    runs: 1000
+    seeds:
+    - training_seed: null
+      broken: 28
+      landed: 81
+      lost_percent: 34.5679012345679
+  recordings:
+  - seed: 28500006
+    change: fixed
+    causes:
+    - unknown
+    arm: hybrid
+    arm_recording: recordings/hybrid-over-pd-on-stage-f/hybrid/seed_28500006.mcap
+    against: pd
+    against_recording: recordings/hybrid-over-pd-on-stage-f/pd/seed_28500006.mcap
+  - seed: 28500032
+    change: fixed
+    causes:
+    - unknown
+    arm: hybrid
+    arm_recording: recordings/hybrid-over-pd-on-stage-f/hybrid/seed_28500032.mcap
+    against: pd
+    against_recording: recordings/hybrid-over-pd-on-stage-f/pd/seed_28500032.mcap
+  - seed: 28500033
+    change: broken
+    causes:
+    - wrong_heading
+    arm: hybrid
+    arm_recording: recordings/hybrid-over-pd-on-stage-f/hybrid/seed_28500033.mcap
+    against: pd
+    against_recording: recordings/hybrid-over-pd-on-stage-f/pd/seed_28500033.mcap
+  - seed: 28500035
+    change: broken
+    causes:
+    - unknown
+    arm: hybrid
+    arm_recording: recordings/hybrid-over-pd-on-stage-f/hybrid/seed_28500035.mcap
+    against: pd
+    against_recording: recordings/hybrid-over-pd-on-stage-f/pd/seed_28500035.mcap
+  - seed: 28500048
+    change: fixed
+    causes:
+    - wrong_heading
+    arm: hybrid
+    arm_recording: recordings/hybrid-over-pd-on-stage-f/hybrid/seed_28500048.mcap
+    against: pd
+    against_recording: recordings/hybrid-over-pd-on-stage-f/pd/seed_28500048.mcap
