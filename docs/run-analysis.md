@@ -63,7 +63,8 @@ names: `success`, `crash_cause`, `touchdown_fall_m_s` (the landing speed), and s
 
 - `body_touched` is the row's, and `clean_landing` says whether the run is a clean landing
   ([TECHNICAL.md](TECHNICAL.md) §8.3); both are null for a report made before rows had
-  `body_touched`. The command prints the batch's landings and clean landings.
+  `body_touched`. The command prints the batch's landings and clean landings. The column keeps
+  the limits of the day the table was built; `compare_policies` judges the measures again.
 - `car` is `current` unless the report names another ([reported-car.md](reported-car.md)).
 - `policy_hash` is null for PD and Off, so a join on it silently drops them.
 - `physics_fingerprint` is the hash of the report's fingerprint and

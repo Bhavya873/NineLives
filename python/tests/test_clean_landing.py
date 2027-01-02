@@ -17,7 +17,13 @@ from ninelives.clean_landing import (
     is_clean,
     load_limits,
 )
-from ninelives.measure_clean_landings import percentile_limit_s, settle_limit
+from ninelives.measure_clean_landings import (
+    EPISODES,
+    SETTLE_FIRST_SEED,
+    SETTLE_PATH,
+    percentile_limit_s,
+    settle_limit,
+)
 from ninelives.sim_config import CONFIGS_DIR, REPO_ROOT
 from ninelives_sim import physics_dt_s
 
@@ -174,6 +180,7 @@ def test_only_a_proposed_limit_may_hold_a_number():
         ("hard_landings = 0\nheading_error = 0\nspin = 0\nsettle_time = 0\n", "must be a table"),
         ('key = "events.no_such_key"', "does not exist"),
         ("max_s = -1.0", "at least 0"),
+        ("key = 3", "must be text"),
     ],
 )
 def test_a_broken_config_says_what_is_wrong(tmp_path: Path, text: str, problem: str):
@@ -222,6 +229,13 @@ def test_a_percentile_on_a_tenth_is_not_rounded_up():
 def test_no_settle_time_gives_no_limit():
     with pytest.raises(ValueError, match="no landing has a settle time"):
         percentile_limit_s([])
+
+
+def test_the_proposed_settle_limit_is_the_one_its_saved_calculation_gave():
+    saved = json.loads(SETTLE_PATH.read_text())
+
+    assert LIMITS.settle_time_s == saved["max_s"]
+    assert saved["seeds"] == {"first": SETTLE_FIRST_SEED, "episodes": EPISODES}
 
 
 def test_the_settle_calculation_gives_the_same_number_twice():

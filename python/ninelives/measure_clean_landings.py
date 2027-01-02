@@ -4,8 +4,9 @@ and the shipped Hybrid with it (docs/TECHNICAL.md §8).
     python -m ninelives.measure_clean_landings --settle-limit
     python -m ninelives.measure_clean_landings
 
-Both fly the reported car on MuJoCo in Limited air, Stages A and F. `--settle-limit` prints
-the limit worked out from PD's landings; without it, results/clean_landings.json is written.
+Both fly the reported car on MuJoCo in Limited air, Stages A and F. `--settle-limit` works
+out the limit from PD's landings and writes results/clean_landing_settle_limit.json; without
+it, results/clean_landings.json is written.
 """
 
 import argparse
@@ -26,6 +27,7 @@ from ninelives_sim import physics_dt_s
 log = logging.getLogger(__name__)
 
 RESULT_PATH = REPO_ROOT / "results" / "clean_landings.json"
+SETTLE_PATH = REPO_ROOT / "results" / "clean_landing_settle_limit.json"
 CAR = "reported"
 MODE = "realistic"
 STAGES = ("A", "F")
@@ -59,21 +61,39 @@ def percentile_limit_s(settle_times_s: Sequence[float]) -> float:
 
 
 def settle_limit(limits: Limits, first_seed: int, episodes: int) -> dict[str, Any]:
-    """The limit from PD's landings that keep every other limit, with how many of each
-    stage it came from and how many had no settle time and so were left out."""
+    """The limit from PD's landings that keep every other limit, with what flew, how many of
+    each stage it came from and how many had no settle time and so were left out."""
     times_s: list[float] = []
     stages = {}
+    settings: dict[str, Any] = {}
     for stage in STAGES:
-        rows = fly("pd", stage, first_seed, episodes)["episodes"]
+        report = fly("pd", stage, first_seed, episodes)
+        settings = {name: report[name] for name in SHARED_SETTINGS}
         kept = [
             row
-            for row in rows
+            for row in report["episodes"]
             if row["success"] and broken_limits(row, limits) in ([], ["settle_time"])
         ]
         settled = [row["settle_time_s"] for row in kept if row["settle_time_s"] is not None]
         stages[stage] = {"landings": len(settled), "never_settled": len(kept) - len(settled)}
         times_s += settled
-    return {"max_s": percentile_limit_s(times_s), "stages": stages}
+    return {
+        "what": "The proposed settle time limit of configs/clean_landing.toml.",
+        **run_header(first_seed, episodes, settings),
+        "max_s": percentile_limit_s(times_s),
+        "stages": stages,
+    }
+
+
+def run_header(first_seed: int, episodes: int, settings: dict[str, Any]) -> dict[str, Any]:
+    """What a results file says of the runs it flew."""
+    return {
+        "git_sha": git_sha(),
+        "car": CAR,
+        "mode": MODE,
+        "seeds": {"first": first_seed, "episodes": episodes},
+        **settings,
+    }
 
 
 def scores(limits: Limits, first_seed: int, episodes: int) -> dict[str, Any]:
@@ -96,11 +116,7 @@ def scores(limits: Limits, first_seed: int, episodes: int) -> dict[str, Any]:
             "break several, so the counts do not add up to the landings that are not clean.",
             "No policy was trained on this car.",
         ],
-        "git_sha": git_sha(),
-        "car": CAR,
-        "mode": MODE,
-        "seeds": {"first": first_seed, "episodes": episodes},
-        **settings,
+        **run_header(first_seed, episodes, settings),
         "limits": vars(limits),
         "stages": results,
     }
@@ -109,21 +125,25 @@ def scores(limits: Limits, first_seed: int, episodes: int) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> None:
     """The command line (see the module docstring)."""
     parser = argparse.ArgumentParser(description="Measure clean landings.")
-    parser.add_argument("--settle-limit", action="store_true", help="print the settle time limit")
+    parser.add_argument(
+        "--settle-limit", action="store_true", help="work out the settle time limit instead"
+    )
     parser.add_argument("--episodes", type=positive_int, default=EPISODES)
-    parser.add_argument("--out", type=Path, default=RESULT_PATH, help="the results file")
+    parser.add_argument("--out", type=Path, help="the results file")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
         limits = load_limits()
         if args.settle_limit:
-            print(json.dumps(settle_limit(limits, SETTLE_FIRST_SEED, args.episodes)))
-            return
-        result = scores(limits, SCORE_FIRST_SEED, args.episodes)
-        args.out.write_text(json.dumps(result, indent=2) + "\n")
+            out = args.out or SETTLE_PATH
+            result = settle_limit(limits, SETTLE_FIRST_SEED, args.episodes)
+        else:
+            out = args.out or RESULT_PATH
+            result = scores(limits, SCORE_FIRST_SEED, args.episodes)
+        out.write_text(json.dumps(result, indent=2) + "\n")
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    log.info(f"wrote {args.out}")
+    log.info(f"wrote {out}")
 
 
 if __name__ == "__main__":

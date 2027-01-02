@@ -7,6 +7,7 @@ start, touch and end.
 Needs the C++ build (CONTRIBUTING.md) and, for the pictures, OpenGL.
 """
 
+import json
 import tomllib
 from dataclasses import dataclass
 from typing import Any
@@ -23,6 +24,7 @@ from ninelives.clean_landing import (
     is_clean,
     load_limits,
 )
+from ninelives.measure_clean_landings import RESULT_PATH
 from ninelives.mujoco_drop import new_simulator, render
 from ninelives.sim_config import REPO_ROOT
 
@@ -105,7 +107,23 @@ def limits_section(limits: Limits) -> str:
     ]
     lines = ["## Limits", "", "| Limit | A clean landing has | Source |", "|---|---|---|"]
     lines += [f"| {name} | {has} | {where} |" for name, has, where in rows]
-    return "\n".join(lines) + "\n"
+    return "\n".join([*lines, "", settle_note()]) + "\n"
+
+
+def settle_note() -> str:
+    """What the settle time limit rejects on each stage, from the saved scores."""
+    result = json.loads(RESULT_PATH.read_text())
+    rejected = " and ".join(
+        f"{pd['rejected_landings']['settle_time']} of PD's {pd['landings']['count']} landings "
+        f"on Stage {stage}"
+        for stage, pd in ((stage, both["pd"]) for stage, both in result["stages"].items())
+    )
+    return (
+        f"The settle time limit does not weigh the stages alike: it rejects {rejected} "
+        "([results/clean_landings.json](../results/clean_landings.json)). Settle time counts "
+        "from the first contact, which on Stage F is the drop the car starts with, so it "
+        "includes the drive and the jump."
+    )
 
 
 def touch_step(flight: Flight) -> int | None:

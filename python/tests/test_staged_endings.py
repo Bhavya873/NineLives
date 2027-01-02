@@ -116,6 +116,16 @@ def test_the_judge_gives_the_staged_ending_its_verdict(ending):
     assert verdict(flight.result, time_limit_s(ending.stage)) == ending.verdict, flight.result
 
 
+@pytest.mark.parametrize(
+    "ending",
+    [e for e in ENDINGS if e.source == "scripted"],
+    ids=[e.name for e in ENDINGS if e.source == "scripted"],
+)
+def test_a_hand_made_ending_reports_no_spin_its_rows_do_not_hold(ending):
+    # No row spins before a touch, so any spin at touchdown would be the random start's.
+    assert fly(ending).result["touchdown_spin_rad_s"] in (None, 0.0)
+
+
 @pytest.mark.parametrize("ending", ENDINGS, ids=[e.name for e in ENDINGS])
 def test_the_staged_ending_gets_its_clean_landing_verdict(ending):
     flight = fly(ending)

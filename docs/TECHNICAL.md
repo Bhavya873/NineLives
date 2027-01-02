@@ -634,7 +634,7 @@ the borrowed one was made for a car at rest. The settle limit is the 95th percen
 rank) of PD's settle times on the landings that keep the other four limits, rounded up to 0.1 s:
 the reported car, Limited air, Stages A and F pooled, seeds 28,740,000 to 28,740,999 (426
 landings on A and 40 on F). `python -m ninelives.measure_clean_landings --settle-limit` works it
-out again.
+out again and writes `results/clean_landing_settle_limit.json`.
 
 `ninelives.clean_landing` is the one judge. A MuJoCo eval report gives `landing_scores`, the runs
 table has `body_touched` and `clean_landing`, and `compare_policies` gives each batch's counts

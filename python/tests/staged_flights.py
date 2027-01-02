@@ -117,6 +117,18 @@ def physics_start(setup: dict) -> np.ndarray:
     return np.array([[0.0, height_m, 0.0, *rotation, *velocity, 0.0, 0.0, 0.0]], np.float32)
 
 
+def eval_start(ending: Ending) -> np.ndarray | None:
+    """Where the ending's car starts on the eval path. A scripted one on Stage A or B counts
+    its first contact as the touchdown, so it starts level and at rest: the stage's random
+    draw would give that touchdown a spin no row holds. Stage F takes no start and waits for
+    a flight."""
+    if ending.source == "physics":
+        return physics_start(ending.setup)
+    if ending.stage == "F":
+        return None
+    return physics_start({"height_m": REST_HEIGHT_M})
+
+
 def scripted_row(state: dict) -> np.ndarray:
     """One physics row holding `state`."""
     row = np.zeros(ROW_LENGTH, np.float32)
@@ -157,9 +169,8 @@ def throttles(ending: Ending) -> np.ndarray | None:
 
 def fly_eval(ending: Ending) -> Flight:
     """The ending with the thrusters off, on the eval path."""
-    start = physics_start(ending.setup) if ending.source == "physics" else None
     config = load_sim_config(stage=ending.stage)
-    episode = MujocoEval("off", config, 1, 0, starts=start)
+    episode = MujocoEval("off", config, 1, 0, starts=eval_start(ending))
     cars = None
     if ending.source == "physics":
         cars = MujocoCars(1, config, threads=1)

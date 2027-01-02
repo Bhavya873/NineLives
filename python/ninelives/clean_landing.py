@@ -61,6 +61,8 @@ def _borrowed(source: Any) -> float:  # noqa: ANN401
     """The number a `source = { file, key }` entry names."""
     require(isinstance(source, dict), f"a source must be a table, not {source!r}", WHERE)
     check_keys(source, {"file", "key"}, "a source", WHERE)
+    texts = all(isinstance(part, str) for part in source.values())
+    require(texts, f"a source's file and key must be text, not {source!r}", WHERE)
     name = f"{source['file']} {source['key']}"
     value: Any = tomllib.loads((CONFIGS_DIR / source["file"]).read_text())
     for part in source["key"].split("."):
