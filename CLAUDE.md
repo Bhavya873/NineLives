@@ -1,14 +1,14 @@
 # Nine Lives
 
-A browser game where an AI fires a car's 10 cold-gas thrusters so it lands on its wheels, and the tools that train it. Physics is moving from Rapier (Rust) to MuJoCo (C++): `docs/adr/004-mujoco-simulator-in-cpp.md`.
+A browser game where an AI fires a car's 10 cold-gas thrusters so it lands on its wheels, plus its training tools. Physics is moving from Rapier (Rust) to MuJoCo (C++): `docs/adr/004-mujoco-simulator-in-cpp.md`.
 
-Backticks mark paths, from the root or the first folder on their line; `python/tests/test_project_map.py` checks them.
+Backticked paths start at the root or their line's first folder; `python/tests/test_project_map.py` checks them.
 
 ## Map
 
 Rust (`crates/`):
 - `crates/nl-rules/src/`: rules without a physics engine: `car_state.rs`, `thrusters.rs`, `tank.rs`, `events.rs`, `obs.rs` (43 values), `reward.rs`, `course*.rs`, `scenario*.rs`, `modes.rs`
-- `crates/nl-sim/src/`: the Rapier car and what flies it: `world.rs` (step), `world/external.rs` (cars MuJoCo moves), `car.rs`, `episode.rs`, `training.rs`, `eval.rs`. Many rule tests: `crates/nl-sim/tests/`
+- `crates/nl-sim/src/`: the Rapier car and what flies it: `world.rs` (step), `world/external.rs` (cars MuJoCo moves), `car.rs`, `episode.rs`, `training.rs`, `eval.rs`. Rule tests: `crates/nl-sim/tests/`
 - `crates/nl-control/src/`: `pd.rs`, `ai.rs`, `hybrid.rs`, `allocation.rs`, `stunt.rs`, `link/` (messages to a control program, `docs/control-link.md`)
 - `crates/nl-policy/`: runs `models/policy.json`
 - `crates/nl-practice/`: practice on crashes (not in the game)
@@ -34,11 +34,11 @@ The rest:
 - `courses/` (course JSON), `models/` (shipped policy), `assets/car/` (URDF, model)
 - `results/` (committed evals and measurements), `sql/` (queries over recorded runs), `deploy/` (sharing server, nginx)
 - `scripts/`: `check.sh` (the checks, and which paths break which), `install.sh` (new venv)
-- `.github/`: CI, which runs `scripts/check.sh` steps
+- `.github/`: CI, running `scripts/check.sh` steps
 
 ## Checks (from the root)
 
-In each new shell:
+Per shell:
 
 ```bash
 export NINELIVES_VENV="${NINELIVES_VENV:-$PWD/.venv}"
@@ -49,7 +49,7 @@ export PYTHONPATH="$PWD/target/pymod/mod:$PWD/build/cpp/python:$PWD/python"
 Never pip install or maturin develop into the venv: it may be shared. Its ninelives_sim may be old, and is used silently without target/pymod on PYTHONPATH. Web needs Node 22.18+ and wasm-bindgen (`web/scripts/build-wasm.mjs`).
 
 ```bash
-# Rust: one file of a crate's tests/, then lint
+# Rust: one test file, then lint
 cargo test -p nl-sim --locked --test tank_and_hop
 cargo clippy -p nl-sim --all-targets --locked -- -D warnings && cargo fmt --all --check
 # Build both modules
@@ -64,7 +64,7 @@ cmake --build build/cpp --target test_physics && ctest --test-dir build/cpp -R '
 # Web (npm ci: once, and after lockfile changes)
 (cd web && npm ci)
 (cd web && npm run wasm && node --test tests-node/keyboard.test.mjs && npm run lint && npm run build)
-# Browser test: after the build, on a free port
+# Browser test: after the build and npx playwright install chromium; free port
 (cd web && PLAYWRIGHT_PREVIEW_PORT=4311 npx playwright test tests/hud.spec.ts)
 ```
 
@@ -83,13 +83,13 @@ cmake --build build/cpp --target test_physics && ctest --test-dir build/cpp -R '
 
 ## Do not edit by hand
 
-- Generated: `assets/car/*.urdf`, `cpp/tests/data/nlsim_*.csv`, `web/public/`, web/src/wasm, `docs/images/*.svg`, `python/.basedpyright/baseline.json`, the data in `results/`
+- Generated: `assets/car/*.urdf`, `cpp/tests/data/nlsim_*.csv`, `web/public/` except `crowd/progress.json`, web/src/wasm, `docs/images/*.svg`, `python/.basedpyright/baseline.json`, the data in `results/`
 - Third-party: `assets/car/model/`, `cpp/proto/foxglove/`
 - Change only on purpose, saying why: `models/policy.json`, `crates/nl-sim/tests/golden/` (add a row to `docs/DECISIONS.md`), `results/flight_check/`
 
 ## Docs
 
-`SPEC.md` (§7 simulation, §9 training, §11 web), `docs/TECHNICAL.md` (how it works), `CONTRIBUTING.md` ("Commands", "Checking before you push", "Style"), `README.md` ("Set up"), `docs/README.md` (index of `docs/`).
+`SPEC.md` (§7 simulation, §9 training, §11 web), `docs/TECHNICAL.md` (how it works), `CONTRIBUTING.md` ("Commands", "Checking before you push", "Style"), `README.md` ("Set up"), `docs/README.md` (docs index).
 
 ## Rules
 
@@ -97,4 +97,4 @@ cmake --build build/cpp --target test_physics && ctest --test-dir build/cpp -R '
 - Same seed, same result: seeded ChaCha8Rng, no clock or unordered iteration. Exam seeds never reach training.
 - New force, torque or frame: write the sign test first. Tunable numbers go in `configs/`.
 - Never weaken a test, limit or baseline to pass.
-- Run the tests for what you changed, plus lint and types.
+- Run the tests for what you changed, lint and types.
