@@ -138,7 +138,9 @@ is_pinned() {
 check_rust() {
   RUST_VERSION=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
   [ -n "$RUST_VERSION" ] || die "rust-toolchain.toml names no channel"
-  local toolchain="rustup toolchain install $RUST_VERSION" rustc
+  # Without the flag rustup then updates itself, which Ubuntu's package cannot do: it exits 1
+  # with the toolchain already installed.
+  local toolchain="rustup toolchain install --no-self-update $RUST_VERSION" rustc
   if command -v rustup >/dev/null; then
     # Asked first: rustup may install a toolchain that it is only asked to run.
     if ! grep -q "^$RUST_VERSION-" <<<"$(rustup toolchain list)"; then
