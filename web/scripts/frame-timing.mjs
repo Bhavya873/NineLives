@@ -9,7 +9,6 @@ import { chromium } from '@playwright/test';
 
 import { summarizeTimes } from '../src/shared/frame-times.ts';
 import { gzippedBytes } from './gzip-size.mjs';
-import { leavingOut } from './scene-parts.mjs';
 
 /** Game frames thrown away while shaders compile and the AI policy loads. */
 const GAME_WARM_UP_FRAMES = 180;
@@ -141,11 +140,9 @@ async function modelDrawn(page, hook) {
   });
 }
 
-/** Drives the playground with ArrowUp held and times `GAME_FRAMES` frames of the game.
- * `without` names a part of the picture to leave out (scene-parts.mjs). */
-export async function measureGame(browser, url, screen = GAME_SCREEN, without = 'nothing') {
+/** Drives the playground with ArrowUp held and times `GAME_FRAMES` frames of the game. */
+export async function measureGame(browser, url, screen = GAME_SCREEN) {
   const { page, errors } = await openPage(browser, screen);
-  const leaveOut = await leavingOut(page, without);
   const canvas = '#game canvas';
   await page.addInitScript(timeFrames, {
     warmUp: GAME_WARM_UP_FRAMES,
@@ -158,7 +155,6 @@ export async function measureGame(browser, url, screen = GAME_SCREEN, without = 
   await page.waitForFunction(() => window.ninelivesDebug.carMaterialTypes().length === 2, null, {
     polling: 100,
   });
-  await leaveOut();
   const start = await page.evaluate(() => {
     window.frameTimes.recording = true;
     return window.ninelivesDebug.chassisPose();
@@ -176,9 +172,8 @@ export async function measureGame(browser, url, screen = GAME_SCREEN, without = 
 
 /** Times `VIEWER_FRAMES` frames of the training viewer once every stage has its cars. The
  * viewer lowers its own pixel ratio when frames are slow, so the run records it. */
-export async function measureViewer(browser, url, screen = GAME_SCREEN, without = 'nothing') {
+export async function measureViewer(browser, url, screen = GAME_SCREEN) {
   const { page, errors } = await openPage(browser, screen);
-  const leaveOut = await leavingOut(page, without);
   const canvas = '#viewer canvas';
   await page.addInitScript(timeFrames, {
     warmUp: VIEWER_WARM_UP_FRAMES,
@@ -192,7 +187,6 @@ export async function measureViewer(browser, url, screen = GAME_SCREEN, without 
     { polling: 100 },
   );
   await modelDrawn(page, 'ninelivesViewer');
-  await leaveOut();
   await page.evaluate(() => {
     window.frameTimes.recording = true;
   });
