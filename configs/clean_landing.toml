@@ -1,0 +1,24 @@
+# Clean landings (docs/TECHNICAL.md §8): a run that landed and kept every limit below. The
+# landing rule itself (SPEC §9.5) does not read this file.
+#
+# A borrowed limit names the file in configs/ and the key that hold its number. A `proposed`
+# limit is not yet the owner's choice, and says how it was worked out. Besides these, the
+# body and roof must not touch anything, which has no number.
+
+[hard_landings]
+# None may happen: a hard landing is a wheel's suspension reaching this compression.
+source = { file = "vehicle.toml", key = "events.hard_landing_compression" }
+
+[heading_error]
+# Up to this, on every stage. A run with no heading to judge passes.
+source = { file = "scenarios.toml", key = "episode.max_landing_heading_error_deg" }
+
+[spin]
+# Up to this just before touchdown. A run with no flight passes.
+source = { file = "vehicle.toml", key = "events.save_max_spin_rad_s" }
+proposed = "No limit for spin at touchdown exists; this one was made for a car at rest."
+
+[settle_time]
+# Up to this. A car that never settled fails.
+max_s = 5.5
+proposed = "The 95th percentile (nearest rank) of PD's settle times on the landings that keep the other limits: reported car, Limited air, Stages A and F pooled, seeds 28,740,000 to 28,740,999, rounded up to 0.1 s (python -m ninelives.measure_clean_landings)."
