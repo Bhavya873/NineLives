@@ -98,6 +98,7 @@ fn the_summary_counts_rates_and_air_per_save() {
         landing_heading_error_deg: Some(10.0),
         speed_kept: None,
         settle_time_s: success.then_some(0.8),
+        settle_after_landing_s: success.then_some(0.6),
         air_left_kg: Some(200.0),
         preset: None,
         strength: None,

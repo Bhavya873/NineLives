@@ -1,0 +1,1222 @@
+{
+ "physics_hash": "99bfdbd93512e0cf",
+ "controller_config_hash": "727118f1fa27ec3d",
+ "policy_hash": null,
+ "git_sha": "7597bbd986fdf8b1c6bc9194cc2c763da0304e21",
+ "simulator": "mujoco",
+ "mujoco_version": "4.2.0",
+ "car_model_hash": "6ba550ba43e8e41f",
+ "car": "reported",
+ "mode": "realistic",
+ "controller": "pd",
+ "count": {
+  "file": "results/save_planner/scenario_count_realistic_reported_20600000.json",
+  "first_seed": 20600000,
+  "seeds_per_band": 50,
+  "git_sha": "9a84860cf3f8f3b6670c0dd552bfb5aa38a613ff",
+  "policy_hash": "5c325d425e7b3f90"
+ },
+ "pd_first_seed": 20610000,
+ "pd_seeds_per_band": 10000,
+ "names": {
+  "ramp": {
+   "name": "Ramp",
+   "variations": {
+    "straight": "Straight",
+    "turned": "Turned",
+    "two": "Two in a row"
+   }
+  },
+  "kicker": {
+   "name": "Kicker",
+   "variations": {
+    "one_side": "One side",
+    "zigzag": "Zigzag",
+    "pair": "Pair"
+   }
+  },
+  "flip_plate": {
+   "name": "Flip plate",
+   "variations": {
+    "front_flip": "Front flip",
+    "back_flip": "Back flip",
+    "barrel_left": "Barrel roll left",
+    "barrel_right": "Barrel roll right",
+    "roof_toss": "Roof toss",
+    "flat_spin": "Flat spin"
+   }
+  },
+  "kick_plate": {
+   "name": "Kick plate",
+   "variations": {
+    "up": "Up",
+    "sideways": "Sideways",
+    "two": "Two"
+   }
+  },
+  "halfpipe": {
+   "name": "Half-pipe",
+   "variations": {
+    "centred": "Centred",
+    "off_centre": "Off-centre",
+    "two_shifted": "Two, shifted"
+   }
+  },
+  "table_top": {
+   "name": "Table top",
+   "variations": {
+    "flat": "Flat",
+    "sloped": "Sloped",
+    "two_levels": "Two levels"
+   }
+  }
+ },
+ "bands": [
+  {
+   "difficulty": 0.25,
+   "obstacles_hash": "a6fd4f85af37ba25",
+   "drawn": 50,
+   "counts": {
+    "rejected": 0,
+    "savable": 50,
+    "impossible": 0,
+    "unknown": 0
+   },
+   "shares": {
+    "rejected": 0.0,
+    "savable": 1.0,
+    "impossible": 0.0,
+    "unknown": 0.0
+   },
+   "unknown_parts": {
+    "limit_does_not_hold": 0,
+    "no_landing_found": 0
+   },
+   "pd": {
+    "episodes": 10000,
+    "successes": 9931,
+    "success_rate": 0.9931,
+    "ci95": [
+     0.9912774688801183,
+     0.9945438180143082
+    ],
+    "obstacles": {
+     "flip_plate": {
+      "episodes": 1620,
+      "successes": 1551,
+      "success_rate": 0.9574074074074074,
+      "ci95": [
+       0.9464438731790916,
+       0.966206720327073
+      ],
+      "variations": {
+       "back_flip": {
+        "episodes": 327,
+        "successes": 310,
+        "success_rate": 0.9480122324159022,
+        "ci95": [
+         0.918328665098581,
+         0.9672915229309776
+        ]
+       },
+       "barrel_left": {
+        "episodes": 313,
+        "successes": 302,
+        "success_rate": 0.9648562300319489,
+        "ci95": [
+         0.9381748425756583,
+         0.9802651602522531
+        ]
+       },
+       "barrel_right": {
+        "episodes": 347,
+        "successes": 330,
+        "success_rate": 0.9510086455331412,
+        "ci95": [
+         0.9229499969032167,
+         0.9691905018289748
+        ]
+       },
+       "front_flip": {
+        "episodes": 319,
+        "successes": 310,
+        "success_rate": 0.9717868338557993,
+        "ci95": [
+         0.9472582702093288,
+         0.9850874993569227
+        ]
+       },
+       "roof_toss": {
+        "episodes": 314,
+        "successes": 299,
+        "success_rate": 0.9522292993630573,
+        "ci95": [
+         0.9226869656700801,
+         0.9708398728557769
+        ]
+       }
+      }
+     },
+     "halfpipe": {
+      "episodes": 1659,
+      "successes": 1659,
+      "success_rate": 1.0,
+      "ci95": [
+       0.9976897378559691,
+       1.0
+      ],
+      "variations": {
+       "centred": {
+        "episodes": 578,
+        "successes": 578,
+        "success_rate": 1.0,
+        "ci95": [
+         0.993397515749991,
+         1.0
+        ]
+       },
+       "off_centre": {
+        "episodes": 531,
+        "successes": 531,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9928173126398545,
+         1.0
+        ]
+       },
+       "two_shifted": {
+        "episodes": 550,
+        "successes": 550,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9930637207461485,
+         1.0
+        ]
+       }
+      }
+     },
+     "kick_plate": {
+      "episodes": 1669,
+      "successes": 1669,
+      "success_rate": 1.0,
+      "ci95": [
+       0.9977035482618317,
+       0.9999999999999998
+      ],
+      "variations": {
+       "sideways": {
+        "episodes": 554,
+        "successes": 554,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9931134572968382,
+         0.9999999999999999
+        ]
+       },
+       "two": {
+        "episodes": 562,
+        "successes": 562,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9932108208374923,
+         1.0
+        ]
+       },
+       "up": {
+        "episodes": 553,
+        "successes": 553,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9931010901484372,
+         1.0
+        ]
+       }
+      }
+     },
+     "kicker": {
+      "episodes": 1755,
+      "successes": 1755,
+      "success_rate": 1.0,
+      "ci95": [
+       0.9978158351496802,
+       0.9999999999999998
+      ],
+      "variations": {
+       "one_side": {
+        "episodes": 610,
+        "successes": 610,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9937417079585352,
+         0.9999999999999999
+        ]
+       },
+       "pair": {
+        "episodes": 558,
+        "successes": 558,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9931624856543195,
+         0.9999999999999998
+        ]
+       },
+       "zigzag": {
+        "episodes": 587,
+        "successes": 587,
+        "success_rate": 1.0,
+        "ci95": [
+         0.993498088150868,
+         0.9999999999999999
+        ]
+       }
+      }
+     },
+     "ramp": {
+      "episodes": 1628,
+      "successes": 1628,
+      "success_rate": 1.0,
+      "ci95": [
+       0.9976458499403373,
+       1.0
+      ],
+      "variations": {
+       "straight": {
+        "episodes": 539,
+        "successes": 539,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9929231658001157,
+         1.0
+        ]
+       },
+       "turned": {
+        "episodes": 563,
+        "successes": 563,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9932227980444626,
+         1.0
+        ]
+       },
+       "two": {
+        "episodes": 526,
+        "successes": 526,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9927495311806395,
+         0.9999999999999999
+        ]
+       }
+      }
+     },
+     "table_top": {
+      "episodes": 1669,
+      "successes": 1669,
+      "success_rate": 1.0,
+      "ci95": [
+       0.9977035482618317,
+       0.9999999999999998
+      ],
+      "variations": {
+       "flat": {
+        "episodes": 569,
+        "successes": 569,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9932937831330687,
+         1.0
+        ]
+       },
+       "sloped": {
+        "episodes": 567,
+        "successes": 567,
+        "success_rate": 1.0,
+        "ci95": [
+         0.993270287239052,
+         1.0
+        ]
+       },
+       "two_levels": {
+        "episodes": 533,
+        "successes": 533,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9928440716963812,
+         1.0
+        ]
+       }
+      }
+     }
+    },
+    "rejected_seeds": []
+   }
+  },
+  {
+   "difficulty": 0.5,
+   "obstacles_hash": "6f0dc4b9163b37c4",
+   "drawn": 50,
+   "counts": {
+    "rejected": 0,
+    "savable": 50,
+    "impossible": 0,
+    "unknown": 0
+   },
+   "shares": {
+    "rejected": 0.0,
+    "savable": 1.0,
+    "impossible": 0.0,
+    "unknown": 0.0
+   },
+   "unknown_parts": {
+    "limit_does_not_hold": 0,
+    "no_landing_found": 0
+   },
+   "pd": {
+    "episodes": 10000,
+    "successes": 9694,
+    "success_rate": 0.9694,
+    "ci95": [
+     0.9658398481057987,
+     0.972599640980074
+    ],
+    "obstacles": {
+     "flip_plate": {
+      "episodes": 1620,
+      "successes": 1319,
+      "success_rate": 0.8141975308641975,
+      "ci95": [
+       0.7945216367275145,
+       0.8323868006471653
+      ],
+      "variations": {
+       "back_flip": {
+        "episodes": 327,
+        "successes": 301,
+        "success_rate": 0.9204892966360856,
+        "ci95": [
+         0.8860487030087711,
+         0.9451647840496882
+        ]
+       },
+       "barrel_left": {
+        "episodes": 313,
+        "successes": 232,
+        "success_rate": 0.7412140575079872,
+        "ci95": [
+         0.6899752712533677,
+         0.7866035618291568
+        ]
+       },
+       "barrel_right": {
+        "episodes": 347,
+        "successes": 253,
+        "success_rate": 0.729106628242075,
+        "ci95": [
+         0.6800258439292551,
+         0.773170128270165
+        ]
+       },
+       "front_flip": {
+        "episodes": 319,
+        "successes": 314,
+        "success_rate": 0.9843260188087775,
+        "ci95": [
+         0.9638387128613384,
+         0.9932870107133187
+        ]
+       },
+       "roof_toss": {
+        "episodes": 314,
+        "successes": 219,
+        "success_rate": 0.697452229299363,
+        "ci95": [
+         0.6445077870198332,
+         0.7456236495196253
+        ]
+       }
+      }
+     },
+     "halfpipe": {
+      "episodes": 1659,
+      "successes": 1654,
+      "success_rate": 0.9969861362266426,
+      "ci95": [
+       0.9929639253900626,
+       0.9987120105499572
+      ],
+      "variations": {
+       "centred": {
+        "episodes": 578,
+        "successes": 578,
+        "success_rate": 1.0,
+        "ci95": [
+         0.993397515749991,
+         1.0
+        ]
+       },
+       "off_centre": {
+        "episodes": 531,
+        "successes": 526,
+        "success_rate": 0.9905838041431262,
+        "ci95": [
+         0.9781486815613223,
+         0.9959715065467083
+        ]
+       },
+       "two_shifted": {
+        "episodes": 550,
+        "successes": 550,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9930637207461485,
+         1.0
+        ]
+       }
+      }
+     },
+     "kick_plate": {
+      "episodes": 1669,
+      "successes": 1669,
+      "success_rate": 1.0,
+      "ci95": [
+       0.9977035482618317,
+       0.9999999999999998
+      ],
+      "variations": {
+       "sideways": {
+        "episodes": 554,
+        "successes": 554,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9931134572968382,
+         0.9999999999999999
+        ]
+       },
+       "two": {
+        "episodes": 562,
+        "successes": 562,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9932108208374923,
+         1.0
+        ]
+       },
+       "up": {
+        "episodes": 553,
+        "successes": 553,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9931010901484372,
+         1.0
+        ]
+       }
+      }
+     },
+     "kicker": {
+      "episodes": 1755,
+      "successes": 1755,
+      "success_rate": 1.0,
+      "ci95": [
+       0.9978158351496802,
+       0.9999999999999998
+      ],
+      "variations": {
+       "one_side": {
+        "episodes": 610,
+        "successes": 610,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9937417079585352,
+         0.9999999999999999
+        ]
+       },
+       "pair": {
+        "episodes": 558,
+        "successes": 558,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9931624856543195,
+         0.9999999999999998
+        ]
+       },
+       "zigzag": {
+        "episodes": 587,
+        "successes": 587,
+        "success_rate": 1.0,
+        "ci95": [
+         0.993498088150868,
+         0.9999999999999999
+        ]
+       }
+      }
+     },
+     "ramp": {
+      "episodes": 1628,
+      "successes": 1628,
+      "success_rate": 1.0,
+      "ci95": [
+       0.9976458499403373,
+       1.0
+      ],
+      "variations": {
+       "straight": {
+        "episodes": 539,
+        "successes": 539,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9929231658001157,
+         1.0
+        ]
+       },
+       "turned": {
+        "episodes": 563,
+        "successes": 563,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9932227980444626,
+         1.0
+        ]
+       },
+       "two": {
+        "episodes": 526,
+        "successes": 526,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9927495311806395,
+         0.9999999999999999
+        ]
+       }
+      }
+     },
+     "table_top": {
+      "episodes": 1669,
+      "successes": 1669,
+      "success_rate": 1.0,
+      "ci95": [
+       0.9977035482618317,
+       0.9999999999999998
+      ],
+      "variations": {
+       "flat": {
+        "episodes": 569,
+        "successes": 569,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9932937831330687,
+         1.0
+        ]
+       },
+       "sloped": {
+        "episodes": 567,
+        "successes": 567,
+        "success_rate": 1.0,
+        "ci95": [
+         0.993270287239052,
+         1.0
+        ]
+       },
+       "two_levels": {
+        "episodes": 533,
+        "successes": 533,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9928440716963812,
+         1.0
+        ]
+       }
+      }
+     }
+    },
+    "rejected_seeds": []
+   }
+  },
+  {
+   "difficulty": 0.75,
+   "obstacles_hash": "c6d2be5b8758426a",
+   "drawn": 50,
+   "counts": {
+    "rejected": 0,
+    "savable": 50,
+    "impossible": 0,
+    "unknown": 0
+   },
+   "shares": {
+    "rejected": 0.0,
+    "savable": 1.0,
+    "impossible": 0.0,
+    "unknown": 0.0
+   },
+   "unknown_parts": {
+    "limit_does_not_hold": 0,
+    "no_landing_found": 0
+   },
+   "pd": {
+    "episodes": 10000,
+    "successes": 9472,
+    "success_rate": 0.9472,
+    "ci95": [
+     0.9426425217015723,
+     0.9514140175383133
+    ],
+    "obstacles": {
+     "flip_plate": {
+      "episodes": 1620,
+      "successes": 1107,
+      "success_rate": 0.6833333333333333,
+      "ci95": [
+       0.6602697721220028,
+       0.7055294536152859
+      ],
+      "variations": {
+       "back_flip": {
+        "episodes": 327,
+        "successes": 249,
+        "success_rate": 0.7614678899082569,
+        "ci95": [
+         0.712406997844771,
+         0.8044566613806711
+        ]
+       },
+       "barrel_left": {
+        "episodes": 313,
+        "successes": 175,
+        "success_rate": 0.5591054313099042,
+        "ci95": [
+         0.5037140845000261,
+         0.613063510361255
+        ]
+       },
+       "barrel_right": {
+        "episodes": 347,
+        "successes": 191,
+        "success_rate": 0.5504322766570605,
+        "ci95": [
+         0.4978236185849648,
+         0.6019365010815741
+        ]
+       },
+       "front_flip": {
+        "episodes": 319,
+        "successes": 305,
+        "success_rate": 0.9561128526645768,
+        "ci95": [
+         0.9276905048090687,
+         0.9736803222466763
+        ]
+       },
+       "roof_toss": {
+        "episodes": 314,
+        "successes": 187,
+        "success_rate": 0.5955414012738853,
+        "ci95": [
+         0.5404177888442955,
+         0.6483554869006037
+        ]
+       }
+      }
+     },
+     "halfpipe": {
+      "episodes": 1659,
+      "successes": 1648,
+      "success_rate": 0.9933694996986137,
+      "ci95": [
+       0.9881657232439992,
+       0.9962936503968817
+      ],
+      "variations": {
+       "centred": {
+        "episodes": 578,
+        "successes": 578,
+        "success_rate": 1.0,
+        "ci95": [
+         0.993397515749991,
+         1.0
+        ]
+       },
+       "off_centre": {
+        "episodes": 531,
+        "successes": 520,
+        "success_rate": 0.9792843691148776,
+        "ci95": [
+         0.9632894215723128,
+         0.988394217097529
+        ]
+       },
+       "two_shifted": {
+        "episodes": 550,
+        "successes": 550,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9930637207461485,
+         1.0
+        ]
+       }
+      }
+     },
+     "kick_plate": {
+      "episodes": 1669,
+      "successes": 1667,
+      "success_rate": 0.9988016776512882,
+      "ci95": [
+       0.995641085206639,
+       0.9996713221366506
+      ],
+      "variations": {
+       "sideways": {
+        "episodes": 554,
+        "successes": 553,
+        "success_rate": 0.9981949458483754,
+        "ci95": [
+         0.9898469094349275,
+         0.9996813007236548
+        ]
+       },
+       "two": {
+        "episodes": 562,
+        "successes": 561,
+        "success_rate": 0.998220640569395,
+        "ci95": [
+         0.9899904243900397,
+         0.9996858383661804
+        ]
+       },
+       "up": {
+        "episodes": 553,
+        "successes": 553,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9931010901484372,
+         1.0
+        ]
+       }
+      }
+     },
+     "kicker": {
+      "episodes": 1755,
+      "successes": 1753,
+      "success_rate": 0.9988603988603989,
+      "ci95": [
+       0.995854179867091,
+       0.9996874311568922
+      ],
+      "variations": {
+       "one_side": {
+        "episodes": 610,
+        "successes": 610,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9937417079585352,
+         0.9999999999999999
+        ]
+       },
+       "pair": {
+        "episodes": 558,
+        "successes": 556,
+        "success_rate": 0.996415770609319,
+        "ci95": [
+         0.9870264966261775,
+         0.999016544686534
+        ]
+       },
+       "zigzag": {
+        "episodes": 587,
+        "successes": 587,
+        "success_rate": 1.0,
+        "ci95": [
+         0.993498088150868,
+         0.9999999999999999
+        ]
+       }
+      }
+     },
+     "ramp": {
+      "episodes": 1628,
+      "successes": 1628,
+      "success_rate": 1.0,
+      "ci95": [
+       0.9976458499403373,
+       1.0
+      ],
+      "variations": {
+       "straight": {
+        "episodes": 539,
+        "successes": 539,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9929231658001157,
+         1.0
+        ]
+       },
+       "turned": {
+        "episodes": 563,
+        "successes": 563,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9932227980444626,
+         1.0
+        ]
+       },
+       "two": {
+        "episodes": 526,
+        "successes": 526,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9927495311806395,
+         0.9999999999999999
+        ]
+       }
+      }
+     },
+     "table_top": {
+      "episodes": 1669,
+      "successes": 1669,
+      "success_rate": 1.0,
+      "ci95": [
+       0.9977035482618317,
+       0.9999999999999998
+      ],
+      "variations": {
+       "flat": {
+        "episodes": 569,
+        "successes": 569,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9932937831330687,
+         1.0
+        ]
+       },
+       "sloped": {
+        "episodes": 567,
+        "successes": 567,
+        "success_rate": 1.0,
+        "ci95": [
+         0.993270287239052,
+         1.0
+        ]
+       },
+       "two_levels": {
+        "episodes": 533,
+        "successes": 533,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9928440716963812,
+         1.0
+        ]
+       }
+      }
+     }
+    },
+    "rejected_seeds": []
+   }
+  },
+  {
+   "difficulty": 1.0,
+   "obstacles_hash": "b26adde2dd045724",
+   "drawn": 50,
+   "counts": {
+    "rejected": 0,
+    "savable": 50,
+    "impossible": 0,
+    "unknown": 0
+   },
+   "shares": {
+    "rejected": 0.0,
+    "savable": 1.0,
+    "impossible": 0.0,
+    "unknown": 0.0
+   },
+   "unknown_parts": {
+    "limit_does_not_hold": 0,
+    "no_landing_found": 0
+   },
+   "pd": {
+    "episodes": 10000,
+    "successes": 9297,
+    "success_rate": 0.9297,
+    "ci95": [
+     0.9245224574130513,
+     0.934547522263556
+    ],
+    "obstacles": {
+     "flip_plate": {
+      "episodes": 1620,
+      "successes": 972,
+      "success_rate": 0.6,
+      "ci95": [
+       0.57593412632246,
+       0.6235927240796975
+      ],
+      "variations": {
+       "back_flip": {
+        "episodes": 327,
+        "successes": 211,
+        "success_rate": 0.6452599388379205,
+        "ci95": [
+         0.5919909282270877,
+         0.6951555491203802
+        ]
+       },
+       "barrel_left": {
+        "episodes": 313,
+        "successes": 152,
+        "success_rate": 0.48562300319488816,
+        "ci95": [
+         0.4307637673684291,
+         0.5408308717193675
+        ]
+       },
+       "barrel_right": {
+        "episodes": 347,
+        "successes": 158,
+        "success_rate": 0.4553314121037464,
+        "ci95": [
+         0.4037070919525373,
+         0.5079339449142426
+        ]
+       },
+       "front_flip": {
+        "episodes": 319,
+        "successes": 275,
+        "success_rate": 0.8620689655172413,
+        "ci95": [
+         0.8198994568977486,
+         0.895621715094956
+        ]
+       },
+       "roof_toss": {
+        "episodes": 314,
+        "successes": 176,
+        "success_rate": 0.5605095541401274,
+        "ci95": [
+         0.5052079547495295,
+         0.61434845322224
+        ]
+       }
+      }
+     },
+     "halfpipe": {
+      "episodes": 1659,
+      "successes": 1632,
+      "success_rate": 0.9837251356238698,
+      "ci95": [
+       0.9764240644274043,
+       0.9887911430824392
+      ],
+      "variations": {
+       "centred": {
+        "episodes": 578,
+        "successes": 577,
+        "success_rate": 0.9982698961937716,
+        "ci95": [
+         0.9902656173616328,
+         0.9996945367421647
+        ]
+       },
+       "off_centre": {
+        "episodes": 531,
+        "successes": 510,
+        "success_rate": 0.96045197740113,
+        "ci95": [
+         0.9402993647044926,
+         0.9739900249017011
+        ]
+       },
+       "two_shifted": {
+        "episodes": 550,
+        "successes": 545,
+        "success_rate": 0.990909090909091,
+        "ci95": [
+         0.9788971259440735,
+         0.9961108907885086
+        ]
+       }
+      }
+     },
+     "kick_plate": {
+      "episodes": 1669,
+      "successes": 1662,
+      "success_rate": 0.9958058717795086,
+      "ci95": [
+       0.9913676391035984,
+       0.9979669159433349
+      ],
+      "variations": {
+       "sideways": {
+        "episodes": 554,
+        "successes": 553,
+        "success_rate": 0.9981949458483754,
+        "ci95": [
+         0.9898469094349275,
+         0.9996813007236548
+        ]
+       },
+       "two": {
+        "episodes": 562,
+        "successes": 558,
+        "success_rate": 0.9928825622775801,
+        "ci95": [
+         0.9818437560630346,
+         0.9972288324493688
+        ]
+       },
+       "up": {
+        "episodes": 553,
+        "successes": 551,
+        "success_rate": 0.9963833634719711,
+        "ci95": [
+         0.9869100711376686,
+         0.9990076476534562
+        ]
+       }
+      }
+     },
+     "kicker": {
+      "episodes": 1755,
+      "successes": 1747,
+      "success_rate": 0.9954415954415955,
+      "ci95": [
+       0.9910305176761058,
+       0.9976884209707855
+      ],
+      "variations": {
+       "one_side": {
+        "episodes": 610,
+        "successes": 610,
+        "success_rate": 1.0,
+        "ci95": [
+         0.9937417079585352,
+         0.9999999999999999
+        ]
+       },
+       "pair": {
+        "episodes": 558,
+        "successes": 552,
+        "success_rate": 0.989247311827957,
+        "ci95": [
+         0.976741197274508,
+         0.9950629553549876
+        ]
+       },
+       "zigzag": {
+        "episodes": 587,
+        "successes": 585,
+        "success_rate": 0.9965928449744463,
+        "ci95": [
+         0.9876629271770837,
+         0.999065156965942
+        ]
+       }
+      }
+     },
+     "ramp": {
+      "episodes": 1628,
+      "successes": 1621,
+      "success_rate": 0.9957002457002457,
+      "ci95": [
+       0.9911509088177364,
+       0.9979156770567752
+      ],
+      "variations": {
+       "straight": {
+        "episodes": 539,
+        "successes": 536,
+        "success_rate": 0.9944341372912802,
+        "ci95": [
+         0.9837648470027799,
+         0.9981053707550339
+        ]
+       },
+       "turned": {
+        "episodes": 563,
+        "successes": 562,
+        "success_rate": 0.9982238010657194,
+        "ci95": [
+         0.9900080789914039,
+         0.9996863965022791
+        ]
+       },
+       "two": {
+        "episodes": 526,
+        "successes": 523,
+        "success_rate": 0.9942965779467681,
+        "ci95": [
+         0.9833668915889494,
+         0.9980585004527475
+        ]
+       }
+      }
+     },
+     "table_top": {
+      "episodes": 1669,
+      "successes": 1663,
+      "success_rate": 0.9964050329538646,
+      "ci95": [
+       0.9921787183904589,
+       0.9983514071157455
+      ],
+      "variations": {
+       "flat": {
+        "episodes": 569,
+        "successes": 566,
+        "success_rate": 0.9947275922671354,
+        "ci95": [
+         0.9846143316896847,
+         0.9982053517969895
+        ]
+       },
+       "sloped": {
+        "episodes": 567,
+        "successes": 565,
+        "success_rate": 0.9964726631393298,
+        "ci95": [
+         0.9872309257414719,
+         0.9990321637040066
+        ]
+       },
+       "two_levels": {
+        "episodes": 533,
+        "successes": 532,
+        "success_rate": 0.99812382739212,
+        "ci95": [
+         0.9894498368149189,
+         0.9996687411790368
+        ]
+       }
+      }
+     }
+    },
+    "rejected_seeds": []
+   }
+  }
+ ],
+ "variations_off": [
+  {
+   "obstacle": "flip_plate",
+   "variation": "flat_spin",
+   "why": "chance = 0",
+   "hits": {
+    "current": {
+     "solids": false,
+     "measurement": "no solids, not measured"
+    },
+    "reported": {
+     "solids": false,
+     "measurement": "no solids, not measured"
+    }
+   },
+   "pd_alone": {
+    "episodes": 1000,
+    "successes": 140,
+    "success_rate": 0.14,
+    "ci95": [
+     0.11986822971832733,
+     0.16288713726387388
+    ],
+    "difficulty": 1.0,
+    "first_seed": 20610000,
+    "rejected_seeds": []
+   }
+  }
+ ],
+ "seconds": 700
+}

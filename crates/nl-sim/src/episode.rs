@@ -102,6 +102,10 @@ pub struct EpisodeResult {
     /// From the first touchdown until the car was settled for good, in s; None if it
     /// never touched down, was not settled at the end, or crashed.
     pub settle_time_s: Option<f32>,
+    /// `settle_time_s` counted from the landing (see `touchdown_spin_rad_s`), so a start
+    /// drop, a drive and a jump are left out; from the first touchdown in a run with no
+    /// landing. None when `settle_time_s` is.
+    pub settle_after_landing_s: Option<f32>,
     /// Air left in the tank at the end, in kg; None with unlimited air.
     pub air_left_kg: Option<f32>,
     /// The flip plate preset (Stage F) or scripted entry (widened Stage A) the episode
@@ -131,6 +135,8 @@ struct Tally {
     touchdown: Option<Touchdown>,
     /// The step of that landing, counted from 1.
     landing_step: Option<u64>,
+    /// World time of that landing, in s.
+    landed_s: Option<f32>,
     /// World time of the first touch, in s: the settle time and the reward count from it.
     first_touch_s: Option<f32>,
     /// World time the latest flight began (nothing touching), in s.
@@ -736,7 +742,9 @@ impl Episode {
                 .tally
                 .last_save_quality
                 .and_then(|quality| quality.speed_kept),
-            settle_time_s: self.settle_time_s(),
+            settle_time_s: self.settled_after_s(self.tally.first_touch_s),
+            settle_after_landing_s: self
+                .settled_after_s(self.tally.landed_s.or(self.tally.first_touch_s)),
             air_left_kg: (!self.world.mode().unlimited_air).then(|| self.world.air_kg()),
             preset: self.stage.tag.preset.clone(),
             strength: self.stage.tag.strength,
@@ -784,15 +792,14 @@ impl Episode {
         }
     }
 
-    /// From the first touch until the current settled run began, if the car is settled
-    /// and has not crashed (a frozen wreck can look settled).
-    fn settle_time_s(&self) -> Option<f32> {
+    /// From `from_s` until the current settled run began, if the car is settled and has
+    /// not crashed (a frozen wreck can look settled).
+    fn settled_after_s(&self, from_s: Option<f32>) -> Option<f32> {
         if self.tally.crash_cause.is_some() {
             return None;
         }
-        let first_touch_s = self.tally.first_touch_s?;
         let settled_since_s = self.tally.settled_since_s?;
-        Some((settled_since_s - first_touch_s).max(0.0))
+        Some((settled_since_s - from_s?).max(0.0))
     }
 
     /// Notes flights and contacts. On the contact that is the landing, keeps the spin and
@@ -812,6 +819,7 @@ impl Episode {
         if self.tally.touchdown.is_none() && self.contact_is_landing(now_s) {
             self.tally.touchdown = Some(Touchdown::of(before));
             self.tally.landing_step = Some(self.steps);
+            self.tally.landed_s = Some(now_s);
         }
     }
 

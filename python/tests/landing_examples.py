@@ -101,7 +101,7 @@ def limits_section(limits: Limits) -> str:
         ),
         (
             "Settle time",
-            f"up to {limits.settle_time_s:g} s; never settled fails",
+            f"up to {limits.settle_after_landing_s:g} s; never settled fails",
             source("settle_time"),
         ),
     ]
@@ -119,10 +119,10 @@ def settle_note() -> str:
         for stage, pd in ((stage, both["pd"]) for stage, both in result["stages"].items())
     )
     return (
-        f"The settle time limit does not weigh the stages alike: it rejects {rejected} "
-        "([results/clean_landings.json](../results/clean_landings.json)). Settle time counts "
-        "from the first contact, which on Stage F is the drop the car starts with, so it "
-        "includes the drive and the jump."
+        "Settle time here counts from the landing, or from the first contact in a run with no "
+        "flight, so the drop a driven car starts with, its drive and its jump are left out. "
+        f"The limit rejects {rejected} "
+        "([results/clean_landings.json](../results/clean_landings.json))."
     )
 
 
@@ -174,7 +174,8 @@ def measures_line(result: dict[str, Any]) -> str:
         f"heading error {_measure(result['landing_heading_error_deg'], '°', 'none')}; "
         f"body or roof touched {'yes' if result['body_touched'] else 'no'}; "
         f"spin at touchdown {_measure(result['touchdown_spin_rad_s'], ' rad/s', 'no flight')}; "
-        f"settle time {_measure(result['settle_time_s'], ' s', 'never settled')}"
+        "settle time from the landing "
+        f"{_measure(result['settle_after_landing_s'], ' s', 'never settled')}"
     )
 
 

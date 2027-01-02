@@ -44,5 +44,6 @@ graphify-out/
 web/playwright.*.config.ts
 web/playwright.*.config.js
 
-# The rows of a save planner run still going, or one that failed.
+# The rows of a save planner or scenario report run still going, or one that failed.
+results/*.partial
 results/save_planner/*.partial

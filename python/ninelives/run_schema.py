@@ -51,9 +51,13 @@ RESULT_COLUMNS = (
         "air_used_in_saves_kg",
     ),
 )
-# Whether the body or roof touched, from the report's row, and whether the run is a clean
-# landing (`ninelives.clean_landing`). Null for a report made without `body_touched`.
-LANDING_COLUMNS = columns("boolean", "body_touched", "clean_landing")
+# What the clean landing score (`ninelives.clean_landing`) added: from the report's row,
+# whether the body or roof touched and the settle time from the landing, and whether the run
+# is a clean landing. Null for a report made without those measures.
+LANDING_COLUMNS = (
+    *columns("boolean", "body_touched", "clean_landing"),
+    *columns("double", "settle_after_landing_s"),
+)
 # And those its header gives, the same for every run of the eval.
 HEADER_COLUMNS = (
     # A report names its car only when it is not the default.

@@ -186,6 +186,7 @@ def run_row(
         ),
         **{name: row[name] for name, _ in RESULT_COLUMNS},
         "body_touched": row.get("body_touched"),
+        "settle_after_landing_s": row.get("settle_after_landing_s"),
         "clean_landing": is_clean(row, limits),
         "generator_config_hash": report.get("scenarios_hash"),
         "mcap_path": None,

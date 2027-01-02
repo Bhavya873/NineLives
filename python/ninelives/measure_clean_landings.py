@@ -74,7 +74,11 @@ def settle_limit(limits: Limits, first_seed: int, episodes: int) -> dict[str, An
             for row in report["episodes"]
             if row["success"] and broken_limits(row, limits) in ([], ["settle_time"])
         ]
-        settled = [row["settle_time_s"] for row in kept if row["settle_time_s"] is not None]
+        settled = [
+            row["settle_after_landing_s"]
+            for row in kept
+            if row["settle_after_landing_s"] is not None
+        ]
         stages[stage] = {"landings": len(settled), "never_settled": len(kept) - len(settled)}
         times_s += settled
     return {

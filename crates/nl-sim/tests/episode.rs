@@ -87,6 +87,7 @@ fn a_car_resting_on_its_wheels_succeeds_after_the_hold_without_any_save() {
     assert!(result.touchdown_fall_m_s.is_some());
     assert_eq!(result.hard_landings, 0);
     assert_eq!(result.settle_time_s, Some(0.0));
+    assert_eq!(result.settle_after_landing_s, Some(0.0));
 }
 
 #[test]
@@ -140,6 +141,7 @@ fn the_quiet_throttle_rule_never_turns_a_crash_into_anything_else() {
     let result = episode.result();
     assert!(!result.success);
     assert_eq!(result.settle_time_s, None);
+    assert_eq!(result.settle_after_landing_s, None);
 }
 
 #[test]

@@ -70,9 +70,13 @@ def eval_hash(controller: str, stage: str, dr: bool, car: str = DEFAULT_CAR) -> 
     report = eval.evaluate(
         controller, stage, "realistic", 3, 5_000, randomize=dr, simulator="mujoco", car=car
     )
-    # The saved results are older than body_touched.
+    # The saved results are older than body_touched and settle_after_landing_s.
     rows = [
-        {name: value for name, value in row.items() if name != "body_touched"}
+        {
+            name: value
+            for name, value in row.items()
+            if name not in ("body_touched", "settle_after_landing_s")
+        }
         for row in report["episodes"]
     ]
     return digest(rows)

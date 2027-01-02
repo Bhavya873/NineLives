@@ -4,7 +4,7 @@
     "rejected_landings counts the landings that break each limit. One landing can break several, so the counts do not add up to the landings that are not clean.",
     "No policy was trained on this car."
   ],
-  "git_sha": "c9b9a80db2c7412878f6968e30e020d33f282fdb",
+  "git_sha": "a74035fcd0d048f7a9fae8ebdb5c6efb53cf54c7",
   "car": "reported",
   "mode": "realistic",
   "seeds": {
@@ -19,7 +19,7 @@
     "hard_landing_compression": 0.95,
     "heading_error_deg": 30.0,
     "spin_rad_s": 1.5,
-    "settle_time_s": 5.5
+    "settle_after_landing_s": 2.8
   },
   "stages": {
     "A": {
@@ -35,10 +35,10 @@
           ]
         },
         "clean_landings": {
-          "count": 410,
+          "count": 398,
           "interval_95": [
-            0.37991671320713805,
-            0.4407721285384123
+            0.3681073127329591,
+            0.42867337457866467
           ]
         },
         "rejected_landings": {
@@ -46,7 +46,7 @@
           "heading_error": 1,
           "body_touch": 400,
           "spin": 107,
-          "settle_time": 0
+          "settle_time": 21
         }
       },
       "hybrid": {
@@ -61,10 +61,10 @@
           ]
         },
         "clean_landings": {
-          "count": 414,
+          "count": 405,
           "interval_95": [
-            0.38385733584089365,
-            0.4448008907159655
+            0.3749938490885732,
+            0.43573326164284115
           ]
         },
         "rejected_landings": {
@@ -72,7 +72,7 @@
           "heading_error": 1,
           "body_touch": 380,
           "spin": 123,
-          "settle_time": 0
+          "settle_time": 18
         }
       }
     },
@@ -89,10 +89,10 @@
           ]
         },
         "clean_landings": {
-          "count": 16,
+          "count": 28,
           "interval_95": [
-            0.009872155867426248,
-            0.02583228196419978
+            0.019442147463132154,
+            0.040170444802420505
           ]
         },
         "rejected_landings": {
@@ -100,7 +100,7 @@
           "heading_error": 0,
           "body_touch": 32,
           "spin": 0,
-          "settle_time": 53
+          "settle_time": 35
         }
       },
       "hybrid": {
@@ -115,10 +115,10 @@
           ]
         },
         "clean_landings": {
-          "count": 26,
+          "count": 45,
           "interval_95": [
-            0.01780381535792082,
-            0.0378240845019774
+            0.033799334842846314,
+            0.05968314287076907
           ]
         },
         "rejected_landings": {
@@ -126,7 +126,7 @@
           "heading_error": 0,
           "body_touch": 15,
           "spin": 0,
-          "settle_time": 74
+          "settle_time": 50
         }
       }
     }

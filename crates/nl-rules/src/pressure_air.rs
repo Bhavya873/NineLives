@@ -10,17 +10,44 @@
 use serde::Deserialize;
 
 /// Most rows the tank's curve may have.
-const CURVE_CAPACITY: usize = 48;
+pub const CURVE_CAPACITY: usize = 48;
 
 /// How far, as a share, the curve's last density may stop short of a full tank's.
 const FULL_DENSITY_SLACK: f32 = 1e-4;
 
 /// The tank's gas at one density, on the curve it follows as it empties.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-struct CurvePoint {
-    density_kg_m3: f32,
-    pressure_pa: f32,
-    temperature_k: f32,
+pub struct CurvePoint {
+    pub density_kg_m3: f32,
+    pub pressure_pa: f32,
+    pub temperature_k: f32,
+}
+
+/// The tank's curve: 2 to `CURVE_CAPACITY` rows, emptiest first.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PressureCurve {
+    rows: [CurvePoint; CURVE_CAPACITY],
+    len: usize,
+}
+
+impl PressureCurve {
+    /// A curve of these rows; None for fewer than 2 or more than `CURVE_CAPACITY`.
+    pub fn new(rows: &[CurvePoint]) -> Option<PressureCurve> {
+        if !(2..=CURVE_CAPACITY).contains(&rows.len()) {
+            return None;
+        }
+        let mut curve = PressureCurve {
+            rows: [CurvePoint::default(); CURVE_CAPACITY],
+            len: rows.len(),
+        };
+        curve.rows[..rows.len()].copy_from_slice(rows);
+        Some(curve)
+    }
+
+    /// The rows in use.
+    pub fn rows(&self) -> &[CurvePoint] {
+        &self.rows[..self.len]
+    }
 }
 
 /// The `[pressure_air]` table as written.
@@ -45,13 +72,14 @@ pub(crate) struct PressureAirTable {
 
 /// The standard atmosphere's first layer.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Atmosphere {
-    sea_level_pressure_pa: f32,
-    sea_level_temperature_k: f32,
-    lapse_rate_k_per_m: f32,
-    top_m: f32,
+pub struct Atmosphere {
+    pub sea_level_pressure_pa: f32,
+    pub sea_level_temperature_k: f32,
+    pub lapse_rate_k_per_m: f32,
+    /// Above this height the outside pressure stays as it is here.
+    pub top_m: f32,
     /// The power that turns a temperature ratio into a pressure ratio.
-    pressure_exponent: f32,
+    pub pressure_exponent: f32,
 }
 
 impl Atmosphere {
@@ -69,22 +97,25 @@ impl Atmosphere {
 /// A checked model, ready to be asked what the nozzles do.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PressureAir {
-    full_density_kg_m3: f32,
+    /// The gas' density in a full tank.
+    pub full_density_kg_m3: f32,
     /// Where the gas weighs, body frame, from the frame's origin.
-    tank_centre_m: [f32; 3],
-    regulator_pressure_pa: f32,
-    gas_constant_j_per_kg_k: f32,
-    exit_area_ratio: f32,
-    vacuum_thrust_coefficient: f32,
+    pub tank_centre_m: [f32; 3],
+    pub regulator_pressure_pa: f32,
+    /// The tank gas' specific gas constant.
+    pub gas_constant_j_per_kg_k: f32,
+    /// A nozzle's exit area over its throat area.
+    pub exit_area_ratio: f32,
+    /// Thrust over (nozzle pressure × throat area) with no outside pressure.
+    pub vacuum_thrust_coefficient: f32,
     /// Choked mass flow = this × pressure × throat area / sqrt(R × temperature).
-    flow_coefficient: f32,
+    pub flow_coefficient: f32,
     /// The nozzles push only while their pressure is above this many outside pressures.
-    lowest_pressure_ratio: f32,
+    pub lowest_pressure_ratio: f32,
     /// A nozzle's thrust over its throat area at the regulator's pressure at sea level, Pa.
-    full_thrust_per_throat_pa: f32,
-    atmosphere: Atmosphere,
-    curve: [CurvePoint; CURVE_CAPACITY],
-    points: usize,
+    pub full_thrust_per_throat_pa: f32,
+    pub atmosphere: Atmosphere,
+    pub curve: PressureCurve,
 }
 
 /// What the nozzles do at one fill and height.
@@ -140,7 +171,7 @@ impl PressureAir {
     /// The gas left at `density_kg_m3`, read between the curve's rows; None below its
     /// first row.
     fn tank_at(&self, density_kg_m3: f32) -> Option<CurvePoint> {
-        let curve = &self.curve[..self.points];
+        let curve = self.curve.rows();
         let above = curve.partition_point(|point| point.density_kg_m3 < density_kg_m3);
         if above == 0 {
             return curve
@@ -164,7 +195,7 @@ impl PressureAir {
     /// Checks the table and works out the nozzles' shape. The error names the value.
     pub(crate) fn from_table(table: &PressureAirTable) -> Result<PressureAir, String> {
         check_numbers(table)?;
-        let (curve, points) = read_curve(&table.curve)?;
+        let curve = read_curve(&table.curve)?;
         let gamma = table.heat_capacity_ratio;
         let spread = gamma - 1.0;
         let half = (gamma + 1.0) / 2.0;
@@ -200,7 +231,6 @@ impl PressureAir {
                     / (table.air_gas_constant_j_per_kg_k * table.lapse_rate_k_per_m),
             },
             curve,
-            points,
         };
         model.check_reach(table)?;
         Ok(model)
@@ -209,8 +239,8 @@ impl PressureAir {
     /// The curve must run from a full tank down to where no height lets the nozzles push,
     /// and the regulator's pressure must push at sea level.
     fn check_reach(&self, table: &PressureAirTable) -> Result<(), String> {
-        let first = self.curve[0];
-        let last = self.curve[self.points - 1];
+        let rows = self.curve.rows();
+        let (first, last) = (rows[0], rows[rows.len() - 1]);
         if last.density_kg_m3 < self.full_density_kg_m3 * (1.0 - FULL_DENSITY_SLACK) {
             return Err("curve must reach the density of a full tank".to_string());
         }
@@ -272,13 +302,10 @@ fn check_numbers(table: &PressureAirTable) -> Result<(), String> {
 }
 
 /// The curve's rows, each above the one before in all three values.
-fn read_curve(rows: &[[f32; 3]]) -> Result<([CurvePoint; CURVE_CAPACITY], usize), String> {
-    if !(2..=CURVE_CAPACITY).contains(&rows.len()) {
-        return Err(format!("curve must have 2 to {CURVE_CAPACITY} rows"));
-    }
-    let mut curve = [CurvePoint::default(); CURVE_CAPACITY];
+fn read_curve(rows: &[[f32; 3]]) -> Result<PressureCurve, String> {
+    let mut points = Vec::with_capacity(rows.len());
     let mut previous = [0.0; 3];
-    for (point, row) in curve.iter_mut().zip(rows) {
+    for row in rows {
         if !row
             .iter()
             .zip(previous)
@@ -287,13 +314,13 @@ fn read_curve(rows: &[[f32; 3]]) -> Result<([CurvePoint; CURVE_CAPACITY], usize)
             return Err("curve rows must be positive and rise in all three values".to_string());
         }
         previous = *row;
-        *point = CurvePoint {
+        points.push(CurvePoint {
             density_kg_m3: row[0],
             pressure_pa: row[1],
             temperature_k: row[2],
-        };
+        });
     }
-    Ok((curve, rows.len()))
+    PressureCurve::new(&points).ok_or_else(|| format!("curve must have 2 to {CURVE_CAPACITY} rows"))
 }
 
 #[cfg(test)]
@@ -425,6 +452,18 @@ mod tests {
             model.centre_of_mass_shift_m([-0.3, 0.0, 0.0], 1700.0, 250.0),
             [0.0; 3]
         );
+    }
+
+    #[test]
+    fn a_curve_holds_two_rows_to_its_capacity() {
+        let rows = [CurvePoint::default(); CURVE_CAPACITY + 1];
+
+        assert_eq!(PressureCurve::new(&rows[..1]), None);
+        assert_eq!(PressureCurve::new(&rows), None);
+        for count in [2, CURVE_CAPACITY] {
+            let curve = PressureCurve::new(&rows[..count]).unwrap();
+            assert_eq!(curve.rows().len(), count);
+        }
     }
 
     #[test]
