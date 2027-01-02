@@ -70,7 +70,12 @@ def eval_hash(controller: str, stage: str, dr: bool, car: str = DEFAULT_CAR) -> 
     report = eval.evaluate(
         controller, stage, "realistic", 3, 5_000, randomize=dr, simulator="mujoco", car=car
     )
-    return digest(report["episodes"])
+    # The saved results are older than body_touched.
+    rows = [
+        {name: value for name, value in row.items() if name != "body_touched"}
+        for row in report["episodes"]
+    ]
+    return digest(rows)
 
 
 def training_hash(config_json: str, threads: int, steps: int = 600) -> str:

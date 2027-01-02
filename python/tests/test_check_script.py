@@ -150,6 +150,8 @@ def affected(*paths: str) -> tuple[str, str]:
         ("docs/reported-car.md", "python", "python mujoco"),
         ("docs/plans/tracked-runs.md", "python", "python mujoco"),
         ("docs/training-setup.md", "python", "python mujoco"),
+        ("docs/landing-examples.md", "python", "python mujoco"),
+        ("docs/images/landing-examples/level_1_m_drop.png", "python", "python mujoco"),
         ("docs/DECISIONS.md", "", ""),
         ("README.md", "", ""),
         ("SPEC.md", "", ""),

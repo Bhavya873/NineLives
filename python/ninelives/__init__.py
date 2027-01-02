@@ -8,6 +8,9 @@ callbacks.py       progress, evaluation and checkpoint callbacks
 rollout.py         runs a policy on fixed seeds
 eval.py            fixed-seed evaluation report (python -m ninelives.eval)
 saved_scenarios.py saved stage G scenario files and the counts per obstacle
+clean_landing.py   whether a run that landed, landed well, by configs/clean_landing.toml
+measure_clean_landings.py  the proposed settle limit, and PD's and the Hybrid's clean landings
+                   (python -m ninelives.measure_clean_landings)
 compare.py         paired comparison against the M7 bar
 compare_policies.py  policies on the same seeds: runs fixed and broken, and whether the
                    gap is more than luck (python -m ninelives.compare_policies)

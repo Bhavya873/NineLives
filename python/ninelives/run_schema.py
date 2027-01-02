@@ -51,6 +51,9 @@ RESULT_COLUMNS = (
         "air_used_in_saves_kg",
     ),
 )
+# Whether the body or roof touched, from the report's row, and whether the run is a clean
+# landing (`ninelives.clean_landing`). Null for a report made without `body_touched`.
+LANDING_COLUMNS = columns("boolean", "body_touched", "clean_landing")
 # And those its header gives, the same for every run of the eval.
 HEADER_COLUMNS = (
     # A report names its car only when it is not the default.
@@ -123,6 +126,7 @@ RUN_COLUMNS = (
     # run that was not recorded.
     *columns("string", "generator_config_hash"),
     *RESULT_COLUMNS,
+    *LANDING_COLUMNS,
     *FACT_COLUMNS,
     *MEASURE_COLUMNS,
     # True if the result is from before the landing-speed fix; null if that is unknown.

@@ -5,8 +5,9 @@
 
 Writes `tables/runs/<batch>.parquet`, one row per run of the report, and
 `tables/samples/<batch>.parquet`, every recorded step, under the storage root
-(configs/run_storage.toml). The batch id comes from the report's and the recordings'
-contents, and a batch that exists is never written again.
+(configs/run_storage.toml), and prints the batch's landings and clean landings. The batch
+id comes from the report's and the recordings' contents, and a batch that exists is never
+written again.
 """
 
 import argparse
@@ -26,6 +27,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ninelives import fingerprint
+from ninelives.clean_landing import Limits, count_landings, count_text, is_clean, load_limits
 from ninelives.recording import EARLIER_DEFAULTS, SCHEMA_VERSION, fingerprint_text
 from ninelives.replay_recording import Run, read_run
 from ninelives.run_measures import car_facts, flown_inputs, measure_run
@@ -173,7 +175,11 @@ def file_sha256(path: Path) -> str:
 
 
 def run_row(
-    batch_id: str, report: dict[str, Any], row: dict[str, Any], recorded: dict[str, str | None]
+    batch_id: str,
+    report: dict[str, Any],
+    row: dict[str, Any],
+    recorded: dict[str, str | None],
+    limits: Limits,
 ) -> dict[str, Any]:
     """A `runs` row; `recorded` holds what only a recorded run has."""
     # Filled here, not in `read_report`: a report without one keeps its batch id.
@@ -188,6 +194,8 @@ def run_row(
             fingerprint.NO_FINGERPRINT if flown is None else flown.platform
         ),
         **{name: row[name] for name, _ in RESULT_COLUMNS},
+        "body_touched": row.get("body_touched"),
+        "clean_landing": is_clean(row, limits),
         "generator_config_hash": report.get("scenarios_hash"),
         "mcap_path": None,
         "mcap_sha256": None,
@@ -301,9 +309,10 @@ def build_tables(
     with staged(samples_path) as samples_file, staged(runs_path) as runs_file:
         recorded = write_samples(samples_file, batch_id, report, files, storage, checksums)
         before_fix = landing_fix_mark(report["git_sha"])
+        limits = load_limits()
         facts = fact_columns(report)
         runs = [
-            run_row(batch_id, report, row, recorded.get(row["seed"], {}))
+            run_row(batch_id, report, row, recorded.get(row["seed"], {}), limits)
             | facts.get(row["seed"], {})
             | {"before_landing_fix": before_fix}
             for row in report["episodes"]
@@ -330,9 +339,10 @@ def main(argv: list[str] | None = None) -> None:
     try:
         storage = load_storage(root=args.root)
         runs_path, samples_path = build_tables(args.report, args.recordings, storage)
+        counts = count_landings(pq.read_table(runs_path).to_pylist(), load_limits())
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    log.info(f"wrote {runs_path}\nwrote {samples_path}")
+    log.info(f"wrote {runs_path}\nwrote {samples_path}\n{count_text(counts)}")
 
 
 if __name__ == "__main__":

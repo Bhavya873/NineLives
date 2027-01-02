@@ -91,6 +91,8 @@ pub struct EpisodeResult {
     pub duration_s: f32,
     /// HardLanding events seen (a wheel bottomed out at touchdown, PLAN §3.3).
     pub hard_landings: u32,
+    /// The body or roof touched something on any step of the episode; wheels do not count.
+    pub body_touched: bool,
     /// Heading error at the touchdown of the latest save, in degrees; None without a
     /// save or a clear heading.
     pub landing_heading_error_deg: Option<f32>,
@@ -139,6 +141,8 @@ struct Tally {
     quiet_since_s: Option<f32>,
     /// HardLanding events seen.
     hard_landings: u32,
+    /// The body or roof has touched something.
+    body_touched: bool,
     /// The landing quality of the latest save.
     last_save_quality: Option<LandingQuality>,
     /// When the current unbroken run of all four wheels down began.
@@ -675,6 +679,7 @@ impl Episode {
         self.steps += 1;
         self.state = self.world.car_state();
         self.tally.peak_tilt_rad = self.tally.peak_tilt_rad.max(self.world.tilt_rad());
+        self.tally.body_touched |= self.world.chassis_touching();
         self.track_touchdown(&before);
         self.track_wheels_down();
         self.track_settled();
@@ -721,6 +726,7 @@ impl Episode {
             touchdown_fall_m_s: self.tally.touchdown.map(|touchdown| touchdown.fall_m_s),
             duration_s: self.world.time_s() as f32,
             hard_landings: self.tally.hard_landings,
+            body_touched: self.tally.body_touched,
             landing_heading_error_deg: self
                 .tally
                 .last_save_quality

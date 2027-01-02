@@ -267,6 +267,15 @@ fn a_bad_row_is_refused() {
 /// A Stage D car, which starts on its wheels, moved by hand-made physics states: each
 /// entry of `steps` is (wheels down, fall speed in m/s, spin in rad/s, physics steps).
 fn driven_car_after(steps: &[(bool, f32, f32, u32)]) -> EpisodeResult {
+    driven_car_with_body_contact(steps, None)
+}
+
+/// `driven_car_after`, with the body resting on the ground during the step of `steps`
+/// at index `touching`.
+fn driven_car_with_body_contact(
+    steps: &[(bool, f32, f32, u32)],
+    touching: Option<usize>,
+) -> EpisodeResult {
     let config = config();
     let variation = EpisodeVariation::none(&config.vehicle, config.mode);
     let start_episode =
@@ -276,14 +285,23 @@ fn driven_car_after(steps: &[(bool, f32, f32, u32)]) -> EpisodeResult {
     stepped.step([0.0; NOZZLE_COUNT]);
     let start = stepped.world().physics_sample();
     let mut episode = start_episode();
-    for &(wheels_down, fall_m_s, spin_rad_s, count) in steps {
-        let sample = PhysicsSample {
+    for (index, &(wheels_down, fall_m_s, spin_rad_s, count)) in steps.iter().enumerate() {
+        let mut sample = PhysicsSample {
             linear_velocity_m_s: [0.0, -fall_m_s, 0.0],
             angular_velocity_rad_s: [0.0, spin_rad_s, 0.0],
             wheel_contact: [wheels_down; WHEEL_COUNT],
             contact_count: 0,
             ..start
         };
+        if touching == Some(index) {
+            let [x, y, z] = sample.position_m;
+            sample.contact_count = 1;
+            sample.contacts[0] = ContactPoint {
+                position_m: [x, y - 0.45, z],
+                normal: [0.0, -1.0, 0.0],
+                ..ContactPoint::default()
+            };
+        }
         for _ in 0..count {
             episode
                 .begin_external_step([0.0; NOZZLE_COUNT])
@@ -322,6 +340,25 @@ fn a_driven_car_that_never_really_leaves_the_ground_reports_no_landing() {
 
     assert_eq!(result.touchdown_fall_m_s, None);
     assert_eq!(result.touchdown_spin_rad_s, None);
+}
+
+#[test]
+fn a_run_on_its_wheels_alone_never_touches_with_its_body() {
+    let on_wheels = (true, 0.0, 0.0, 10);
+
+    let result = driven_car_after(&[on_wheels, (false, 4.0, 2.0, 60), on_wheels]);
+
+    assert!(!result.body_touched);
+}
+
+#[test]
+fn a_body_touch_is_remembered_after_it_ends() {
+    let on_wheels = (true, 0.0, 0.0, 10);
+
+    let result =
+        driven_car_with_body_contact(&[on_wheels, (false, 0.0, 0.0, 1), on_wheels], Some(1));
+
+    assert!(result.body_touched);
 }
 
 #[test]
