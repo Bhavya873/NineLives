@@ -66,6 +66,7 @@ targets_for_path() {
     cpp/tests/data/*) echo "rust python cpp mujoco" ;;
     cpp/* | assets/*) echo "python cpp mujoco" ;;
     python/* | sql/*) echo "python mujoco" ;;
+    results/obstacle_hits_*) echo "rust python web mujoco" ;;
     results/*) echo "python web mujoco" ;;
     web/public/runs/* | web/public/checkpoints/* | web/bench/*) echo "python web mujoco" ;;
     web/package.json | web/package-lock.json | web/.npmrc | web/vite.config.ts | web/tsconfig*.json | \

@@ -16,21 +16,18 @@ use serde_json::Value;
 use throws::{Export, Throw, export, to_toml};
 
 /// cpp/tests/test_hard_hits.cpp compares this file with its own hand-built ramp.
-const RAMP_FIXTURE: &str = include_str!("../../../cpp/tests/data/ramp_shapes.toml");
-const RESULTS: [(&str, &str); 2] = [
-    (
-        "current",
-        include_str!("../../../results/obstacle_hits_current.json"),
-    ),
-    (
-        "reported",
-        include_str!("../../../results/obstacle_hits_reported.json"),
-    ),
-];
+const RAMP_FIXTURE: &str = "cpp/tests/data/ramp_shapes.toml";
+const CARS: [&str; 2] = ["current", "reported"];
 /// The speeds the hits are thrown at, as the course pieces' are.
 const SPEEDS_M_S: [f64; 8] = [5.0, 10.0, 15.0, 18.0, 20.0, 25.0, 30.0, 35.0];
 /// Attitudes of each shape.
 const ATTITUDES: usize = 3;
+
+/// Read when the test runs: the crate is not built from these files.
+fn read(path: &str) -> String {
+    let file = format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&file).unwrap_or_else(|error| panic!("{file}: {error}"))
+}
 
 fn of<'a>(export: &'a Export, obstacle: &str, variation: &str) -> Vec<&'a Throw> {
     export
@@ -61,7 +58,7 @@ fn the_cpp_fixture_is_the_exporters_ramp() {
         throws: vec![ramp],
     };
 
-    assert_eq!(to_toml(&alone), RAMP_FIXTURE);
+    assert_eq!(to_toml(&alone), read(RAMP_FIXTURE));
 }
 
 #[test]
@@ -208,7 +205,10 @@ fn measurements(car: &str, text: &str, export: &Export) -> BTreeMap<(String, Str
 fn each_top_speed_is_the_lower_of_what_both_cars_measured() {
     let catalogue = Obstacles::built_in().unwrap();
     let export = export().unwrap();
-    let cars = RESULTS.map(|(car, text)| measurements(car, text, &export));
+    let cars = CARS.map(|car| {
+        let results = read(&format!("results/obstacle_hits_{car}.json"));
+        measurements(car, &results, &export)
+    });
     let plate_speed_m_s = ScenariosConfig::from_toml_str(DEFAULT_SCENARIOS_TOML)
         .unwrap()
         .stage_f
