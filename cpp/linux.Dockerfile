@@ -8,7 +8,7 @@ RUN apt-get update \
 # The versions python/requirements-dev.lock pins; python/tests/test_check_script.py compares
 # them. That file is not passed to pip here: it adds the PyTorch index.
 RUN python3 -m venv /venv \
-  && /venv/bin/pip install --no-cache-dir mujoco==4.2.0 numpy==2.5.4 pybind11==3.1.0
+  && /venv/bin/pip install --no-cache-dir mujoco==4.2.0 numpy==2.5.5 pybind11==3.1.0
 ENV NINELIVES_VENV=/venv NINELIVES_BUILD_DIR=/build
 CMD ["bash", "-euc", "\
   for step in cpp-build cpp-test cpp-sanitize; do /repo/scripts/check.sh --step $step; done"]

@@ -9,11 +9,14 @@ A car MuJoCo breaks does not stop the others. In training its episode ends with 
 simulator fault (`run_mujoco_eval`).
 
 `ninelives_mujoco` is imported when a MuJoCo simulation is made, so nothing else needs
-the C++ build.
+the C++ build. PYTHONPATH and the installed packages are searched first, then this
+checkout's `build/cpp/python`.
 """
 
+import importlib
 import json
 import logging
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,7 +27,7 @@ import numpy as np
 
 from ninelives.recording import RunRecording
 from ninelives.saved_scenarios import SavedScenario, write_scenarios
-from ninelives.sim_config import DEFAULT_CAR, car_files
+from ninelives.sim_config import DEFAULT_CAR, REPO_ROOT, car_files
 from ninelives_sim import (
     MujocoEpisodes,
     MujocoEval,
@@ -38,10 +41,9 @@ from ninelives_sim import (
 
 log = logging.getLogger(__name__)
 
-BUILD_HINT = (
-    'simulator "mujoco" needs the C++ module: build it (CONTRIBUTING.md, `cmake --build '
-    "build/cpp`) and put build/cpp/python on PYTHONPATH"
-)
+BUILD_HINT = 'simulator "mujoco" needs the C++ module: build it with scripts/install.sh'
+# Where scripts/install.sh and scripts/check.sh build it.
+BUILT_MODULE_DIR = REPO_ROOT / "build" / "cpp" / "python"
 
 
 @dataclass(frozen=True)
@@ -61,10 +63,23 @@ class EpisodeFault:
     actions: np.ndarray
 
 
+def _import_mujoco_module() -> ModuleType:
+    try:
+        return importlib.import_module("ninelives_mujoco")
+    except ModuleNotFoundError as error:
+        # A module that was found and then failed to import something else is broken.
+        if error.name != "ninelives_mujoco":
+            raise
+    # Appended, so that a module on PYTHONPATH wins.
+    if str(BUILT_MODULE_DIR) not in sys.path:
+        sys.path.append(str(BUILT_MODULE_DIR))
+    return importlib.import_module("ninelives_mujoco")
+
+
 def load_mujoco_module() -> ModuleType:
     """`ninelives_mujoco`, checked against the Rust rules' row layouts."""
     try:
-        import ninelives_mujoco
+        ninelives_mujoco = _import_mujoco_module()
     except ImportError as error:
         raise ImportError(f"{BUILD_HINT} ({error})") from error
     for name, theirs, ours in (

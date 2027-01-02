@@ -35,6 +35,18 @@ Read [`SPEC.md`](SPEC.md) first. It is the source of truth for what the project 
 8. **Offer only what works.** Every training setting belongs to one part in `python/ninelives/setup_parts.py`, and one that training cannot run is refused with the reason. A change that makes something new work (wind, a stage, a controller) adds it to its part there, and its presets under `configs/parts/`.
 9. **Do not commit** training checkpoints (`runs/`), large binaries or secrets. `models/policy.json` and `results/*.json|csv|svg` are committed. Training runs locally, so checkpoints stay in `runs/` on the training machine (ADR-003); the only committed checkpoints are the 8 or fewer viewer exports under `web/public/checkpoints/` (SPEC section 9.12).
 
+## Setting up
+
+`scripts/install.sh` ([README](README.md#set-up)) checks the system tools, makes `.venv` from this system's lock file, installs `python/` into it as editable, and builds both modules with the `python-module` and `cpp-build` steps of `check.sh`. It never uses `maturin develop`. A `.venv` made with another Python is left as it is, and the script stops.
+
+**Two lock files** hold the same packages: `python/requirements-dev-macos.lock` for macOS arm64 and `python/requirements-dev.lock` for Linux x86_64, which CI and Daily also read. They differ in one version:
+
+| Package | macOS | Linux | Why |
+|---|---|---|---|
+| torch | 2.16.0 | 2.16.0+cpu | Linux takes the build without CUDA from download.pytorch.org, because training runs on the CPU. macOS has no CUDA, and PyPI's build is the one for it. |
+
+The macOS versions are the ones `pip freeze` printed for the development Mac's venv on 2027-01-01. That venv also holds boto3, botocore, foxglove-schemas-protobuf, jmespath, moto, py-partiql-parser, py4j, pyspark, responses, s3transfer and xmltodict, which `python/pyproject.toml` does not ask for; neither lock has them.
+
 ## Commands
 
 ```bash
@@ -46,9 +58,7 @@ cargo run -p nl-sim --example drive
 cargo run --release -p nl-control --example eval -- --controller pd --stage A --mode realistic --episodes 1000 --seed 0
 cargo run --release -p nl-practice --example practice_gain   # results/practice_gain.json, about 15 min
 
-# Python (venv with Python 3.11 or 3.12)
-pip install -e python[dev]
-maturin develop --release -m crates/nl-py/Cargo.toml
+# Python, in the venv of scripts/install.sh (source .venv/bin/activate)
 ruff check python && pytest python/tests
 python -m ninelives.train --config configs/train/base.yaml --run-id <name>
 python -m ninelives.train --config configs/train/base.yaml --run-id <name> --mlflow   # tracked in mlruns/
@@ -78,9 +88,10 @@ ctest --test-dir build/cpp-sanitize --output-on-failure
 cmake -S cpp -B build/cpp-tsan -DPython_EXECUTABLE=$PWD/.venv/bin/python -DNINELIVES_TSAN=ON -DNINELIVES_PYTHON=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build/cpp-tsan -j
 ctest --test-dir build/cpp-tsan --output-on-failure
-# training and eval on MuJoCo (also `simulator: mujoco` in a training YAML)
+# training and eval on MuJoCo (also `simulator: mujoco` in a training YAML). They find the module
+# in build/cpp/python by themselves; a command that imports it directly still needs PYTHONPATH.
 PYTHONPATH=build/cpp/python pytest python/tests/test_mujoco_batch.py
-PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --stage A --simulator mujoco
+python -m ninelives.eval --controller pd --stage A --simulator mujoco
 PYTHONPATH=build/cpp/python python -m ninelives.measure_reported_car   # results/reported_car.json (docs/reported-car.md)
 PYTHONPATH=build/cpp/python python -m ninelives.measure_air_model      # results/air_model.json, the two air models
 # where each controller starts to fail as delay, mass, grip or a nozzle changes
@@ -92,8 +103,8 @@ PYTHONPATH=build/cpp/python python -m ninelives.flight_check
 # training to replay as one run (see "The whole chain" below)
 PYTHONPATH=build/cpp/python python -m ninelives.whole_chain
 # record runs as MCAP files and fly one again (docs/recording.md)
-PYTHONPATH=build/cpp/python python -m ninelives.eval --controller pd --simulator mujoco --record failed
-PYTHONPATH=build/cpp/python python -m ninelives.replay_recording runs/recordings/pd_A_realistic/seed_8.mcap
+python -m ninelives.eval --controller pd --simulator mujoco --record failed
+python -m ninelives.replay_recording runs/recordings/pd_A_realistic/seed_8.mcap
 # Parquet tables of a batch, the space runs take, and the storage comparison (docs/run-analysis.md)
 PYTHONPATH=build/cpp/python python -m ninelives.run_tables results/mujoco/eval_pd_A_realistic.json
 python -m ninelives.run_space
@@ -290,7 +301,9 @@ The `secrets` job is never skipped. A first job, `changes`, reads the table in `
 
 **Shards.** `python/tests/shards.py` deals the Python test files over 4 `pytest` jobs, and `web/scripts/e2e-shard.mjs` the browser tests over 8 `web-e2e` jobs, one test at a time in each. To change a number, change the `shard:` list in `ci.yml`; tests check that every shard is there and that every test is in exactly one. The browser tests use the `wasm-e2e` cargo profile: optimised, with the debug build's assertions and overflow checks. `web-checks` runs the Node tests on the plain debug wasm.
 
-**Jobs at once.** GitHub runs at most 20 for this account. A push uses 18, and 20 with the images. To stay there, `rust-checks` starts after `secrets`, `cpp-tsan` after `python-checks` and `cpp-sanitize` after `web-checks`, whatever the first one's result. The day's first push to `nightly` also starts Daily, which takes one place, so if that push builds the images too, one job waits for a place. Until `nightly` has passed CI once, every push runs every group, images included.
+**Install.** `install-linux` (a bare `ubuntu:24.04` container) and `install-macos`, both in the `mujoco` group, run only `scripts/install.sh` and the lines it prints, then score 20 seeds on MuJoCo with every run recorded and replay one. They use no cache and build everything from nothing, so the 4.5-minute aim does not cover them; they have not been timed.
+
+**Jobs at once.** GitHub runs at most 20 for this account. A push uses 18, and 20 with the images. To stay there, `rust-checks` starts after `secrets`, `cpp-tsan` after `python-checks`, `cpp-sanitize` after `web-checks`, `install-linux` after `cpp-test` and `install-macos` after `web-size`, whatever the first one's result. The day's first push to `nightly` also starts Daily, which takes one place, so if that push builds the images too, one job waits for a place. Until `nightly` has passed CI once, every push runs every group, images included.
 
 **Images.** The `docker` group (`docker.yml`) runs on `main`, on pull requests to `main`, when a file that shapes the images' build changed (Dockerfiles, `deploy/`, lock files, manifests, the toolchain, the web build's settings), and once a day (see Daily). Other pushes to `nightly` skip it, so a source change that breaks only the image can show up to a day later. For that reason the gathering job is called `docker` only on `main` and on pull requests to `main`, and `docker (not for main)` elsewhere: a push to `nightly` that skipped the images must not satisfy the protection of `main`, which looks at the commit.
 
@@ -315,7 +328,7 @@ GitHub runs schedules only from `main`, so a push to `nightly` starts it. The jo
 
 `scripts/check.sh daily` runs `holes` and `cpp-memory` here, with today's seed unless one is set.
 
-**Updating a Python pin** in the lock: the command at the top of `python/requirements-dev.lock` also reads download.pytorch.org. To move only a few pins, edit them by hand, then install the lock into a throwaway venv and run the tests in it.
+**Updating a Python pin:** change it by hand in both lock files, and in `cpp/linux.Dockerfile` if it is installed there, then run `scripts/install.sh` and the tests in a new clone. `holes` reads the Linux lock only; the macOS lock holds the same releases.
 
 **`web/package.json` `overrides`:** `minimatch` is forced to 11, which ESLint does not yet ask for, because no 10.x release fixes its advisories. Remove the override when ESLint moves to 11.
 
