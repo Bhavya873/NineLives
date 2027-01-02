@@ -7,6 +7,8 @@
 //
 //   build/cpp/hard_hits <repo root>
 //   build/cpp/hard_hits <repo root> --shapes <file> --car current|reported
+#include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -15,9 +17,11 @@
 #include <span>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "ninelives/error.hpp"
+#include "ninelives/thread_pool.hpp"
 #include "run.hpp"
 #include "shapes.hpp"
 
@@ -262,8 +266,36 @@ void report(const std::filesystem::path& repo) {
               ",\n \"course_pieces\":\n" + pieces + "\n}\n");
 }
 
+// Every hit's result, in the hits' order. Each is thrown on its own simulator, so the
+// threads share nothing and the results do not depend on how many there are.
+std::vector<HitResult> run_all(ninelives::ThreadPool& pool, const SimulatorSetup& setup,
+                               const std::vector<Hit>& hits) {
+    std::vector<HitResult> results(hits.size());
+    std::vector<std::string> failures(hits.size());
+    std::atomic<std::size_t> next{0};
+    auto work = [&]() noexcept {
+        for (std::size_t i = next++; i < hits.size(); i = next++) {
+            try {
+                results[i] = hard_hits::run_hit(setup, hits[i], Form::built);
+            } catch (const std::exception& error) {
+                failures[i] = error.what();
+            }
+        }
+    };
+    pool.run(
+        [](void* context, std::size_t) noexcept { (*static_cast<decltype(work)*>(context))(); },
+        &work);
+    for (std::size_t i = 0; i < hits.size(); ++i) {
+        if (!failures[i].empty()) {
+            throw Error(hits[i].obstacle.name + ", " + hits[i].attitude.name + " at " +
+                        number(hits[i].speed_m_s) + " m/s: " + failures[i]);
+        }
+    }
+    return results;
+}
+
 // One variation's hits, its top speed and what was left out of the measurement.
-std::string obstacle_variation_json(const SimulatorSetup& setup,
+std::string obstacle_variation_json(ninelives::ThreadPool& pool, const SimulatorSetup& setup,
                                     const hard_hits::Variation& variation) {
     const std::string names = "{\"obstacle\": " + quoted(variation.obstacle) +
                               ", \"variation\": " + quoted(variation.name);
@@ -272,18 +304,11 @@ std::string obstacle_variation_json(const SimulatorSetup& setup,
         return "  " + names + ", \"solids\": false}";
     }
     const std::vector<Hit> hits = hard_hits::variation_hits(variation);
-    std::vector<HitResult> results;
+    const std::vector<HitResult> results = run_all(pool, setup, hits);
     std::string rows;
-    for (const Hit& hit : hits) {
-        try {
-            results.push_back(hard_hits::run_hit(setup, hit, Form::built));
-        } catch (const Error& error) {
-            throw Error(variation.obstacle + "/" + variation.name + ", " + hit.obstacle.name +
-                        ", " + hit.attitude.name + " at " + number(hit.speed_m_s) +
-                        " m/s: " + error.what());
-        }
+    for (std::size_t i = 0; i < hits.size(); ++i) {
         rows += (rows.empty() ? "" : ",\n") + std::string("    ") +
-                hit_json(hit, results.back());
+                hit_json(hits[i], results[i]);
     }
     int dropped_normals = 0;
     for (const hard_hits::Shape& shape : variation.shapes) {
@@ -309,10 +334,11 @@ void obstacle_report(const std::filesystem::path& repo, const std::filesystem::p
     for (const double speed : hard_hits::kPieceSpeedsMS) {
         speeds += (speeds.empty() ? "" : ", ") + number(speed);
     }
+    ninelives::ThreadPool pool(std::max(1U, std::thread::hardware_concurrency()));
     std::string rows;
     for (std::size_t i = 0; i < shapes.variations.size(); ++i) {
         rows += (rows.empty() ? "" : ",\n") +
-                obstacle_variation_json(setup, shapes.variations[i]);
+                obstacle_variation_json(pool, setup, shapes.variations[i]);
         const bool complete = i + 1 == shapes.variations.size();
         write(out, "{\n \"mujoco\": " + quoted(mj_versionString()) +
                        ",\n \"car\": " + quoted(car.name) +

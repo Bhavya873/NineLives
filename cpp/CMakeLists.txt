@@ -152,7 +152,7 @@ add_library(ninelives_hard_hits STATIC
 target_include_directories(ninelives_hard_hits PUBLIC hard_hits tests)
 target_link_libraries(ninelives_hard_hits PUBLIC ninelives_core)
 add_executable(hard_hits hard_hits/main.cpp)
-target_link_libraries(hard_hits PRIVATE ninelives_hard_hits)
+target_link_libraries(hard_hits PRIVATE ninelives_hard_hits ninelives_batch)
 set_target_properties(hard_hits PROPERTIES BUILD_RPATH "${MUJOCO_RPATH}")
 
 enable_testing()
