@@ -38,7 +38,7 @@ class Limits:
     hard_landing_compression: float
     heading_error_deg: float
     spin_rad_s: float
-    settle_time_s: float
+    settle_after_landing_s: float
 
 
 def load_limits(path: Path = CLEAN_LANDING_PATH) -> Limits:
@@ -53,7 +53,7 @@ def load_limits(path: Path = CLEAN_LANDING_PATH) -> Limits:
         hard_landing_compression=_borrowed(tables["hard_landings"]["source"]),
         heading_error_deg=_borrowed(tables["heading_error"]["source"]),
         spin_rad_s=_borrowed(tables["spin"]["source"]),
-        settle_time_s=_number(tables["settle_time"]["max_s"], "[settle_time] max_s"),
+        settle_after_landing_s=_number(tables["settle_time"]["max_s"], "[settle_time] max_s"),
     )
 
 
@@ -89,8 +89,8 @@ def _steps(time_s: float) -> int:
 
 
 def _settled_too_late(row: Row, limits: Limits) -> bool:
-    settle_s = row["settle_time_s"]
-    return settle_s is None or _steps(settle_s) > _steps(limits.settle_time_s)
+    settle_s = row["settle_after_landing_s"]
+    return settle_s is None or _steps(settle_s) > _steps(limits.settle_after_landing_s)
 
 
 # Whether a run breaks each limit, by the limit's name.
@@ -103,19 +103,29 @@ BREAKS: dict[str, Callable[[Row, Limits], bool]] = {
     "spin": lambda row, limits: _over(row["touchdown_spin_rad_s"], limits.spin_rad_s),
     "settle_time": _settled_too_late,
 }
-# The row's keys the limits read. `body_touched` is newer than old reports and tables.
+# The row's keys that must be there to judge a run. `body_touched` and
+# `settle_after_landing_s` are newer than old reports and tables, and `settle_time_s` tells
+# a missing `settle_after_landing_s` from a car that never settled.
 MEASURES = (
     "hard_landings",
     "landing_heading_error_deg",
     "body_touched",
     "touchdown_spin_rad_s",
     "settle_time_s",
+    "settle_after_landing_s",
 )
+
+
+def _null_for_an_older_report(row: Row) -> bool:
+    # A runs table gives a measure an older report lacks as null.
+    return row["body_touched"] is None or (
+        row["settle_after_landing_s"] is None and row["settle_time_s"] is not None
+    )
 
 
 def broken_limits(row: Row, limits: Limits) -> list[str] | None:
     """The limits a run breaks, in `BREAKS`' order; None if it lacks a measure."""
-    if any(name not in row for name in MEASURES) or row["body_touched"] is None:
+    if any(name not in row for name in MEASURES) or _null_for_an_older_report(row):
         return None
     return [name for name, breaks in BREAKS.items() if breaks(row, limits)]
 

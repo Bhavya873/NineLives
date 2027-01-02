@@ -16,7 +16,12 @@ from ninelives.run_storage import RunStorage
 from ninelives.run_tables import build_tables
 from ninelives.sim_config import REPO_ROOT
 
-CLEAN = {"body_touched": False, "hard_landings": 0, "settle_time_s": 0.5}
+CLEAN = {
+    "body_touched": False,
+    "hard_landings": 0,
+    "settle_time_s": 0.5,
+    "settle_after_landing_s": 0.5,
+}
 
 
 def arm_of(folder: Path, name: str, clean: int, rough: int = 0) -> list[Path]:
@@ -103,11 +108,15 @@ def test_a_gap_that_is_not_wholly_below_0_is_not_clearly_lower(tmp_path, baselin
     assert "clearly lower" not in compare_policies.clean_gap_text(result["clean_landing_gap"])
 
 
-def test_batches_without_body_touch_read_not_measured(tmp_path, monkeypatch):
+# An eval report from before either measure, and one from after `body_touched` only.
+@pytest.mark.parametrize("newer", [{}, {"body_touched": False}])
+def test_tables_of_a_report_without_a_measure_read_not_measured(tmp_path, monkeypatch, newer):
     monkeypatch.setattr(run_tables, "landing_fix_mark", lambda sha: False)
     old = json.loads(
         (REPO_ROOT / "results" / "mujoco" / "eval_pd_F_realistic.json").read_text()
     ) | {"scenarios_hash": "scenarios"}
+    for episode in old["episodes"]:
+        episode.update(newer)
     path = tmp_path / "old.json"
     path.write_text(json.dumps(old))
     storage = RunStorage(tmp_path.resolve(), limit_bytes=10**9)
@@ -115,12 +124,16 @@ def test_batches_without_body_touch_read_not_measured(tmp_path, monkeypatch):
     runs_path, _ = build_tables(path, None, storage)
 
     rows = pq.read_table(runs_path).to_pylist()
-    assert {(row["body_touched"], row["clean_landing"]) for row in rows} == {(None, None)}
+    assert {(row["settle_after_landing_s"], row["clean_landing"]) for row in rows} == {(None, None)}
     assert count_landings(rows, load_limits())["clean_landings"] == NOT_MEASURED
 
 
-def test_compare_says_not_measured_for_batches_without_body_touch(tmp_path, caplog):
-    baseline = [write_batch(tmp_path, "old", range(30))]
+@pytest.mark.parametrize(
+    "older",
+    [{}, {"body_touched": False, "hard_landings": 0, "settle_time_s": 0.5}],
+)
+def test_compare_says_not_measured_for_batches_without_a_measure(tmp_path, caplog, older):
+    baseline = [write_batch(tmp_path, "old", range(30), **older)]
     candidate = arm_of(tmp_path, "new", 35)
     caplog.set_level(logging.INFO)
 

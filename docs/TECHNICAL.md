@@ -533,15 +533,16 @@ for other runtimes, with the normalization and both clips inside the graph.
 --episodes 1000 --seed 0` and `python -m ninelives.eval` run the same Rust episode code and give
 identical rows. Results go to `results/eval_<controller>_<stage>_<mode>.json`, one row per
 episode: success, saves, crash cause, air used, peak tilt, touchdown spin and fall speed, hard
-landings, whether the body or roof touched anything, heading error, speed kept, settle time and
-air left. Each file also carries
+landings, whether the body or roof touched anything, heading error, speed kept, settle time
+(from the first contact and from the landing) and air left. Each file also carries
 `physics_hash`, `controller_config_hash`, `policy_hash` and `git_sha` (`nl_rules::provenance`, FNV-1a),
 so a result can be matched to the settings it ran on; `--out <dir>` picks the folder.
 
 The row's touchdown spin and fall speed are those just before the landing. A car that starts in
 the air lands at its first contact; one that starts with a driver lands at the end of its first
-flight longer than `events.upset_airborne_s`, and reports null if it has none (SPEC §10). Settle
-time counts from the first contact in both cases.
+flight longer than `events.upset_airborne_s`, and reports null if it has none (SPEC §10).
+`settle_time_s` counts from the first contact in both cases. `settle_after_landing_s` counts from
+the landing, or from the first contact in a run with none, and is what 8.3 judges.
 
 Seeds are split into blocks:
 0–999 (the spent M7 tests), 1,000,000–2,999,999 for validation and tuning, 3,000,000–3,000,999
@@ -641,10 +642,11 @@ landings on A and 40 on F). `python -m ninelives.measure_clean_landings --settle
 out again and writes `results/clean_landing_settle_limit.json`.
 
 `ninelives.clean_landing` is the one judge. A MuJoCo eval report gives `landing_scores`, the runs
-table has `body_touched` and `clean_landing`, and `compare_policies` gives each batch's counts
+table has `body_touched`, `settle_after_landing_s` and `clean_landing`, and `compare_policies`
+gives each batch's counts
 and the gap in clean landings with its 95% interval, worked out as the success gap is; it calls
 the gap "clearly lower" only if the whole interval is below 0. A report made before rows had
-`body_touched` reads "not measured".
+`body_touched` or `settle_after_landing_s` reads "not measured".
 
 `python -m ninelives.measure_clean_landings` writes `results/clean_landings.json`, on seeds
 28,400,000 to 28,400,999 with the reported car (no policy was trained on it):

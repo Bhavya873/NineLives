@@ -82,11 +82,12 @@ test('a drop test throws the car into the air', () => {
   assert.ok(heightM > 1.0, `car centre at ${heightM} m`);
 });
 
-/** `row` as the rows were before the preset, strength, spin axis and body_touched
- * fields. */
+/** `row` as the rows were before the preset, strength, spin axis, body_touched and
+ * settle_after_landing_s fields. */
 function withoutNewFields(row) {
   const old = { ...row };
-  for (const key of ['preset', 'strength', 'spin_axis', 'body_touched']) {
+  const newFields = ['preset', 'strength', 'spin_axis', 'body_touched', 'settle_after_landing_s'];
+  for (const key of newFields) {
     delete old[key];
   }
   return old;

@@ -6,7 +6,7 @@ use super::*;
 use crate::episode::course_for_stage;
 use nl_rules::contacts::{BodyPose, MotionBeforeStep, ScrapeRule, sampled_body_contacts};
 use nl_rules::conventions::DEFAULT_GROUND_FRICTION;
-use nl_rules::conventions::WHEEL_COUNT;
+use nl_rules::conventions::{PHYSICS_HZ, WHEEL_COUNT};
 use nl_rules::course::PieceSpec;
 use nl_rules::external::{
     COMMAND_FIELDS, COMMAND_LEN, ContactPoint, MAX_BODY_CONTACTS, PhysicsCommand, PhysicsSample,
@@ -267,19 +267,19 @@ fn a_bad_row_is_refused() {
 /// A Stage D car, which starts on its wheels, moved by hand-made physics states: each
 /// entry of `steps` is (wheels down, fall speed in m/s, spin in rad/s, physics steps).
 fn driven_car_after(steps: &[(bool, f32, f32, u32)]) -> EpisodeResult {
-    driven_car_with_body_contact(steps, None)
+    car_after(Stage::D, steps, None)
 }
 
-/// `driven_car_after`, with the body resting on the ground during the step of `steps`
-/// at index `touching`.
-fn driven_car_with_body_contact(
+/// A `stage` car moved by the hand-made states of `driven_car_after`, held level, its
+/// body resting on the ground during the step of `steps` at index `touching`.
+fn car_after(
+    stage: Stage,
     steps: &[(bool, f32, f32, u32)],
     touching: Option<usize>,
 ) -> EpisodeResult {
     let config = config();
     let variation = EpisodeVariation::none(&config.vehicle, config.mode);
-    let start_episode =
-        || Episode::start(&variation, &config.scenarios, Stage::D, 0).expect("start");
+    let start_episode = || Episode::start(&variation, &config.scenarios, stage, 0).expect("start");
     // A sample can only be read from a world that has stepped.
     let mut stepped = start_episode();
     stepped.step([0.0; NOZZLE_COUNT]);
@@ -287,6 +287,7 @@ fn driven_car_with_body_contact(
     let mut episode = start_episode();
     for (index, &(wheels_down, fall_m_s, spin_rad_s, count)) in steps.iter().enumerate() {
         let mut sample = PhysicsSample {
+            rotation_xyzw: [0.0, 0.0, 0.0, 1.0],
             linear_velocity_m_s: [0.0, -fall_m_s, 0.0],
             angular_velocity_rad_s: [0.0, spin_rad_s, 0.0],
             wheel_contact: [wheels_down; WHEEL_COUNT],
@@ -355,10 +356,90 @@ fn a_run_on_its_wheels_alone_never_touches_with_its_body() {
 fn a_body_touch_is_remembered_after_it_ends() {
     let on_wheels = (true, 0.0, 0.0, 10);
 
-    let result =
-        driven_car_with_body_contact(&[on_wheels, (false, 0.0, 0.0, 1), on_wheels], Some(1));
+    let result = car_after(
+        Stage::D,
+        &[on_wheels, (false, 0.0, 0.0, 1), on_wheels],
+        Some(1),
+    );
 
     assert!(result.body_touched);
+}
+
+/// A settle time as the whole physics steps it stands for.
+fn settle_steps(settle_s: Option<f32>) -> Option<u32> {
+    settle_s.map(|settle_s| (settle_s * PHYSICS_HZ as f32).round() as u32)
+}
+
+#[test]
+fn a_driven_cars_second_settle_time_counts_from_the_landing_after_the_jump() {
+    let result = car_after(
+        Stage::F,
+        &[
+            // The drop the car starts with, then the drive.
+            (false, 1.0, 0.0, 12),
+            (true, 0.0, 0.0, 100),
+            // The jump, then a landing that still spins before it settles.
+            (false, 4.0, 2.0, 60),
+            (true, 0.0, 2.0, 24),
+            (true, 0.0, 0.0, 30),
+        ],
+        None,
+    );
+
+    // The drive and the jump are between the first contact and the landing.
+    assert_eq!(settle_steps(result.settle_time_s), Some(100 + 60 + 24));
+    assert_eq!(settle_steps(result.settle_after_landing_s), Some(24));
+}
+
+#[test]
+fn both_settle_times_are_the_same_for_a_car_that_starts_in_the_air() {
+    let result = car_after(
+        Stage::A,
+        &[
+            (false, 4.0, 1.0, 30),
+            (true, 0.0, 2.0, 24),
+            (true, 0.0, 0.0, 30),
+        ],
+        None,
+    );
+
+    assert_eq!(settle_steps(result.settle_time_s), Some(24));
+    assert_eq!(result.settle_after_landing_s, result.settle_time_s);
+}
+
+#[test]
+fn both_settle_times_count_from_the_first_contact_for_a_car_that_never_flies() {
+    let result = car_after(
+        Stage::F,
+        &[
+            (true, 0.0, 0.0, 10),
+            // A 0.1 s rebound, too short to be a take-off.
+            (false, 1.0, 1.0, 12),
+            (true, 0.0, 2.0, 24),
+            (true, 0.0, 0.0, 30),
+        ],
+        None,
+    );
+
+    assert_eq!(result.touchdown_spin_rad_s, None);
+    assert_eq!(settle_steps(result.settle_time_s), Some(10 + 12 + 24));
+    assert_eq!(result.settle_after_landing_s, result.settle_time_s);
+}
+
+#[test]
+fn a_car_that_lands_and_never_settles_has_neither_settle_time() {
+    let result = car_after(
+        Stage::F,
+        &[
+            (true, 0.0, 0.0, 10),
+            (false, 4.0, 2.0, 60),
+            (true, 0.0, 2.0, 30),
+        ],
+        None,
+    );
+
+    assert_eq!(result.settle_time_s, None);
+    assert_eq!(result.settle_after_landing_s, None);
 }
 
 #[test]

@@ -152,7 +152,7 @@ read. Files from before randomized cars and courses were recorded lack `car`, `r
 `randomize_mode` and `/world/course`; they are read as the current car, not randomized. A file
 without `boost` flew without it, and one without `outside_forces` flew without wind and shoves
 from that setting. Its start is still refused if `scenarios.toml` has changed since, as it did
-when `[outside_forces]` was added. A `result` without `body_touched` is compared without it. `foxglove.FrameTransform` is Foxglove's published schema, copied unchanged.
+when `[outside_forces]` was added. A `result` without `body_touched` or `settle_after_landing_s` is compared without it. `foxglove.FrameTransform` is Foxglove's published schema, copied unchanged.
 
 ## Flying a run again
 

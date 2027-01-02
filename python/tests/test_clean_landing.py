@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from ninelives import clean_landing
+from ninelives import clean_landing, measure_clean_landings
 from ninelives.clean_landing import (
     NOT_MEASURED,
     broken_limits,
@@ -35,7 +35,8 @@ ON_THE_LIMITS = {
     "landing_heading_error_deg": LIMITS.heading_error_deg,
     "body_touched": False,
     "touchdown_spin_rad_s": LIMITS.spin_rad_s,
-    "settle_time_s": LIMITS.settle_time_s,
+    "settle_time_s": LIMITS.settle_after_landing_s,
+    "settle_after_landing_s": LIMITS.settle_after_landing_s,
 }
 
 
@@ -55,8 +56,8 @@ def test_a_run_on_every_limit_is_clean():
         ("heading_error", {"landing_heading_error_deg": LIMITS.heading_error_deg + 0.001}),
         ("body_touch", {"body_touched": True}),
         ("spin", {"touchdown_spin_rad_s": LIMITS.spin_rad_s + 0.001}),
-        ("settle_time", {"settle_time_s": LIMITS.settle_time_s + physics_dt_s()}),
-        ("settle_time", {"settle_time_s": None}),
+        ("settle_time", {"settle_after_landing_s": LIMITS.settle_after_landing_s + physics_dt_s()}),
+        ("settle_time", {"settle_time_s": None, "settle_after_landing_s": None}),
     ],
 )
 def test_one_measure_past_its_limit_is_not_clean(limit: str, changed: dict[str, Any]):
@@ -71,7 +72,15 @@ def test_a_run_with_no_heading_or_no_flight_passes_that_limit(name: str):
 
 def test_a_settle_time_that_is_the_limit_but_for_f32_rounding_passes():
     # Two f32 clock readings that are the limit apart differ from it in the last digits.
-    assert is_clean(row(settle_time_s=LIMITS.settle_time_s + 4e-7), LIMITS) is True
+    just_over = LIMITS.settle_after_landing_s + 4e-7
+
+    assert is_clean(row(settle_after_landing_s=just_over), LIMITS) is True
+
+
+def test_the_drive_and_the_jump_before_the_landing_do_not_count_as_settling():
+    from_first_contact_s = LIMITS.settle_after_landing_s + 10.0
+
+    assert is_clean(row(settle_time_s=from_first_contact_s), LIMITS) is True
 
 
 def test_a_run_that_did_not_land_is_never_clean():
@@ -88,8 +97,9 @@ def test_a_run_without_a_measure_is_not_measured(name: str):
     assert is_clean(without, LIMITS) is None
 
 
-def test_a_null_body_touch_is_not_measured():
-    assert is_clean(row(body_touched=None), LIMITS) is None
+@pytest.mark.parametrize("name", ["body_touched", "settle_after_landing_s"])
+def test_a_table_null_for_a_newer_measure_is_not_measured(name: str):
+    assert is_clean(row(**{name: None}), LIMITS) is None
 
 
 def test_counts_are_shares_of_all_runs_and_rejections_overlap():
@@ -146,6 +156,19 @@ def test_an_old_report_reads_not_measured():
     assert all(is_clean(episode, LIMITS) is None for episode in old["episodes"])
 
 
+def test_a_report_without_the_settle_time_from_the_landing_reads_not_measured():
+    episodes = [ON_THE_LIMITS, row(settle_time_s=None, settle_after_landing_s=None)]
+    old = [
+        {name: value for name, value in episode.items() if name != "settle_after_landing_s"}
+        for episode in episodes
+    ]
+
+    counts = count_landings(old, LIMITS)
+
+    assert counts["clean_landings"] == counts["rejected_landings"] == NOT_MEASURED
+    assert [is_clean(episode, LIMITS) for episode in old] == [None, None]
+
+
 def config(name: str) -> dict[str, Any]:
     return tomllib.loads((CONFIGS_DIR / name).read_text())
 
@@ -188,7 +211,9 @@ def test_a_broken_config_says_what_is_wrong(tmp_path: Path, text: str, problem: 
     if text.startswith("key"):
         good = good.replace('key = "events.save_max_spin_rad_s"', text)
     elif text.startswith("max_s"):
-        good = good.replace("max_s = 5.5", text)
+        current = f"max_s = {LIMITS.settle_after_landing_s}"
+        assert current in good
+        good = good.replace(current, text)
     else:
         good = text
     path = tmp_path / "clean_landing.toml"
@@ -234,8 +259,19 @@ def test_no_settle_time_gives_no_limit():
 def test_the_proposed_settle_limit_is_the_one_its_saved_calculation_gave():
     saved = json.loads(SETTLE_PATH.read_text())
 
-    assert LIMITS.settle_time_s == saved["max_s"]
+    assert LIMITS.settle_after_landing_s == saved["max_s"]
     assert saved["seeds"] == {"first": SETTLE_FIRST_SEED, "episodes": EPISODES}
+
+
+def test_the_limit_comes_from_the_settle_times_after_the_landing(monkeypatch):
+    flown = row(settle_time_s=9.0, settle_after_landing_s=0.5)
+    report = {**dict.fromkeys(measure_clean_landings.SHARED_SETTINGS), "episodes": [flown]}
+    monkeypatch.setattr(measure_clean_landings, "fly", lambda *_: report)
+
+    result = settle_limit(LIMITS, SETTLE_FIRST_SEED, 1)
+
+    assert result["max_s"] == 0.5
+    assert result["stages"]["F"] == {"landings": 1, "never_settled": 0}
 
 
 def test_the_settle_calculation_gives_the_same_number_twice():
