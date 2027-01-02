@@ -96,7 +96,8 @@ try {
     );
   }
   browser = await launchChromium();
-  const ticksMs = Array.from({ length: PAIRS }, () => Number(measureTickMs().toFixed(4))).sort();
+  const ticksMs = Array.from({ length: PAIRS }, () => Number(measureTickMs().toFixed(4)));
+  ticksMs.sort((a, b) => a - b);
   const download = {};
   for (const { side, port } of SIDES) {
     download[side] = await downloads(browser, `http://localhost:${port}`);

@@ -6,11 +6,28 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { Box3, Group, Matrix4, Mesh, Quaternion, Scene, Vector3 } from 'three';
+import {
+  Box3,
+  DoubleSide,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  Quaternion,
+  Raycaster,
+  Scene,
+  Vector3,
+} from 'three';
 
 import { buildCarModel } from '../scripts/build-car-model.mjs';
 import { carMaterials } from '../src/render/car-mesh.ts';
-import { collisionBounds, fitCarModel, loadCarModel, simpleCar } from '../src/render/car-model.ts';
+import {
+  collisionBounds,
+  disposeSimpleCar,
+  fitCarModel,
+  loadCarModel,
+  simpleCar,
+} from '../src/render/car-model.ts';
 import { createFlames } from '../src/render/flames.ts';
 import { buildNozzleStruts } from '../src/render/nozzle-ports.ts';
 import { blendPose, FLOATS_PER_POSE, newBlendedPose } from '../src/render/pose-blend.ts';
@@ -333,5 +350,78 @@ test('the author and licence are credited where the model shows and in the notic
     assert.match(text, /80s Wedge/, path);
     assert.match(text, /creativecommons\.org\/licenses\/by\/4\.0\//, path);
     assert.match(text, /simplified/, path);
+  }
+});
+
+test('the simple shape gives up its geometry and keeps the shared materials', () => {
+  const simple = simpleCar(size, 'light');
+  const meshes = [simple.body, ...simple.wheels].flatMap((part) =>
+    part.children.filter((child) => child instanceof Mesh),
+  );
+  let freed = 0;
+  let materialsFreed = 0;
+  for (const { geometry, material } of meshes) {
+    geometry.addEventListener('dispose', () => (freed += 1));
+    material.addEventListener('dispose', () => (materialsFreed += 1));
+  }
+
+  disposeSimpleCar(simple);
+
+  assert.equal(meshes.length, size.boxes.length + size.wheels.length);
+  assert.equal(freed, meshes.length);
+  assert.equal(materialsFreed, 0);
+});
+
+/** The share of sight lines along `towards` whose nearest surface of `car` is a back face,
+ * which is a face the pages do not draw. */
+function backFaceShare(car, towards) {
+  const bounds = new Box3().setFromObject(car);
+  const centre = bounds.getCenter(new Vector3());
+  const across = new Vector3(0, 1, 0).cross(towards);
+  if (across.lengthSq() === 0) across.set(1, 0, 0);
+  across.normalize();
+  const up = new Vector3().crossVectors(towards, across);
+  const ray = new Raycaster();
+  let seen = 0;
+  let backs = 0;
+  for (let u = -2.4; u <= 2.4; u += 0.08) {
+    for (let v = -2.4; v <= 2.4; v += 0.08) {
+      const from = centre.clone().addScaledVector(towards, -10);
+      ray.set(from.addScaledVector(across, u).addScaledVector(up, v), towards);
+      const [hit] = ray.intersectObject(car);
+      if (!hit) continue;
+      seen += 1;
+      const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+      if (normal.dot(towards) > 0) backs += 1;
+    }
+  }
+  assert.ok(seen > 100, `only ${seen} sight lines met the car`);
+  return backs / seen;
+}
+
+test('no part of the car is inside out, as the pages draw front faces only', async () => {
+  const bothSides = new MeshBasicMaterial({ side: DoubleSide });
+  for (const detail of DETAILS) {
+    const { body, wheels } = await fitted(detail);
+    const car = new Group().add(body);
+    wheels.forEach((wheel, index) => {
+      wheel.position.set(size.wheels[index].xM, -0.35, size.wheels[index].zM);
+      car.add(wheel);
+    });
+    car.traverse((object) => {
+      if (object instanceof Mesh) object.material = bothSides;
+    });
+    car.updateMatrixWorld(true);
+
+    for (const towards of [
+      [0, 0, 1],
+      [0, 0, -1],
+      [0, -1, 0],
+      [1, 0, 0],
+      [-1, 0, 0],
+    ]) {
+      const share = backFaceShare(car, new Vector3(...towards));
+      assert.ok(share < 0.01, `${detail} seen along ${towards}: ${share} of it is back faces`);
+    }
   }
 });

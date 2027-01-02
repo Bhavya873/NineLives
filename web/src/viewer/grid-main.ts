@@ -3,7 +3,7 @@
 // #crowd box. Beside it, progress-panel.ts shows public/crowd/progress.json. `window.ninelivesCrowd` lets tests and scripts/measure-crowd-frame.mjs read it.
 import { type Fog, type PerspectiveCamera, Vector3 } from 'three';
 
-import { simpleCar } from '../render/car-model.ts';
+import { disposeSimpleCar, simpleCar } from '../render/car-model.ts';
 import { gameCarSize, loadCar } from '../render/car-source.ts';
 import { createArena } from '../render/scene.ts';
 import { requireElement, setText } from '../shared/dom.ts';
@@ -12,6 +12,7 @@ import {
   SPACING_M,
   type Tally,
   createGridCars,
+  gridCarRoles,
   setGridCar,
   updateGridCars,
 } from './grid-cars.ts';
@@ -93,9 +94,12 @@ async function start(): Promise<void> {
   renderer.shadowMap.enabled = false;
   // The light car, as its collision shape until the model has loaded.
   const size = gameCarSize();
-  const cars: GridCars = createGridCars(scene, sample, CAR_COUNT, simpleCar(size, 'light'));
+  const simple = simpleCar(size, 'light');
+  const cars: GridCars = createGridCars(scene, sample, CAR_COUNT, simple);
   void loadCar('light', size).then((model) => {
-    if (model) setGridCar(cars, model);
+    if (!model) return;
+    setGridCar(cars, model);
+    disposeSimpleCar(simple);
   });
 
   let columns = 1;
@@ -183,6 +187,7 @@ async function start(): Promise<void> {
   Object.assign(window, {
     ninelivesCrowd: {
       count: () => CAR_COUNT,
+      carRoles: () => gridCarRoles(cars),
       columns: () => columns,
       tally: () => tally,
       drawCalls: () => renderer.info.render.calls,

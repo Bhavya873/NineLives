@@ -11,7 +11,7 @@
 // are given.
 import type { Scene } from 'three';
 
-import { type CarParts, simpleCar } from '../render/car-model.ts';
+import { type CarParts, disposeSimpleCar, simpleCar } from '../render/car-model.ts';
 import { gameCarSize, loadCar } from '../render/car-source.ts';
 import { requireElement, setText } from '../shared/dom.ts';
 import {
@@ -42,7 +42,7 @@ import {
   loadNewestRun,
   loadShowcase,
 } from './checkpoints.ts';
-import { setCrowdCar } from './crowd-view.ts';
+import { crowdCarRoles, setCrowdCar } from './crowd-view.ts';
 import type { CurveFile } from './curve.ts';
 import { PANEL_TITLE_PX, type Rect, layoutPanels } from './panel-layout.ts';
 import { withObstacles } from './results.ts';
@@ -194,7 +194,8 @@ function createViewerArena(): ReturnType<typeof createArena> {
 /** The stage panels, drawn with the light car: its collision shape until the model loads. */
 function createViewerPanels(scene: Scene, data: ViewerData): StagePanel[] {
   const size = gameCarSize();
-  let car: CarParts = simpleCar(size, 'light');
+  const simple = simpleCar(size, 'light');
+  let car: CarParts = simple;
   const panels = createPanels(scene, data, () => car);
   void loadCar('light', size).then((model) => {
     if (!model) return;
@@ -202,6 +203,7 @@ function createViewerPanels(scene: Scene, data: ViewerData): StagePanel[] {
     for (const panel of panels) {
       if (panel.view) setCrowdCar(panel.view, car);
     }
+    disposeSimpleCar(simple);
   });
   return panels;
 }
@@ -419,6 +421,9 @@ function exposeTestHooks(
   Object.assign(window, {
     ninelivesViewer: {
       checkpointCount: () => data.run.checkpoints.length,
+      carRoles: () => [
+        ...new Set(panels.flatMap((panel) => (panel.view ? crowdCarRoles(panel.view) : []))),
+      ],
       landed: () => panels.reduce((sum, panel) => sum + stageTotals(panel).landed, 0),
       focus: () => state.focus,
       /** The focused arena, or 'all'. */

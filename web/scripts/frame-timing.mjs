@@ -125,6 +125,21 @@ function summarizeRun(run, errors) {
   };
 }
 
+/**
+ * Waits until a page that asked for the car model draws it (its glass is there), so that the
+ * simple shape's frames are not counted as the model's. `hook` names the page's test hook. A
+ * build from before the model asks for none.
+ */
+async function modelDrawn(page, hook) {
+  const asked = await page.evaluate(() =>
+    performance.getEntriesByType('resource').some((entry) => entry.name.endsWith('.glb')),
+  );
+  if (!asked) return;
+  await page.waitForFunction((name) => window[name].carRoles().includes('glass'), hook, {
+    polling: 100,
+  });
+}
+
 /** Drives the playground with ArrowUp held and times `GAME_FRAMES` frames of the game. */
 export async function measureGame(browser, url, screen = GAME_SCREEN) {
   const { page, errors } = await openPage(browser, screen);
@@ -171,6 +186,7 @@ export async function measureViewer(browser, url, screen = GAME_SCREEN) {
     null,
     { polling: 100 },
   );
+  await modelDrawn(page, 'ninelivesViewer');
   await page.evaluate(() => {
     window.frameTimes.recording = true;
   });
@@ -204,10 +220,10 @@ export async function measureDownload(browser, url, path, screen = GAME_SCREEN) 
 
 /** Times `CROWD_FRAMES` frames of the crowd view in a window of `screen`'s size. */
 export async function measureCrowd(browser, url, { width, height, deviceScaleFactor }) {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor });
-  // Until the network is quiet, so that the car model is in.
+  const { page, errors } = await openPage(browser, { width, height, deviceScaleFactor });
   await page.goto(`${url}/crowd.html`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.ninelivesCrowd);
+  await modelDrawn(page, 'ninelivesCrowd');
   const times = await page.evaluate(
     (frames) => window.ninelivesCrowd.measure(frames),
     CROWD_FRAMES,
@@ -219,6 +235,9 @@ export async function measureCrowd(browser, url, { width, height, deviceScaleFac
     gpu: window.ninelivesCrowd.gpu(),
   }));
   await page.close();
+  if (errors.length > 0) {
+    throw new Error(`The crowd view logged errors:\n${errors.join('\n')}`);
+  }
   return {
     ...drawn,
     work_ms: summarizeTimes(times.work),

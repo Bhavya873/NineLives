@@ -10,9 +10,14 @@ import { parseXml } from './parse-xml.mjs';
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url));
 
+/** A URDF of assets/car/, read. */
+export function carUrdf(name = 'car') {
+  return readUrdf(parseXml(read(`assets/car/${name}.urdf`).toString('utf8')));
+}
+
 /** The drawn size in a URDF of assets/car/. */
-export function carSize(urdf = 'car') {
-  return readCarSize(readUrdf(parseXml(read(`assets/car/${urdf}.urdf`).toString('utf8'))));
+export function carSize(name = 'car') {
+  return readCarSize(carUrdf(name));
 }
 
 /** The loaded scene of public/car/<detail>.glb. */

@@ -50,6 +50,11 @@ const WHEEL_NAMES = ['front_left', 'front_right', 'rear_left', 'rear_right'].map
 /** The wheel the four are copies of; it is on the right, so the left ones are turned. */
 const KEPT_WHEEL = 'wheel_front_right';
 const LAMP_ROLES = new Set(['headlight', 'taillight']);
+/**
+ * The original's meshes that face inwards. It hides this by drawing every face from both
+ * sides; the pages draw fronts only, so these are turned around.
+ */
+const INSIDE_OUT = /^Wedge_(Wheel_[FR][LR]_Tyre|SideWindow(_Seal)?_R)$/;
 
 /**
  * How far a simplified surface may stray from the original, in m. The light lamps are
@@ -98,6 +103,7 @@ async function readParts(normals) {
     if (!role) throw new Error(`The model has an unknown material: ${object.material.name}`);
     const geometry = object.geometry.clone().applyMatrix4(object.matrixWorld);
     geometry.applyMatrix4(TO_BODY_FRAME);
+    if (INSIDE_OUT.test(object.name)) turnAround(geometry);
     for (const attribute of Object.keys(geometry.attributes)) {
       if (attribute !== 'position' && !(normals && attribute === 'normal')) {
         geometry.deleteAttribute(attribute);
@@ -108,6 +114,18 @@ async function readParts(normals) {
     parts.set(name, [...(parts.get(name) ?? []), { role, geometry }]);
   });
   return parts;
+}
+
+/** Makes the back of an indexed surface its front. */
+function turnAround(geometry) {
+  const corners = geometry.index.array;
+  for (let first = 0; first < corners.length; first += 3) {
+    [corners[first + 1], corners[first + 2]] = [corners[first + 2], corners[first + 1]];
+  }
+  const { normal } = geometry.attributes;
+  for (let vertex = 0; vertex < normal.count; vertex += 1) {
+    normal.setXYZ(vertex, -normal.getX(vertex), -normal.getY(vertex), -normal.getZ(vertex));
+  }
 }
 
 function wheelName(geometry) {

@@ -15,17 +15,15 @@ import { Box3, Vector3 } from 'three';
 import { collisionBounds, fitCarModel } from '../src/render/car-model.ts';
 import { nearestPoint, surfaceTriangles } from '../src/render/surface.ts';
 import { readNozzleLayout } from '../src/wasm-bridge/nozzle-layout.ts';
-import { carScene, carSize } from '../tests-node/load-car.mjs';
+import { carScene, carSize, carUrdf } from '../tests-node/load-car.mjs';
 import { newGame, tickMany } from '../tests-node/load-wasm.mjs';
 
 const RESULT_FILE = new URL('../../results/car_model_fit.json', import.meta.url);
 const LIMIT_M = 0.1;
 const SAMPLE_M = 0.04;
 const NOZZLES = ['L_FL', 'L_FR', 'L_RL', 'L_RR', 'S_FL', 'S_RL', 'S_FR', 'S_RR', 'B_L', 'B_R'];
-const FRONT_WHEELS = [0, 1];
-/** The steering lock and the springs' travel of assets/car/car.urdf. */
-const FULL_LOCK_RAD = 0.5;
-const HUB_TOP_M = -0.1;
+/** The front wheels as the URDF names them, in the simulator's order. */
+const FRONT_WHEELS = ['fl', 'fr'];
 
 const round = (metres) => Math.round(metres * 100) / 100;
 const point = (vector) => vector.toArray().map(round);
@@ -109,6 +107,24 @@ function depthInTyre(points, hub, { radiusM, widthM }, steerRad) {
   }, 0);
 }
 
+/** The URDF's `name` joint, which must say how far it moves. */
+function limitedJoint(urdf, name) {
+  const found = urdf.joints.find((joint) => joint.name === name);
+  if (!found?.limit) throw new Error(`The URDF has no joint ${name} with a limit`);
+  return found;
+}
+
+/** How far a front wheel steers each way, and the highest its spring lets the hub rise. */
+function wheelTravel(urdf, name) {
+  const steering = limitedJoint(urdf, `steering_${name}`).limit;
+  const suspension = limitedJoint(urdf, `suspension_${name}`);
+  return {
+    steerRad: [steering.lower, 0, steering.upper],
+    hubTopM: suspension.origin.xyz[2] + suspension.limit.upper,
+  };
+}
+
+const urdf = carUrdf();
 const size = carSize();
 const scene = await carScene('full');
 const car = fitCarModel(scene, size, 'full');
@@ -154,21 +170,17 @@ const nozzles = readNozzleLayout(game.nozzle_layout()).map((place, index) => {
   };
 });
 
-const tyres = FRONT_WHEELS.map((corner) => {
+const tyres = FRONT_WHEELS.map((name, corner) => {
+  const { steerRad, hubTopM } = wheelTravel(urdf, name);
   const hub = hubs[corner];
-  const sprung = hub.clone().setY(HUB_TOP_M);
   const deepest = (at) =>
     round(
-      Math.max(
-        ...[-FULL_LOCK_RAD, 0, FULL_LOCK_RAD].map((steer) =>
-          depthInTyre(bodyPoints, at, size.wheels[corner], steer),
-        ),
-      ),
+      Math.max(...steerRad.map((steer) => depthInTyre(bodyPoints, at, size.wheels[corner], steer))),
     );
   return {
     wheel: corner === 0 ? 'front left' : 'front right',
     at_rest_m: deepest(hub),
-    sprung_m: deepest(sprung),
+    sprung_m: deepest(hub.clone().setY(hubTopM)),
   };
 });
 

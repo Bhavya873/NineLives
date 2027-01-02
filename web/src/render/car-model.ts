@@ -85,6 +85,16 @@ export function simpleCar(size: CarSize, detail: CarDetail): CarParts {
   return { body, wheels };
 }
 
+/** Frees a simple shape's geometry once the model has taken its place. Its materials are the
+ * shared ones, which stay. */
+export function disposeSimpleCar({ body, wheels }: CarParts): void {
+  for (const part of [body, ...wheels]) {
+    part.traverse((object) => {
+      if (object instanceof Mesh) object.geometry.dispose();
+    });
+  }
+}
+
 /**
  * Fits the loaded model (scripts/build-car-model.mjs: a `body` node and four wheel nodes at
  * their hubs) to `size`, leaving `model` as it was. The body keeps its shape: one scale

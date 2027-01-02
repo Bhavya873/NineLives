@@ -354,6 +354,20 @@ test('each force arrow starts at its contact and follows its force', () => {
   assert.equal(contactArrows(run, run.steps, 0).children.length, 0);
 });
 
+test('a joint is read with how far it moves, and none without a limit', () => {
+  const read = (limit) =>
+    readUrdf(
+      parseXml(
+        `<robot><joint name="j" type="revolute"><parent link="a"/><child link="b"/>${limit}</joint></robot>`,
+      ),
+    ).joints[0].limit;
+
+  assert.deepEqual(read('<limit lower="-0.5" upper="0.4"/>'), { lower: -0.5, upper: 0.4 });
+  assert.deepEqual(read('<limit upper="0.2"/>'), { lower: 0, upper: 0.2 });
+  assert.equal(read(''), null);
+  assert.throws(() => read('<limit upper="far"/>'), /"far"/);
+});
+
 test('a URDF the page cannot draw is refused', () => {
   assert.throws(() => readUrdf(parseXml('<mesh/>')), /<robot>/);
   assert.throws(

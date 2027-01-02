@@ -206,6 +206,11 @@ export function setCrowdCar(view: CrowdView, car: CarParts): void {
   setDrawOrder(wheels.flat(), body);
 }
 
+/** The roles (car-mesh.ts) of the parts the crowd's car is drawn with, each once. */
+export function crowdCarRoles(view: CrowdView): string[] {
+  return [...new Set(view.slots.map((slot) => slot.flying.name))];
+}
+
 /** Starts a frame: every instanced mesh will be refilled by `updateCrowdRow`. */
 export function beginCrowdFrame(view: CrowdView): void {
   for (const slot of view.slots) {
@@ -345,6 +350,7 @@ function createSlot(view: CrowdView, mesh: Mesh, capacity: number): Slot {
   }
   const make = (material: Material) => {
     const instances = new InstancedMesh(mesh.geometry, material, capacity);
+    instances.name = mesh.name;
     instances.castShadow = false;
     instances.frustumCulled = false;
     instances.layers.set(view.layer);

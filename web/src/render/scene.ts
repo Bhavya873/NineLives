@@ -24,7 +24,7 @@ import {
   buildBackdropDome,
   skyFillColour,
 } from './backdrop.ts';
-import { type CarParts, simpleCar } from './car-model.ts';
+import { type CarParts, disposeSimpleCar, simpleCar } from './car-model.ts';
 import { gameCarDetail, gameCarSize, loadCar } from './car-source.ts';
 import { groundMaterial, mapByMetres } from './ground.ts';
 import { blendPose, type BlendedPose, newBlendedPose } from './pose-blend.ts';
@@ -139,6 +139,7 @@ export function createGameScene(container: HTMLElement): GameScene {
       shell.clear().add(model.body);
       // A fitted model has a wheel for each of `size`'s, as the simple shape does.
       wheels.forEach((wheel, index) => wheel.clear().add(model.wheels[index]!));
+      disposeSimpleCar(simple);
     }
     return model;
   });

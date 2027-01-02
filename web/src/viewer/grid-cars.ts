@@ -108,6 +108,11 @@ export function setGridCar(cars: GridCars, car: CarParts): void {
   cars.wheels = wheels;
 }
 
+/** The roles (car-mesh.ts) of the parts the grid's car is drawn with, each once. */
+export function gridCarRoles(cars: GridCars): string[] {
+  return [...new Set([...meshesOf(cars)].map((mesh) => mesh.name))];
+}
+
 /** The instanced meshes the car is drawn with, each once. */
 function meshesOf(cars: GridCars): Set<InstancedMesh> {
   return new Set([...cars.body, ...cars.wheels.flat()].map((placement) => placement.shared));
@@ -116,6 +121,7 @@ function meshesOf(cars: GridCars): Set<InstancedMesh> {
 /** An instanced mesh of `mesh` with room for `capacity` copies, added to the scene. */
 function createInstances(scene: Scene, mesh: Mesh, capacity: number): InstancedMesh {
   const instances = new InstancedMesh(mesh.geometry, mesh.material, capacity);
+  instances.name = mesh.name;
   // The instances are spread far beyond the geometry's own bounds.
   instances.frustumCulled = false;
   scene.add(instances);
