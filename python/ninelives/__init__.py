@@ -34,7 +34,7 @@ save_search.py     the save planner's two searches
 save_starts.py     the controllers on a sample of starts
 save_study.py      how the save planner's search was chosen
 save_flights.py    planned and controller flights for the save planner
-save_limit.py      the physical limit that makes a start impossible
+scenario_count.py  stage G scenarios per difficulty band: rejected and the planner's labels
 save_config.py     configs/save_planner.toml, checked
 trial_log.py       the log of training experiments, one record per line
 sim_config.py      builds the sim's JSON config from configs/

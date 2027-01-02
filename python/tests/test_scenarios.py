@@ -14,9 +14,11 @@ import pytest
 import yaml
 
 from ninelives import eval as eval_module
+from ninelives import setup_loader
 from ninelives.eval import evaluate, write_report
 from ninelives.eval import main as eval_main
 from ninelives.run_storage import RunStorage
+from ninelives.save_config import load_planner_config
 from ninelives.saved_scenarios import (
     SavedScenario,
     flown_hash,
@@ -27,12 +29,20 @@ from ninelives.saved_settings import differing_settings, saved_text, settings_ha
 from ninelives.setup_loader import load_setup
 from ninelives.sim_config import CONFIGS_DIR, REPO_ROOT, SimInputs, load_sim_config
 from ninelives.train_config import load_train_config
-from ninelives_sim import BatchedSim, MujocoEval, text_hash
+from ninelives_sim import (
+    BatchedSim,
+    MujocoEpisodes,
+    MujocoEval,
+    check_scenario,
+    scenario_verdicts,
+    text_hash,
+)
 
 pytest.importorskip("ninelives_mujoco")
 pytest.importorskip("mujoco")
 
 from ninelives.mujoco_batch import MujocoBatchedSim, MujocoCars  # noqa: E402
+from ninelives.scenario_count import count_scenarios  # noqa: E402
 
 INPUTS = SimInputs.read()
 VALIDATION_SEED = 20_000_000
@@ -73,7 +83,7 @@ def flight_steps(flights: MujocoEval, cars: int, config: str, threads: int) -> l
 
 def from_seeds(config: str, count: int, threads: int) -> tuple[list[str], str]:
     flights = MujocoEval("pd", config, count, VALIDATION_SEED, None)
-    return flight_steps(flights, count, config, threads), flights.report()
+    return flight_steps(flights, len(flights.seeds()), config, threads), flights.report()
 
 
 def from_files(config: str, texts: list[str], threads: int) -> tuple[list[str], str]:
@@ -624,6 +634,277 @@ def test_settings_saved_before_stage_g_still_load_and_keep_their_hash(tmp_path):
     assert loaded.inputs.obstacles_toml == ""
     assert settings_hash(loaded) == settings_hash(old) != settings_hash(config)
     assert differing_settings(loaded, config) == []
+
+
+# Impossible scenarios
+
+# A plate that rolls the car with far more than it can shed, and 3 km to the finish: more
+# than it can fly (the numbers are worked in nl-rules' scenario_verdict tests).
+PLANTED_VARIATION = """
+[kick_plate.variations.planted]
+name = "Planted"
+enabled = true
+chance = 1.0
+[[kick_plate.variations.planted.pieces]]
+kind = "kick_plate"
+side = "either"
+sizes = { impulse_up_n_s = [6000.0, 6000.0], angular_roll_n_m_s = [900000.0, 900000.0] }
+"""
+
+
+def planted(condition: str = "none") -> SimInputs:
+    """Ramps and flip plates as they are, and a kick plate nothing can save; `condition`
+    is in every scenario and no other condition in any."""
+    text = only_condition(condition).obstacles_toml
+    off = ["kicker", "halfpipe", "table_top"]
+    off += [f"kick_plate.variations.{name}" for name in ("up", "sideways", "two")]
+    for table in off:
+        pattern = rf"(\[{re.escape(table)}\]\n.*?enabled = )true"
+        text, count = re.subn(pattern, r"\g<1>false", text, count=1, flags=re.S)
+        assert count == 1
+    pattern = r"(\[kick_plate\]\n.*?run_out_m = )[\d.]+"
+    text, count = re.subn(pattern, r"\g<1>3000.0", text, count=1, flags=re.S)
+    assert count == 1
+    return dataclasses.replace(INPUTS, obstacles_toml=text + PLANTED_VARIATION)
+
+
+def split_by_verdict(config: str, count: int) -> tuple[list[int], list[int]]:
+    """The seeds from the first validation seed that fly, and those that are impossible."""
+    seeds = range(VALIDATION_SEED, VALIDATION_SEED + count)
+    verdicts = scenario_verdicts(config, list(seeds))
+    flown = [s for s, said in zip(seeds, verdicts, strict=True) if said != "impossible"]
+    rejected = sorted(set(seeds) - set(flown))
+    assert flown and rejected
+    return flown, rejected
+
+
+def test_only_the_planted_plate_is_rejected():
+    config = stage_g(planted())
+    seeds = range(VALIDATION_SEED, VALIDATION_SEED + 60)
+
+    assert set(scenario_verdicts(config, list(seeds))) == {
+        "impossible",
+        "unknown",
+        "not_ruled_out",
+    }
+    # An eval draws files for the seeds it flies only: none has the planted kick plate.
+    obstacles = {json.loads(text)["obstacle"] for text in drawn(config, 60)}
+    assert obstacles == {"ramp", "flip_plate"}
+
+
+@pytest.mark.parametrize("condition", ["wind", "stuck_nozzle"])
+def test_with_wind_or_a_stuck_nozzle_nothing_is_called_impossible(condition):
+    config = stage_g(planted(condition))
+    seeds = range(VALIDATION_SEED, VALIDATION_SEED + 60)
+
+    assert set(scenario_verdicts(config, list(seeds))) == {"unknown"}
+    assert MujocoEval("off", config, 60, VALIDATION_SEED, None).seeds() == list(seeds)
+
+
+def test_an_eval_leaves_out_the_impossible_seeds_and_lists_them():
+    inputs = planted()
+    flown, rejected = split_by_verdict(stage_g(inputs), 24)
+
+    report = evaluate(
+        "pd", "G", "realistic", 24, VALIDATION_SEED, simulator="mujoco", inputs=inputs
+    )
+
+    assert report["rejected_seeds"] == rejected
+    assert [row["seed"] for row in report["episodes"]] == flown
+    assert report["summary"]["episodes"] == len(flown)
+
+
+def test_rejected_seeds_and_flights_are_the_same_on_1_and_8_threads_and_from_files():
+    config = stage_g(planted())
+    flown, _ = split_by_verdict(config, 40)
+
+    one = from_seeds(config, 40, threads=1)
+    eight = from_seeds(config, 40, threads=8)
+    saved = from_files(config, drawn(config, 40), threads=8)
+
+    assert eight == one
+    assert saved[0] == one[0]
+    assert json.loads(saved[1])["episodes"] == json.loads(one[1])["episodes"]
+    assert [row["seed"] for row in json.loads(one[1])["episodes"]] == flown
+
+
+def test_an_eval_of_only_impossible_seeds_and_a_plan_for_one_are_refused():
+    inputs = planted()
+    config = stage_g(inputs)
+    _, rejected = split_by_verdict(config, 24)
+    seed = rejected[0]
+
+    with pytest.raises(ValueError, match="every seed from .* is impossible"):
+        MujocoEval("pd", config, 1, seed, None)
+    with pytest.raises(ValueError, match=f"seed {seed} is impossible"):
+        MujocoEval.from_plans(config, np.array([seed], np.uint64), np.zeros((1, 5, 10), np.float32))
+    # The setup's check of the settings draws the seed and does not judge it.
+    check_scenario(config, seed)
+    setup = load_setup(SCENARIO_SETUP).config
+    setup = dataclasses.replace(setup, inputs=inputs, eval_seed=seed)
+    setup_loader.check_simulator_texts(SCENARIO_SETUP, setup, {})
+
+
+def test_a_recording_has_the_flown_seeds_and_refuses_a_rejected_one(tmp_path):
+    pytest.importorskip("mcap_protobuf")
+    from ninelives.recording import RecordRequest
+
+    inputs = planted()
+    flown, rejected = split_by_verdict(stage_g(inputs), 8)
+
+    def record(choice: str | tuple[int, ...], folder: Path) -> None:
+        request = RecordRequest(choice, folder)
+        run = {"simulator": "mujoco", "inputs": inputs, "record": request}
+        evaluate("pd", "G", "realistic", 8, VALIDATION_SEED, **run)
+
+    record("all", tmp_path / "all")
+
+    written = sorted(path.name for path in (tmp_path / "all").glob("*.mcap"))
+    assert written == [f"seed_{seed}.mcap" for seed in flown]
+    with pytest.raises(ValueError, match=rf"{rejected[0]}.*impossible"):
+        record((flown[0], rejected[0]), tmp_path / "chosen")
+
+
+class StandingPolicy:
+    """A policy that opens nothing, and a normaliser that changes nothing."""
+
+    def predict(self, observations: np.ndarray, deterministic: bool) -> tuple[np.ndarray, None]:
+        return -np.ones((len(observations), 10), np.float32), None
+
+    def normalize_obs(self, observations: np.ndarray) -> np.ndarray:
+        return observations
+
+
+def test_a_checkpoint_eval_leaves_out_the_impossible_seeds():
+    pytest.importorskip("stable_baselines3")
+    from ninelives.rollout import evaluate_fixed_seeds
+
+    inputs = planted()
+    flown, _ = split_by_verdict(stage_g(inputs), 16)
+    policy = StandingPolicy()
+
+    rows = evaluate_fixed_seeds(
+        policy,
+        policy,
+        16,
+        VALIDATION_SEED,
+        "realistic",
+        "G",
+        0,
+        simulator="mujoco",
+        inputs=inputs,
+    )
+
+    assert [row["seed"] for row in rows] == flown
+
+
+def trained(config: str, threads: int) -> tuple[list[str], list[int], tuple[int, int]]:
+    """A fingerprint of every step of 64 training cars, the seeds of the episodes that
+    ended, and how many impossible seeds were passed over at the reset and by the end."""
+    sim = MujocoBatchedSim(64, config, 7, threads)
+    steps = [hashlib.sha256(sim.reset().tobytes()).hexdigest()]
+    at_reset = sim.rejected_scenarios
+    ended = []
+    for _ in range(300):
+        observations, _, _, _, info = sim.step(np.zeros((64, sim.action_size()), np.float32))
+        steps.append(hashlib.sha256(observations.tobytes()).hexdigest())
+        ended += [json.loads(text)["seed"] for text in filter(None, info["episode"])]
+    return steps, ended, (at_reset, sim.rejected_scenarios)
+
+
+def test_training_passes_over_the_same_impossible_seeds_on_1_and_8_threads(caplog):
+    config = stage_g(planted())
+
+    with caplog.at_level("INFO"):
+        one = trained(config, threads=1)
+    eight = trained(config, threads=8)
+
+    assert eight == one
+    _, ended, (at_reset, at_the_end) = one
+    # Episodes that start by themselves pass over impossible seeds too.
+    assert 0 < at_reset < at_the_end and ended
+    assert "impossible" not in scenario_verdicts(config, ended)
+    assert "passed over impossible scenario seeds" in caplog.text
+
+
+def test_training_passes_over_impossible_seeds_only():
+    config = stage_g(planted())
+    episodes = MujocoEpisodes(64, config, 7, 8)
+    episodes.reset()
+
+    passed_over = episodes.take_rejected_seeds()
+
+    assert passed_over and set(scenario_verdicts(config, passed_over)) == {"impossible"}
+    assert episodes.take_rejected_seeds() == []
+
+
+def test_training_refuses_a_named_impossible_seed():
+    config = stage_g(planted())
+    _, rejected = split_by_verdict(config, 24)
+
+    with pytest.raises(ValueError, match=f"seed {rejected[0]} is impossible"):
+        MujocoBatchedSim(1, config, 0, 1).reset(np.array(rejected[:1], np.uint64))
+
+
+def test_training_on_only_impossible_scenarios_stops_with_the_file_to_change():
+    text = planted().obstacles_toml
+    for obstacle in ("ramp", "flip_plate"):
+        pattern = rf"(\[{obstacle}\]\n.*?enabled = )true"
+        text = re.sub(pattern, r"\g<1>false", text, count=1, flags=re.S)
+    config = stage_g(dataclasses.replace(INPUTS, obstacles_toml=text))
+
+    with pytest.raises(ValueError, match="obstacles.toml: .* all impossible"):
+        MujocoBatchedSim(1, config, 0, 1).reset()
+
+
+def test_each_difficulty_band_is_counted_and_adds_up():
+    planner = load_planner_config()
+    planner = dataclasses.replace(
+        planner,
+        search=dataclasses.replace(planner.search, tries_per_start=99),
+        difficulty_bands=(0.5, 1.0),
+    )
+    policy = (REPO_ROOT / "models" / "policy.json").read_text()
+    saved = []
+
+    report = count_scenarios(
+        planner,
+        planted(),
+        "realistic",
+        policy,
+        2,
+        VALIDATION_SEED,
+        6,
+        save=lambda so_far: saved.append(len(so_far["bands"])),
+    )
+
+    assert saved == [1, 2]
+    assert [band["difficulty"] for band in report["bands"]] == [0.5, 1.0]
+    assert report["bands"][0]["obstacles_hash"] != report["bands"][1]["obstacles_hash"]
+    for band in report["bands"]:
+        counts = band["counts"]
+        assert list(counts) == ["rejected", "savable", "impossible", "unknown"]
+        assert sum(counts.values()) == band["drawn"] == 6
+        assert counts["rejected"] == len(band["rejected_seeds"]) > 0
+        assert len(band["starts"]) == 6 - counts["rejected"] > 0
+        assert sum(band["shares"].values()) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(
+    ("first_seed", "count", "message"),
+    [
+        (30_000_000, 1, "exam"),
+        (29_999_999, 2, "exam"),
+        (0, 1, "older test seed"),
+        (VALIDATION_SEED, 51, "more than the 200"),
+        (VALIDATION_SEED, 0, "--count >= 1"),
+    ],
+)
+def test_the_count_refuses_exam_seeds_and_too_many_searches(first_seed, count, message):
+    policy = (REPO_ROOT / "models" / "policy.json").read_text()
+
+    with pytest.raises(ValueError, match=message):
+        count_scenarios(load_planner_config(), INPUTS, "realistic", policy, 1, first_seed, count)
 
 
 # The documented examples

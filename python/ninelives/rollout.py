@@ -16,10 +16,11 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import VecNormalize
 
 from ninelives.env import batched_sim, finished_episode
-from ninelives.eval import evaluate
+from ninelives.eval import evaluate, flyable_seeds
 from ninelives.export import export_policy
 from ninelives.mujoco_batch import EpisodeFault
 from ninelives.sim_config import SimInputs, load_sim_config
+from ninelives.train_config import SCENARIO_STAGE
 
 
 def checkpoint_policy_json(model: PPO, normalizer: VecNormalize) -> str:
@@ -56,15 +57,24 @@ def evaluate_fixed_seeds(
     simulator: str = "rapier",
     inputs: SimInputs | None = None,
 ) -> list[dict[str, Any]]:
-    """One episode per seed first_seed, first_seed + 1, …; their rows in seed order.
+    """One episode per seed first_seed, first_seed + 1, …; their rows in seed order. On
+    stage G a seed whose scenario is impossible has no episode and no row.
     `residual` is the run's `ResidualSettings.as_sim_json()` (None: no residual);
     `inputs` the car and texts it trains on."""
     inputs = inputs or SimInputs.read()
     config = load_sim_config(mode, stage, residual=residual, inputs=inputs)
-    sim = batched_sim(simulator, episodes, config, first_seed, None, inputs.urdf)
+    seeds = list(range(first_seed, first_seed + episodes))
+    if stage == SCENARIO_STAGE:
+        seeds = flyable_seeds(config, seeds)
+        if not seeds:
+            raise ValueError(
+                f"every scenario from seed {first_seed} to {first_seed + episodes - 1} is "
+                "impossible (obstacles.toml)"
+            )
+    sim = batched_sim(simulator, len(seeds), config, first_seed, None, inputs.urdf)
     sim.set_stage_and_level(stage, level)
-    observations = sim.reset(np.arange(first_seed, first_seed + episodes, dtype=np.uint64))
-    rows: list[dict[str, Any] | None] = [None] * episodes
+    observations = sim.reset(np.array(seeds, dtype=np.uint64))
+    rows: list[dict[str, Any] | None] = [None] * len(seeds)
     while None in rows:
         actions, _ = model.predict(normalizer.normalize_obs(observations), deterministic=True)
         observations, _, _, _, info = sim.step(actions.astype(np.float32))

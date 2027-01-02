@@ -34,4 +34,10 @@ pub enum PlaceCarError {
     /// A stage G scenario could not be drawn or flown; the message says why.
     #[error("{0}")]
     Scenario(String),
+
+    #[error(
+        "scenario seed {seed} is impossible: its plate gives more spin than the car can shed \
+         before it comes down, and the finish is out of reach"
+    )]
+    ImpossibleScenario { seed: u64 },
 }

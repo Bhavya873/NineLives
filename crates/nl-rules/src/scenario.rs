@@ -72,6 +72,11 @@ pub fn training_seed(drawn: u64) -> u64 {
     TRAINING_SEEDS.start + drawn % (TRAINING_SEEDS.end - TRAINING_SEEDS.start)
 }
 
+/// The training seed after `seed`, going back to the first after the last.
+pub fn next_training_seed(seed: u64) -> u64 {
+    training_seed(seed - TRAINING_SEEDS.start + 1)
+}
+
 /// Where the car starts.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct ScenarioStart {
@@ -563,4 +568,15 @@ fn read_shoves(values: Vec<Value>) -> Result<Vec<Shove>, ScenarioError> {
         shoves.push(read);
     }
     Ok(shoves)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_training_seed_after_the_last_is_the_first() {
+        assert_eq!(next_training_seed(TRAINING_SEEDS.start), 10_000_001);
+        assert_eq!(next_training_seed(TRAINING_SEEDS.end - 1), 10_000_000);
+    }
 }

@@ -5,20 +5,22 @@ import json
 import math
 import tomllib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 import numpy as np
 
 from ninelives.mujoco_batch import MujocoCars
-from ninelives.save_limit import AirState, car_limits
-from ninelives.sim_config import load_sim_config
+from ninelives.sim_config import SimInputs, load_sim_config
+from ninelives.train_config import SCENARIO_STAGE
 from ninelives_sim import (
     MujocoEval,
+    SaveLimit,
     mujoco_command_fields,
     mujoco_row_fields,
     nozzle_names,
     physics_dt_s,
+    scenario_verdicts,
 )
 
 CONTROL_STEPS_PER_S = 60
@@ -117,6 +119,30 @@ class Flown:
 
 
 @dataclass(frozen=True)
+class AirState:
+    """A car at the moment its thrusters can first act, with no more pushes to come."""
+
+    # Angular velocity about the body's roll, yaw and pitch axes.
+    spin_body_rad_s: tuple[float, float, float]
+    height_m: float
+    vertical_speed_m_s: float
+    air_kg: float
+    time_left_s: float
+    # How far ahead the finish is, where crossing it in the air counts (stage G).
+    finish_ahead_m: float | None = None
+
+
+def finish_ahead_m(scenario: dict[str, Any], position_m: np.ndarray) -> float:
+    """How far `position_m` is short of the finish line of `scenario`, along its heading."""
+    finish = next(p for p in scenario["course"]["pieces"] if p["type"] == "finish")
+    yaw = math.radians(finish.get("yaw", 0.0))
+    x_m = finish["pos"][0] - position_m[0]
+    z_m = finish["pos"][2] - position_m[2]
+    # Yaw turns about +Y, so a positive yaw swings +X towards -Z.
+    return float(x_m * math.cos(yaw) - z_m * math.sin(yaw))
+
+
+@dataclass(frozen=True)
 class Probe:
     """Where the thrusters can first act on a start, and the car there."""
 
@@ -128,27 +154,59 @@ class Probe:
 class Flyer:
     """One stage and mode on MuJoCo, flying as many cars at once as it is asked to."""
 
-    def __init__(self, stage: str, mode: str, policy_json: str, threads: int) -> None:
+    def __init__(
+        self,
+        stage: str,
+        mode: str,
+        policy_json: str,
+        threads: int,
+        inputs: SimInputs | None = None,
+    ) -> None:
+        """`inputs` is flown instead of the repo's files."""
         self.stage, self.mode = stage, mode
         self.policy_json = policy_json
         self.threads = threads
-        self.config_json = load_sim_config(mode, stage)
+        self.inputs = inputs
+        self.config_json = load_sim_config(mode, stage, inputs=inputs)
         config = json.loads(self.config_json)
         scenarios = tomllib.loads(config["scenarios_toml"])
-        limit_table = scenarios["episode"] if stage in "AB" else scenarios[f"stage_{stage.lower()}"]
-        self.time_limit_s = float(limit_table["time_limit_s"])
         self.success_hold_s = float(scenarios["episode"]["success_hold_s"])
-        self.control_steps = math.ceil(self.time_limit_s * CONTROL_STEPS_PER_S)
-        self.limits = car_limits(
-            tomllib.loads(config["vehicle_toml"]), tomllib.loads(config["modes_toml"])[mode]
-        )
+        # Stage G has no table of its own: each scenario sets its time limit.
+        self._stage_limit_s = None
+        if stage != SCENARIO_STAGE:
+            table = "episode" if stage in "AB" else f"stage_{stage.lower()}"
+            self._stage_limit_s = float(scenarios[table]["time_limit_s"])
+        self._scenarios: dict[int, dict[str, Any]] = {}
+        self.limits = SaveLimit(self.config_json)
         self._cars: dict[int, MujocoCars] = {}
+
+    def scenario(self, seed: int) -> dict[str, Any]:
+        """The stage G scenario of `seed`, as its saved file holds it."""
+        if seed not in self._scenarios:
+            rules = MujocoEval("off", self.config_json, 1, seed, None)
+            self._scenarios[seed] = json.loads(rules.scenario_jsons()[0])
+        return self._scenarios[seed]
+
+    def time_limit_s(self, seed: int) -> float:
+        if self._stage_limit_s is not None:
+            return self._stage_limit_s
+        return float(self.scenario(seed)["time_limit_s"])
+
+    def control_steps(self, seed: int) -> int:
+        """The control steps a throttle table of the start `seed` holds."""
+        return math.ceil(self.time_limit_s(seed) * CONTROL_STEPS_PER_S)
+
+    def rules_out(self, state: AirState) -> bool:
+        """True if the physical limit says nothing can save a car in `state`."""
+        return self.limits.rules_out(**asdict(state))
 
     def controller(self, name: str, first_seed: int, count: int) -> tuple[Flown, np.ndarray]:
         """The named controller on `count` seeds from `first_seed`, and what it commanded:
-        cars × control steps × nozzles."""
+        cars × control steps × nozzles. An impossible stage G seed has no car."""
         rules = self._controller_rules(name, first_seed, count)
-        commanded = np.zeros((count, self.control_steps, NOZZLES), np.float32)
+        seeds = rules.seeds()
+        steps = max(self.control_steps(seed) for seed in seeds)
+        commanded = np.zeros((len(seeds), steps, NOZZLES), np.float32)
 
         def record(tracker: Tracker, commands: np.ndarray, active: np.ndarray) -> None:
             if tracker.step % PHYSICS_STEPS_PER_CONTROL_STEP:
@@ -157,11 +215,11 @@ class Flyer:
             records, _ = rules.control_records(active)
             commanded[active, control_step] = records[active, :NOZZLES]
 
-        return self._fly(rules, count, record), commanded
+        return self._fly(rules, record), commanded
 
     def outcome(self, name: str, first_seed: int, count: int) -> Flown:
         """`controller` without keeping what it commanded."""
-        return self._fly(self._controller_rules(name, first_seed, count), count)
+        return self._fly(self._controller_rules(name, first_seed, count))
 
     def _controller_rules(self, name: str, first_seed: int, count: int) -> MujocoEval:
         policy = None if name in ("pd", "off") else self.policy_json
@@ -171,17 +229,17 @@ class Flyer:
         """One car per table (cars × control steps × nozzles), all on the start `seed`."""
         seeds = np.full(len(tables), seed, np.uint64)
         rules = MujocoEval.from_plans(self.config_json, seeds, tables.astype(np.float32))
-        return self._fly(rules, len(tables))
+        return self._fly(rules)
 
     def lands_again(self, seed: int, table: np.ndarray) -> bool:
         """Whether `table` lands the start `seed` in a simulator of its own."""
-        fresh = Flyer(self.stage, self.mode, self.policy_json, threads=1)
+        fresh = Flyer(self.stage, self.mode, self.policy_json, 1, self.inputs)
         return bool(fresh.plans(seed, table[None]).landed()[0])
 
     def probe(self, seed: int) -> Probe:
         """Flies the start with every valve shut and with every valve asked open: the
         thrusters are locked until the second car's first valve opens."""
-        tables = np.zeros((2, self.control_steps, NOZZLES), np.float32)
+        tables = np.zeros((2, self.control_steps(seed), NOZZLES), np.float32)
         tables[1] = 1.0
         rules = MujocoEval.from_plans(self.config_json, np.full(2, seed, np.uint64), tables)
         shut_rows: list[np.ndarray] = []
@@ -197,29 +255,40 @@ class Flyer:
             if active[1] and not opened and tracker.rows[1, ROW["valve_openings"]].any():
                 opened.append(tracker.step)
 
-        self._fly(rules, 2, watch)
+        self._fly(rules, watch)
         release = opened[0] if opened else 0
-        return Probe(release, self._air_state(shut_rows, release, pushes))
+        return Probe(release, self._air_state(seed, shut_rows, release, pushes))
+
+    def _expected_pushes(self, seed: int) -> int | None:
+        """The pushes before the limit can speak of the start `seed`; None where it cannot."""
+        if self.stage == SCENARIO_STAGE:
+            holds = scenario_verdicts(self.config_json, [seed]) != ["unknown"]
+            return 1 if holds else None
+        return {"A": 0, "B": 0, "F": 1}.get(self.stage)
 
     def _air_state(
-        self, shut_rows: list[np.ndarray], release: int, pushes: list[int]
+        self, seed: int, shut_rows: list[np.ndarray], release: int, pushes: list[int]
     ) -> AirState | None:
-        """The car as the thrusters take over. Only for the drops (A), the tip-overs (B) and
-        the flight (F) once its one plate has pushed; the other stages can push again."""
-        expected_pushes = {"A": 0, "B": 0, "F": 1}.get(self.stage)
-        if len(pushes) != expected_pushes or any(push > release for push in pushes):
+        """The car as the thrusters take over. Only for the drops (A), the tip-overs (B),
+        the flight (F) once its one plate has pushed and the stage G scenarios the limit
+        holds for; the other starts can be pushed again."""
+        if len(pushes) != self._expected_pushes(seed) or any(push > release for push in pushes):
             return None
         # The shut car's state after the release step: a push on that step is in it.
         row = shut_rows[min(release, len(shut_rows) - 1)]
         rotation = row[ROW["rotation_xyzw"]]
         spin = rotate_to_body(rotation, row[ROW["angular_velocity_rad_s"]])
         spin_x, spin_y, spin_z = (float(w) for w in spin)
+        ahead_m = None
+        if self.stage == SCENARIO_STAGE:
+            ahead_m = finish_ahead_m(self.scenario(seed), row[ROW["position_m"]])
         return AirState(
             spin_body_rad_s=(spin_x, spin_y, spin_z),
             height_m=float(row[ROW["position_m"]][1]),
             vertical_speed_m_s=float(row[ROW["linear_velocity_m_s"]][1]),
             air_kg=float(row[ROW["air_kg"]][0]),
-            time_left_s=self.time_limit_s - release * physics_dt_s(),
+            time_left_s=self.time_limit_s(seed) - release * physics_dt_s(),
+            finish_ahead_m=ahead_m,
         )
 
     def _cars_for(self, count: int) -> MujocoCars:
@@ -230,10 +299,9 @@ class Flyer:
     def _fly(
         self,
         rules: MujocoEval,
-        count: int,
         record: Callable[[Tracker, np.ndarray, np.ndarray], None] | None = None,
     ) -> Flown:
-        cars = self._cars_for(count)
+        cars = self._cars_for(len(rules.seeds()))
         cars.place(rules)
         tracker = Tracker(cars.rows)
 

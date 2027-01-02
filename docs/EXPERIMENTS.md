@@ -868,7 +868,7 @@ A car in the air sheds angular momentum no faster than the torque on it. The thr
 
 Also assumed: the car moves through the air at no more than 110 m/s (the boost driving limit, which nothing enforces in flight: Arcade's double thrust and unlimited air could exceed it), nothing touches the car before it lands (a bounce could take spin out), and the wheels' own angular momentum is ignored. The limit is only applied where no further push can come: stages A, B and F (F after its one plate). On C, D and E a start is savable or unknown.
 
-**Worked by hand** (`python/tests/test_save_planner.py`): a made-up car with I_max 2,000 kg·m², ω_land 5 rad/s, τ_thr 10,000 N·m, r_max 2 m and v_e 500 m/s, spinning at 20 rad/s about an axis with I = 1,000 kg·m². It carries 20,000 N·m·s and may keep 10,000, so 10,000 must go. The air gives 2 × 500 = 1,000 N·m·s per kg: 9.9 kg is impossible, 10.1 kg is not. The torque gives 10,000 N·m·s per second: 0.99 s left is impossible, 1.01 s is not. With τ_drag 500 N·m and 4 s left, drag takes 2,000, so 7.9 kg of air is impossible and 8.1 kg is not.
+**Worked by hand** (the tests of `crates/nl-rules/src/save_limit.rs`): a made-up car with I_max 2,000 kg·m², ω_land 5 rad/s, τ_thr 10,000 N·m, r_max 2 m and v_e 500 m/s, spinning at 20 rad/s about an axis with I = 1,000 kg·m². It carries 20,000 N·m·s and may keep 10,000, so 10,000 must go. The air gives 2 × 500 = 1,000 N·m·s per kg: 9.9 kg is impossible, 10.1 kg is not. The torque gives 10,000 N·m·s per second: 0.99 s left is impossible, 1.01 s is not. With τ_drag 500 N·m and 4 s left, drag takes 2,000, so 7.9 kg of air is impossible and 8.1 kg is not.
 
 **It rules out nothing on the current stages.** The strongest Stage F plate carries about 40,000 N·m·s and the hardest scripted drop (10 rad/s) about 32,500, both under the 43,333 a touchdown is allowed to keep. So the impossible group is empty. It was not tightened to fill it: a lower ω_land would need evidence about which touchdowns crash.
 
@@ -1007,3 +1007,22 @@ Causes of the changed runs (a run can match several rules; the cause is that of 
 - **Stage A is a close call.** The Hybrid is judged worse, but the gap (1.7 points) is under the 2.3 that 1,000 seeds can be relied on to show, and p is just under 0.05. Every changed run is a hard hit on the side that failed.
 - **On Stage F the Hybrid wins more runs than it loses,** and both succeed rarely. Most of the runs it fixes (41 of 57) are PD failures no rule explains; most of those it breaks (24 of 26) end with the wrong heading.
 - The net counts, fixed minus broken, are −17 on A and +31 on F, which agrees with the failure counts of the section above (169 against 186, and 931 against 900).
+
+## 2027-01-01 Impossible stage G scenarios
+
+Training, evals and recording now leave out the scenarios the physical limit of "Which bad starts can be saved" shows impossible ([training-setup.md](training-setup.md#impossible-scenarios)). **On the committed obstacles it rejects none.** Nothing was trained, and no obstacle, speed or limit was changed.
+
+Measured with `ninelives_sim.scenario_verdicts` on the 10,000 validation seeds from 20,000,000, for the current and the reported car, both modes, at difficulties 0.25, 0.5, 0.75 and 1. Every one of the 16 runs gave the same three numbers:
+
+| Verdict before flying | Scenarios of 10,000 |
+|---|---|
+| impossible | 0 |
+| the limit holds and does not rule it out | 667 |
+| unknown: the limit does not hold | 9,333 |
+
+The reason is the margin. The strongest plate, `back_flip` at strength 3, pushes 30,000 N·m·s. A locked car can bring at most 2.5 rad/s of spin to it, which is 8,125 N·m·s on the current car, so at most 38,125 N·m·s, under the 43,333 a touchdown is allowed to keep. The reported car has 37,674 against 40,925, and the current car with its inertia drawn down to 0.9 has 37,313 against 39,000. The limit was not tightened and no strength raised to get rejections. The check guards later catalogue edits; planted catalogues test it.
+
+What the verdict assumes beyond the limit's own assumptions: the car rolls onto the plate with its thrusters locked, so it brings no more height, climb or spin than the interlock allows; its tank is full, because it refills while rolling; and a finish line counts up to 30 m in the air, so a car too fast-spinning to land is still not called impossible if it could fly to the finish. On 38 flown flip plates from validation seeds 20,000,000 to 20,000,599 there was one push, no valve opened before it, and the state after it was within these bounds.
+
+`python -m ninelives.scenario_count` counts rejected, savable, impossible and unknown per difficulty band with the full search (stage G's search window, 6 s, was not tuned). The counted sample is a later run, after the top speeds are measured.
+

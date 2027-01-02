@@ -21,7 +21,7 @@ cma_sigma = 0.03
 random_seed = 1
 
 # The window begins where the guess's longest flight did. Only Stage F's length was tried
-# (results/save_planner/tuning); the others were not tuned.
+# (results/save_planner/tuning); the others, stage G's among them, were not tuned.
 [search.window_s]
 A = 6.0
 B = 4.0
@@ -29,6 +29,7 @@ C = 6.0
 D = 6.0
 E = 6.0
 F = 4.0
+G = 6.0
 
 [study]
 stage = "F"
@@ -38,6 +39,11 @@ plot_starts = 20
 plot_tries = 1000
 compare_starts = 100
 keep_margin = 0.2
+
+# `python -m ninelives.scenario_count` counts stage G scenarios drawn at each of these
+# values of obstacles.toml's generator.difficulty.
+[count]
+difficulty_bands = [0.25, 0.5, 0.75, 1.0]
 
 # The first use: `label --sample <name>`. The budget is search.tries_per_start for every
 # start no controller lands; the sizes were set from measured speeds so that all three
