@@ -1007,4 +1007,3 @@ Causes of the changed runs (a run can match several rules; the cause is that of 
 - **Stage A is a close call.** The Hybrid is judged worse, but the gap (1.7 points) is under the 2.3 that 1,000 seeds can be relied on to show, and p is just under 0.05. Every changed run is a hard hit on the side that failed.
 - **On Stage F the Hybrid wins more runs than it loses,** and both succeed rarely. Most of the runs it fixes (41 of 57) are PD failures no rule explains; most of those it breaks (24 of 26) end with the wrong heading.
 - The net counts, fixed minus broken, are −17 on A and +31 on F, which agrees with the failure counts of the section above (169 against 186, and 931 against 900).
-

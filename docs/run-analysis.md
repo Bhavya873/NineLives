@@ -233,6 +233,9 @@ up, which are kept for the exam. Arms may differ in controller, controller confi
 and commit. The function takes `allow_exam_seeds=True` for the exam command; the command
 line cannot.
 
+Saved stage G scenario files are told apart by seed and obstacle settings only, which the
+files state themselves: **a hand edit to a file's obstacles is not detected.**
+
 **The gap** is candidate minus baseline success rate, and the test follows the arms:
 
 | Arms | Interval of the gap | p-value |
@@ -244,8 +247,12 @@ line cannot.
 - The **verdict** is `better` or `worse` if the p-value, adjusted for the number of candidates
   by Holm's method, is under 0.05, and `unclear` otherwise. The 95% interval shown is not
   adjusted, so with several candidates it can leave out 0 while the verdict is `unclear`.
+  With one batch each that can also happen with one candidate, because the interval and the
+  p-value are worked out differently: 5 runs fixed and none broken of 50 give p = 0.0625
+  (`unclear`) and an interval of +1.7 to +18.3 points.
 - If every training seed of each arm passed equally many runs, there is no spread to judge by:
-  `unclear`, with the reason and no interval.
+  `unclear`, with the reason and no interval. So is a pair of batches that passed exactly
+  the same runs.
 - `smallest_visible_gap` is the true gap that would be called better or worse about 4 times
   in 5: (t at 1 − 0.025 / candidates + t at 0.8) × standard error, normal for one batch each.
   It is approximate, and null without a spread.

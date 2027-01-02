@@ -3,6 +3,7 @@ statistics against numbers worked out by hand, and what it refuses. Needs no C++
 
 import json
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -194,7 +195,7 @@ def test_two_policies_that_pass_the_same_runs_are_unclear(tmp_path):
     result = judged(arm(tmp_path, "old", (25,)), arm(tmp_path, "new", (25,)))
 
     assert (result["verdict"], result["reason"]) == ("unclear", compare_policies.NO_DIFFERENCE)
-    assert result["smallest_visible_gap"] is None
+    assert (result["interval_95"], result["smallest_visible_gap"]) == (None, None)
 
 
 @pytest.mark.parametrize(
@@ -338,6 +339,25 @@ def test_fixed_and_broken_counts_equal_those_of_the_two_reports(tmp_path, monkey
         assert [run["seed"] for run in result["broken"]["runs"]] == broke
         assert (result["fixed"]["count"], result["broken"]["count"]) == (len(fixed), len(broke))
         assert result["fixed"]["causes"] == {"not recorded": len(fixed)}
+
+
+@pytest.mark.parametrize("stage", ["A", "F"])
+def test_a_published_report_agrees_with_its_own_runs(stage):
+    path = REPO_ROOT / "results" / f"pd_vs_hybrid_reported_{stage}.json"
+    report = json.loads(path.read_text())
+    result = report["candidates"]["hybrid"]
+    [before] = report["baseline"]["batches"]
+    [after] = result["batches"]
+    fixed, broke = result["fixed"], result["broken"]
+
+    assert fixed["count"] - broke["count"] == after["successes"] - before["successes"]
+    for side in (fixed, broke):
+        runs = side["runs"]
+        assert side["count"] == len(runs) == len({run["seed"] for run in runs})
+        assert side["causes"] == Counter(cause for run in runs for cause in run["causes"])
+        for run in runs:
+            links = [*run["baseline_recordings"], *run["candidate_recordings"]]
+            assert [Path(link).name for link in links] == [f"seed_{run['seed']}.mcap"] * 2
 
 
 @pytest.mark.parametrize(

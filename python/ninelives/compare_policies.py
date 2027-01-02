@@ -86,6 +86,9 @@ REQUIRED_COLUMNS = (
 NOTES = (
     "Gaps are candidate minus baseline success rate. interval_95 is not adjusted for the "
     "number of candidates; p_holm and the verdict are (Holm).",
+    "With one batch each, the interval (Wald) and the p-value (exact McNemar) are worked "
+    "out differently, so near the line the interval can leave out 0 while the verdict is "
+    "unclear.",
     "smallest_visible_gap is approximate: a true gap of that size would be called better or "
     "worse about 4 times in 5.",
     "Causes are likely causes, not proof. Recordings are paths from the storage root, one per "
@@ -143,7 +146,8 @@ def paired_estimate(cell: PairedCell) -> Estimate:
         gap=gain / cell.episodes,
         standard_error=math.sqrt(differing - gain * gain / cell.episodes) / cell.episodes,
         df=None,
-        interval=paired_difference_interval(cell),
+        # A zero-width interval would read as certainty.
+        interval=paired_difference_interval(cell) if differing else None,
         p=mcnemar_p(cell.only_baseline, cell.only_candidate),
         reason=None if differing else NO_DIFFERENCE,
     )
