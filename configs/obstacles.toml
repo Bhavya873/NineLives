@@ -242,7 +242,7 @@ pieces = [
 ]
 
 [halfpipe]
-name = "Halfpipe"
+name = "Half-pipe"
 text = "A channel with curved walls, driven along its length."
 enabled = true
 chance = 1.0

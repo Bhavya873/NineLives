@@ -162,11 +162,13 @@ class Flyer:
         threads: int,
         inputs: SimInputs | None = None,
     ) -> None:
-        """`inputs` is flown instead of the repo's files."""
+        """`inputs` is flown, with its car, instead of the repo's files."""
         self.stage, self.mode = stage, mode
         self.policy_json = policy_json
         self.threads = threads
         self.inputs = inputs
+        # None flies the default car's model.
+        self.urdf = None if inputs is None else inputs.urdf
         self.config_json = load_sim_config(mode, stage, inputs=inputs)
         config = json.loads(self.config_json)
         scenarios = tomllib.loads(config["scenarios_toml"])
@@ -293,7 +295,8 @@ class Flyer:
 
     def _cars_for(self, count: int) -> MujocoCars:
         if count not in self._cars:
-            self._cars[count] = MujocoCars(count, self.config_json, min(self.threads, count))
+            threads = min(self.threads, count)
+            self._cars[count] = MujocoCars(count, self.config_json, threads, self.urdf)
         return self._cars[count]
 
     def _fly(
